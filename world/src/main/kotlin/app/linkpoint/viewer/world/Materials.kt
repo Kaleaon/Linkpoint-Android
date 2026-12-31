@@ -392,6 +392,7 @@ class Materials(
     internal val retiredAvatarSkinSssMaskInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredMirrorInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    internal val retiredTerrainInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val staticBatchLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val staticBatchUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val particleInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
@@ -562,8 +563,18 @@ class Materials(
     /** Register a caller-owned unlit terrain [MaterialInstance] so [relight], [refog], and [reaerialFog] keep it in sync. */
     fun registerUnlitTerrainInstance(mi: MaterialInstance) = registerUnlitTerrainInstanceImpl(mi)
 
+    /** True when one or more retired terrain [MaterialInstance]s are awaiting reclamation. */
+    val hasRetiredTerrainInstances: Boolean get() = retiredTerrainInstances.isNotEmpty()
+
     /** Unregister the caller-owned unlit terrain [MaterialInstance] prior to destroying it. */
     fun unregisterUnlitTerrainInstance(mi: MaterialInstance) = unregisterUnlitTerrainInstanceImpl(mi)
+
+    /**
+     * Unregister a caller-owned unlit terrain [MaterialInstance] and enqueue it in
+     * [retiredInstances] so [reclaimUnusedRetired] destroys it safely once detached from all
+     * terrain chunks during live neighbor eviction.
+     */
+    fun retireUnlitTerrainInstance(mi: MaterialInstance) = retireUnlitTerrainInstanceImpl(mi)
 
     /**
      * Duplicate [template] for static hardware instancing with per-instance tinting enabled,

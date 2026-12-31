@@ -544,7 +544,7 @@ fun HudOverlayLayoutControls(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(viewerStringResource("hud_layout_edit_2d_button", "Edit 2D HUD Layout"))
                 }
             }
@@ -561,7 +561,7 @@ fun HudOverlayLayoutControls(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(viewerStringResource("hud_layout_reset_button", "Reset All Scales, Padding & Positions"))
             }
         }
@@ -736,7 +736,7 @@ private fun HudClusterVisibilityControls(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(viewerStringResource("hud_visibility_show_all_button", "Show Primary HUD"))
             }
         }

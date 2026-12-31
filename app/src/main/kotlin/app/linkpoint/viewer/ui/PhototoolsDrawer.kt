@@ -424,9 +424,9 @@ fun PhototoolsDrawer(
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
         // Body slot must hold the tab bar + pinned Scene Presets strip + padding +
-        // a usable tab viewport; 140dp triggers unified scroll on phone IME-open
-        // (~128dp body) while keeping the compact 380dp video footer pinned.
-        compactMinBodyHeight = 140.dp,
+        // a usable tab viewport; 280dp triggers unified scroll on phone IME-open
+        // so phototools_tab_body never collapses to zero height.
+        compactMinBodyHeight = 280.dp,
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
@@ -671,9 +671,16 @@ fun PhototoolsDrawer(
                         onSelectTurnaroundPreset = onSelectTurnaroundPreset,
                         turnaroundRlvaBlocked = turnaroundRlvaBlocked,
                         turnaroundThermalFallback = turnaroundThermalFallback,
+                        envLockedByRlva = envLockedByRlva,
                         selectedStudioBackdrop = cinematicLook.studioBackdrop,
-                        onSelectStudioBackdrop = onSelectStudioBackdrop ?: { backdrop ->
-                            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+                        onSelectStudioBackdrop = { backdrop ->
+                            if (!envLockedByRlva) {
+                                if (onSelectStudioBackdrop != null) {
+                                    onSelectStudioBackdrop(backdrop)
+                                } else {
+                                    host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+                                }
+                            }
                         },
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
@@ -699,6 +706,7 @@ fun PhototoolsDrawer(
                         controlCap = controlCap,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
+                        envLockedByRlva = envLockedByRlva,
                         liveSplitAvailability = liveSplitAvailability,
                         lookPresetName = lookPresetName,
                         onLookPresetNameChange = { lookPresetName = it },
@@ -866,6 +874,7 @@ internal fun captureCameraBookmark(
     focusTarget = cameraRig.focusTarget?.fallbackPosition,
     freeOffset = cameraRig.freeOffset,
     rollDegrees = cameraRig.rollDegrees,
+    flycamEyePosition = if (cameraRig.mode == CameraMode.FLYCAM) cameraRig.flycamEyePosition else null,
 )
 
 internal fun formatSignedPercent(value: Float): String {

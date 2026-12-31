@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -54,13 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
-import app.linkpoint.viewer.ChatConversationKey
-import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -300,41 +298,6 @@ class TranscriptSearchState(
     }
 }
 
-@Composable
-fun rememberPersistedTranscriptSearchState(
-    store: ChatNavigationStateStore,
-    conversationKey: ChatConversationKey,
-): TranscriptSearchState {
-    val resetEpoch by store.resetEpoch.collectAsStateWithLifecycle()
-    val navState by store.state.collectAsStateWithLifecycle()
-    val state = remember(store, conversationKey, resetEpoch) {
-        val persisted = store.transcriptSearchFor(conversationKey)
-        TranscriptSearchState(
-            initialOpen = persisted.isOpen,
-            initialQuery = persisted.query,
-            initialActiveMatchIndex = persisted.activeMatchIndex,
-            onStateChanged = { isOpen, query, activeMatchIndex ->
-                store.setTranscriptSearch(
-                    key = conversationKey,
-                    isOpen = isOpen,
-                    query = query,
-                    activeMatchIndex = activeMatchIndex,
-                    expectedResetEpoch = resetEpoch,
-                )
-            },
-        )
-    }
-    val persistedOpen = navState.transcriptSearchStates[conversationKey]?.isOpen ?: false
-    LaunchedEffect(state, persistedOpen) {
-        if (persistedOpen && !state.isOpen) {
-            state.open()
-        } else if (!persistedOpen && state.isOpen) {
-            state.close()
-        }
-    }
-    return state
-}
-
 /**
  * Hardware keyboard shortcut modifier: `Ctrl+F` opens inline search; `Escape` closes it when open.
  */
@@ -480,7 +443,7 @@ fun InlineTranscriptSearchBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onClose: () -> Unit,
-    worldInput: WorldInputController,
+    worldInput: TextInputFocusController,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
     showSearchOlderLogs: Boolean = false,
@@ -564,46 +527,50 @@ fun InlineTranscriptSearchBar(
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BasicTextField(
-                        value = queryValue,
-                        onValueChange = { currentOnQueryChange.value(it) },
-                        singleLine = true,
-                        interactionSource = searchInteractionSource,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
-                        cursorBrush = SolidColor(inputCs.secondary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                if (currentHasMatches.value) currentOnPrevious.value()
-                            },
-                        ),
-                        decorationBox = { innerTextField ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (queryValue.isEmpty()) {
-                                    Text(
-                                        text = placeholderText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = inputCs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                    CompositionLocalProvider(
+                        LocalWorldInputController provides (LocalWorldInputController.current ?: currentWorldInput.value),
+                    ) {
+                        BasicTextField(
+                            value = queryValue,
+                            onValueChange = { currentOnQueryChange.value(it) },
+                            singleLine = true,
+                            interactionSource = searchInteractionSource,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                            cursorBrush = SolidColor(inputCs.secondary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (currentHasMatches.value) currentOnPrevious.value()
+                                },
+                            ),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (queryValue.isEmpty()) {
+                                        Text(
+                                            text = placeholderText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = inputCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
                                 }
-                                innerTextField()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .linkpointFieldLabel(placeholderText)
-                            .focusRequester(focusRequester)
-                            .worldTextInputFocus(currentWorldInput.value)
-                            .testTag("${currentTestTagPrefix.value}_search_input"),
-                    )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .linkpointFieldLabel(placeholderText)
+                                .focusRequester(focusRequester)
+                                .autoWorldTextInputFocus()
+                                .testTag("${currentTestTagPrefix.value}_search_input"),
+                        )
+                    }
                     if (queryValue.isNotEmpty()) {
                         ThemedIconButton(
                             onClick = { currentOnQueryChange.value("") },
@@ -867,7 +834,7 @@ fun matchesConferenceInviteInboxQuery(
 fun ImInboxFilterBar(
     query: String,
     onQueryChange: (String) -> Unit,
-    worldInput: WorldInputController,
+    worldInput: TextInputFocusController,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
 ) {

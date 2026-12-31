@@ -84,12 +84,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -915,11 +915,8 @@ private fun LslScriptEditorDialogContent(
                                             .width(44.dp)
                                             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .fillMaxHeight()
-                                            .background(frostedCs.outlineVariant.copy(alpha = 0.4f)),
+                                    ThemedVerticalDivider(
+                                        modifier = Modifier.fillMaxHeight(),
                                     )
                                     val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
                                     val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -977,7 +974,7 @@ private fun LslScriptEditorDialogContent(
                                                 }
                                             }
                                             .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
-                                            .worldTextInputFocus(host.worldInput)
+                                            .autoWorldTextInputFocus()
                                             .semantics {
                                                 contentDescription = lslSourceCd
                                             }

@@ -6,6 +6,7 @@ import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterNormalBind
+import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.env.resolveEnvironmentMapBind
 import app.linkpoint.core.env.resolveWaterNormalBind
 import app.linkpoint.core.scene.DisplacerCut
@@ -134,6 +135,8 @@ class WaterMaterialDriver(
     private var appliedMeniscusFactor: Float = -1f
     private var appliedWaveDisplacementScale: Float = DEFAULT_WAVE_DISPLACEMENT_SCALE
     private var appliedWaterCameraFollow: Boolean = false
+    private var appliedCaustics: Float = 0f
+    private var appliedVolumetric: Float = 0f
 
     /** Dedicated planar water reflection binding state (identity-gated). */
     private val planarReflectionState = WaterPlanarReflectionBindingState<Texture>()
@@ -457,6 +460,7 @@ class WaterMaterialDriver(
         if (appliedMeniscusFactor >= 0f) {
             litMi.setParameter("uMeniscusFactor", appliedMeniscusFactor)
         }
+        litMi.setParameter("uCaustics", appliedCaustics)
         litMi.setParameter("uWaveDisplacementScale", appliedWaveDisplacementScale)
         litMi.setParameter("uWaterCameraFollow", if (appliedWaterCameraFollow) 1f else 0f)
         val planarTex = planarReflectionState.currentTexture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -581,6 +585,7 @@ class WaterMaterialDriver(
         waterMi.setParameter("uTurbulence", params.turbulence)
         waterMi.setParameter("uDynamicWaves", if (params.dynamicWaves) 1f else 0f)
         waterMi.setParameter("uCaustics", params.caustics)
+        appliedCaustics = params.caustics
         bindNormalMaps(params.normalMapCurrent, params.normalMapNext)
 
         val rough = WaterGlint.glintRoughness(params.blurMultiplier)
@@ -667,7 +672,9 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uSurfaceAmbient", am0, am1, am2)
         underwaterMi.setParameter("uLightColor", lc0, lc1, lc2)
         underwaterMi.setParameter("uLightDir", ld0, ld1, ld2)
-        underwaterMi.setParameter("uVolumetric", if (params.volumetricLighting) 1f else 0f)
+        val volumetricFlag = if (params.volumetricLighting) 1f else 0f
+        underwaterMi.setParameter("uVolumetric", volumetricFlag)
+        appliedVolumetric = volumetricFlag
         underwaterMi.setParameter("uSnellStrength", params.snellStrength.coerceIn(0f, 1f))
         underwaterMi.setParameter("uSkyZenithColor", params.skyZenithR, params.skyZenithG, params.skyZenithB)
         underwaterMi.setParameter("uWaveDir1", params.waveDir1X, params.waveDir1Y)
@@ -745,6 +752,24 @@ class WaterMaterialDriver(
                 swapMaterialInstance(entity, underwater)
             },
         )
+    }
+
+    /**
+     * Push updated water-prim caustic (`uCaustics`) and underwater volumetric (`uVolumetric`)
+     * uniforms immediately on policy transitions without running a full [update] sync. Allocates
+     * nothing on the heap and skips redundant Filament uniform writes.
+     */
+    fun setWaterPrimEffects(caustics: Float, volumetricLighting: Boolean) {
+        if (appliedCaustics != caustics) {
+            appliedCaustics = caustics
+            waterMi.setParameter("uCaustics", caustics)
+            waterLitMi?.setParameter("uCaustics", caustics)
+        }
+        val volumetricFlag = if (volumetricLighting) 1f else 0f
+        if (appliedVolumetric != volumetricFlag) {
+            appliedVolumetric = volumetricFlag
+            underwaterMi.setParameter("uVolumetric", volumetricFlag)
+        }
     }
 
     private fun swapMaterialInstance(entity: Int, underwater: Boolean) {
@@ -1267,6 +1292,52 @@ internal class WaterFrameAnimationState {
         if (wantUnderwater != underwaterApplied) {
             underwaterApplied = wantUnderwater
             onSwapMaterial(wantUnderwater)
+        }
+    }
+}
+
+/**
+ * Pure-Kotlin per-prim state tracking raw authored `caustics` / `volumetricLighting` alongside
+ * the last-uploaded effective values so policy transitions (tier, preset, Battery Saver, thermal
+ * throttling, or conserve budget) immediately zero or restore uniforms with zero heap allocation.
+ */
+internal class WaterPrimEffectsUniformState {
+    var rawCaustics: Float = 0f
+        private set
+    var rawVolumetricLighting: Boolean = false
+        private set
+    var appliedCaustics: Float = 0f
+        private set
+    var appliedVolumetricLighting: Boolean = false
+        private set
+    var hasSynced: Boolean = false
+        private set
+
+    fun recordSync(
+        rawCaustics: Float?,
+        rawVolumetricLighting: Boolean?,
+        effectsEnabled: Boolean,
+    ) {
+        val sanitizedCaustics = WaterPrimEffectsPolicy.sanitizeCaustics(rawCaustics)
+        val authoredVolumetric = rawVolumetricLighting == true
+        this.rawCaustics = sanitizedCaustics
+        this.rawVolumetricLighting = authoredVolumetric
+        this.appliedCaustics = WaterPrimEffectsPolicy.resolveCaustics(sanitizedCaustics, effectsEnabled)
+        this.appliedVolumetricLighting = WaterPrimEffectsPolicy.resolveVolumetricLighting(authoredVolumetric, effectsEnabled)
+        this.hasSynced = true
+    }
+
+    inline fun applyPolicy(
+        effectsEnabled: Boolean,
+        onEffectsChanged: (caustics: Float, volumetricLighting: Boolean) -> Unit,
+    ) {
+        if (!hasSynced) return
+        val nextCaustics = WaterPrimEffectsPolicy.resolveCaustics(rawCaustics, effectsEnabled)
+        val nextVolumetric = WaterPrimEffectsPolicy.resolveVolumetricLighting(rawVolumetricLighting, effectsEnabled)
+        if (nextCaustics != appliedCaustics || nextVolumetric != appliedVolumetricLighting) {
+            appliedCaustics = nextCaustics
+            appliedVolumetricLighting = nextVolumetric
+            onEffectsChanged(nextCaustics, nextVolumetric)
         }
     }
 }

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.text.TextStyle
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.UiSourceRootManifest
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -112,6 +113,7 @@ import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
+import java.text.Bidi
 import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
@@ -293,11 +295,116 @@ class UiLocalizationCoverageTest {
         return true
     }
 
-    private val localizedCallRegex = Regex("""\b(?:stringResource|pluralStringResource)\s*\(""")
+    private val localizedCallRegex = Regex(
+        """\b(?:stringResource|pluralStringResource|viewerStringResource|viewerPluralStringResource)\s*\(""",
+    )
+    private val viewerResourceBridgeCallRegex = Regex(
+        """\b(?:viewerStringResource|viewerPluralStringResource|ViewerResourceBridge\.(?:getStringByName|getQuantityStringByName|stringResByName|pluralResByName))\s*\(""",
+    )
     private val namedArgRegex = Regex("""^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
     private val directStringLiteralRegex = Regex("""^"((?:[^"\\]|\\.)*)"$""", RegexOption.DOT_MATCHES_ALL)
 
-    private fun extractStringLiterals(expr: String): List<String> {
+    /**
+     * Strips resource-name and English fallback arguments from cross-module
+     * `viewerStringResource` / `viewerPluralStringResource` / `ViewerResourceBridge.get*ByName`
+     * calls while preserving any trailing format arguments so genuine hardcoded English arguments
+     * are still caught.
+     */
+    private fun stripViewerResourceBridgeMetadata(expr: String): String {
+        if (!expr.contains("viewerStringResource") &&
+            !expr.contains("viewerPluralStringResource") &&
+            !expr.contains("ViewerResourceBridge")
+        ) {
+            return expr
+        }
+        val out = StringBuilder(expr.length)
+        var cursor = 0
+        while (cursor < expr.length) {
+            val match = viewerResourceBridgeCallRegex.find(expr, cursor) ?: break
+            val openParen = match.range.last
+            val callToken = expr.substring(match.range.first, openParen).trim()
+            val closeParen = findMatchingParen(expr, openParen)
+            if (closeParen < 0) break
+            out.append(expr, cursor, match.range.first)
+            val argText = expr.substring(openParen + 1, closeParen)
+            val args = splitTopLevelArgs(argText)
+            val metadataCount = when {
+                callToken == "viewerStringResource" -> 2
+                callToken == "viewerPluralStringResource" -> 3
+                callToken.endsWith("stringResByName") -> 2
+                callToken.endsWith("pluralResByName") -> 3
+                callToken.endsWith("getStringByName") -> 3
+                callToken.endsWith("getQuantityStringByName") -> 4
+                else -> 0
+            }
+            val metadataParamNames = setOf("name", "fallbackText", "fallbackOne", "fallbackOther")
+            val retainedArgs = args.mapIndexedNotNull { index, arg ->
+                val named = namedArgRegex.matchEntire(arg)
+                if (named != null) {
+                    if (named.groupValues[1] in metadataParamNames) null else arg
+                } else if (index < metadataCount) {
+                    null
+                } else {
+                    arg
+                }
+            }
+            if (retainedArgs.isNotEmpty()) {
+                out.append(retainedArgs.joinToString(", ") { stripViewerResourceBridgeMetadata(it) })
+            }
+            cursor = closeParen + 1
+        }
+        if (cursor < expr.length) {
+            out.append(expr, cursor, expr.length)
+        }
+        return out.toString()
+    }
+
+    private fun findMatchingParen(src: String, openParenIndex: Int): Int {
+        var i = openParenIndex + 1
+        var depth = 1
+        var inStr = false
+        var inTriple = false
+        while (i < src.length && depth > 0) {
+            val c = src[i]
+            when {
+                inTriple -> {
+                    if (src.startsWith("\"\"\"", i)) {
+                        inTriple = false
+                        i += 3
+                        continue
+                    }
+                }
+
+                inStr -> {
+                    if (c == '\\') {
+                        i += 2
+                        continue
+                    }
+                    if (c == '"') inStr = false
+                }
+
+                src.startsWith("\"\"\"", i) -> {
+                    inTriple = true
+                    i += 3
+                    continue
+                }
+
+                c == '"' -> inStr = true
+
+                c == '(' -> depth++
+
+                c == ')' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+            i++
+        }
+        return -1
+    }
+
+    private fun extractStringLiterals(rawExpr: String): List<String> {
+        val expr = stripViewerResourceBridgeMetadata(rawExpr)
         val literals = mutableListOf<String>()
         var i = 0
         val n = expr.length
@@ -651,14 +758,14 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun composeUiStringLocalizationCoverageMeetsTarget() {
-        val viewerDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer")
-        assertTrue("Viewer directory must exist: ${viewerDir.path}", viewerDir.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val viewerRoots = UiSourceRootManifest.resolveViewerRoots(repoRoot)
+        val uiRoots = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        assertTrue("Manifest viewer roots must not be empty", viewerRoots.isNotEmpty())
+        assertTrue("Manifest UI roots must not be empty", uiRoots.isNotEmpty())
 
-        val ktFiles = viewerDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .toList()
-        assertTrue("Expected Kotlin files under ${viewerDir.path}", ktFiles.size >= 55)
+        val ktFiles = UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, viewerRoots)
+        assertTrue("Expected Kotlin files across manifest viewer roots", ktFiles.size >= 55)
 
         var localizedCount = 0
         var hardcodedEnglishCount = 0
@@ -680,44 +787,45 @@ class UiLocalizationCoverageTest {
             "AssetUploadBulkController.kt",
             "MeshUploadDialog.kt",
         )
-        val uiDirPath = File(viewerDir, "ui").path
+        val uiCanonicalPrefixes = uiRoots.map { it.canonicalPath + File.separator }
 
-        for (file in ktFiles) {
+        for ((repoRelPath, file) in ktFiles) {
             val src = file.readText()
             localizedCount += localizedCallRegex.findAll(src).count()
             for (raw in findNonExemptTextLiterals(src)) {
                 hardcodedEnglishCount++
                 if (offenders.size < 15) {
-                    offenders += "${file.name}: \"$raw\""
+                    offenders += "$repoRelPath: \"$raw\""
                 }
             }
             for (raw in findNonExemptConditionalTextLiterals(src)) {
                 conditionalHardcodedCount++
                 if (conditionalOffenders.size < 15) {
-                    conditionalOffenders += "${file.name}: \"$raw\""
+                    conditionalOffenders += "$repoRelPath: \"$raw\""
                 }
             }
             for (raw in findNonExemptLocalVariableTextLiterals(src)) {
                 localVarHardcodedCount++
                 if (localVarOffenders.size < 15) {
-                    localVarOffenders += "${file.name}: $raw"
+                    localVarOffenders += "$repoRelPath: $raw"
                 }
                 if (file.name in uploadFlowFiles) {
                     uploadFlowLocalVarCount++
-                    uploadFlowLocalVarOffenders += "${file.name}: $raw"
+                    uploadFlowLocalVarOffenders += "$repoRelPath: $raw"
                 }
             }
             for (raw in findRawMappedEnumLabelFormatArgs(src)) {
                 rawMappedEnumLabelCount++
                 if (rawMappedEnumLabelOffenders.size < 15) {
-                    rawMappedEnumLabelOffenders += "${file.name}: $raw"
+                    rawMappedEnumLabelOffenders += "$repoRelPath: $raw"
                 }
             }
-            if (file.path.startsWith(uiDirPath)) {
+            val canonicalPath = file.canonicalPath
+            if (uiCanonicalPrefixes.any { canonicalPath.startsWith(it) }) {
                 for (raw in findHardcodedUiFallbackLiterals(src)) {
                     hardcodedUiFallbackCount++
                     if (hardcodedUiFallbackOffenders.size < 15) {
-                        hardcodedUiFallbackOffenders += "${file.name}: $raw"
+                        hardcodedUiFallbackOffenders += "$repoRelPath: $raw"
                     }
                 }
             }
@@ -953,7 +1061,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryRowsAndControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
-            "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt",
         )) {
             val file = resolveAppFile(surfacePath)
             val src = file.readText()
@@ -1263,13 +1371,11 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun wrapperAccessibilityAndSnackbarHardcodedLiteralsStayWithinRatchet() {
-        val viewerDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer")
-        assertTrue("Viewer directory must exist: ${viewerDir.path}", viewerDir.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val viewerRoots = UiSourceRootManifest.resolveViewerRoots(repoRoot)
+        assertTrue("Manifest viewer roots must not be empty", viewerRoots.isNotEmpty())
 
-        val ktFiles = viewerDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .toList()
+        val ktFiles = UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, viewerRoots)
 
         var totalHardcoded = 0
         val breakdown = linkedMapOf<String, Int>().apply {
@@ -1283,7 +1389,7 @@ class UiLocalizationCoverageTest {
         }
         val sampleOffenders = mutableListOf<String>()
 
-        for (file in ktFiles) {
+        for ((repoRelPath, file) in ktFiles) {
             val src = file.readText()
             val fileHits = findWrapperAndAccessibilityHardcodedLiterals(src)
             for ((category, literals) in fileHits) {
@@ -1291,7 +1397,7 @@ class UiLocalizationCoverageTest {
                     totalHardcoded++
                     breakdown[category] = breakdown.getValue(category) + 1
                     if (sampleOffenders.size < 20) {
-                        sampleOffenders += "${file.name}/$category: $literal"
+                        sampleOffenders += "$repoRelPath/$category: $literal"
                     }
                 }
             }
@@ -4740,16 +4846,13 @@ class UiLocalizationCoverageTest {
         }
     }
 
-    @Test
-    fun viewerUiDoesNotIntroduceHardcodedLocaleUsOutsideDiagnosticBlock() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
-
+    private fun scanLocaleUsViolations(
+        repoRoot: File,
+        roots: List<File>,
+    ): List<String> {
         val localeUsRegex = Regex("""\bLocale\.US\b""")
         val violations = mutableListOf<String>()
-
-        for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
-            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, roots)) {
             file.readLines().forEachIndexed { idx, line ->
                 val lineNumber = idx + 1
                 if (localeUsRegex.containsMatchIn(line)) {
@@ -4757,9 +4860,19 @@ class UiLocalizationCoverageTest {
                 }
             }
         }
+        return violations
+    }
+
+    @Test
+    fun viewerUiDoesNotIntroduceHardcodedLocaleUsOutsideDiagnosticBlock() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
+
+        val violations = scanLocaleUsViolations(repoRoot, uiDirs)
 
         assertTrue(
-            "Found hardcoded Locale.US in viewer/ui. " +
+            "Found hardcoded Locale.US in viewer/ui across manifest modules. " +
                 "Use LocaleFormatters for user-facing text or Locale.ROOT for ASCII protocol/diagnostic formatting. " +
                 "Violations: $violations",
             violations.isEmpty(),
@@ -4768,25 +4881,28 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
 
-        // Strict, minimal allowlist with explicit rationale per file.
+        // Strict, minimal allowlist keyed by repo-relative path with explicit rationale per file.
         // Do NOT add new UI editors here — use LocaleFormatters.formatTrimmedDecimal /
         // LocaleFormatters.parseDecimalFloat / LocaleFormatters.parseDecimalDouble instead.
         val allowlistedFiles = mapOf(
-            "WorldChatBar.kt" to "ASCII slash-command, chat coordinate, and calculator parser/formatter",
-            "ParcelAdminScreen.kt" to "Tracked legacy parcel auto-return hours input parser",
-            "AreaSearchPanel.kt" to "Tracked legacy distance filter input parser",
-            "OfflineLinearArrayDialog.kt" to "Tracked legacy metre input parser",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatSlashCommands.kt" to
+                "ASCII slash-command, chat coordinate, and calculator parser/formatter",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadLogic.kt" to
+                "ASCII Biovision Hierarchy (.bvh) Frame Time header parser",
+            "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineLinearArrayDialog.kt" to
+                "Tracked legacy metre input parser",
         )
         assertNull(
             "QuickPrefsEditMode.kt must remain migrated to LocaleFormatters and never be allowlisted",
-            allowlistedFiles["QuickPrefsEditMode.kt"],
+            allowlistedFiles["app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsEditMode.kt"],
         )
         assertNull(
             "MaterialEditorDialog.kt must remain migrated to LocaleFormatters and never be allowlisted",
-            allowlistedFiles["MaterialEditorDialog.kt"],
+            allowlistedFiles["app/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt"],
         )
         allowlistedFiles.forEach { (file, rationale) ->
             assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
@@ -4799,49 +4915,31 @@ class UiLocalizationCoverageTest {
         val violations = mutableListOf<String>()
         val matchedAllowlistedFiles = mutableSetOf<String>()
 
-        val uiDirs = listOf(
-            uiDir,
-            File("../viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("../feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("../feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("../feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("../feature-social/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("../feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("feature-social/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui"),
-        ).filter { it.isDirectory }.distinctBy { it.canonicalPath }
-
-        for (rootDir in uiDirs) {
-            for (file in rootDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
-                val relative = file.relativeTo(rootDir).path.replace('\\', '/')
-                val codeOnly = readKotlinSourceWithoutComments(file)
-                for ((ruleName, regex) in forbiddenPatterns) {
-                    var match = regex.find(codeOnly)
-                    while (match != null) {
-                        if (allowlistedFiles[relative] != null) {
-                            matchedAllowlistedFiles += relative
-                        } else {
-                            val offset = match.range.first
-                            var lineNumber = 1
-                            for (i in 0 until offset) {
-                                if (codeOnly[i] == '\n') lineNumber++
-                            }
-                            val snippet = match.value.trim().replace('\n', ' ')
-                            violations += "$relative:$lineNumber [$ruleName]: $snippet"
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
+            if (file.name == "LocaleFormatters.kt") continue
+            val codeOnly = readKotlinSourceWithoutComments(file)
+            for ((ruleName, regex) in forbiddenPatterns) {
+                var match = regex.find(codeOnly)
+                while (match != null) {
+                    if (allowlistedFiles[relative] != null) {
+                        matchedAllowlistedFiles += relative
+                    } else {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
                         }
-                        match = match.next()
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
                     }
+                    match = match.next()
                 }
             }
         }
 
         assertTrue(
             "Found unallowlisted Locale.ROOT decimal formatting or raw .toFloatOrNull()/.toDoubleOrNull() " +
-                "in viewer/ui. Use LocaleFormatters.formatTrimmedDecimal and " +
+                "in viewer/ui across manifest modules. Use LocaleFormatters.formatTrimmedDecimal and " +
                 "LocaleFormatters.parseDecimalFloat/parseDecimalDouble with the active Compose locale instead. " +
                 "Violations: $violations",
             violations.isEmpty(),
@@ -4856,13 +4954,10 @@ class UiLocalizationCoverageTest {
 
     private fun readKotlinSourceWithoutComments(file: File): String = stripKotlinCommentsPreservingLines(readUtf8(file))
 
-    @Test
-    fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
-        val scanRoots = listOf(
-            "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
-            "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
-            "viewer-host/viewer" to resolveViewerHostFile("src/main/kotlin/app/linkpoint/viewer"),
-        )
+    private fun scanListSorterViolations(
+        repoRoot: File,
+        roots: List<File>,
+    ): List<String> {
         val forbiddenPatterns = listOf(
             "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
             "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
@@ -4880,33 +4975,37 @@ class UiLocalizationCoverageTest {
         )
         val violations = mutableListOf<String>()
 
-        for ((label, rootDir) in scanRoots) {
-            assertTrue("Directory must exist: ${rootDir.path}", rootDir.isDirectory)
-            val kotlinFiles = rootDir.walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .sortedBy { it.path }
-                .toList()
-            for (file in kotlinFiles) {
-                val relative = "$label/${file.relativeTo(rootDir).path.replace('\\', '/')}"
-                val codeOnly = readKotlinSourceWithoutComments(file)
-                for ((ruleName, regex) in forbiddenPatterns) {
-                    var match = regex.find(codeOnly)
-                    while (match != null) {
-                        val offset = match.range.first
-                        var lineNumber = 1
-                        for (i in 0 until offset) {
-                            if (codeOnly[i] == '\n') lineNumber++
-                        }
-                        val snippet = match.value.trim().replace('\n', ' ')
-                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
-                        match = match.next()
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, roots)) {
+            val codeOnly = readKotlinSourceWithoutComments(file)
+            for ((ruleName, regex) in forbiddenPatterns) {
+                var match = regex.find(codeOnly)
+                while (match != null) {
+                    val offset = match.range.first
+                    var lineNumber = 1
+                    for (i in 0 until offset) {
+                        if (codeOnly[i] == '\n') lineNumber++
                     }
+                    val snippet = match.value.trim().replace('\n', ' ')
+                    violations += "$relative:$lineNumber [$ruleName]: $snippet"
+                    match = match.next()
                 }
             }
         }
+        return violations
+    }
+
+    @Test
+    fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val scanRoots = UiSourceRootManifest.resolveUiDirs(repoRoot) +
+            UiSourceRootManifest.resolveViewerDataDirs(repoRoot) +
+            UiSourceRootManifest.resolveViewerRoots(repoRoot)
+        assertTrue("Manifest scan roots must not be empty", scanRoots.isNotEmpty())
+
+        val violations = scanListSorterViolations(repoRoot, scanRoots)
 
         assertTrue(
-            "Found raw UTF-16 / lowercase list sorters in viewer/ui, viewer/data, or viewer-host/viewer. " +
+            "Found raw UTF-16 / lowercase list sorters across manifest viewer/ui, viewer/data, and viewer roots. " +
                 "Use LocaleFormatters / LocaleCollation (Collator.SECONDARY) instead. " +
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
@@ -5202,11 +5301,12 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val privacyShieldFile = resolveAppFile("../media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
-        val sceneDiagnosticsFile = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
-        val parcelBudgetModelsFile = resolveAppFile("../core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt")
-        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        val privacyShieldFile = File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
+        val sceneDiagnosticsFile = File(repoRoot, "world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        val parcelBudgetModelsFile = File(repoRoot, "core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt")
+        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
         assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
         assertTrue("ParcelBudgetModels.kt must exist: ${parcelBudgetModelsFile.path}", parcelBudgetModelsFile.isFile)
@@ -5218,56 +5318,59 @@ class UiLocalizationCoverageTest {
             "date_time_of_pattern" to Regex("""\bDateTimeFormatter\.ofPattern\b"""),
         )
 
-        // Explicit technical allowlist for ASCII tokens, test tags, ISO codes, hex colors,
-        // MIME/URL matching, slash-command parsing, and CSV filename timestamps.
+        // Explicit technical allowlist keyed by repo-relative path for ASCII tokens, test tags,
+        // ISO codes, hex colors, MIME/URL matching, slash-command parsing, and CSV filename timestamps.
         val technicalAllowlist: Map<String, Set<String>> = mapOf(
-            "core/scene/ParcelBudgetModels.kt" to setOf("locale_root"),
-            "viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
-            "viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
-            "viewer/ui/ChatScreen.kt" to setOf("locale_root"),
-            "viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
-            "viewer/ui/DestinationScreens.kt" to setOf("locale_root", "date_time_of_pattern"),
-            "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
-            "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
-            "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
-            "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
-            "viewer/ui/MaterialEditorDialog.kt" to setOf("locale_root"),
-            "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
-            "viewer/ui/OutfitColorMatcherUi.kt" to setOf("locale_root"),
-            "viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
-            "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
-            "viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
-            "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
-            "viewer/ui/SharedMediaLogicAndProber.kt" to setOf("locale_root"),
-            "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
-            "viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
-            "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
+            "core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt" to setOf("locale_root"),
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt" to setOf("locale_root"),
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt" to setOf("locale_root", "date_time_of_pattern"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt" to setOf("locale_root"),
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitColorMatcherUi.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaLogicAndProber.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
         )
 
         val scanFiles = buildList {
-            for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
-                add("viewer/ui/${file.relativeTo(uiDir).path.replace('\\', '/')}" to file)
-            }
-            add("viewer/PrivacyShield.kt" to privacyShieldFile)
-            add("viewer/world/shared/SharedSceneDiagnostics.kt" to sceneDiagnosticsFile)
-            add("core/scene/ParcelBudgetModels.kt" to parcelBudgetModelsFile)
+            addAll(UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs))
+            add("media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt" to privacyShieldFile)
+            add("world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt" to sceneDiagnosticsFile)
+            add("core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt" to parcelBudgetModelsFile)
         }
 
         val violations = mutableListOf<String>()
+        val matchedAllowlistRules = mutableMapOf<String, MutableSet<String>>()
         for ((relative, file) in scanFiles) {
+            if (file.name == "LocaleFormatters.kt") continue
             val allowedRules = technicalAllowlist[relative].orEmpty()
             val codeOnly = readKotlinSourceWithoutComments(file)
             for ((ruleName, regex) in forbiddenPatterns) {
-                if (ruleName in allowedRules) continue
                 var match = regex.find(codeOnly)
                 while (match != null) {
-                    val offset = match.range.first
-                    var lineNumber = 1
-                    for (i in 0 until offset) {
-                        if (codeOnly[i] == '\n') lineNumber++
+                    if (ruleName in allowedRules) {
+                        matchedAllowlistRules.getOrPut(relative) { mutableSetOf() } += ruleName
+                    } else {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
                     }
-                    val snippet = match.value.trim().replace('\n', ' ')
-                    violations += "$relative:$lineNumber [$ruleName]: $snippet"
                     match = match.next()
                 }
             }
@@ -5278,6 +5381,15 @@ class UiLocalizationCoverageTest {
                 "Route user-facing decimals, currency, timestamps, and case-folding through LocaleFormatters / Locale.getDefault(). " +
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
+        )
+        val staleAllowlistEntries = technicalAllowlist.entries.flatMap { (path, rules) ->
+            val matched = matchedAllowlistRules[path].orEmpty()
+            (rules - matched).map { "$path [$it]" }
+        }.sorted()
+        assertTrue(
+            "Remove stale entries from viewerUiFormattingRoutesThroughLocaleFormattersWithoutUnlocalizedPatterns " +
+                "technicalAllowlist once migrated: $staleAllowlistEntries",
+            staleAllowlistEntries.isEmpty(),
         )
     }
 
@@ -5436,22 +5548,18 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun appKotlinSourcesDoNotUseManualEnglishPluralization() {
-        val kotlinRoot = resolveAppFile("src/main/kotlin")
-        assertTrue("App Kotlin source directory must exist: ${kotlinRoot.path}", kotlinRoot.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val kotlinRoots = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot)
+        assertTrue("Manifest main Kotlin roots must not be empty", kotlinRoots.isNotEmpty())
 
         val violations = mutableListOf<String>()
-        val kotlinFiles = kotlinRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .toList()
-        for (file in kotlinFiles) {
-            val relative = file.relativeTo(kotlinRoot).path.replace('\\', '/')
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, kotlinRoots)) {
             val source = readUtf8(file)
             violations += findManualEnglishPluralViolations(relative, source)
         }
 
         assertTrue(
-            "Found manual English pluralization (`== 1` / `!= 1` string branches) in app/src/main/kotlin. " +
+            "Found manual English pluralization (`== 1` / `!= 1` string branches) across manifest src/main/kotlin roots. " +
                 "Use Android <plurals> resources with UiText.PluralResource, pluralStringResource, or getQuantityString instead.\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -5460,18 +5568,15 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun viewerUiDoesNotAssignHardcodedEnglishStateNotices() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
 
         val stateViolations = mutableListOf<String>()
         val elvisViolations = mutableListOf<String>()
         val rawCoreResultFieldViolations = mutableListOf<String>()
-        val kotlinFiles = uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && !it.name.startsWith("Mcp") }
-            .sortedBy { it.path }
-            .toList()
-        for (file in kotlinFiles) {
-            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
+            if (file.name.startsWith("Mcp")) continue
             val source = readUtf8(file)
             stateViolations += findHardcodedUiStateNoticeViolations(relative, source)
             elvisViolations += findHardcodedElvisFallbackViolations(relative, source)
@@ -5479,13 +5584,13 @@ class UiLocalizationCoverageTest {
         }
 
         assertTrue(
-            "Found hardcoded English UI state/error/status notices in viewer/ui. " +
+            "Found hardcoded English UI state/error/status notices across manifest viewer/ui roots. " +
                 "Move user-facing notices to strings_*.xml and use stringResource / getString / UiText.\n" +
                 stateViolations.joinToString("\n"),
             stateViolations.isEmpty(),
         )
         assertTrue(
-            "Found hardcoded English Elvis fallback literals (`?: \"...\"`) in viewer/ui. " +
+            "Found hardcoded English Elvis fallback literals (`?: \"...\"`) across manifest viewer/ui roots. " +
                 "Move user-facing fallbacks to strings_*.xml and use stringResource / getString / UiText.\n" +
                 elvisViolations.joinToString("\n"),
             elvisViolations.isEmpty(),
@@ -5501,71 +5606,72 @@ class UiLocalizationCoverageTest {
     @Test
     fun voiceAndAudioControllersRespectAppLocaleAndAvoidHardcodedEnglishFallbacks() {
         val localeDefaultRegex = Regex("""\bLocale\.getDefault\s*\(""")
+        val localeUsFormatRegex = Regex("""String\.format\s*\(\s*Locale\.US\b""")
         val fallbackBlockLiteralRegex = Regex("""\.(?:ifBlank|ifEmpty)\s*\{\s*"([^"\n$]+)"\s*\}""")
         val defaultLabelConstRegex = Regex("""\bDEFAULT_[A-Z0-9_]*LABEL\b[^=\n]*=\s*"([^"\n$]+)"""")
-        val scannedDirs = listOf(
-            "viewer/voice" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/voice"),
-            "viewer/audio" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio"),
-        )
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val scannedDirs = UiSourceRootManifest.resolveViewerVoiceDirs(repoRoot) +
+            UiSourceRootManifest.resolveViewerAudioDirs(repoRoot)
+        assertTrue("Manifest viewer/voice and viewer/audio roots must not be empty", scannedDirs.isNotEmpty())
         val localeViolations = mutableListOf<String>()
         val fallbackViolations = mutableListOf<String>()
 
-        for ((prefix, dir) in scannedDirs) {
-            assertTrue("Directory must exist: ${dir.path}", dir.isDirectory)
-            val kotlinFiles = dir.walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .sortedBy { it.path }
-                .toList()
-            for (file in kotlinFiles) {
-                val relative = "$prefix/${file.relativeTo(dir).path.replace('\\', '/')}"
-                val rawSource = readUtf8(file)
-                val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, scannedDirs)) {
+            val rawSource = readUtf8(file)
+            val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
 
-                var localeMatch = localeDefaultRegex.find(codeOnly)
-                while (localeMatch != null) {
+            var localeMatch = localeDefaultRegex.find(codeOnly)
+            while (localeMatch != null) {
+                var lineNumber = 1
+                for (i in 0 until localeMatch.range.first) {
+                    if (codeOnly[i] == '\n') lineNumber++
+                }
+                localeViolations += "$relative:$lineNumber: Locale.getDefault()"
+                localeMatch = localeMatch.next()
+            }
+
+            var localeUsMatch = localeUsFormatRegex.find(codeOnly)
+            while (localeUsMatch != null) {
+                var lineNumber = 1
+                for (i in 0 until localeUsMatch.range.first) {
+                    if (codeOnly[i] == '\n') lineNumber++
+                }
+                localeViolations += "$relative:$lineNumber: String.format(Locale.US, ...)"
+                localeUsMatch = localeUsMatch.next()
+            }
+
+            fallbackViolations += findHardcodedElvisFallbackViolations(relative, rawSource)
+
+            var blockMatch = fallbackBlockLiteralRegex.find(codeOnly)
+            while (blockMatch != null) {
+                val literal = blockMatch.groupValues[1]
+                if (literal.firstOrNull()?.isUpperCase() == true && isNonExemptEnglishLiteral(literal)) {
                     var lineNumber = 1
-                    for (i in 0 until localeMatch.range.first) {
+                    for (i in 0 until blockMatch.range.first) {
                         if (codeOnly[i] == '\n') lineNumber++
                     }
-                    localeViolations += "$relative:$lineNumber: Locale.getDefault()"
-                    localeMatch = localeMatch.next()
+                    fallbackViolations += "$relative:$lineNumber: fallback literal \"$literal\""
                 }
+                blockMatch = blockMatch.next()
+            }
 
-                if (relative != "viewer/audio/SoundRadar.kt") {
-                    fallbackViolations += findHardcodedElvisFallbackViolations(relative, rawSource)
-                }
-
-                var blockMatch = fallbackBlockLiteralRegex.find(codeOnly)
-                while (blockMatch != null) {
-                    val literal = blockMatch.groupValues[1]
-                    if (literal.firstOrNull()?.isUpperCase() == true && isNonExemptEnglishLiteral(literal)) {
-                        var lineNumber = 1
-                        for (i in 0 until blockMatch.range.first) {
-                            if (codeOnly[i] == '\n') lineNumber++
-                        }
-                        fallbackViolations += "$relative:$lineNumber: fallback literal \"$literal\""
+            var constMatch = defaultLabelConstRegex.find(codeOnly)
+            while (constMatch != null) {
+                val literal = constMatch.groupValues[1]
+                if (isNonExemptEnglishLiteral(literal)) {
+                    var lineNumber = 1
+                    for (i in 0 until constMatch.range.first) {
+                        if (codeOnly[i] == '\n') lineNumber++
                     }
-                    blockMatch = blockMatch.next()
+                    fallbackViolations += "$relative:$lineNumber: DEFAULT_*_LABEL = \"$literal\""
                 }
-
-                var constMatch = defaultLabelConstRegex.find(codeOnly)
-                while (constMatch != null) {
-                    val literal = constMatch.groupValues[1]
-                    if (isNonExemptEnglishLiteral(literal)) {
-                        var lineNumber = 1
-                        for (i in 0 until constMatch.range.first) {
-                            if (codeOnly[i] == '\n') lineNumber++
-                        }
-                        fallbackViolations += "$relative:$lineNumber: DEFAULT_*_LABEL = \"$literal\""
-                    }
-                    constMatch = constMatch.next()
-                }
+                constMatch = constMatch.next()
             }
         }
 
         assertTrue(
-            "Found forbidden Locale.getDefault() calls in viewer/voice or viewer/audio. " +
-                "Use AppLocaleController.resolveEffectiveLocale / resolveEffectiveLanguageTag instead.\n" +
+            "Found forbidden Locale.getDefault() or String.format(Locale.US, ...) calls in viewer/voice or viewer/audio. " +
+                "Use AppLocaleController.resolveEffectiveLocale / LocaleFormatters instead.\n" +
                 localeViolations.joinToString("\n"),
             localeViolations.isEmpty(),
         )
@@ -5575,6 +5681,77 @@ class UiLocalizationCoverageTest {
                 fallbackViolations.joinToString("\n"),
             fallbackViolations.isEmpty(),
         )
+    }
+
+    @Test
+    fun multiModuleGuardrailScannersDetectViolationsInExtractedModules() {
+        val tempRoot = Files.createTempDirectory("linkpoint-multimodule-guardrail-").toFile()
+        try {
+            File(tempRoot, "settings.gradle.kts").writeText("// synthetic root\n")
+            val manifestFile = File(tempRoot, UiSourceRootManifest.MANIFEST_REL_PATH)
+            manifestFile.parentFile?.mkdirs()
+            manifestFile.writeText(
+                """
+                {
+                  "schema_version": 1,
+                  "ui_kotlin_source_roots": [
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "media-audio/src/main/kotlin/app/linkpoint/viewer/ui"
+                  ]
+                }
+                """.trimIndent(),
+            )
+            File(tempRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdirs()
+            val buildStudioUiFile = File(
+                tempRoot,
+                "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ExtractedBuildWidget.kt",
+            ).apply {
+                parentFile?.mkdirs()
+                writeText("package app.linkpoint.viewer.ui\nval s = String.format(Locale.US, \"%.1f\", 1.5f)\n")
+            }
+            val viewerDataFile = File(
+                tempRoot,
+                "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/ExtractedSorter.kt",
+            ).apply {
+                parentFile?.mkdirs()
+                writeText("package app.linkpoint.viewer.data\nfun sort(xs: List<String>) = xs.sortedBy { it.lowercase(Locale.ROOT) }\n")
+            }
+            File(tempRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui").mkdirs()
+            File(tempRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/ui").mkdirs()
+            val mediaAudioFile = File(
+                tempRoot,
+                "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/ExtractedTimer.kt",
+            ).apply {
+                parentFile?.mkdirs()
+                writeText("package app.linkpoint.viewer.audio\nval t = String.format(Locale.US, \"%02d:%02d\", 1, 2)\n")
+            }
+
+            val uiViolations = scanLocaleUsViolations(tempRoot, UiSourceRootManifest.resolveUiDirs(tempRoot))
+            assertTrue(
+                "Expected Locale.US violation in extracted feature-build-studio module (got $uiViolations)",
+                uiViolations.any { it.startsWith("feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ExtractedBuildWidget.kt:") },
+            )
+
+            val sorterRoots = UiSourceRootManifest.resolveUiDirs(tempRoot) +
+                UiSourceRootManifest.resolveViewerDataDirs(tempRoot) +
+                UiSourceRootManifest.resolveViewerRoots(tempRoot)
+            val sorterViolations = scanListSorterViolations(tempRoot, sorterRoots)
+            assertTrue(
+                "Expected lowercase(Locale.ROOT) sorter violation in extracted viewer-data module (got $sorterViolations)",
+                sorterViolations.any { it.startsWith("viewer-data/src/main/kotlin/app/linkpoint/viewer/data/ExtractedSorter.kt:") },
+            )
+
+            val audioViolations = scanLocaleUsViolations(tempRoot, UiSourceRootManifest.resolveViewerAudioDirs(tempRoot))
+            assertTrue(
+                "Expected Locale.US violation in extracted media-audio module (got $audioViolations)",
+                audioViolations.any { it.startsWith("media-audio/src/main/kotlin/app/linkpoint/viewer/audio/ExtractedTimer.kt:") },
+            )
+            assertTrue(buildStudioUiFile.isFile && viewerDataFile.isFile && mediaAudioFile.isFile)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 
     @Test
@@ -5638,8 +5815,25 @@ class UiLocalizationCoverageTest {
     }
 
     private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?""")
-    private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
+    private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$(?:[.,0-9]+)?[sdfoxegac]""")
     private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
+    private val arabicNumAtomPattern = """(?:%\d+\$(?:[.,0-9]+)?[sdfoxegac]|\d+(?:\.\d+)?)"""
+    private val arabicStrictNumAtomPattern = """(?:%\d+\$(?:[.,0-9]+)?[dfoxeg]|\d+(?:\.\d+)?)"""
+    private val arabicSpacedSlashRatioRegex = Regex(
+        """(?:L\$\s*)?$arabicNumAtomPattern(?:[a-zA-Z%]{1,3})?(?:\s+/\s+(?:L\$\s*)?$arabicNumAtomPattern(?:[a-zA-Z%]{1,3})?)+|\u2069\s+/\s+\u2066""",
+    )
+    private val arabicMultiplicationDimensionRegex = Regex(
+        """$arabicNumAtomPattern(?:\s*×\s*$arabicNumAtomPattern)+""",
+    )
+    private val arabicNumericRangeRegex = Regex(
+        """$arabicNumAtomPattern(?:%%|[%xم])?(?:\s*–\s*$arabicNumAtomPattern(?:%%|[%xم])?)+|(?<![A-Za-z0-9_])(?:$arabicNumAtomPattern(?:-$arabicNumAtomPattern)+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![A-Za-z0-9_])""",
+    )
+    private val arabicSlashCommandRegex = Regex(
+        """(?<![A-Za-z0-9_/:$)\u0600-\u06FF])/(?:[A-Za-z][A-Za-z0-9_-]*|%\d+\$[sdfoxegac])""",
+    )
+    private val arabicCoordinateTupleRegex = Regex(
+        """\(\s*$arabicNumAtomPattern(?:\s*,\s*$arabicNumAtomPattern){1,3}\s*\)|\(\s*$arabicNumAtomPattern(?:\s*،\s*$arabicNumAtomPattern){2,3}\s*\)|\(\s*$arabicStrictNumAtomPattern\s*،\s*$arabicStrictNumAtomPattern\s*\)""",
+    )
 
     private fun isRangeEnclosedInLriPdi(text: String, range: IntRange): Boolean {
         var depth = 0
@@ -5659,6 +5853,44 @@ class UiLocalizationCoverageTest {
         return openAtStart && depth == 0
     }
 
+    private fun hasBalancedLriPdi(text: String): Boolean {
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '\u2066' -> depth++
+
+                '\u2069' -> {
+                    depth--
+                    if (depth < 0) return false
+                }
+            }
+        }
+        return depth == 0
+    }
+
+    private fun reorderRtlVisually(text: String): String {
+        val bidi = Bidi(text, Bidi.DIRECTION_RIGHT_TO_LEFT)
+        val runCount = bidi.runCount
+        val levels = ByteArray(runCount)
+        val runs = Array(runCount) { "" }
+        val indices = Array(runCount) { it }
+        for (i in 0 until runCount) {
+            levels[i] = bidi.getRunLevel(i).toByte()
+            runs[i] = text.substring(bidi.getRunStart(i), bidi.getRunLimit(i))
+        }
+        Bidi.reorderVisually(levels, 0, indices, 0, runCount)
+        return buildString {
+            for (idx in indices) {
+                val run = runs[idx]
+                if ((levels[idx].toInt() and 1) == 1) {
+                    append(run.reversed())
+                } else {
+                    append(run)
+                }
+            }
+        }
+    }
+
     internal fun findArabicRtlBidiViolations(
         fileName: String,
         localizedStrings: Map<String, String>,
@@ -5669,6 +5901,9 @@ class UiLocalizationCoverageTest {
         fun inspect(resourceLabel: String, text: String) {
             if ("->" in text || "→" in text) {
                 violations += "values-ar/$fileName:$resourceLabel [unflipped_rtl_arrow] (\"$text\")"
+            }
+            if (!hasBalancedLriPdi(text)) {
+                violations += "values-ar/$fileName:$resourceLabel [unbalanced_rtl_bidi_isolate] (\"$text\")"
             }
             for (match in generateSequence(arabicCurrencyTokenRegex.find(text)) { it.next() }) {
                 if (!isRangeEnclosedInLriPdi(text, match.range)) {
@@ -5683,6 +5918,31 @@ class UiLocalizationCoverageTest {
             for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
                 if (!isRangeEnclosedInLriPdi(text, match.range)) {
                     violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicSpacedSlashRatioRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_ratio:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicMultiplicationDimensionRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_dimension:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicNumericRangeRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_range:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicSlashCommandRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_slash_command:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicCoordinateTupleRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_coordinate_tuple:${match.value}] (\"$text\")"
                 }
             }
         }
@@ -5707,6 +5967,8 @@ class UiLocalizationCoverageTest {
         val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
         val factory = DocumentBuilderFactory.newInstance()
         val violations = mutableListOf<String>()
+        val allArabicStrings = linkedMapOf<String, String>()
+        val allArabicPlurals = linkedMapOf<String, Map<String, String>>()
 
         for (fileName in xmlFiles) {
             val arFile = File(arDir, fileName)
@@ -5732,6 +5994,8 @@ class UiLocalizationCoverageTest {
                     }
                 }
             }
+            allArabicStrings.putAll(strings)
+            allArabicPlurals.putAll(plurals)
             violations += findArabicRtlBidiViolations(fileName, strings, plurals)
         }
 
@@ -5741,32 +6005,121 @@ class UiLocalizationCoverageTest {
             violations.isEmpty(),
         )
 
+        // Verify java.text.Bidi in DIRECTION_RIGHT_TO_LEFT mode preserves LTR visual token order
+        // on representative values-ar entries across ratios, dimensions, ranges, dates, commands, and tuples.
+        val bidiChecks = listOf(
+            "conflict_resolver_cap_ready_subtitle" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("conflict_resolver_cap_ready_subtitle"), 12, 38, "Hat"),
+                "12 / 38",
+            ),
+            "contact_sheet_grid_3x2" to Pair(
+                allArabicStrings.getValue("contact_sheet_grid_3x2"),
+                "3×2",
+            ),
+            "outfits_attachment_budget_count[other]" to Pair(
+                String.format(
+                    Locale.ROOT,
+                    allArabicPlurals.getValue("outfits_attachment_budget_count").getValue("other"),
+                    12,
+                    38,
+                ),
+                "12 / 38",
+            ),
+            "outfits_slot_occupied_count" to Pair(
+                String.format(
+                    Locale.ROOT,
+                    allArabicStrings.getValue("outfits_slot_occupied_count"),
+                    2,
+                    5,
+                ),
+                "2 / 5",
+            ),
+            "settings_graphics_progressive_draw_distance_interval_summary" to Pair(
+                allArabicStrings.getValue("settings_graphics_progressive_draw_distance_interval_summary"),
+                "5–30",
+            ),
+            "settings_parcel_admin_landing_coords" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("settings_parcel_admin_landing_coords"), "128", "64", "25"),
+                "(128, 64, 25)",
+            ),
+            "commerce_texture_dimensions_format" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("commerce_texture_dimensions_format"), 1024, 512, "1.5 MB"),
+                "1024 × 512",
+            ),
+            "world_script_debug_coords" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("world_script_debug_coords"), 128, 64, 25),
+                "(128, 64, 25)",
+            ),
+            "social_calendar_error_start_format" to Pair(
+                allArabicStrings.getValue("social_calendar_error_start_format"),
+                "2026-11-05 19:30",
+            ),
+            "world_chat_error_usage_rezplat" to Pair(
+                String.format(Locale.ROOT, allArabicStrings.getValue("world_chat_error_usage_rezplat"), "/"),
+                "/rezplat [0.01-64]",
+            ),
+        )
+        for ((key, formattedAndExpected) in bidiChecks) {
+            val (formatted, expectedVisualToken) = formattedAndExpected
+            val visual = reorderRtlVisually(formatted)
+            assertTrue(
+                "Expected $key to preserve LTR token \"$expectedVisualToken\" in RTL BiDi visual order, got \"$visual\"",
+                expectedVisualToken in visual,
+            )
+        }
+
         // Verify the detector catches every violation class and accepts isolated RTL strings.
         val syntheticBad = findArabicRtlBidiViolations(
             fileName = "strings_synthetic.xml",
             localizedStrings = mapOf(
                 "ascii_arrow" to "ترجمة تلقائية: %1\$s -> %2\$s",
                 "unicode_arrow" to "ترجمة تلقائية → %1\$s",
+                "unbalanced_lri" to "\u2066+2.00 m",
                 "unisolated_linden" to "الرسوم: L\$%1\$d",
                 "unisolated_bare_linden" to "دفع L\$",
                 "unisolated_signed_linden" to "تم بلوغ الحد اليومي (+L\$ %1\$d إضافي)",
                 "unisolated_signed_placeholder" to "أعلى (+%1\$dم)",
                 "unisolated_signed_digit" to "تمديد +45 ثانية",
                 "unisolated_latin_signed_digit" to "+2.00 m",
+                "unisolated_ratio" to "لديك الآن %1\$d / %2\$d ملحقًا",
+                "unisolated_split_currency_ratio" to "إنفاق اليوم: \u2066L\$ %1\$d\u2069 / \u2066L\$ %2\$d\u2069",
+                "unisolated_dimension_literal" to "عرض 3×2",
+                "unisolated_dimension_placeholder" to "%1\$d × %2\$d بكسل",
+                "unisolated_endash_range" to "الوقت (5–30 ثانية)",
+                "unisolated_hyphen_date" to "استخدم التنسيق 2026-11-05 19:30.",
+                "unisolated_hyphen_uuid" to "مثال: 00000000-0000-0000-0000-000000000000.",
+                "unisolated_slash_command" to "الاستخدام: /follow <اسم المقيم>",
+                "unisolated_slash_placeholder" to "أنت ← /%1\$d",
+                "unisolated_coord_tuple" to "نقطة الهبوط: (%1\$s, %2\$s, %3\$s)",
+                "unisolated_arabic_comma_tuple" to "الكاميرا (%1\$d، %2\$d، %3\$d)",
             ),
             localizedPlurals = mapOf(
                 "unisolated_plural" to mapOf("other" to "المطلوب L\$%1\$d"),
+                "unisolated_ratio_plural" to mapOf("other" to "%1\$d / %2\$d ملحق"),
             ),
         )
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "ascii_arrow" in it })
         assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "unicode_arrow" in it })
+        assertTrue(syntheticBad.any { "[unbalanced_rtl_bidi_isolate]" in it && "unbalanced_lri" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$]" in it && "unisolated_bare_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:+L\$ %1\$d]" in it && "unisolated_signed_linden" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+%1\$d]" in it && "unisolated_signed_placeholder" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+45]" in it && "unisolated_signed_digit" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+2.00]" in it && "unisolated_latin_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_ratio:%1\$d / %2\$d]" in it && "unisolated_ratio" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_ratio:" in it && "unisolated_split_currency_ratio" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_dimension:3×2]" in it && "unisolated_dimension_literal" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_dimension:%1\$d × %2\$d]" in it && "unisolated_dimension_placeholder" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_range:5–30]" in it && "unisolated_endash_range" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_range:2026-11-05]" in it && "unisolated_hyphen_date" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_range:00000000-0000-0000-0000-000000000000]" in it && "unisolated_hyphen_uuid" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_slash_command:/follow]" in it && "unisolated_slash_command" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_slash_command:/%1\$d]" in it && "unisolated_slash_placeholder" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_coordinate_tuple:(%1\$s, %2\$s, %3\$s)]" in it && "unisolated_coord_tuple" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_coordinate_tuple:(%1\$d، %2\$d، %3\$d)]" in it && "unisolated_arabic_comma_tuple" in it })
         assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_plural[other]" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_ratio:%1\$d / %2\$d]" in it && "unisolated_ratio_plural[other]" in it })
 
         val syntheticGood = findArabicRtlBidiViolations(
             fileName = "strings_synthetic.xml",
@@ -5778,9 +6131,23 @@ class UiLocalizationCoverageTest {
                 "isolated_signed_placeholder" to "أعلى (\u2066+%1\$d\u2069م)",
                 "isolated_signed_digit" to "تمديد \u2066+45\u2069 ثانية",
                 "isolated_latin_signed_digit" to "\u2066+2.00 m\u2069",
+                "isolated_ratio" to "لديك الآن \u2066%1\$d / %2\$d\u2069 ملحقًا",
+                "isolated_currency_ratio" to "إنفاق اليوم: \u2066L\$ %1\$d / L\$ %2\$d\u2069",
+                "isolated_dimension" to "عرض \u20663×2\u2069 و\u2066%1\$d × %2\$d\u2069 بكسل",
+                "isolated_range" to "الوقت (\u20665–30\u2069 ثانية)",
+                "isolated_date" to "استخدم التنسيق \u20662026-11-05 19:30\u2069.",
+                "isolated_uuid" to "مثال: \u206600000000-0000-0000-0000-000000000000\u2069.",
+                "isolated_slash_command" to "الاستخدام: \u2066/follow\u2069 <اسم المقيم>",
+                "isolated_slash_placeholder" to "أنت ← \u2066/%1\$d\u2069",
+                "isolated_coord_tuple" to "نقطة الهبوط: \u2066(%1\$s, %2\$s, %3\$s)\u2069",
+                "isolated_arabic_comma_tuple" to "الكاميرا \u2066(%1\$d، %2\$d، %3\$d)\u2069",
+                "prose_hyphenation" to "منخفض-متوسط · Wi-Fi · Z-Up · الاسم (أ–ي)",
+                "prose_parenthetical" to "بعض الأصول مفقودة (%1\$s، %2\$s)",
+                "unspaced_ratio" to "إعدادات محفوظة (%1\$d/%2\$d)",
             ),
             localizedPlurals = mapOf(
                 "isolated_plural" to mapOf("other" to "المطلوب \u2066L\$%1\$d\u2069"),
+                "isolated_ratio_plural" to mapOf("other" to "\u2066%1\$d / %2\$d\u2069 ملحق"),
             ),
         )
         assertEquals(emptyList<String>(), syntheticGood)
@@ -7221,37 +7588,34 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun viewerUiDoesNotCallAttachmentPointsNameOfOrRenderRawBomChannelLabels() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
 
         val attachmentNameOfRegex = Regex("""\bAttachmentPoints\s*(?:\.|::)\s*nameOf\b""")
         val rawBomChannelLabelRegex = Regex("""\b(?:diag\.spec|it\.spec|channelSpec)\s*\??\.\s*(?:label|shortLabel)\b""")
         val violations = mutableListOf<String>()
 
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val rel = file.relativeTo(uiDir).invariantSeparatorsPath
-                val content = readUtf8(file)
-                content.lineSequence().forEachIndexed { idx, line ->
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                    if (attachmentNameOfRegex.find(line) != null) {
-                        violations += "$rel:${idx + 1}: direct AttachmentPoints.nameOf call ($trimmed)"
-                    }
-                    if (rel != "LocalizedCoreEnums.kt" && rawBomChannelLabelRegex.find(line) != null) {
-                        val isTechnicalSketchpadFilename =
-                            rel == "BomLayerManagerTab.kt" && trimmed.startsWith("displayName = \"bom_")
-                        if (!isTechnicalSketchpadFilename) {
-                            violations += "$rel:${idx + 1}: raw BomChannelSpec label/shortLabel usage ($trimmed)"
-                        }
+        for ((rel, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
+            val content = readUtf8(file)
+            content.lineSequence().forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                if (attachmentNameOfRegex.find(line) != null) {
+                    violations += "$rel:${idx + 1}: direct AttachmentPoints.nameOf call ($trimmed)"
+                }
+                if (file.name != "LocalizedCoreEnums.kt" && rawBomChannelLabelRegex.find(line) != null) {
+                    val isTechnicalSketchpadFilename =
+                        file.name == "BomLayerManagerTab.kt" && trimmed.startsWith("displayName = \"bom_")
+                    if (!isTechnicalSketchpadFilename) {
+                        violations += "$rel:${idx + 1}: raw BomChannelSpec label/shortLabel usage ($trimmed)"
                     }
                 }
             }
+        }
 
         assertEquals(
-            "viewer/ui/ must use LocalizedCoreEnums mappers instead of AttachmentPoints.nameOf or raw BomChannelSpec labels",
+            "viewer/ui/ across manifest modules must use LocalizedCoreEnums mappers instead of AttachmentPoints.nameOf or raw BomChannelSpec labels",
             emptyList<String>(),
             violations,
         )

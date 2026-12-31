@@ -77,7 +77,7 @@ class CloudMaterialTest {
         assertTrue("scale about 0.5 by cloud_scale", src.contains("uv1 = (uv1 - 0.5) / max(materialParams.uCloudScale, 0.05) + 0.5;"))
         assertTrue(
             "self-shadow offset from the light direction",
-            src.contains("vec2 uv2 = uv1 + vec2(materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;"),
+            src.contains("vec2 uv2 = uv1 + vec2(-materialParams.uLightNorm.x, materialParams.uLightNorm.y) * 0.0125;"),
         )
         assertTrue("small layer at 16x", src.contains("vec2 uv3 = uv1 * 16.0;"))
         assertTrue("small self-shadow layer at 16x", src.contains("vec2 uv4 = uv2 * 16.0;"))
@@ -276,6 +276,10 @@ class CloudMaterialTest {
             src.contains("cirrusUv += materialParams.uCloudPosDensity1.xy * 0.35 + materialParams.uCloudPosDensity2.xy * 0.15;"),
         )
         assertTrue("cirrus-aware early discard", src.contains("else if (alpha1 <= 0.001 && cirrusAlpha <= 0.001)"))
+        assertTrue(
+            "volumetric sun-direction step negates horizontal X to match flipped uv1.x",
+            src.contains("highp vec2 sunStep = vec2(-materialParams.uLightNorm.x, materialParams.uLightNorm.y);"),
+        )
         assertTrue("3-tap sun-direction march tap1", src.contains("cloudNoise(uv1 + sunStep * 0.0125).x"))
         assertTrue("3-tap sun-direction march tap2", src.contains("cloudNoise(uv1 + sunStep * 0.0300).x"))
         assertTrue("3-tap sun-direction march tap3", src.contains("cloudNoise(uv1 + sunStep * 0.0600).x"))

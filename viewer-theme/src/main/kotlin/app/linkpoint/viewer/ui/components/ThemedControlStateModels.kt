@@ -30,6 +30,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 /**
@@ -810,6 +811,20 @@ fun Modifier.retroBevelChrome(
     )
 }
 
+fun Modifier.retroBevelChrome(
+    tokens: RetroControlBevelTokens,
+    polarity: RetroBevelPolarity = RetroBevelPolarity.RAISED,
+    compact: Boolean = false,
+): Modifier {
+    if (!tokens.enabled) return this
+    val sunken = polarity == RetroBevelPolarity.SUNKEN || polarity == RetroBevelPolarity.PRESSED
+    return bevel3DFrame(
+        sunken = sunken,
+        doubleBevel = tokens.doubleBevel,
+        strokeWidth = if (compact) tokens.compactThickness else tokens.thickness,
+    )
+}
+
 @Immutable
 data class ThemedTabRowStyle(
     val containerColor: Color,
@@ -827,6 +842,7 @@ fun resolveThemedTabRowStyle(
     inFrostedHost: Boolean = false,
     glassEnabled: Boolean = true,
     colorScheme: ColorScheme? = null,
+    inAeroGlossHost: Boolean = false,
 ): ThemedTabRowStyle {
     val showIndicator = !look.usesRetroBevelChrome() &&
         !look.usesSkeuomorphTactileBevel() &&
@@ -876,6 +892,40 @@ fun resolveThemedTabRowStyle(
     }
     if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
         val glossHighlight = look.specularHighlight
+        if (inAeroGlossHost) {
+            val insetContainerColor = colorScheme?.let {
+                resolveFrostedInsetContainerColor(colorScheme = it, isLight = look.isLight)
+            } ?: containerColor.copy(alpha = if (look.isLight) 0.20f else 0.18f)
+            val hostBaseSurface = colorScheme?.surfaceContainerHigh ?: containerColor
+            val hostGlossed = ColorContrast.aeroGlossCompositedSurface(
+                base = hostBaseSurface,
+                highlight = glossHighlight,
+            )
+            val insetOverBase = ColorContrast.compositeOver(insetContainerColor, hostBaseSurface.copy(alpha = 1f))
+            val insetOverGlossed = ColorContrast.compositeOver(insetContainerColor, hostGlossed)
+            val nestedEnvelope = listOf(hostBaseSurface.copy(alpha = 1f), hostGlossed, insetOverBase, insetOverGlossed)
+            return ThemedTabRowStyle(
+                containerColor = insetContainerColor,
+                contentColor = ColorContrast.ensureMinContrastAgainstAll(
+                    fg = look.textButtonContent,
+                    backgrounds = nestedEnvelope,
+                    minRatio = look.textFloor,
+                ),
+                unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
+                    fg = look.segInactiveContent,
+                    backgrounds = nestedEnvelope,
+                    minRatio = look.textFloor,
+                ),
+                dividerColor = ColorContrast.ensureMinContrastAgainstAll(
+                    fg = dividerStyle.color,
+                    backgrounds = nestedEnvelope,
+                    minRatio = look.chromeFloor,
+                ),
+                dividerThickness = dividerStyle.thickness,
+                indicatorShape = look.navIndicatorShape,
+                showIndicator = showIndicator,
+            )
+        }
         val glossedContainer = ColorContrast.aeroGlossCompositedSurface(
             base = containerColor,
             highlight = glossHighlight,
@@ -1234,10 +1284,14 @@ fun resolveThemedSurfaceContainerColor(
         isNeutralSurfaceRoleColor(containerColor, colorScheme) &&
         !isSemanticContainerRoleColor(containerColor, colorScheme)
     ) {
-        if (
-            (look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET) &&
-            defaultContainer == Color.Transparent
-        ) {
+        val isEligibleRuleOrQuietRole = when (look.look.card) {
+            CardStyle.RULE -> role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE
+            CardStyle.QUIET -> role == ThemedSurfaceRole.CARD
+            else -> false
+        }
+        val isRuleOrQuietDefaultContainer = defaultContainer == Color.Transparent ||
+            (look.highContrast && defaultContainer == colorScheme.surface.copy(alpha = 1f))
+        if (isEligibleRuleOrQuietRole && isRuleOrQuietDefaultContainer) {
             return defaultContainer
         }
         if (look.look.card == CardStyle.TONAL && !look.highContrast) {
@@ -1255,6 +1309,24 @@ fun resolveThemedSurfaceContainerColor(
                 return defaultContainer
             }
         }
+    }
+    if (
+        look.chromeProfile == ChromeProfile.BRUTALIST &&
+        containerColor != Color.Transparent &&
+        containerColor != Color.Unspecified &&
+        containerColor.alpha > 0f &&
+        containerColor.alpha < 1f
+    ) {
+        val opaqueBackdrop = if (
+            defaultContainer != Color.Transparent &&
+            defaultContainer != Color.Unspecified &&
+            defaultContainer.alpha > 0f
+        ) {
+            defaultContainer.copy(alpha = 1f)
+        } else {
+            colorScheme.surface.copy(alpha = 1f)
+        }
+        return ColorContrast.compositeOver(containerColor, opaqueBackdrop).copy(alpha = 1f)
     }
     return containerColor
 }
@@ -1406,6 +1478,7 @@ fun resolveThemedCardSurfacePolicy(
     shadowElevation: Dp? = null,
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
+    inAeroGlossHost: Boolean = false,
     allowNeutralCardFillNormalization: Boolean = true,
     parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
 ): ThemedCardSurfacePolicy {
@@ -1474,6 +1547,7 @@ fun resolveThemedCardSurfacePolicy(
             useShaderBackdrop = false,
         ),
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
         isSharpBevel = LookResolver.isSharpBevel(look),
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,
@@ -1515,6 +1589,7 @@ fun resolveThemedSurfacePolicy(
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
+    inAeroGlossHost: Boolean = false,
     allowNeutralCardFillNormalization: Boolean = true,
     parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
     allowTacticalFrame: Boolean = true,
@@ -1595,6 +1670,7 @@ fun resolveThemedSurfacePolicy(
         shadowElevation = resolvedShadowElevation,
         minBackdropAlpha = 0.7f,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
         isSharpBevel = LookResolver.isSharpBevel(look),
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,

@@ -58,9 +58,9 @@
     <string name="commerce_group_accounting_tab_planning">التخطيط</string>
     <string name="commerce_group_accounting_tab_sales">المبيعات</string>
     <string name="contact_sheet_empty_slot">فارغ</string>
-    <string name="contact_sheet_grid_2x2">شبكة 2×2</string>
-    <string name="contact_sheet_grid_3x2">عرض 3×2</string>
-    <string name="contact_sheet_grid_4x2">دوران 360° (4×2)</string>
+    <string name="contact_sheet_grid_2x2">شبكة &#x2066;2×2&#x2069;</string>
+    <string name="contact_sheet_grid_3x2">عرض &#x2066;3×2&#x2069;</string>
+    <string name="contact_sheet_grid_4x2">دوران 360° (&#x2066;4×2&#x2069;)</string>
     <string name="contact_sheet_retake_angle">إعادة التقاط الزاوية</string>
     <string name="contact_sheet_retaking_angle">جارٍ إعادة الالتقاط…</string>
     <string name="contact_sheet_swap_angle">تبديل</string>
@@ -452,7 +452,7 @@
     <string name="roleplay_persona_cancel_action">إلغاء</string>
     <string name="roleplay_persona_chip_ao">مجموعة AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">الزي: %1$s</string>
-    <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_chip_titler_range">&#x2066;/%1$d&#x2069; · %2$s</string>
     <string name="roleplay_persona_clear_selection_cd">مسح تحديد %1$s</string>
     <string name="roleplay_persona_confirm_delete_active_message">حذف الشخصية النشطة \"%1$s\" نهائياً؟ سيتم مسح شخصيتك النشطة.</string>
     <string name="roleplay_persona_confirm_delete_message">حذف الشخصية \"%1$s\" نهائياً؟</string>
@@ -960,7 +960,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d ألف ARC</string>
     <string name="venue_profile_complexity_unlimited">غير محدود</string>
     <string name="venue_profile_delete_cd">حذف ملف المكان</string>
-    <string name="venue_profile_device_caps_note">تبقى حدود البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
+    <string name="venue_profile_device_caps_note">تبقى حدود فئة العتاد أو البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
     <string name="venue_profile_graphics_custom">مخصص</string>
     <string name="venue_profile_graphics_value">%1$s · رسم %2$d م</string>
     <string name="venue_profile_media_voice_value">%1$s · الصوت: %2$s</string>

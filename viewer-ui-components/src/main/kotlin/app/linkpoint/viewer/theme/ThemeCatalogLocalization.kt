@@ -10,7 +10,7 @@ import app.linkpoint.viewer.uicomponents.R as UiComponentsR
  * Resolves a localized Android string resource for canonical theme catalog metadata when available.
  *
  * Canonical English fields on [LayoutPack], [PaletteDef], and [FeaturedDesignCombo] remain intact
- * so design-token parity checks, serialization, and custom user themes continue to work unchanged.
+ * so serialization and custom user themes continue to work unchanged.
  */
 @StringRes
 fun LayoutPack.localizedNameResOrNull(): Int? = when (key) {

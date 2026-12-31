@@ -107,8 +107,9 @@ object BulkUploadRunner {
                             // Only a quote in the confirmed batch authorizes sending asset bytes.
                             val approvedQuote = initialQuotes[item.id]
                             if (approvedQuote == null) {
+                                val missingReason = if (item.quote == null) missingQuoteMessage else quoteChangedMessage
                                 mutex.withLock {
-                                    failedByIndex[index] = item.id to quoteChangedMessage
+                                    failedByIndex[index] = item.id to missingReason
                                     failedCount++
                                     completedCount++
                                     onItemUpdated(
@@ -116,7 +117,7 @@ object BulkUploadRunner {
                                         BulkUploadItemStatus.FAILED,
                                         null,
                                         null,
-                                        quoteChangedMessage,
+                                        missingReason,
                                     )
                                     onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
                                 }

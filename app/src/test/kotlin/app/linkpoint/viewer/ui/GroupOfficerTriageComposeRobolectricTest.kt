@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +24,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.group.GroupMemberInactivityFilter
 import app.linkpoint.core.group.GroupMemberSortMode
+import app.linkpoint.core.inventory.NotecardEmbedBlockedReason
 import app.linkpoint.core.model.GroupBanEntry
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
@@ -30,17 +32,21 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.GroupNoticeTemplate
 import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeFailureCode
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class GroupOfficerTriageComposeRobolectricTest {
@@ -539,6 +545,87 @@ class GroupOfficerTriageComposeRobolectricTest {
             .onNodeWithText(headingText)
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test
+    fun scheduledNoticesQueueCardRendersLocalizedFailureCodeAndGenericFallbackForLegacyEntries() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val typedFailedNotice = ScheduledGroupNotice(
+            id = "sched-failed-typed",
+            accountScope = "acc",
+            groupId = UUID.randomUUID().toString(),
+            groupName = "Builders Guild",
+            subject = "Typed Failure Notice",
+            body = "Body",
+            scheduledAtMs = System.currentTimeMillis() - 60_000L,
+            createdAtMs = System.currentTimeMillis() - 120_000L,
+            status = ScheduledNoticeStatus.FAILED,
+            lastError = "RAW_DIAGNOSTIC_DO_NOT_SHOW",
+            lastErrorCode = ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM,
+        )
+        val legacyFailedNotice = ScheduledGroupNotice(
+            id = "sched-failed-legacy",
+            accountScope = "acc",
+            groupId = UUID.randomUUID().toString(),
+            groupName = "Builders Guild",
+            subject = "Legacy Failure Notice",
+            body = "Body",
+            scheduledAtMs = System.currentTimeMillis() - 60_000L,
+            createdAtMs = System.currentTimeMillis() - 120_000L,
+            status = ScheduledNoticeStatus.FAILED,
+            lastError = "LEGACY_RAW_ENGLISH_ERROR",
+            lastErrorCode = null,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScheduledNoticesQueueCard(
+                    scheduledNotices = listOf(typedFailedNotice, legacyFailedNotice),
+                    isConnected = true,
+                    onSendNow = {},
+                    onCancelNotice = {},
+                )
+            }
+        }
+
+        val expectedTypedStatus = app.getString(
+            FeatureSocialR.string.group_scheduled_notice_status_failed_detail,
+            app.getString(R.string.group_notice_attachment_blocked_library_item),
+        )
+        val expectedGenericStatus = app.getString(R.string.group_scheduled_notice_status_failed)
+
+        val _ = composeRule.onNodeWithText(expectedTypedStatus).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(expectedGenericStatus).assertIsDisplayed()
+        composeRule.onNodeWithText("RAW_DIAGNOSTIC_DO_NOT_SHOW", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("LEGACY_RAW_ENGLISH_ERROR", substring = true).assertDoesNotExist()
+
+        // Verify all typed error enums resolve to localized non-English text in German locale.
+        val germanConfig = Configuration(app.resources.configuration).apply {
+            setLocale(Locale.GERMAN)
+        }
+        val germanContext = app.createConfigurationContext(germanConfig)
+
+        for (code in ScheduledNoticeFailureCode.entries) {
+            val en = app.getString(code.messageResId())
+            val de = germanContext.getString(code.messageResId())
+            assertTrue("Expected non-blank English text for $code", en.isNotBlank())
+            assertTrue("Expected non-blank German text for $code", de.isNotBlank())
+            assertNotEquals("Expected localized German text for $code", en, de)
+        }
+        for (reason in GroupNoticeAttachmentBlockedReason.entries) {
+            val en = app.getString(reason.messageResId)
+            val de = germanContext.getString(reason.messageResId)
+            assertTrue("Expected non-blank English text for $reason", en.isNotBlank())
+            assertTrue("Expected non-blank German text for $reason", de.isNotBlank())
+            assertNotEquals("Expected localized German text for $reason", en, de)
+        }
+        for (reason in NotecardEmbedBlockedReason.entries) {
+            val en = app.getString(reason.messageResId())
+            val de = germanContext.getString(reason.messageResId())
+            assertTrue("Expected non-blank English text for $reason", en.isNotBlank())
+            assertTrue("Expected non-blank German text for $reason", de.isNotBlank())
+            assertNotEquals("Expected localized German text for $reason", en, de)
+        }
     }
 
     private fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {

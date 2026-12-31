@@ -3440,19 +3440,19 @@ class BrutalistLayoutContractRobolectricTest {
             )
         }
 
-        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.POLISHED, LayoutPacks.METRO)) {
+        for (pack in listOf(LayoutPacks.STARGATE, LayoutPacks.METRO)) {
             val cs = buildLinkpointColorScheme(firstPalette, pack)
             val extra = buildLinkpointExtraColors(firstPalette, pack)
             val look = LookResolver.resolve(pack, cs, extra)
             val colors = resolveRadialPieSliceColors(cs, extra, look, glassEnabled = true)
             assertEquals(
-                "${pack.key} must preserve 0.28f activeStroke",
-                cs.onPrimaryContainer.copy(alpha = 0.28f),
+                "${pack.key} must route activeStroke through hudOverlayBorderColor",
+                cs.hudOverlayBorderColor(look, cs.onPrimaryContainer, look.hudOverlayBorderAlpha, colors.activeFill, true),
                 colors.activeStroke,
             )
             assertEquals(
-                "${pack.key} must preserve 0.16f inactiveStroke",
-                cs.onSurface.copy(alpha = 0.16f),
+                "${pack.key} must route inactiveStroke through hudOverlayBorderColor",
+                cs.hudOverlayBorderColor(look, cs.outlineVariant, look.hudOverlayBorderAlpha, colors.inactiveFill, true),
                 colors.inactiveStroke,
             )
         }
@@ -3683,6 +3683,133 @@ class BrutalistLayoutContractRobolectricTest {
                 "${palette.key}: High-contrast Brutalist SUBTLE divider must meet 4.5:1 contrast, got $hcContrast",
                 hcContrast >= 4.5 - 0.01,
             )
+        }
+    }
+
+    @Test
+    fun brutalistPureColorResolversEmitOpaqueFillsAndBordersWithWcagContrast() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, brutalistPack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, brutalistPack, cs, highContrast = false)
+            val look = LookResolver.resolve(brutalistPack, cs, extra, highContrast = false)
+
+            // 1. resolveTeleportMilestoneColors: opaque when reached in Brutalist, Transparent when pending
+            val reachedMilestone = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                reached = true,
+                isFailed = false,
+                surface = cs.surface,
+                surfaceVariant = cs.surfaceVariant,
+                onSurface = cs.onSurface,
+                onSurfaceVariant = cs.onSurfaceVariant,
+                primary = cs.primary,
+                error = cs.error,
+                outlineVariant = cs.outlineVariant,
+                brutalist = true,
+            )
+            assertEquals("${palette.key}: Brutalist reached milestone must be opaque", 1f, reachedMilestone.itemBackground.alpha, 0.0001f)
+            assertEquals("${palette.key}: Brutalist reached milestone border must be opaque", 1f, reachedMilestone.borderColor.alpha, 0.0001f)
+            assertTrue(
+                "${palette.key}: Brutalist reached milestone text contrast < 4.5:1",
+                ColorContrast.contrastRatio(reachedMilestone.textTint, reachedMilestone.itemBackground) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "${palette.key}: Brutalist reached milestone border contrast < 3.0:1",
+                ColorContrast.contrastRatio(reachedMilestone.borderColor, cs.surface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            val pendingMilestone = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                reached = false,
+                isFailed = false,
+                surface = cs.surface,
+                surfaceVariant = cs.surfaceVariant,
+                onSurface = cs.onSurface,
+                onSurfaceVariant = cs.onSurfaceVariant,
+                primary = cs.primary,
+                error = cs.error,
+                outlineVariant = cs.outlineVariant,
+                brutalist = true,
+            )
+            assertEquals(Color.Transparent, pendingMilestone.itemBackground)
+
+            // 2. resolveMasterAudioMuteColors: opaque for non-floating and floating when brutalist = true
+            for (muted in listOf(false, true)) {
+                for (tonalFloating in listOf(false, true)) {
+                    val muteColors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                        muted = muted,
+                        surface = cs.surface,
+                        surfaceContainer = cs.surfaceContainerHigh,
+                        primary = cs.primary,
+                        primaryContainer = cs.primaryContainer,
+                        onPrimaryContainer = cs.onPrimaryContainer,
+                        onSurfaceVariant = cs.onSurfaceVariant,
+                        error = cs.error,
+                        outlineVariant = cs.outlineVariant,
+                        tonalFloating = tonalFloating,
+                        overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+                        brutalist = true,
+                    )
+                    assertEquals(
+                        "${palette.key}: Brutalist MasterAudioMuteColors(muted=$muted, floating=$tonalFloating) container must be opaque",
+                        1f,
+                        muteColors.containerColor.alpha,
+                        0.0001f,
+                    )
+                    assertEquals(
+                        "${palette.key}: Brutalist MasterAudioMuteColors(muted=$muted, floating=$tonalFloating) border must be opaque",
+                        1f,
+                        muteColors.borderColor.alpha,
+                        0.0001f,
+                    )
+                    assertTrue(
+                        "${palette.key}: Brutalist MasterAudioMuteColors icon contrast < 4.5:1",
+                        ColorContrast.contrastRatio(muteColors.iconTint, muteColors.containerColor) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+
+            // 3. resolveTranscriptBubbleBorder & resolveChatTranscriptRowVisuals: opaque outgoing borders and fills in Brutalist
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+            for (isHistorical in listOf(false, true)) {
+                val outgoingBorder = resolveTranscriptBubbleBorder(
+                    colorScheme = cs,
+                    resolvedAlertStyle = alertStyle,
+                    isKeywordMatch = false,
+                    isHistorical = isHistorical,
+                    isOutgoing = true,
+                    brutalist = true,
+                )
+                assertEquals(
+                    "${palette.key}: Brutalist outgoing transcript border (historical=$isHistorical) must be opaque",
+                    1f,
+                    outgoingBorder.alpha,
+                    0.0001f,
+                )
+                val visuals = resolveChatTranscriptRowVisuals(
+                    look = look,
+                    colorScheme = cs,
+                    resolvedAlertStyle = alertStyle,
+                    isKeywordMatch = false,
+                    isHistorical = isHistorical,
+                    isOutgoing = true,
+                    isActiveSearchMessage = false,
+                )
+                assertEquals(
+                    "${palette.key}: Brutalist outgoing transcript container (historical=$isHistorical) must be opaque",
+                    1f,
+                    visuals.surfaceStyle.containerColor.alpha,
+                    0.0001f,
+                )
+                val strokeColor = (requireNotNull(visuals.surfaceStyle.border).brush as SolidColor).value
+                assertEquals(
+                    "${palette.key}: Brutalist outgoing transcript borderStroke (historical=$isHistorical) must be opaque",
+                    1f,
+                    strokeColor.alpha,
+                    0.0001f,
+                )
+            }
         }
     }
 }

@@ -41,8 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.AvatarHealthSnapshot
 import app.linkpoint.core.model.AttachmentResourcesReport
+import app.linkpoint.core.model.CharacterTestGender
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AttachmentComplexity
@@ -61,6 +63,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -143,6 +147,14 @@ fun AvatarHealthSheet(
     val offlineHint = stringResource(FeatureWorldToolsR.string.world_avatar_health_offline_hint)
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
+    var pendingCharacterTestGender by remember { mutableStateOf<CharacterTestGender?>(null) }
+    var characterTestSaveBackup by remember { mutableStateOf(true) }
+    var characterTestInProgress by remember { mutableStateOf(false) }
+    val canRunCharacterTest = canMutateOutfit &&
+        !isTryOnActive &&
+        !crowdDietState.active &&
+        !crowdDietState.isBusy &&
+        !characterTestInProgress
     fun setRecoveryStatus(message: String) {
         statusMessage = message
         statusIsError = false
@@ -791,6 +803,17 @@ fun AvatarHealthSheet(
             }
         }
 
+        // Character Test (Default Avatar) card
+        AvatarHealthCharacterTestCard(
+            canRunCharacterTest = canRunCharacterTest,
+            isTryOnActive = isTryOnActive,
+            isCrowdDietActive = crowdDietState.active,
+            onRequestCharacterTest = { gender ->
+                characterTestSaveBackup = true
+                pendingCharacterTestGender = gender
+            },
+        )
+
         // Primary Full Avatar Reset CTA
         ThemedButton(
             onClick = { setRecoveryStatus(host.fullAvatarResetForRecovery(onResetSkeleton = onResetSkeleton).formatLocalized(context)) },
@@ -807,6 +830,41 @@ fun AvatarHealthSheet(
             )
         }
         Spacer(Modifier.height(4.dp))
+    }
+
+    pendingCharacterTestGender?.let { targetGender ->
+        AvatarHealthCharacterTestConfirmDialog(
+            gender = targetGender,
+            saveBackup = characterTestSaveBackup,
+            canConfirm = canRunCharacterTest,
+            onSaveBackupChange = { characterTestSaveBackup = it },
+            onDismiss = { pendingCharacterTestGender = null },
+            onConfirm = {
+                val shouldBackup = characterTestSaveBackup
+                pendingCharacterTestGender = null
+                characterTestInProgress = true
+                statusMessage = AvatarHealthOutcome.CharacterTestInProgress(targetGender).formatLocalized(context)
+                statusIsError = false
+                scope.launch {
+                    try {
+                        val result = host.runCharacterTestForRecovery(
+                            gender = targetGender,
+                            saveBackup = shouldBackup,
+                            onResetSkeleton = onResetSkeleton,
+                        )
+                        statusMessage = result.formatLocalized(context)
+                        statusIsError = !result.success
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        statusMessage = AvatarHealthOutcome.CharacterTestFailed(e.message).formatLocalized(context)
+                        statusIsError = true
+                    } finally {
+                        characterTestInProgress = false
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -1096,7 +1154,7 @@ fun AvatarHealthCrowdDietCard(
                     .testTag("avatar_health_crowd_diet_summary"),
             )
 
-            if (isTryOnActive && !crowdDietState.active) {
+            if (isTryOnActive) {
                 Text(
                     text = stringResource(ViewerResourceBridge.stringResByName("crowd_diet_notice_try_on_active", "Keep or revert your active Try-On demo before starting Crowd Diet.")),
                     style = MaterialTheme.typography.labelMedium,
@@ -1125,7 +1183,7 @@ fun AvatarHealthCrowdDietCard(
                 ThemedButton(
                     onClick = onRestoreOutfit,
                     variant = ThemedButtonVariant.PRIMARY,
-                    enabled = canMutateOutfit && !crowdDietState.isBusy,
+                    enabled = canMutateOutfit && !isTryOnActive && !crowdDietState.isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
@@ -1153,5 +1211,197 @@ fun AvatarHealthCrowdDietCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AvatarHealthCharacterTestCard(
+    canRunCharacterTest: Boolean,
+    isTryOnActive: Boolean,
+    isCrowdDietActive: Boolean,
+    onRequestCharacterTest: (CharacterTestGender) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointDensity.current
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+
+    ThemedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("avatar_health_character_test_card"),
+    ) {
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
+        val cs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_title", "Character Test (Default Avatar)")),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            Text(
+                text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_description", "Replace your Current Outfit with a clean Library starter avatar to fix cloud states.")),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = { onRequestCharacterTest(CharacterTestGender.MALE) },
+                    enabled = canRunCharacterTest,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .testTag("avatar_health_character_test_male"),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.Profile,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_male_button", "Test Male")),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                ThemedButton(
+                    onClick = { onRequestCharacterTest(CharacterTestGender.FEMALE) },
+                    enabled = canRunCharacterTest,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .testTag("avatar_health_character_test_female"),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.Profile,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_female_button", "Test Female")),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            val blockedHint = when {
+                isTryOnActive -> stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_blocked_try_on", "Finish or revert Try-On before running Character Test."))
+                isCrowdDietActive -> stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_blocked_crowd_diet", "Restore Crowd Diet before running Character Test."))
+                else -> null
+            }
+            if (blockedHint != null) {
+                Text(
+                    text = blockedHint,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("avatar_health_character_test_blocked_hint"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarHealthCharacterTestConfirmDialog(
+    gender: CharacterTestGender,
+    saveBackup: Boolean,
+    canConfirm: Boolean,
+    onSaveBackupChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val titleRes = when (gender) {
+        CharacterTestGender.MALE -> ViewerResourceBridge.stringResByName("world_avatar_health_character_test_dialog_title_male", "Reset to Default Male Avatar?")
+        CharacterTestGender.FEMALE -> ViewerResourceBridge.stringResByName("world_avatar_health_character_test_dialog_title_female", "Reset to Default Female Avatar?")
+    }
+    val bodyRes = when (gender) {
+        CharacterTestGender.MALE -> ViewerResourceBridge.stringResByName("world_avatar_health_character_test_dialog_body_male", "This replaces your Current Outfit Folder and worn attachments with the clean Library male starter avatar.")
+        CharacterTestGender.FEMALE -> ViewerResourceBridge.stringResByName("world_avatar_health_character_test_dialog_body_female", "This replaces your Current Outfit Folder and worn attachments with the clean Library female starter avatar.")
+    }
+
+    ThemedDialog(
+        title = stringResource(titleRes),
+        onDismissRequest = onDismiss,
+        closeTestTag = "avatar_health_character_test_dialog_close",
+        modifier = Modifier.testTag("avatar_health_character_test_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                    .testTag("avatar_health_character_test_cancel"),
+            ) {
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_cancel_button", "Cancel")),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                enabled = canConfirm,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                    .testTag("avatar_health_character_test_confirm"),
+            ) {
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_confirm_button", "Reset Avatar")),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    ) {
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
+        val cs = MaterialTheme.colorScheme
+        Text(
+            text = stringResource(bodyRes),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedHorizontalDivider()
+        ThemedSwitchRow(
+            title = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_backup_title", "Save backup of current outfit first")),
+            summary = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_character_test_backup_summary", "Saves to My Outfits before resetting")),
+            checked = saveBackup,
+            onCheckedChange = onSaveBackupChange,
+            modifier = Modifier.testTag("avatar_health_character_test_backup_switch"),
+        )
     }
 }

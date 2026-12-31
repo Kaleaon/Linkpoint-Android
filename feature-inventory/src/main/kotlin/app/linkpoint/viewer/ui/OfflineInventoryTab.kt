@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -82,6 +83,8 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -248,6 +251,11 @@ fun OfflineInventoryTab(
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    PreserveScrollTopOnFold(
+        folded = useUnifiedScroll,
+        isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+        requestScrollToTop = { listState.requestScrollToItem(0) },
+    )
 
     val controlsContent: @Composable () -> Unit = {
         Column(
@@ -351,8 +359,14 @@ fun OfflineInventoryTab(
     }
 
     val latestControlsContent by rememberUpdatedState(controlsContent)
+    val controlsFocusController = rememberMovableFocusController(useUnifiedScroll)
+    val currentControlsFocusController = rememberUpdatedState(controlsFocusController)
     val movableControlsContent = remember {
-        movableContentOf { latestControlsContent() }
+        movableContentOf {
+            Box(modifier = Modifier.movableFocusPreserving(currentControlsFocusController.value)) {
+                latestControlsContent()
+            }
+        }
     }
 
     if (useUnifiedScroll) {

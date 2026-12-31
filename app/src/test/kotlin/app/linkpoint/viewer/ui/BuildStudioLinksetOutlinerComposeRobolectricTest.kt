@@ -1,10 +1,19 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -15,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -46,6 +57,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -529,6 +541,299 @@ class BuildStudioLinksetOutlinerComposeRobolectricTest {
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    private fun collectDescendantTags(node: SemanticsNode): Set<String> {
+        val tags = mutableSetOf<String>()
+        fun walk(current: SemanticsNode) {
+            for (child in current.children) {
+                child.config.getOrNull(SemanticsProperties.TestTag)?.let { tags += it }
+                walk(child)
+            }
+        }
+        walk(node)
+        return tags
+    }
+
+    private fun textLayoutResultFor(node: SemanticsNode): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = requireNotNull(node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action) {
+            "Expected GetTextLayoutResult semantics action on node"
+        }
+        assertTrue("Expected GetTextLayoutResult to succeed", action(results))
+        assertTrue("Expected at least one TextLayoutResult", results.isNotEmpty())
+        return results.first()
+    }
+
+    private fun sampleOutlinerPart(
+        localId: Long,
+        linkIndex: Int,
+        name: String,
+        isRoot: Boolean = linkIndex == 1,
+        groupRootLocalId: Long = 901L,
+        groupSize: Int = 2,
+        isScripted: Boolean = false,
+        isLocked: Boolean = false,
+    ): BuildStudioOutlinerPart {
+        val fullId = UUID(0L, localId)
+        return BuildStudioOutlinerPart(
+            localId = localId,
+            fullId = fullId,
+            linkIndex = linkIndex,
+            isRoot = isRoot,
+            isChildInLinkset = !isRoot,
+            groupRootLocalId = groupRootLocalId,
+            groupSize = groupSize,
+            name = name,
+            isScripted = isScripted,
+            isLocked = isLocked,
+            propertiesLoaded = true,
+            inspectorItem = LinksetPartInspectorItem(
+                linkIndex = linkIndex,
+                localId = localId,
+                fullId = fullId,
+                isRoot = isRoot,
+                name = name,
+                description = "",
+                creatorId = null,
+                creatorName = "—",
+                ownerId = null,
+                ownerName = "—",
+                creationDate = 0L,
+                isScripted = isScripted,
+                propertiesLoaded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun outlinerExposesUnnestedRowFocusButtonFilterGroupAndPoliteEmptySemantics() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val rootPart = sampleOutlinerPart(localId = 901L, linkIndex = 1, name = "Observatory Root", isRoot = true)
+            val childPart = sampleOutlinerPart(localId = 902L, linkIndex = 2, name = "Sliding Shutter", isRoot = false)
+            var selectedPartId: Long? = null
+            var focusedPartId: Long? = null
+            var delinkedPartId: Long? = null
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BuildStudioLinksetOutliner(
+                        outlinerKey = "a11y_semantics_test",
+                        parts = listOf(rootPart, childPart),
+                        selectedLocalIds = setOf(rootPart.localId),
+                        canDelink = true,
+                        showGroupCollapseToggles = true,
+                        onSelectPart = { selectedPartId = it.localId },
+                        onFocusPart = { focusedPartId = it.localId },
+                        onDelinkPart = { delinkedPartId = it.localId },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Filter chip FlowRow exposes SelectableGroup semantics (WCAG 1.3.1)
+            val filtersNode = composeRule.onNodeWithTag("build_linkset_outliner_filters").fetchSemanticsNode()
+            assertTrue(
+                "Expected SelectableGroup semantics on filter chip FlowRow",
+                SemanticsProperties.SelectableGroup in filtersNode.config,
+            )
+
+            // Root row: prim-info Column is a button with Selected=true and does NOT nest group toggle or Focus button
+            val rootRowNode = composeRule.onNodeWithTag("build_linkset_outliner_row_901", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode()
+            assertEquals(Role.Button, rootRowNode.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(true, rootRowNode.config.getOrNull(SemanticsProperties.Selected))
+            assertNotNull(rootRowNode.config.getOrNull(SemanticsActions.OnClick))
+            val rootDescendants = collectDescendantTags(rootRowNode)
+            assertFalse("Group toggle must not be nested inside clickable row", "build_linkset_outliner_group_toggle_901" in rootDescendants)
+            assertFalse("Focus button must not be nested inside clickable row", "build_linkset_outliner_focus_901" in rootDescendants)
+
+            // Child row: prim-info Column does NOT nest Focus or Delink buttons
+            val childRowNode = composeRule.onNodeWithTag("build_linkset_outliner_row_902", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode()
+            assertEquals(Role.Button, childRowNode.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(false, childRowNode.config.getOrNull(SemanticsProperties.Selected))
+            val childDescendants = collectDescendantTags(childRowNode)
+            assertFalse("Focus button must not be nested inside child row", "build_linkset_outliner_focus_902" in childDescendants)
+            assertFalse("Delink button must not be nested inside child row", "build_linkset_outliner_delink_902" in childDescendants)
+
+            // Focus camera button on selected row is a standard Button (not a checked IconToggleButton)
+            val focusSelectedNode = composeRule.onNodeWithTag("build_linkset_outliner_focus_901")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode()
+            assertEquals(Role.Button, focusSelectedNode.config.getOrNull(SemanticsProperties.Role))
+            assertNull(
+                "Focus camera button must not expose ToggleableState when row is selected",
+                focusSelectedNode.config.getOrNull(SemanticsProperties.ToggleableState),
+            )
+
+            // Sibling actions invoke their own callbacks independently
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_focus_901").performClick()
+            composeRule.waitForIdle()
+            assertEquals(901L, focusedPartId)
+            assertNull(selectedPartId)
+
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_row_902").performClick()
+            composeRule.waitForIdle()
+            assertEquals(902L, selectedPartId)
+
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_delink_902").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("build_linkset_outliner_delink_confirm").performClick()
+            composeRule.waitForIdle()
+            assertEquals(902L, delinkedPartId)
+
+            // Empty search result exposes LiveRegionMode.Polite (WCAG 4.1.3)
+            composeRule.onNodeWithTag("build_linkset_outliner_search").performTextInput("NoSuchPrim")
+            composeRule.waitForIdle()
+            val emptyNode = composeRule.onNodeWithTag("build_linkset_outliner_empty")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertEquals(
+                LiveRegionMode.Polite,
+                emptyNode.config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun offlineOutlinerToggleExposesLocalizedExpandedAndCollapsedStateDescription() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val state = OfflineBuildStudioState()
+            val root = state.createPrim(preset = OfflinePrimShapePreset.BOX, position = Vec3(128f, 128f, 22f))
+            val backend = OfflineSceneBuildBackend(state)
+            assertTrue(backend.renameObject(root.localId, "Studio Workbench", "", onError = {}))
+            state.selectPrim(root.localId)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineBuildStudioLinksetOutlinerSection(
+                        state = state,
+                        prims = listOf(root),
+                        onSelectPart = {},
+                        onFocusPart = {},
+                        onDelinkPart = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val collapsedNode = composeRule.onNodeWithTag("offline_build_outliner_toggle")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .fetchSemanticsNode()
+            assertEquals(Role.Button, collapsedNode.config.getOrNull(SemanticsProperties.Role))
+            assertEquals("Collapsed", collapsedNode.config.getOrNull(SemanticsProperties.StateDescription))
+
+            val _ = composeRule.onNodeWithTag("offline_build_outliner_toggle").performClick()
+            composeRule.waitForIdle()
+
+            val expandedNode = composeRule.onNodeWithTag("offline_build_outliner_toggle")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertEquals(Role.Button, expandedNode.config.getOrNull(SemanticsProperties.Role))
+            assertEquals("Expanded", expandedNode.config.getOrNull(SemanticsProperties.StateDescription))
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun fontScale2xWrapsLongNamesAndSummaryWithoutClippingAndScalesListHeight() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val state = OfflineBuildStudioState()
+            val longPrims = (1..6).map { index ->
+                val prim = state.createPrim(
+                    preset = OfflinePrimShapePreset.BOX,
+                    position = Vec3(128f + index, 128f, 22f),
+                )
+                val backend = OfflineSceneBuildBackend(state)
+                assertTrue(
+                    backend.renameObject(
+                        prim.localId,
+                        "Observatory Equatorial Mount Assembly Section $index",
+                        "",
+                        onError = {},
+                    ),
+                )
+                prim
+            }
+            state.selectPrim(longPrims.first().localId)
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineBuildStudioLinksetOutlinerSection(
+                            state = state,
+                            prims = longPrims,
+                            onSelectPart = {},
+                            onFocusPart = {},
+                            onDelinkPart = {},
+                            modifier = Modifier.width(320.dp),
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Offline summary text wraps cleanly without visual overflow at 2.0f font scale
+            val toggleNode = composeRule.onNodeWithTag("offline_build_outliner_toggle", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val summaryTextNode = toggleNode.children.first { child ->
+                child.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null
+            }
+            val summaryLayout = textLayoutResultFor(summaryTextNode)
+            assertEquals(Int.MAX_VALUE, summaryLayout.layoutInput.maxLines)
+            assertFalse(
+                "Summary text '${summaryLayout.layoutInput.text}' must not clip at 2.0f font scale",
+                summaryLayout.hasVisualOverflow,
+            )
+
+            // Expand outliner and verify long prim name wraps without visual overflow and list scales > 220.dp
+            val _ = composeRule.onNodeWithTag("offline_build_outliner_toggle").performClick()
+            composeRule.waitForIdle()
+
+            val firstNameNode = composeRule.onNodeWithTag(
+                "build_linkset_outliner_name_${longPrims.first().localId}",
+                useUnmergedTree = true,
+            )
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val nameLayout = textLayoutResultFor(firstNameNode)
+            assertEquals(Int.MAX_VALUE, nameLayout.layoutInput.maxLines)
+            assertFalse(
+                "Part name '${nameLayout.layoutInput.text}' must not clip at 2.0f font scale",
+                nameLayout.hasVisualOverflow,
+            )
+
+            val listBounds = composeRule.onNodeWithTag("build_linkset_outliner_list")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertTrue(
+                "Expected outliner LazyColumn height (${listBounds.height}) to scale beyond 220.dp at 2.0f font scale",
+                listBounds.height > 220.dp,
+            )
         } finally {
             Locale.setDefault(previousLocale)
         }

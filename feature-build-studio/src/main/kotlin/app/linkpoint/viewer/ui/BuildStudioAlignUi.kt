@@ -363,13 +363,12 @@ private fun AlignEdgeActionButton(
     val border = when {
         !enabled -> look.borderStroke(
             color = stateTokens.chipDisabledBorderColor,
-            width = 1.dp,
             enforceContrast = false,
         )
 
         highlighted -> null
 
-        else -> look.borderStroke(color = cs.outlineVariant, width = 1.dp)
+        else -> look.borderStroke()
     }
     ThemedClickableSurface(
         onClick = onClick,

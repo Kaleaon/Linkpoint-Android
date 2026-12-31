@@ -8,8 +8,8 @@
     "runId": "52238761901"
   },
   "pendingCalibration": {
-    "targetInstrumentationSha256": "5e299cbb823922954f7f4d7066a7a4bead6885b45278e43287cf850bbbd86128",
-    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after isolating clean-attempt login timings and aligning teardown settle waits in OpenSimLiveSessionTest.kt and OpenSimLiveSocialTest.kt."
+    "targetInstrumentationSha256": "742fa57cbf2d78091f37ae81a119c032e4c68f87c3ee150ce13587019ea420e2",
+    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after optimizing BoM bake and O(1) SceneStore lookup and driving OpenSimWorkloadBenchmarkTest.kt stages and assertions from canonical tier capability flags."
   },
   "environment": {
     "os": "Linux",

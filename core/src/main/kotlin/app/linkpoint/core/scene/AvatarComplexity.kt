@@ -221,7 +221,7 @@ object AvatarComplexity {
             avatarId = avatar.fullId ?: UUID(0, avatar.localId),
             localId = avatar.localId,
             score = score,
-            attachmentCount = bodyAttachments.size,
+            attachmentCount = attachmentEntries.size,
             triangleEstimate = totalTris,
             isJellyDoll = jelly,
             attachments = attachmentEntries,

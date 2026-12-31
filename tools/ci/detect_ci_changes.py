@@ -87,6 +87,7 @@ ANDROID_SPOTLESS_RE = re.compile(
     r"|viewer-theme"
     r"|viewer-ui-state"
     r"|viewer-ui-components"
+    r"|viewer-host-ui"
     r"|feature-build-studio"
     r"|feature-settings"
     r"|feature-inventory"
@@ -113,7 +114,6 @@ CORE_RE = re.compile(
     r"|test-vectors/"
     r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
@@ -127,7 +127,6 @@ MOCKGRID_RE = re.compile(
     r"|core/src/mcpSchema/"
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
@@ -143,6 +142,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|viewer-theme/"
     r"|viewer-ui-state/"
     r"|viewer-ui-components/"
+    r"|viewer-host-ui/"
     r"|feature-build-studio/"
     r"|feature-settings/"
     r"|feature-inventory/"
@@ -162,7 +162,6 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|compose_stability\.conf$"
     r")"
@@ -176,7 +175,6 @@ WEAR_RE = re.compile(
     r"|core/src/main/"
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|\.github/actions/setup-android-sdk/"
     r"|compose_stability\.conf$"
@@ -215,6 +213,7 @@ APP_BUILD_RE = re.compile(
     r"|viewer-theme/build\.gradle"
     r"|viewer-ui-state/src/main/"
     r"|viewer-ui-components/src/main/"
+    r"|viewer-host-ui/src/main/"
     r"|feature-build-studio/src/main/"
     r"|feature-settings/src/main/"
     r"|feature-inventory/src/main/"
@@ -222,6 +221,7 @@ APP_BUILD_RE = re.compile(
     r"|feature-world-tools/src/main/"
     r"|viewer-ui-state/build\.gradle"
     r"|viewer-ui-components/build\.gradle"
+    r"|viewer-host-ui/build\.gradle"
     r"|feature-build-studio/build\.gradle"
     r"|feature-settings/build\.gradle"
     r"|feature-inventory/build\.gradle"
@@ -310,6 +310,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|viewer-theme/build\.gradle"
     r"|viewer-ui-state/src/main/"
     r"|viewer-ui-components/src/main/"
+    r"|viewer-host-ui/src/main/"
     r"|feature-build-studio/src/main/"
     r"|feature-settings/src/main/"
     r"|feature-inventory/src/main/"
@@ -317,6 +318,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|feature-world-tools/src/main/"
     r"|viewer-ui-state/build\.gradle"
     r"|viewer-ui-components/build\.gradle"
+    r"|viewer-host-ui/build\.gradle"
     r"|feature-build-studio/build\.gradle"
     r"|feature-settings/build\.gradle"
     r"|feature-inventory/build\.gradle"
@@ -375,6 +377,7 @@ IMPORT_BUILD_RE = re.compile(
     r"|viewer-theme/build\.gradle"
     r"|viewer-ui-state/build\.gradle"
     r"|viewer-ui-components/build\.gradle"
+    r"|viewer-host-ui/build\.gradle"
     r"|feature-build-studio/build\.gradle"
     r"|feature-settings/build\.gradle"
     r"|feature-inventory/build\.gradle"
@@ -853,6 +856,16 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app checks, and library unit tests.")
         else:
             lines.append("Running Filament matc setup, Android app checks, and library unit tests (shader/material changes detected).")
+    elif job == "lib-unit-tests":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and sharded library unit tests.")
+        else:
+            lines.append("Running Android SDK setup and sharded Android library unit tests.")
+    elif job == "app-benchmark-dex-check":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and benchmark DEX merge check.")
+        else:
+            lines.append("Running Android SDK setup and benchmark DEX merge verification.")
     elif job == "app-unit-tests":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and sharded app unit tests.")
@@ -1163,6 +1176,8 @@ def main(argv: list[str] | None = None) -> int:
             "core-and-mockgrid",
             "android-spotless",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",

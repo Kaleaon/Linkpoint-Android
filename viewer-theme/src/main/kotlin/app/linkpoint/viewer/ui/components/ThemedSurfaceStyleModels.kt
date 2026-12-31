@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
+import app.linkpoint.viewer.theme.isContrastExemptBorder
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
@@ -99,7 +100,7 @@ fun resolveThemedDividerStyle(
             thickness = baseThickness,
             secondaryColor = verifiedColor,
             secondaryThickness = baseThickness,
-            isEtchedBevel = look.usesRetroBevelChrome(),
+            isEtchedBevel = look.usesRetroBevelChrome() && !effectiveHighContrast,
         )
 
         ThemedDividerStyle.DOUBLE_EDITORIAL -> {
@@ -130,6 +131,59 @@ fun resolveThemedDividerStyle(
                 secondaryThickness = subtleThickness,
             )
         }
+    }
+}
+
+@Immutable
+data class ResolvedEtchedDividerColors(
+    val outerDark: Color,
+    val outerLight: Color,
+)
+
+/**
+ * Resolves etched 3D divider groove colors from [resolveBevel3DColors], calibrating the primary
+ * visible bevel edge (`outerLight` on dark themes, `outerDark` on light themes) so it meets
+ * [ColorContrast.WCAG_AA_CHROME] (`3.0:1`) across `surface`, `surfaceContainer`,
+ * `surfaceContainerHigh`, and `surfaceContainerHighest`.
+ */
+fun resolveEtchedDividerColors(
+    isLight: Boolean,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): ResolvedEtchedDividerColors {
+    val bevelColors = resolveBevel3DColors(
+        isLight = isLight,
+        specularHighlight = specularHighlight,
+        surfaceBright = colorScheme.surfaceBright,
+        scrim = colorScheme.scrim,
+    )
+    val surfaces = listOf(
+        colorScheme.surface,
+        colorScheme.surfaceContainer,
+        colorScheme.surfaceContainerHigh,
+        colorScheme.surfaceContainerHighest,
+    ).map { it.copy(alpha = 1f) }
+    val floor = ColorContrast.WCAG_AA_CHROME
+    return if (isLight) {
+        val calibratedDark = if (surfaces.all { ColorContrast.contrastRatio(bevelColors.outerDark.compositeOver(it), it) >= floor }) {
+            bevelColors.outerDark
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(bevelColors.outerDark, surfaces, floor)
+        }
+        ResolvedEtchedDividerColors(
+            outerDark = calibratedDark,
+            outerLight = bevelColors.outerLight,
+        )
+    } else {
+        val calibratedLight = if (surfaces.all { ColorContrast.contrastRatio(bevelColors.outerLight.compositeOver(it), it) >= floor }) {
+            bevelColors.outerLight
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(bevelColors.outerLight, surfaces, floor)
+        }
+        ResolvedEtchedDividerColors(
+            outerDark = bevelColors.outerDark,
+            outerLight = calibratedLight,
+        )
     }
 }
 
@@ -348,7 +402,7 @@ fun resolveThemedSurfaceStyle(
     } else {
         border?.let { stroke ->
             val solidColor = (stroke.brush as? SolidColor)?.value
-            if (solidColor != null) {
+            if (solidColor != null && !isContrastExemptBorder(stroke)) {
                 val clampedColor = look.resolveInteractiveBorderColor(
                     color = solidColor,
                     containerColor = contrastBg,

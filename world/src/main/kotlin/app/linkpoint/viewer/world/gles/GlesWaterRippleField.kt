@@ -7,6 +7,7 @@ import app.linkpoint.core.env.WaterRipplePolicy
 import app.linkpoint.core.env.WaterRippleSimulation
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WaterSplashEvent
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import java.nio.ByteBuffer
@@ -75,24 +76,25 @@ internal object DefaultGlesWaterRippleGlOps : GlesWaterRippleGlOps {
 
 /**
  * Resolves the active [WaterRippleTierConfig] for the OpenGL ES renderer, matching Filament's
- * tier, preset, battery-saver, thermal, conserve-budget, and debug-filter gating.
+ * tier, effects-budget, battery-saver, thermal, conserve-budget, and debug-filter gating.
  */
 internal fun resolveGlesWaterRippleConfig(
     deviceTier: DeviceTier,
-    presetLevel: Int,
+    presetLevel: Int = 2,
     batterySaverEnabled: Boolean,
     thermalThrottling: Boolean,
     appliedThermalTier: ThermalHeadroomTier,
     budgetTier: AdaptiveFrameGovernor.BudgetTier,
     showWater: Boolean = true,
     isolatedLocalId: Long? = null,
+    effectsBudgetTier: EffectsBudgetTier = EffectsBudgetTier.DEFAULT,
 ): WaterRippleTierConfig {
     if (!showWater || isolatedLocalId != null) {
         return WaterRippleTierConfig.DISABLED
     }
     return WaterRipplePolicy.resolve(
         deviceTier = deviceTier,
-        presetLevel = presetLevel,
+        effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
         batterySaverEnabled = batterySaverEnabled,
         thermalThrottling = thermalThrottling || appliedThermalTier != ThermalHeadroomTier.NORMAL,
         conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,

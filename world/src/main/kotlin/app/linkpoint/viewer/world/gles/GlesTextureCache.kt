@@ -40,7 +40,7 @@ class GlesTextureCache(
     internal val sharedPool: SharedRenderResourcePool? = null,
     maxTextureSize: Int = DEFAULT_MAX_TEXTURE_SIZE,
     val compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
-    blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
+    internal val blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
     private val uploadOverride: ((UUID, TextureData) -> GlesTexture)? = null,
     private val deleteOverride: ((Int) -> Unit)? = null,
     private val clockNs: () -> Long = System::nanoTime,
@@ -59,6 +59,9 @@ class GlesTextureCache(
         } else {
             DEFAULT_MAX_TEXTURE_SIZE
         }
+
+    internal val maxTextureDimension: Int
+        get() = fetcher.maxDimension.coerceAtLeast(1)
 
     /** Active tier media texture dimension cap (px), updated via [updateDeviceTier]. */
     @Volatile
@@ -84,10 +87,12 @@ class GlesTextureCache(
     internal var pboRingCursor: Int = 0
 
     /** Cumulative OpenGL ES 3.0 texture sub-image uploads staged through the PBO ring. */
+    @Volatile
     var pboUploadCount: Long = 0L
         internal set
 
     /** Cumulative OpenGL ES 3.0 PBO staging failures that fell back to direct CPU uploads. */
+    @Volatile
     var pboCpuFallbackCount: Long = 0L
         internal set
     internal val topDownGlIds = HashSet<Int>()

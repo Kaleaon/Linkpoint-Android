@@ -759,7 +759,14 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
     def test_resolve_profile_spec_for_all_canonical_profiles(self):
         self.assertEqual(
             live.CANONICAL_WORKLOAD_PROFILES,
-            ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn", "heavy-combined"),
+            (
+                "sparse-baseline",
+                "dense-pbr",
+                "crowded-avatars",
+                "teleport-churn",
+                "heavy-combined",
+                "region-crossing",
+            ),
         )
         sparse = live.resolve_profile_spec("sparse-baseline", udp_port=9100, neighbour_udp=9101)
         self.assertEqual(len(sparse["regions"]), 1)
@@ -783,6 +790,15 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         heavy = live.resolve_profile_spec("heavy-combined", udp_port=9100, neighbour_udp=9101)
         self.assertEqual(len(heavy["regions"]), 1)
         self.assertEqual(len(heavy["accounts"]), 11)
+
+        crossing = live.resolve_profile_spec("region-crossing", udp_port=9100, neighbour_udp=9101)
+        self.assertEqual(len(crossing["regions"]), 3)
+        self.assertEqual([r["location"] for r in crossing["regions"]], ["1000,1000", "1001,1000", "1002,1000"])
+        self.assertEqual([r["udp_port"] for r in crossing["regions"]], [9100, 9101, 9102])
+        self.assertEqual([r["region_index"] for r in crossing["regions"]], [0, 1, 2])
+        self.assertEqual(crossing["tier"]["transitionMode"], "border-crossing")
+        self.assertEqual(crossing["tier"]["crossingCycles"], 2)
+        self.assertEqual(crossing["tier"]["crossingBudgetMs"], 12000)
 
     def test_resolve_profile_spec_tracks_canonical_manifest_updates_and_matches_baselines(self):
         manifest = live.load_canonical_workloads()

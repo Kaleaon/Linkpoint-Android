@@ -16,6 +16,9 @@ enum class CameraMode(val label: String) {
 
     /** Camera-only free pan decoupled from the avatar; dragging pans the camera without moving the avatar. */
     FREE_PAN("Camera Pan"),
+
+    /** Free-flying 6DoF camera decoupled from the avatar with damped flight and optional auto-leveling. */
+    FLYCAM("Flycam"),
     ;
 
     /** True when turning the camera should turn the avatar's facing heading in lockstep. */
@@ -24,7 +27,7 @@ enum class CameraMode(val label: String) {
 
     /** True when the camera is decoupled from normal avatar follow/mouselook. */
     val isDecoupled: Boolean
-        get() = this == FOCUS || this == FREE_PAN
+        get() = this == FOCUS || this == FREE_PAN || this == FLYCAM
 }
 
 /**
@@ -150,6 +153,8 @@ data class CameraBookmark(
     /** Camera roll in degrees, restored on apply. */
     val rollDegrees: Float = 0f,
     val dofFocusDistanceMeters: Float? = null,
+    /** World-space eye position restored in [CameraMode.FLYCAM]; null for non-Flycam bookmarks. */
+    val flycamEyePosition: Vec3? = null,
 ) {
     companion object {
         const val MAX_SAVED_BOOKMARKS = 50

@@ -832,7 +832,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d Tsd. ARC</string>
     <string name="venue_profile_complexity_unlimited">Unbegrenzt</string>
     <string name="venue_profile_delete_cd">Ortsprofil löschen</string>
-    <string name="venue_profile_device_caps_note">Aktive Daten-, Akku- oder Wärmegrenzen des Geräts bleiben als Obergrenzen aktiv.</string>
+    <string name="venue_profile_device_caps_note">Aktive Hardware-Stufen-, Daten-, Akku- oder Wärmegrenzen des Geräts bleiben als Obergrenzen aktiv.</string>
     <string name="venue_profile_graphics_custom">Benutzerdefiniert</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Sichtweite</string>
     <string name="venue_profile_media_voice_value">%1$s · Sprache: %2$s</string>

@@ -5,6 +5,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 
@@ -21,8 +22,9 @@ import androidx.compose.ui.unit.sp
  * - Uppercase monospace header typography (`look.monoFontFamily`, `look.headerLetterSpacing`)
  *   matching `ThemedToolChrome.kt` Brutalist header conventions.
  *
- * Non-Brutalist layout packs preserve their existing subtle icon-box fills, border policies,
- * and unmodified title typography.
+ * Metro ([CardStyle.FLAT]) applies lowercase [FontWeight.Light] header typography with
+ * `look.headerLetterSpacing`. Other non-Brutalist layout packs preserve their existing subtle
+ * icon-box fills, border policies, and unmodified title typography.
  */
 @Immutable
 data class FeedbackCardChrome(
@@ -151,12 +153,26 @@ fun resolveFeedbackCardChrome(
     } else {
         accentColor.copy(alpha = NON_BRUTALIST_ICON_BOX_ALPHA) to accentColor
     }
+    val isMetro = look.look.card == CardStyle.FLAT
+    val headerTitleStyle = if (isMetro) {
+        baseTitleStyle.copy(
+            fontWeight = FontWeight.Light,
+            letterSpacing = look.headerLetterSpacing.sp,
+        )
+    } else {
+        baseTitleStyle
+    }
+    val formatTitle: (String) -> String = if (isMetro) {
+        { title -> title.lowercase() }
+    } else {
+        { title -> title }
+    }
     return FeedbackCardChrome(
         border = border,
         iconBoxContainerColor = iconBoxContainerColor,
         iconBoxBorder = null,
         iconTint = iconTint,
-        headerTitleStyle = baseTitleStyle,
-        formatTitle = { title -> title },
+        headerTitleStyle = headerTitleStyle,
+        formatTitle = formatTitle,
     )
 }

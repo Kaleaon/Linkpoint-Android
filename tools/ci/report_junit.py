@@ -243,10 +243,25 @@ def discover_kotlin_test_keys(test_src_dir, *, exclude_roborazzi=False):
     return keys
 
 
-def aggregate_junit_class_timings(results_paths):
-    """Aggregate per-class total JUnit execution durations (in seconds) keyed by canonical shard key."""
+def _parse_non_negative_int(raw_value):
+    if raw_value is None:
+        return 0
+    try:
+        val = int(str(raw_value).strip())
+    except (ValueError, TypeError):
+        return 0
+    return val if val > 0 else 0
+
+
+def aggregate_junit_class_timings(results_paths, *, passing_only=False):
+    """Aggregate per-class total JUnit execution durations (in seconds) keyed by canonical shard key.
+
+    When ``passing_only`` is True, any test class (canonical shard key) that has one or more
+    failures or errors is excluded from the returned mapping.
+    """
     xml_files = discover_junit_files(results_paths)
     class_timings = {}
+    failed_keys = set()
     for path in xml_files:
         try:
             tree = ET.parse(path)
@@ -256,21 +271,37 @@ def aggregate_junit_class_timings(results_paths):
         for suite in root.iter("testsuite"):
             cases = suite.findall("testcase")
             suite_has_case_times = False
+            suite_case_keys = set()
+            suite_has_case_failures = False
             for case in cases:
                 classname = case.attrib.get("classname") or suite.attrib.get("name") or ""
                 key = canonical_test_shard_key(classname)
                 if not key:
                     continue
+                suite_case_keys.add(key)
+                if case.find("failure") is not None or case.find("error") is not None:
+                    failed_keys.add(key)
+                    suite_has_case_failures = True
                 seconds = _parse_testcase_time_seconds(case)
                 if seconds is not None:
                     suite_has_case_times = True
                     class_timings[key] = class_timings.get(key, 0.0) + seconds
+            suite_key = canonical_test_shard_key(suite.attrib.get("name") or "")
+            suite_failures = _parse_non_negative_int(suite.attrib.get("failures"))
+            suite_errors = _parse_non_negative_int(suite.attrib.get("errors"))
+            if (suite_failures > 0 or suite_errors > 0) and not suite_has_case_failures:
+                if suite_key:
+                    failed_keys.add(suite_key)
+                failed_keys.update(suite_case_keys)
             if not suite_has_case_times:
-                suite_key = canonical_test_shard_key(suite.attrib.get("name") or "")
                 suite_seconds = _parse_testcase_time_seconds(suite)
                 if suite_key and suite_seconds is not None:
                     class_timings[suite_key] = class_timings.get(suite_key, 0.0) + suite_seconds
-    return {k: round(v, 3) for k, v in sorted(class_timings.items())}
+    return {
+        k: round(v, 3)
+        for k, v in sorted(class_timings.items())
+        if not (passing_only and k in failed_keys)
+    }
 
 
 def aggregate_shard_timing_manifests(input_paths):
@@ -2383,6 +2414,177 @@ def read_log_tail(log_path, max_lines=MAX_LOG_LINES, max_chars=MAX_LOG_CHARS):
     return tail
 
 
+_SLICE_RC_RE = re.compile(r"Finished slice:\s+\S+\s+\(rc=(-?\d+)\)")
+_GRADLE_FAILURE_LINE_RE = re.compile(
+    r"(?:FAILURE:|Execution failed for task|Caused by:|Process crashed|"
+    r"Instrumentation run failed|TimeoutException|OutOfMemoryError|Exception:|Error:)"
+)
+_LOGCAT_CRASH_MARKER_RE = re.compile(
+    r"(?:SIGABRT|SIGSEGV|SIGBUS|SIGILL|SIGFPE|FATAL EXCEPTION|Abort message:|Fatal signal|\bF\s+DEBUG\b)"
+)
+_LOGCAT_EVENT_MARKER_RE = re.compile(
+    r"(?:am_proc_died|am_kill|am_low_memory|am_crash|am_anr)"
+)
+
+
+def _truncate_text(text, max_chars):
+    text = " ".join(str(text).split())
+    if len(text) <= max_chars:
+        return text
+    return text[: max(0, max_chars - 3)].rstrip() + "..."
+
+
+def _extract_primary_gradle_failure(log_path):
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as fh:
+            raw_lines = [ln.strip() for ln in fh.readlines()]
+    except OSError:
+        return ""
+
+    non_empty = [ln for ln in raw_lines if ln]
+    if not non_empty:
+        return ""
+
+    for idx, line in enumerate(non_empty):
+        if line == "* What went wrong:" or line.startswith("* What went wrong:"):
+            details = []
+            for candidate in non_empty[idx + 1 :]:
+                if candidate.startswith("* ") or candidate.startswith("===== ["):
+                    break
+                details.append(candidate)
+                if len(details) >= 2:
+                    break
+            if details:
+                return _truncate_text(" ".join(details), 220)
+
+    for line in non_empty:
+        if _GRADLE_FAILURE_LINE_RE.search(line):
+            return _truncate_text(line, 220)
+
+    meaningful = [ln for ln in non_empty if not ln.startswith("===== [")]
+    if meaningful:
+        return _truncate_text(meaningful[-1], 220)
+    return _truncate_text(non_empty[-1], 220)
+
+
+def _extract_logcat_summary(diag_dir):
+    parts = []
+    crash_path = os.path.join(diag_dir, "logcat-crash.txt")
+    if os.path.isfile(crash_path):
+        try:
+            with open(crash_path, encoding="utf-8", errors="replace") as fh:
+                crash_lines = [ln.strip() for ln in fh if ln.strip()]
+        except OSError:
+            crash_lines = []
+        if crash_lines:
+            matched = next(
+                (ln for ln in crash_lines if _LOGCAT_CRASH_MARKER_RE.search(ln)),
+                crash_lines[-1],
+            )
+            parts.append(f"crash: {_truncate_text(matched, 140)}")
+
+    events_path = os.path.join(diag_dir, "logcat-events.txt")
+    if os.path.isfile(events_path):
+        try:
+            with open(events_path, encoding="utf-8", errors="replace") as fh:
+                event_lines = [ln.strip() for ln in fh if ln.strip()]
+        except OSError:
+            event_lines = []
+        if event_lines:
+            matched_events = [ln for ln in event_lines if _LOGCAT_EVENT_MARKER_RE.search(ln)]
+            chosen = matched_events[-1] if matched_events else event_lines[-1]
+            parts.append(f"events: {_truncate_text(chosen, 140)}")
+
+    return "; ".join(parts)
+
+
+def collect_slice_failure_diagnostics(slices_dir):
+    """Collect failing slice exit codes, primary Gradle failure lines, and logcat summaries."""
+    if not slices_dir or not os.path.isdir(slices_dir):
+        return []
+
+    all_entries = []
+    try:
+        names = sorted(
+            entry
+            for entry in os.listdir(slices_dir)
+            if os.path.isdir(os.path.join(slices_dir, entry))
+        )
+    except OSError:
+        return []
+
+    for slice_name in names:
+        slice_path = os.path.join(slices_dir, slice_name)
+        exit_code = None
+
+        result_json = os.path.join(slice_path, "slice-result.json")
+        if os.path.isfile(result_json):
+            try:
+                with open(result_json, encoding="utf-8") as fh:
+                    doc = json.load(fh)
+                if isinstance(doc, dict) and isinstance(doc.get("exitCode"), int) and not isinstance(doc.get("exitCode"), bool):
+                    exit_code = doc["exitCode"]
+            except (OSError, ValueError, json.JSONDecodeError):
+                exit_code = None
+
+        gradle_log = os.path.join(slice_path, "gradle.log")
+        if exit_code is None and os.path.isfile(gradle_log):
+            try:
+                with open(gradle_log, encoding="utf-8", errors="replace") as fh:
+                    for raw in fh:
+                        m = _SLICE_RC_RE.search(raw)
+                        if m:
+                            exit_code = int(m.group(1))
+            except (OSError, ValueError):
+                pass
+
+        gradle_failure = _extract_primary_gradle_failure(gradle_log) if os.path.isfile(gradle_log) else ""
+        diag_dir = os.path.join(slice_path, "diagnostics")
+        logcat_summary = _extract_logcat_summary(diag_dir) if os.path.isdir(diag_dir) else ""
+
+        all_entries.append({
+            "slice": slice_name,
+            "exit_code": exit_code,
+            "gradle_failure": gradle_failure,
+            "logcat_summary": logcat_summary,
+        })
+
+    failing = [item for item in all_entries if item["exit_code"] is not None and item["exit_code"] != 0]
+    if failing:
+        return failing
+    return [item for item in all_entries if item["gradle_failure"] or item["logcat_summary"]]
+
+
+def format_slice_diagnostics_annotation(
+    slice_diagnostics,
+    *,
+    normalized_outcome,
+    log_file="",
+    slices_dir="",
+):
+    parts = []
+    for item in slice_diagnostics:
+        rc_label = f"rc={item['exit_code']}" if item["exit_code"] is not None else "rc=unknown"
+        detail_bits = []
+        if item["gradle_failure"]:
+            detail_bits.append(item["gradle_failure"])
+        if item["logcat_summary"]:
+            detail_bits.append(f"[{item['logcat_summary']}]")
+        detail = " ".join(detail_bits) if detail_bits else "no Gradle/logcat details captured"
+        parts.append(_truncate_text(f"{item['slice']} ({rc_label}): {detail}", 360))
+
+    summary = " || ".join(parts)
+    if len(summary) > 1400:
+        summary = summary[:1397].rstrip() + "..."
+
+    location = f" ({slices_dir})" if slices_dir else ""
+    log_suffix = f" | log: {log_file}" if log_file else ""
+    return (
+        f"No JUnit XML reports found after step outcome '{normalized_outcome}'. "
+        f"Failing slices{location}: {summary}{log_suffix}"
+    )
+
+
 def emit_annotations(failures, stream=None):
     out = stream or sys.stdout
     for item in failures:
@@ -2404,6 +2606,7 @@ def render_markdown(
     latency_reports=None,
     latency_comparison=None,
     latency_comparison_skipped=False,
+    slice_diagnostics=None,
 ):
     lines = [f"## {title}", ""]
     if step_outcome:
@@ -2543,6 +2746,22 @@ def render_markdown(
             )
         lines.append("")
 
+    if slice_diagnostics:
+        lines.extend([
+            "### Failing Slice Diagnostics",
+            "",
+            "| Slice | Exit Code | Primary Gradle Failure | Logcat Diagnostics |",
+            "| :--- | ---: | :--- | :--- |",
+        ])
+        for item in slice_diagnostics:
+            rc_str = str(item["exit_code"]) if item.get("exit_code") is not None else "—"
+            gradle_str = _escape_md_cell(item.get("gradle_failure") or "—")
+            logcat_str = _escape_md_cell(item.get("logcat_summary") or "—")
+            lines.append(
+                f"| `{_escape_md_cell(item['slice'])}` | `{rc_str}` | {gradle_str} | {logcat_str} |"
+            )
+        lines.append("")
+
     if include_log_section:
         lines.append(f"### {log_title}")
         lines.append("")
@@ -2607,6 +2826,14 @@ def build_arg_parser():
         "--log-on-failure-only",
         action="store_true",
         help="Only include the trailing log section when --step-outcome is set and not 'success'.",
+    )
+    ap.add_argument(
+        "--slices-dir",
+        default="",
+        help=(
+            "Optional directory containing per-slice GMD outputs (gradle.log, slice-result.json, "
+            "diagnostics/logcat-*.txt) to include in zero-XML failure annotations and summaries."
+        ),
     )
     ap.add_argument(
         "--latency-dir",
@@ -2767,6 +2994,11 @@ def build_arg_parser():
         action="store_true",
         help="When used with --write-shard-timings, retain Roborazzi snapshot classes instead of excluding them.",
     )
+    ap.add_argument(
+        "--passing-classes-only",
+        action="store_true",
+        help="When used with --write-shard-timings, record timings only for test classes with zero failures and zero errors.",
+    )
     return ap
 
 
@@ -2815,7 +3047,10 @@ def main(argv=None):
     result_inputs = list(args.results) + list(args.paths)
     if args.write_shard_timings:
         try:
-            class_timings = aggregate_junit_class_timings(result_inputs)
+            class_timings = aggregate_junit_class_timings(
+                result_inputs,
+                passing_only=args.passing_classes_only,
+            )
             if args.shard_timings_inputs:
                 manifest_timings = aggregate_shard_timing_manifests(args.shard_timings_inputs)
                 for key, val in manifest_timings.items():
@@ -2940,14 +3175,27 @@ def main(argv=None):
             log_tail = read_log_tail(args.log_file)
 
     normalized_outcome = (args.step_outcome or "").strip().lower()
+    slice_diagnostics = []
     if (
         totals["files"] == 0
         and normalized_outcome
         and normalized_outcome not in ("success", "skipped")
-        and args.log_file
+        and (args.log_file or args.slices_dir)
     ):
         ann_title = escape_annotation_property(args.title)
-        if log_tail:
+        if args.slices_dir:
+            slice_diagnostics = collect_slice_failure_diagnostics(args.slices_dir)
+
+        if slice_diagnostics:
+            ann_body = escape_annotation_value(
+                format_slice_diagnostics_annotation(
+                    slice_diagnostics,
+                    normalized_outcome=normalized_outcome,
+                    log_file=args.log_file,
+                    slices_dir=args.slices_dir,
+                )
+            )
+        elif log_tail:
             tail_lines = [ln.strip() for ln in log_tail.splitlines() if ln.strip()][-5:]
             tail_excerpt = " | ".join(tail_lines)
             if len(tail_excerpt) > 500:
@@ -2956,10 +3204,15 @@ def main(argv=None):
                 f"No JUnit XML reports found after step outcome '{normalized_outcome}'. "
                 f"See {args.log_file} (tail: {tail_excerpt})"
             )
-        else:
+        elif args.log_file:
             ann_body = escape_annotation_value(
                 f"No JUnit XML reports found after step outcome '{normalized_outcome}' "
                 f"and log file '{args.log_file}' was not found."
+            )
+        else:
+            ann_body = escape_annotation_value(
+                f"No JUnit XML reports found after step outcome '{normalized_outcome}' "
+                f"and no failing slice diagnostics were found in '{args.slices_dir}'."
             )
         print(f"::error title={ann_title}::{ann_body}")
 
@@ -2975,6 +3228,7 @@ def main(argv=None):
         latency_reports=latency_reports,
         latency_comparison=latency_comparison,
         latency_comparison_skipped=latency_comparison_skipped,
+        slice_diagnostics=slice_diagnostics,
     )
 
     if args.summary_file:

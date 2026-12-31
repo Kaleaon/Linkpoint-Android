@@ -864,7 +864,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mille ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimité</string>
     <string name="venue_profile_delete_cd">Supprimer le profil du lieu</string>
-    <string name="venue_profile_device_caps_note">Les limites actives de données, de batterie ou thermiques de l’appareil restent appliquées comme plafonds.</string>
+    <string name="venue_profile_device_caps_note">Les limites actives de niveau matériel, de données, de batterie ou thermiques de l’appareil restent appliquées comme plafonds.</string>
     <string name="venue_profile_graphics_custom">Personnalisé</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m affichage</string>
     <string name="venue_profile_media_voice_value">%1$s · Voix : %2$s</string>

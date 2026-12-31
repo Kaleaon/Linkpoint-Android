@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  # Fast static guardrails on main pushes run in their own per-run concurrency
-  # group so rapid merges never queue or cancel invariant reporting behind
+  # Fast static guardrails on main pushes run in their own ref-scoped concurrency
+  # group so rapid merges collapse superseded queued runs and never wait behind
   # long-running APK builds in verify.
   main-static-guardrails:
     name: Main Static Guardrails
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: ci-main-static-guardrails-${{ github.run_id }}
+      group: ci-main-static-guardrails-${{ github.ref }}
       cancel-in-progress: false
     steps:
       - name: Check out repository

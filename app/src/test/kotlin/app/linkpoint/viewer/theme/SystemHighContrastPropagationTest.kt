@@ -5,11 +5,15 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.RADIAL_PIE_FROSTED_BACKDROP_ALPHA
+import app.linkpoint.viewer.ui.RADIAL_PIE_FROSTED_BACKDROP_REFRACTION
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveEtchedDividerColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassCanvasTokens
@@ -218,9 +222,13 @@ class SystemHighContrastPropagationTest {
                 }
                 if (layout.look.card == CardStyle.QUIET) {
                     assertEquals(
-                        "$id CardStyle.QUIET cardBottomRuleWidth must stay 1.dp",
+                        "$id standard CardStyle.QUIET cardBottomRuleWidth must stay 1.dp",
                         1.dp,
-                        hcLook.cardBottomRuleWidth,
+                        defaultLook.cardBottomRuleWidth,
+                    )
+                    assertTrue(
+                        "$id high-contrast CardStyle.QUIET cardBottomRuleWidth ${hcLook.cardBottomRuleWidth} must be >= 2.dp",
+                        hcLook.cardBottomRuleWidth >= 2.dp,
                     )
                 }
 
@@ -458,6 +466,130 @@ class SystemHighContrastPropagationTest {
     }
 
     @Test
+    fun radialPieColorsHonorHighContrastOverrideOnStandardLookAcrossAllPalettesAndLayouts() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = false)
+                val standardLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = false,
+                )
+                assertFalse("Expected standard ResolvedLook for ${palette.key}×${layout.key}", standardLook.highContrast)
+
+                val hcTokens = ThemedControlStateTokens.resolve(
+                    look = standardLook,
+                    colorScheme = cs,
+                    trackFill = extra.trackFill,
+                    highContrast = true,
+                )
+                for (glassEnabled in listOf(true, false)) {
+                    val modes = listOf(
+                        "flag" to resolveRadialPieSliceColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = standardLook,
+                            glassEnabled = glassEnabled,
+                            highContrast = true,
+                        ),
+                        "tokens" to resolveRadialPieSliceColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = standardLook,
+                            glassEnabled = glassEnabled,
+                            stateTokens = hcTokens,
+                        ),
+                    )
+                    val isFrostedGlass = standardLook.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+                    val frostedBackdrops = if (isFrostedGlass) {
+                        val baseTint = if (standardLook.paletteOverlayEnabled) {
+                            ColorContrast.applyLiquidGlassOverlayTint(
+                                tint = cs.surfaceContainerHigh,
+                                overlayColor = standardLook.paletteOverlayColor,
+                                overlayOpacity = standardLook.paletteOverlayOpacity,
+                                overlayBlendMode = standardLook.paletteOverlayBlendMode,
+                            )
+                        } else {
+                            cs.surfaceContainerHigh
+                        }
+                        val backdropTint = ColorContrast.resolveLiquidGlassTint(
+                            baseTint = baseTint,
+                            alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                            highlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                            minTextContrast = HIGH_CONTRAST_TEXT_FLOOR,
+                        )
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = backdropTint,
+                            highlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                        ).mapIndexed { idx, bg -> "frosted[$idx]" to bg }
+                    } else {
+                        emptyList()
+                    }
+
+                    for ((modeName, colors) in modes) {
+                        val tag = "${palette.key}×${layout.key}/glass=$glassEnabled/$modeName"
+                        if (colors.activeStroke.alpha < 1f - 0.0001f) {
+                            failures += "$tag activeStroke alpha=${colors.activeStroke.alpha} != 1.0f"
+                        }
+                        if (colors.inactiveStroke.alpha < 1f - 0.0001f) {
+                            failures += "$tag inactiveStroke alpha=${colors.inactiveStroke.alpha} != 1.0f"
+                        }
+
+                        val activeBackdrops = if (colors.activeFill.alpha >= 1f) {
+                            listOf("opaque" to colors.activeFill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                "black" to ColorContrast.compositeOver(colors.activeFill, ColorContrast.BLACK),
+                                "white" to ColorContrast.compositeOver(colors.activeFill, ColorContrast.WHITE),
+                            )
+                        }
+                        for ((scene, bg) in activeBackdrops) {
+                            val ratio = ColorContrast.compositedContrastRatio(colors.activeStroke, bg)
+                            if (ratio + CONTRAST_EPSILON < HIGH_CONTRAST_CHROME_FLOOR) {
+                                failures += "$tag activeStroke($scene)=${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+
+                        val inactiveBackdrops = if (isFrostedGlass) {
+                            frostedBackdrops
+                        } else if (colors.inactiveFill.alpha >= 1f) {
+                            listOf("opaque" to colors.inactiveFill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                "black" to ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.BLACK),
+                                "white" to ColorContrast.compositeOver(colors.inactiveFill, ColorContrast.WHITE),
+                            )
+                        }
+                        for ((scene, bg) in inactiveBackdrops) {
+                            val ratio = ColorContrast.compositedContrastRatio(colors.inactiveStroke, bg)
+                            if (ratio + CONTRAST_EPSILON < HIGH_CONTRAST_CHROME_FLOOR) {
+                                failures += "$tag inactiveStroke($scene)=${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Radial pie standard-look HC override failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun floaterChromeStatesMeetHighContrastFloorsAcrossAllPalettesAndLayouts() {
         assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
@@ -606,6 +738,78 @@ class SystemHighContrastPropagationTest {
                 assertContrast(
                     "$ctx hc secondaryColor/cardContrastSurface",
                     hcStyle.secondaryColor,
+                    hcLook.cardContrastSurface,
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun retroBevelDividersDisableEtchedBevelInHighContrastAndMeet3To1StandardAcrossAllPalettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (layout in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            for (palette in Palettes.ALL) {
+                val baseScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val baseExtra = buildLinkpointExtraColors(palette, layout, baseScheme, highContrast = false)
+                val baseLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = baseScheme,
+                    extra = baseExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = false,
+                )
+                val stdSingle = resolveThemedDividerStyle(baseLook, style = ThemedDividerStyle.SINGLE)
+                assertTrue("${layout.key}/${palette.key} standard SINGLE must enable isEtchedBevel", stdSingle.isEtchedBevel)
+
+                val etched = resolveEtchedDividerColors(
+                    isLight = baseExtra.isLight,
+                    colorScheme = baseScheme,
+                    specularHighlight = baseExtra.specularHighlight,
+                )
+                val primaryEdge = if (baseExtra.isLight) etched.outerDark else etched.outerLight
+                val surfaces = listOf(
+                    "surface" to baseScheme.surface,
+                    "surfaceContainer" to baseScheme.surfaceContainer,
+                    "surfaceContainerHigh" to baseScheme.surfaceContainerHigh,
+                    "surfaceContainerHighest" to baseScheme.surfaceContainerHighest,
+                )
+                for ((surfName, surf) in surfaces) {
+                    assertContrast(
+                        "${layout.key}/${palette.key} etched/$surfName",
+                        primaryEdge.compositeOver(surf),
+                        surf,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                val explicitHc = resolveThemedDividerStyle(baseLook, style = ThemedDividerStyle.SINGLE, highContrast = true)
+                assertFalse("${layout.key}/${palette.key} explicit HC must disable isEtchedBevel", explicitHc.isEtchedBevel)
+                assertTrue("${layout.key}/${palette.key} explicit HC thickness must be >= 2.dp", explicitHc.thickness >= 2.dp)
+                assertContrast(
+                    "${layout.key}/${palette.key} explicit HC color/cardContrastSurface",
+                    explicitHc.color,
+                    baseLook.cardContrastSurface,
+                    HIGH_CONTRAST_CHROME_FLOOR,
+                )
+
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme, highContrast = true)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                val hcSingle = resolveThemedDividerStyle(hcLook, style = ThemedDividerStyle.SINGLE)
+                assertFalse("${layout.key}/${palette.key} look HC must disable isEtchedBevel", hcSingle.isEtchedBevel)
+                assertTrue("${layout.key}/${palette.key} look HC thickness must be >= 2.dp", hcSingle.thickness >= 2.dp)
+                assertContrast(
+                    "${layout.key}/${palette.key} look HC color/cardContrastSurface",
+                    hcSingle.color,
                     hcLook.cardContrastSurface,
                     HIGH_CONTRAST_CHROME_FLOOR,
                 )

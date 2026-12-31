@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -261,6 +262,21 @@ fun computeSegmentedBarWidthsPx(
     return List(count) { index ->
         intrinsicWidthsPx[index] + extraPerItem + if (index < extraRemainder) 1 else 0
     }
+}
+
+/**
+ * Computes the physical left x-offset in pixels for a Pip-Boy vertical inter-tab divider.
+ * In LTR, dividers sit on the physical right (logical trailing) edge of each non-last segment.
+ * In RTL, segments are mirrored so the logical trailing edge is at physical x = 0.
+ * Narrow or zero-width segments clamp to 0f to prevent negative draw coordinates.
+ */
+internal fun resolvePipBoySegmentDividerLeftPx(
+    segmentWidthPx: Float,
+    strokeWidthPx: Float,
+    layoutDirection: LayoutDirection,
+): Float = when (layoutDirection) {
+    LayoutDirection.Ltr -> (segmentWidthPx - strokeWidthPx).coerceAtLeast(0f)
+    LayoutDirection.Rtl -> 0f
 }
 
 /**
@@ -1212,12 +1228,22 @@ fun <T> ThemedSegmentedSelector(
                             isPipBoy -> if (index < options.lastIndex) {
                                 val pipBoyDividerColor = tokens.pipBoyDividerColor
                                 Modifier.drawBehind {
-                                    val strokePx = pipBoyRuleWidth.toPx()
-                                    drawRect(
-                                        color = pipBoyDividerColor,
-                                        topLeft = Offset(size.width - strokePx, 0f),
-                                        size = Size(strokePx, size.height),
-                                    )
+                                    val drawnWidthPx = pipBoyRuleWidth.toPx()
+                                        .coerceIn(0f, size.width.coerceAtLeast(0f))
+                                    if (drawnWidthPx > 0f && size.height > 0f) {
+                                        drawRect(
+                                            color = pipBoyDividerColor,
+                                            topLeft = Offset(
+                                                x = resolvePipBoySegmentDividerLeftPx(
+                                                    segmentWidthPx = size.width,
+                                                    strokeWidthPx = drawnWidthPx,
+                                                    layoutDirection = layoutDirection,
+                                                ),
+                                                y = 0f,
+                                            ),
+                                            size = Size(drawnWidthPx, size.height),
+                                        )
+                                    }
                                 }
                             } else {
                                 Modifier

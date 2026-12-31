@@ -814,6 +814,11 @@ class ViewerParityTest {
                         ),
                     )
                     val _ = session.region.awaitState(what = "East region") { it?.name == "East" }
+                    // Departed-object RLVa release is deferred until the destination handshake
+                    // commits, which lands after the region name flips; await it event-driven.
+                    val _ = session.rlvaRestrictions.awaitState(what = "departed RLVa restrictions released") {
+                        it.size == 1 && session.rlva.canSendChat(0) && !session.rlva.canFly()
+                    }
 
                     assertTrue("Rezzed object @sendchat=n must clear on region crossing", session.rlva.canSendChat(0))
                     assertFalse("Worn attachment @fly=n must persist across region crossing", session.rlva.canFly())

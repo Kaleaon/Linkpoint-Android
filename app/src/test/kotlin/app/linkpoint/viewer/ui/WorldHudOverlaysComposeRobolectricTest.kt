@@ -712,9 +712,11 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertTextContains("4.0", substring = true)
 
         // Expand Network & Simulator section and verify live telemetry rows.
-        val _ = networkToggle.performClick()
+        val _ = networkToggle.performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_section")
+            .performScrollTo()
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_udp_row")
             .performScrollTo()
             .assertIsDisplayed()
@@ -787,9 +789,11 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_udp_row")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_eq_row")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("world_perf_overlay_network_sim_row")
@@ -3164,5 +3168,60 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, iconButtonClicks)
         assertEquals(1, chipClicks)
+    }
+
+    @Test(timeout = 30_000L)
+    fun performanceOverlayAssetSectionDisplaysPboCountersAndInactivePlaceholder() {
+        var currentStats by mutableStateOf(
+            WorldStats(
+                engineLabel = "GLES 3.0",
+                fps = 60,
+                targetFps = 60,
+                frameTimeMs = 16.5f,
+                pboStagingBytes = 1_572_864L,
+                pboUploadCount = 42L,
+                pboCpuFallbackCount = 3L,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = currentStats,
+                    vramBudgetMb = 512,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_pbo_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("1.50 MB", substring = true)
+            .assertTextContains("42 up", substring = true)
+            .assertTextContains("3 CPU fallback", substring = true)
+
+        // All-zero (e.g., Filament / OpenGL ES 2.0) renders inactive placeholders.
+        currentStats = currentStats.copy(
+            engineLabel = "Filament",
+            pboStagingBytes = 0L,
+            pboUploadCount = 0L,
+            pboCpuFallbackCount = 0L,
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_asset_pbo_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("— MB", substring = true)
+            .assertTextContains("— up", substring = true)
+            .assertTextContains("— CPU fallback", substring = true)
     }
 }

@@ -201,8 +201,11 @@ class AudioBusDecouplingTest {
         // The stereo test chip lives in SpatialAndRadarControlsSection, which is
         // invoked only from inside local_3d_sounds; follow the extraction instead
         // of requiring the chip inline in the section slice.
-        val spatialSection = src.substringAfter("private fun SpatialAndRadarControlsSection(")
-            .substringBefore("fun SoundScreen(")
+        val spatialSection = KotlinPackageSourceLookup.readPackageSource(
+            "app",
+            "app.linkpoint.viewer.ui",
+            symbolName = "SpatialAndRadarControlsSection",
+        ).substringAfter("internal fun SpatialAndRadarControlsSection(")
         assertTrue(
             "local_3d_sounds must render SpatialAndRadarControlsSection",
             threeDSection.contains("SpatialAndRadarControlsSection("),

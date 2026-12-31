@@ -398,7 +398,7 @@ fun ChatVoiceBar(
         moderatorMuted -> cs.error
         mode == ChatVoiceMode.PTT_READY -> cs.secondary
         mode == ChatVoiceMode.SPEAKING -> cs.primary
-        else -> cs.outlineVariant
+        else -> look.controlBorder
     }
     val modeIcon = when {
         moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> LinkpointIcons.Media.VoiceMicOff

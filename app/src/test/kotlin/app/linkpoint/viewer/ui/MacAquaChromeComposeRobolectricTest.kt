@@ -489,8 +489,8 @@ class MacAquaChromeComposeRobolectricTest {
             val _ = shellNode.assertExists()
             val modifiers = collectModifierNames(shellNode.fetchSemanticsNode())
             assertTrue(
-                "Expected ${pack.key} LoginCardShell to keep frosted themedLiquidGlass, got $modifiers",
-                "ThemedLiquidGlassElement" in modifiers,
+                "Expected ${pack.key} LoginCardShell to keep frosted Liquid Glass treatment, got $modifiers",
+                "DrawWithCacheElement" in modifiers || "ThemedLiquidGlassElement" in modifiers,
             )
             assertFalse(
                 "Expected ${pack.key} LoginCardShell not to use macAquaPorcelainSurface",

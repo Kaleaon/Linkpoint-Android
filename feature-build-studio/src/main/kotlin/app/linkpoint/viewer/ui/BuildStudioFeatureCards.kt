@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -31,8 +30,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -94,13 +93,13 @@ fun BuildStudioPathfindingLinksetCard(
                         modifier = Modifier.testTag("features_pathfinding_readonly_note"),
                     )
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ThemedRadioChipGroup(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.compactSpacing,
                 ) {
                     for (useType in PathfindingLinksetUseType.EDITABLE_ENTRIES) {
                         val isSelected = currentType == useType
-                        ThemedChip(
+                        RadioChip(
                             selected = isSelected,
                             enabled = canEdit,
                             onClick = { onSelectType(useType) },
@@ -116,9 +115,7 @@ fun BuildStudioPathfindingLinksetCard(
                                 null
                             },
                             label = { Text(pathfindingUseTypeLabel(useType)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("features_pathfinding_type_${useType.name.lowercase()}"),
+                            modifier = Modifier.testTag("features_pathfinding_type_${useType.name.lowercase()}"),
                         )
                     }
                 }
@@ -163,9 +160,9 @@ fun BuildStudioPhysicalMaterialSection(
         color = cs.onSurfaceVariant,
         modifier = Modifier.testTag("features_physics_current_material"),
     )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ThemedRadioChipGroup(
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = density.compactSpacing,
     ) {
         val materials = listOf(
             Triple(PhysicalMaterial.STONE, stoneLabel, "features_physics_material_stone"),
@@ -178,7 +175,7 @@ fun BuildStudioPhysicalMaterialSection(
         )
         for ((materialCode, label, tag) in materials) {
             val isSelected = selectedMaterial == materialCode
-            ThemedChip(
+            RadioChip(
                 selected = isSelected,
                 enabled = canEdit,
                 onClick = { onSelectMaterial(materialCode) },
@@ -194,9 +191,7 @@ fun BuildStudioPhysicalMaterialSection(
                     null
                 },
                 label = { Text(label) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag(tag),
+                modifier = Modifier.testTag(tag),
             )
         }
     }
@@ -255,29 +250,25 @@ fun BuildStudioReflectionProbeCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ThemedRadioChipGroup(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.compactSpacing,
                 ) {
                     val sphereLabel = stringResource(BuildStudioR.string.world_build_studio_features_probe_volume_sphere)
                     val boxLabel = stringResource(BuildStudioR.string.world_build_studio_features_probe_volume_box)
-                    ThemedChip(
+                    RadioChip(
                         selected = !probeIsBox,
                         enabled = canEditProbe,
                         onClick = { onSelectBox(false) },
                         label = { Text(sphereLabel) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("features_reflection_probe_volume_sphere"),
+                        modifier = Modifier.testTag("features_reflection_probe_volume_sphere"),
                     )
-                    ThemedChip(
+                    RadioChip(
                         selected = probeIsBox,
                         enabled = canEditProbe,
                         onClick = { onSelectBox(true) },
                         label = { Text(boxLabel) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("features_reflection_probe_volume_box"),
+                        modifier = Modifier.testTag("features_reflection_probe_volume_box"),
                     )
                 }
 
@@ -286,9 +277,9 @@ fun BuildStudioReflectionProbeCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ThemedRadioChipGroup(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.compactSpacing,
                 ) {
                     val updateModes = listOf(
                         Triple(
@@ -313,14 +304,12 @@ fun BuildStudioReflectionProbeCard(
                         ),
                     )
                     for ((mode, label, tag) in updateModes) {
-                        ThemedChip(
+                        RadioChip(
                             selected = probeUpdateMode == mode,
                             enabled = canEditProbe,
                             onClick = { onSelectUpdateMode(mode) },
                             label = { Text(label) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(tag),
+                            modifier = Modifier.testTag(tag),
                         )
                     }
                 }

@@ -59,14 +59,17 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -78,6 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -109,10 +114,10 @@ fun OfflineTravelJournalTab(
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val slurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_slurl_copied", "SLURL copied to clipboard."))
-    val pinSlurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_slurl_copied", "Pin SLURL copied"))
-    val packSlurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_pack_copied", "Region pin pack SLURL copied"))
-    val slurlClipLabel = stringResource(ViewerResourceBridge.stringResByName("offline_hub_journal_slurl_label", "SLURL"))
+    val slurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_slurl_copied"))
+    val pinSlurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_slurl_copied"))
+    val packSlurlCopiedMsg = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_pack_copied"))
+    val slurlClipLabel = stringResource(ViewerResourceBridge.stringResByName("offline_hub_journal_slurl_label"))
     val shareChooserTitle = stringResource(FeatureWorldToolsR.string.offline_hub_journal_share_slurl)
 
     var selectedSection by rememberSaveable(account.canonicalScope) { mutableStateOf(initialSection) }
@@ -163,67 +168,88 @@ fun OfflineTravelJournalTab(
     val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
     val fieldNotesListState = rememberLazyListState()
     val snapshotsListState = rememberLazyListState()
+    PreserveScrollTopOnFold(
+        folded = useUnifiedScroll,
+        enabled = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
+        isAtTop = {
+            fieldNotesListState.firstVisibleItemIndex == 0 && fieldNotesListState.firstVisibleItemScrollOffset == 0
+        },
+        requestScrollToTop = { fieldNotesListState.requestScrollToItem(0) },
+    )
+    PreserveScrollTopOnFold(
+        folded = useUnifiedScroll,
+        enabled = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
+        isAtTop = {
+            snapshotsListState.firstVisibleItemIndex == 0 && snapshotsListState.firstVisibleItemScrollOffset == 0
+        },
+        requestScrollToTop = { snapshotsListState.requestScrollToItem(0) },
+    )
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
 
     val controlsContent: @Composable () -> Unit = {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_journal_section_filter"),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            ThemedChip(
-                label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_filter_snapshots)) },
-                selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
-                onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
-                modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
-            )
-            ThemedChip(
-                label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_filter_field_notes)) },
-                selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
-                onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
-                modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
-            )
-        }
-
-        ThemedSearchTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_search_label)) },
-            placeholder = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_search_placeholder)) },
-            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { searchQuery = "" },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("offline_hub_journal_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = stringResource(FeatureWorldToolsR.string.offline_hub_journal_clear_search_cd),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_journal_search_input"),
-        )
-
-        statusMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (statusIsError) cs.error else cs.primary,
+            ThemedFlowActionRow(
                 modifier = Modifier
-                    .linkpointPoliteStatus(msg)
-                    .testTag("offline_hub_journal_status"),
+                    .fillMaxWidth()
+                    .testTag("offline_hub_journal_section_filter"),
+            ) {
+                ThemedChip(
+                    label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_filter_snapshots)) },
+                    selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
+                    onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
+                    modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
+                )
+                ThemedChip(
+                    label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_filter_field_notes)) },
+                    selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
+                    onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
+                    modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
+                )
+            }
+
+            ThemedSearchTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_search_label)) },
+                placeholder = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_search_placeholder)) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_journal_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(FeatureWorldToolsR.string.offline_hub_journal_clear_search_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_hub_journal_search_input"),
             )
+
+            statusMessage?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (statusIsError) cs.error else cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus(msg)
+                        .testTag("offline_hub_journal_status"),
+                )
+            }
         }
     }
 
@@ -251,7 +277,7 @@ fun OfflineTravelJournalTab(
                     )
                     Text(
                         text = pluralStringResource(
-                            ViewerResourceBridge.pluralResByName("offline_hub_field_notes_pin_count_format", "%1\$d pin", "%1\$d pins"),
+                            ViewerResourceBridge.pluralResByName("offline_hub_field_notes_pin_count_format"),
                             group.pins.size,
                             group.pins.size,
                         ),
@@ -283,7 +309,7 @@ fun OfflineTravelJournalTab(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Share,
-                                contentDescription = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_export_pack", "Export Region Pack")),
+                                contentDescription = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_export_pack")),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -339,7 +365,7 @@ fun OfflineTravelJournalTab(
                     )
                     Text(
                         text = pluralStringResource(
-                            ViewerResourceBridge.pluralResByName("offline_hub_journal_photo_count", "%1\$d photo", "%1\$d photos"),
+                            ViewerResourceBridge.pluralResByName("offline_hub_journal_photo_count"),
                             group.entries.size,
                             group.entries.size,
                         ),
@@ -380,7 +406,7 @@ fun OfflineTravelJournalTab(
                             }
                         }.onFailure { error ->
                             if (error is CancellationException) throw error
-                            statusMessage = context.getString(ViewerResourceBridge.stringResByName("offline_hub_journal_share_failed", "Unable to share SLURL on this device."))
+                            statusMessage = context.getString(ViewerResourceBridge.stringResByName("offline_hub_journal_share_failed"))
                             statusIsError = true
                         }
                     },
@@ -392,8 +418,14 @@ fun OfflineTravelJournalTab(
     }
 
     val latestControlsContent by rememberUpdatedState(controlsContent)
+    val controlsFocusController = rememberMovableFocusController(useUnifiedScroll)
+    val currentControlsFocusController = rememberUpdatedState(controlsFocusController)
     val movableControlsContent = remember {
-        movableContentOf { latestControlsContent() }
+        movableContentOf {
+            Box(modifier = Modifier.movableFocusPreserving(currentControlsFocusController.value)) {
+                latestControlsContent()
+            }
+        }
     }
 
     if (useUnifiedScroll) {
@@ -417,12 +449,7 @@ fun OfflineTravelJournalTab(
                         }
                     }
                     item(key = "offline_hub_journal_controls") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            movableControlsContent()
-                        }
+                        movableControlsContent()
                     }
                     when {
                         spatialPins == null -> {
@@ -472,12 +499,7 @@ fun OfflineTravelJournalTab(
                         }
                     }
                     item(key = "offline_hub_journal_controls") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            movableControlsContent()
-                        }
+                        movableControlsContent()
                     }
                     when {
                         entries == null -> {
@@ -635,7 +657,7 @@ fun OfflineTravelJournalTab(
                     val _ = withContext(Dispatchers.IO) {
                         host.snapshotJournalStore.removeEntry(targetScope, entryToRemove.id)
                     }
-                    statusMessage = context.getString(ViewerResourceBridge.stringResByName("offline_hub_journal_entry_removed", "Removed from Travel Journal."))
+                    statusMessage = context.getString(ViewerResourceBridge.stringResByName("offline_hub_journal_entry_removed"))
                     statusIsError = false
                 }
             },
@@ -696,18 +718,6 @@ private fun OfflineSpatialPinCard(
     onEditPin: () -> Unit,
     onDeletePin: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
-    val accent = remember(pin.color, cardSurface, cs, look.surfaceTreatment) {
-        resolveSpatialPinBadgeAccentColor(
-            pinColor = pin.color,
-            containerSurface = cardSurface,
-            colorScheme = cs,
-            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
-        )
-    }
-    val density = look.densityTokens
     val slurl = remember(pin) { SlurlParser.buildSpatialPinSlurl(pin) }
 
     ThemedCard(
@@ -716,6 +726,20 @@ private fun OfflineSpatialPinCard(
             .testTag("offline_hub_field_note_card_${pin.id}"),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val cardSurface = if (look.cardSurface == Color.Transparent) contentCs.surface else look.cardSurface
+        val frostedEnvelope = if (glassEnabled) look.frostedCardEnvelope else emptyList()
+        val accent = remember(pin.color, cardSurface, contentCs, look, frostedEnvelope) {
+            resolveSpatialPinBadgeAccentColor(
+                pinColor = pin.color,
+                containerSurface = cardSurface,
+                colorScheme = contentCs,
+                look = look,
+                frostedEnvelope = frostedEnvelope,
+            )
+        }
+        val density = look.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -729,7 +753,13 @@ private fun OfflineSpatialPinCard(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(look.badgeShape)
-                        .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                        .background(
+                            contentCs.themedSurfaceTint(
+                                tint = accent,
+                                alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
+                                opaqueFallback = ColorContrast.blend(cardSurface, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
+                            ),
+                        )
                         .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -801,8 +831,8 @@ private fun OfflineSpatialPinCard(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            val connectTeleportLabel = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_connect_teleport", "Connect & Teleport"))
-            val sharePinLabel = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_share_pin", "Share Pin"))
+            val connectTeleportLabel = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_connect_teleport"))
+            val sharePinLabel = stringResource(ViewerResourceBridge.stringResByName("spatial_pin_share_pin"))
             val actionSpacing = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding
             AdaptiveCardActionBar(
                 strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
@@ -940,7 +970,7 @@ private fun OfflineJournalEntryCard(
                             .testTag("offline_hub_journal_360_badge_${entry.id}"),
                     ) {
                         Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("offline_hub_journal_360_badge", "360°")),
+                            text = stringResource(ViewerResourceBridge.stringResByName("offline_hub_journal_360_badge")),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.onPrimaryContainer,
                         )
@@ -993,7 +1023,7 @@ private fun OfflineJournalEntryCard(
                         verticalSpacing = actionSpacing,
                         actions = listOf(
                             AdaptiveCardButtonAction(
-                                label = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_copy_slurl", "Copy SLURL")),
+                                label = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_copy_slurl")),
                                 onClick = { onCopySlurl(landmarkItem.slurl) },
                                 icon = LinkpointIcons.Action.Copy,
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -1027,7 +1057,7 @@ private fun OfflineJournalEntryCard(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_connect_teleport", "Connect & Teleport")),
+                            text = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_connect_teleport")),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

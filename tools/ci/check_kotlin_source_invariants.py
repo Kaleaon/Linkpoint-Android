@@ -111,6 +111,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
      KeyboardActions.
+ 27. Production @Composable declarations outside ui_kotlin_source_roots and
+     wear/: every production Kotlin file declaring @Composable outside the
+     audited UI source roots (excluding Wear OS) must be listed in
+     non_ui_root_composable_allowlist in
+     tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
 """
 
 from __future__ import annotations
@@ -220,6 +225,7 @@ TEST_KOTLIN_REL_PATHS = (
     Path("viewer-theme/src/test/kotlin"),
     Path("viewer-ui-state/src/test/kotlin"),
     Path("viewer-ui-components/src/test/kotlin"),
+    Path("viewer-host-ui/src/test/kotlin"),
     Path("feature-build-studio/src/test/kotlin"),
     Path("feature-settings/src/test/kotlin"),
     Path("feature-inventory/src/test/kotlin"),
@@ -235,6 +241,7 @@ VIEWER_HOST_MAIN_KOTLIN_REL_PATH = Path("viewer-host/src/main/kotlin")
 VIEWER_THEME_MAIN_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin")
 VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin")
 VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/kotlin")
+VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH = Path("viewer-host-ui/src/main/kotlin")
 FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
@@ -242,6 +249,7 @@ FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
 COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH,
     FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH,
     FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH,
 )
@@ -2093,6 +2101,59 @@ def find_unregistered_ui_source_root_violations(
     return violations
 
 
+_COMPOSABLE_ANNOTATION_RE = re.compile(r"@Composable\b")
+
+
+def find_non_ui_root_composable_violations(
+    main_sources: Mapping[str, str],
+    ui_kotlin_source_roots: Sequence[str | Path],
+    allowlist: frozenset[str] | set[str] | Sequence[str],
+    *,
+    check_stale_allowlist: bool = True,
+) -> list[str]:
+    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots and wear/ unless allowlisted."""
+    normalized_roots = tuple(
+        (root.as_posix() if isinstance(root, Path) else str(root)).strip("/")
+        for root in ui_kotlin_source_roots
+    )
+    normalized_allowlist = frozenset(entry.strip("/") for entry in allowlist)
+    observed_allowlisted: set[str] = set()
+    violations: list[str] = []
+
+    for rel_repo, source in sorted(main_sources.items()):
+        normalized_rel = rel_repo.strip("/")
+        if normalized_rel.startswith("wear/"):
+            continue
+        if any(normalized_rel.startswith(f"{root}/") for root in normalized_roots):
+            continue
+        if "@Composable" not in source:
+            continue
+        masked = mask_kotlin_strings_and_comments_fast(source)
+        match = _COMPOSABLE_ANNOTATION_RE.search(masked)
+        if match is None:
+            continue
+        if normalized_rel in normalized_allowlist:
+            observed_allowlisted.add(normalized_rel)
+            continue
+        line_no = masked.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{normalized_rel}:{line_no}: @Composable declaration outside ui_kotlin_source_roots "
+            f"(move into an audited ui_kotlin_source_roots directory or add a justified file entry "
+            f"to 'non_ui_root_composable_allowlist' in {UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()})"
+        )
+
+    if check_stale_allowlist:
+        for entry in sorted(normalized_allowlist):
+            if entry not in observed_allowlisted:
+                violations.append(
+                    f"{UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH.as_posix()}:1: "
+                    f"stale non_ui_root_composable_allowlist entry '{entry}' "
+                    f"(file was deleted, moved into ui_kotlin_source_roots, or no longer declares @Composable)"
+                )
+
+    return violations
+
+
 def find_duplicate_app_and_library_kotlin_path_violations(repo_root: Path) -> list[str]:
     """Invariant 22: reject duplicate relative .kt paths across :app and library modules."""
     app_main_dir = repo_root / MAIN_KOTLIN_REL_PATH
@@ -2655,6 +2716,14 @@ def check_repo(
     violations.extend(find_filament_effective_draw_distance_violations(main_sources))
     violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
     violations.extend(find_branded_loading_state_violations(main_sources))
+    violations.extend(
+        find_non_ui_root_composable_violations(
+            main_sources,
+            effective_ui_token_manifest.ui_kotlin_source_roots,
+            effective_ui_token_manifest.non_ui_root_composable_allowlist,
+            check_stale_allowlist=strict_manifest_checks,
+        )
+    )
     violations.extend(find_duplicate_app_and_library_kotlin_path_violations(repo_root))
 
     return violations, len(ui_files), len(main_files)
@@ -2687,7 +2756,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 26 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 27 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0

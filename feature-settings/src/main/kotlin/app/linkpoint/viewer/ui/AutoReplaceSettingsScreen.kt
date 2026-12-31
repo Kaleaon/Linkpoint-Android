@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
+import app.linkpoint.viewer.ui.components.LocalPanelSpineHeaderHeightReporter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -235,12 +237,20 @@ fun AutoReplaceSettingsScreen(
             containerColor = cs.surface,
             contentWindowInsets = if (embeddedInModal) WindowInsets(0) else safeAreaChromeInsets(),
             topBar = {
+                val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     containerColor = if (isEditorialHeader) cs.surface else cs.surfaceContainer,
                     useDefaultBorder = false,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (reportHeaderHeight != null) {
+                                Modifier.onSizeChanged { reportHeaderHeight(it.height) }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("auto_replace_top_bar"),
                 ) {
                     val contentCs = MaterialTheme.colorScheme
@@ -441,7 +451,10 @@ fun AutoReplaceSettingsScreen(
                             ThemedButton(
                                 onClick = { showNewListDialog = true },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = densityTokens.textButtonHorizontalPadding,
+                                    vertical = densityTokens.microSpacing,
+                                ),
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("auto_replace_new_list_button"),
@@ -451,7 +464,7 @@ fun AutoReplaceSettingsScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(densityTokens.microSpacing))
                                 Text(stringResource(FeatureSettingsR.string.settings_auto_replace_new_list))
                             }
                         },
@@ -496,7 +509,10 @@ fun AutoReplaceSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             ThemedSectionTitle(
-                                title = stringResource(FeatureSettingsR.string.settings_auto_replace_entries_in_list, selectedList.name),
+                                title = stringResource(
+                                    FeatureSettingsR.string.settings_auto_replace_entries_in_list,
+                                    selectedList.name,
+                                ),
                                 modifier = Modifier.weight(1f),
                             )
                             ThemedButton(
@@ -504,7 +520,10 @@ fun AutoReplaceSettingsScreen(
                                     entryEditorRequest = EntryEditorRequest(listName = selectedList.name)
                                 },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = densityTokens.textButtonHorizontalPadding,
+                                    vertical = densityTokens.microSpacing,
+                                ),
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("auto_replace_add_entry_button"),
@@ -514,7 +533,7 @@ fun AutoReplaceSettingsScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(densityTokens.microSpacing))
                                 Text(stringResource(FeatureSettingsR.string.settings_auto_replace_add_entry))
                             }
                         }
@@ -623,7 +642,7 @@ private fun AutoReplaceListCard(
                     start = densityTokens.cardPadding,
                     top = densityTokens.cardPadding,
                     bottom = densityTokens.cardPadding,
-                    end = 4.dp,
+                    end = densityTokens.microSpacing,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -657,7 +676,10 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowUpward,
-                    contentDescription = stringResource(FeatureSettingsR.string.settings_auto_replace_move_up_cd, list.name),
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.settings_auto_replace_move_up_cd,
+                        list.name,
+                    ),
                 )
             }
             ThemedIconButton(
@@ -669,7 +691,10 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowDownward,
-                    contentDescription = stringResource(FeatureSettingsR.string.settings_auto_replace_move_down_cd, list.name),
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.settings_auto_replace_move_down_cd,
+                        list.name,
+                    ),
                 )
             }
             ThemedIconButton(
@@ -680,7 +705,10 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Trash,
-                    contentDescription = stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_cd, list.name),
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.settings_auto_replace_delete_list_cd,
+                        list.name,
+                    ),
                 )
             }
         }
@@ -695,8 +723,7 @@ private fun AutoReplaceEntriesCard(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        // guardrail-allow-zero-padding: full-bleed dividers between clickable entry rows with per-row padding
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         val entryList = selectedList.entries.entries.toList()
@@ -735,7 +762,12 @@ private fun AutoReplaceEntriesCard(
                             ) {
                                 onEditEntry(keyword, replacement)
                             }
-                            .padding(start = densityTokens.sectionSpacing, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                            .padding(
+                                start = densityTokens.sectionSpacing,
+                                end = densityTokens.microSpacing,
+                                top = densityTokens.microSpacing,
+                                bottom = densityTokens.microSpacing,
+                            )
                             .testTag("auto_replace_entry_row_$keyword"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -769,7 +801,10 @@ private fun AutoReplaceEntriesCard(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Edit,
-                                contentDescription = stringResource(FeatureSettingsR.string.settings_auto_replace_edit_entry_cd, keyword),
+                                contentDescription = stringResource(
+                                    FeatureSettingsR.string.settings_auto_replace_edit_entry_cd,
+                                    keyword,
+                                ),
                             )
                         }
                     }
@@ -790,7 +825,10 @@ private fun AutoReplaceDeleteListDialog(
         title = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_title)) },
         text = {
             Text(
-                stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_message, candidate.name),
+                stringResource(
+                    FeatureSettingsR.string.settings_auto_replace_delete_list_message,
+                    candidate.name,
+                ),
             )
         },
         confirmButton = {

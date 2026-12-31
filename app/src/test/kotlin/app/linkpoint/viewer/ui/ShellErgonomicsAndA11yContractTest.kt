@@ -45,9 +45,13 @@ class ShellErgonomicsAndA11yContractTest {
         return File(".")
     }
 
-    private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
+    private fun uiFile(name: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$name", repoRoot())
 
-    private fun uiSymbolSource(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    private fun uiSymbolSource(symbolName: String): String = try {
+        KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    } catch (e: IllegalStateException) {
+        KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", symbolName)
+    }
 
     private fun designPackSources(): String = listOf(
         "PipBoyConsoleShell",
@@ -75,6 +79,9 @@ class ShellErgonomicsAndA11yContractTest {
 
     private fun rootShellSources(): String = listOf(
         "Root.kt",
+        "RootMainEffects.kt",
+        "RootMainActiveContent.kt",
+        "RootMainShellHost.kt",
         "RootNavigationEffects.kt",
         "RootModalAndOverlayHosts.kt",
         "RootDestinationRouting.kt",
@@ -681,7 +688,11 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun allTwentyOneShells_shareStateContractTokensTopBarBannerHeadingsScrollableRailsBadgesAndLocalizedLabels() {
         val rootSrc = rootShellSources()
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootLcarsSectionsSrc = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
@@ -946,7 +957,11 @@ class ShellErgonomicsAndA11yContractTest {
     fun shellBottomBarInsetOrderingPackRulesWideRailsAndParcelAudioBarContractsHold() {
         val primitivesSrc = shellChromeSources()
         val rootSrc = rootShellSources()
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
@@ -1439,10 +1454,15 @@ class ShellErgonomicsAndA11yContractTest {
     fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
         val shellFiles = listOf(
             "Root.kt",
+            "RootMainEffects.kt",
+            "RootMainActiveContent.kt",
+            "RootMainShellHost.kt",
             "RootNavigationEffects.kt",
             "RootModalAndOverlayHosts.kt",
             "RootDestinationRouting.kt",
             "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
             "CompactDockShell.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
@@ -1586,7 +1606,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun metroPivotShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = uiFile("RootNavMetroAndRuleShells.kt")
         val metroBody = sliceFunction(rootNavSrc, "internal fun MetroPivotShell(")
 
         val pivotNavBarMatch = Regex(

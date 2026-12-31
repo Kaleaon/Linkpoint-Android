@@ -6,6 +6,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaMutationOrigin
 import java.util.UUID
@@ -1066,32 +1067,39 @@ internal class AttachmentRlvaGate(
         return out
     }
 
-    /** Release all RLVa restrictions owned by any identity alias of a detached item. */
-    fun releaseDetachedItem(
+    /** Collect all object identity aliases for a detached inventory item and optional scene object. */
+    fun collectDetachedItemReleaseIds(
         itemId: UUID,
         targetId: UUID,
         sceneObj: SimObject? = null,
         rootObj: SimObject? = null,
-    ) {
+    ): Set<UUID> {
         val ids = LinkedHashSet<UUID>()
         ids.addAll(collectObjectIdsForItem(itemId, targetId, includeNameFallback = true))
         if (sceneObj != null || rootObj != null) {
             ids.addAll(collectObjectIdsForSceneObject(sceneObj, rootObj))
         }
-        for (id in ids) {
-            rlva.releaseObject(id)
-        }
+        return ids
     }
 
-    /** Release all RLVa restrictions owned by any identity alias of a detached scene object. */
+    /** Release all RLVa restrictions owned by any identity alias of a detached item and return any `@notify` effects. */
+    fun releaseDetachedItem(
+        itemId: UUID,
+        targetId: UUID,
+        sceneObj: SimObject? = null,
+        rootObj: SimObject? = null,
+    ): List<RlvaEffect> {
+        val ids = collectDetachedItemReleaseIds(itemId, targetId, sceneObj, rootObj)
+        return rlva.releaseObjectsWithEffects(ids)
+    }
+
+    /** Release all RLVa restrictions owned by any identity alias of a detached scene object and return any `@notify` effects. */
     fun releaseDetachedSceneObject(
         obj: SimObject?,
         root: SimObject?,
-    ) {
+    ): List<RlvaEffect> {
         val ids = collectObjectIdsForSceneObject(obj, root)
-        for (id in ids) {
-            rlva.releaseObject(id)
-        }
+        return rlva.releaseObjectsWithEffects(ids)
     }
 
     private fun hasUnresolvableReplaceLock(

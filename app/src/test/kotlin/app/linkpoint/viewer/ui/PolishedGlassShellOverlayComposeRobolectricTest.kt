@@ -91,6 +91,13 @@ import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.ScriptDialogMacroReplayState
+import app.linkpoint.core.model.ScriptDialogMacroStep
+import app.linkpoint.core.model.ScriptDialogMacroStepKind
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -4189,6 +4196,163 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
     }
 
     @Test
+    fun polishedDockReservesStableOverflowGuttersWithoutFirstPixelJumpOrDoubleInset() {
+        val densityTokens = LookResolver.densityTokensFor(polishedPack.densityProfile)
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var isBookPosture by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var measuredDensity by mutableStateOf(Density(1f))
+
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp-port")
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            measuredDensity = baseDensity
+            val bookPosture = if (isBookPosture) {
+                val hingeLeftPx = with(baseDensity) { 290.dp.roundToPx() }
+                val hingeRightPx = with(baseDensity) { 310.dp.roundToPx() }
+                val heightPx = with(baseDensity) { viewportHeight.roundToPx() }
+                WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx),
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                )
+            } else {
+                WindowPostureState()
+            }
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = ShellChromeState(
+                                title = "Chat",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = viewportWidth,
+                                snack = remember { SnackbarHostState() },
+                                host = testHost(),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = polishedPack,
+                                splitMode = if (isBookPosture) SplitCockpitMode.BOOK else SplitCockpitMode.NONE,
+                                isSplitCockpitOpen = isBookPosture,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        data class DockCase(
+            val label: String,
+            val width: Dp,
+            val height: Dp,
+            val book: Boolean,
+        )
+        val cases = listOf(
+            DockCase("360dp_phone_1.0x", 360.dp, 800.dp, false),
+            DockCase("600dp_book_1.0x", 600.dp, 700.dp, true),
+        )
+        val scrollMatcher = hasAnyAncestor(hasTestTag("shell_polished_dock")) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+
+        for (case in cases) {
+            composeRule.runOnIdle {
+                viewportWidth = case.width
+                viewportHeight = case.height
+                isBookPosture = case.book
+                selectedDestination = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                barHeight = dockBounds.height,
+                verticalPadding = densityTokens.microSpacing,
+            )
+            val endGutterBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val reservedGutterWidth = endGutterBounds.width
+            composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+
+            val scrollViewportAtStart = composeRule.onNode(scrollMatcher).getUnclippedBoundsInRoot()
+            val firstTabAtStart = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+            val startTabInset = firstTabAtStart.left - dockBounds.left
+            assertTrue(
+                "${case.label}: start tab inset ($startTabInset) must match single reserved gutter ($reservedGutterWidth) without double-insetting",
+                abs(startTabInset.value - reservedGutterWidth.value) <= 1.0f,
+            )
+            assertTrue(
+                "${case.label}: start tab inset ($startTabInset) must clear capsule rim ($expectedClearance)",
+                startTabInset >= expectedClearance - 0.5.dp,
+            )
+
+            // Scroll by 1px to trigger start overflow gutter and verify 0dp tab-strip jump and constant viewport width.
+            var scrolled = false
+            composeRule.runOnUiThread {
+                val scrollNode = composeRule.onNode(scrollMatcher).fetchSemanticsNode()
+                scrolled = scrollNode.config[SemanticsActions.ScrollBy].action?.invoke(1f, 0f) == true
+            }
+            assertTrue("${case.label}: expected 1px horizontal scroll to succeed", scrolled)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+            val scrollViewportMidScroll = composeRule.onNode(scrollMatcher).getUnclippedBoundsInRoot()
+            val firstTabAfterOnePx = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+            val onePxDp = with(measuredDensity) { 1f.toDp() }
+            val expectedFirstTabLeft = firstTabAtStart.left - onePxDp
+            assertTrue(
+                "${case.label}: first scroll pixel must not jump tab strip (before=${firstTabAtStart.left}, after=${firstTabAfterOnePx.left}, expected=$expectedFirstTabLeft)",
+                abs(firstTabAfterOnePx.left.value - expectedFirstTabLeft.value) <= 1.0f,
+            )
+            assertTrue(
+                "${case.label}: scroll viewport width must stay constant mid-scroll (start=${scrollViewportAtStart.width}, mid=${scrollViewportMidScroll.width})",
+                abs(scrollViewportMidScroll.width.value - scrollViewportAtStart.width.value) <= 0.5f,
+            )
+            assertTrue(
+                "${case.label}: scroll viewport left edge must stay constant mid-scroll (start=${scrollViewportAtStart.left}, mid=${scrollViewportMidScroll.left})",
+                abs(scrollViewportMidScroll.left.value - scrollViewportAtStart.left.value) <= 0.5f,
+            )
+
+            // Select last destination so dock scrolls to end; verify constant viewport width and no double-insetting at end.
+            composeRule.runOnIdle {
+                selectedDestination = NavDestination.MORE
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed()
+            composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+            val scrollViewportAtEnd = composeRule.onNode(scrollMatcher).getUnclippedBoundsInRoot()
+            val lastTabAtEnd = composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").getUnclippedBoundsInRoot()
+            val endTabInset = dockBounds.right - lastTabAtEnd.right
+            assertTrue(
+                "${case.label}: scroll viewport width must stay constant at scroll end (start=${scrollViewportAtStart.width}, end=${scrollViewportAtEnd.width})",
+                abs(scrollViewportAtEnd.width.value - scrollViewportAtStart.width.value) <= 0.5f,
+            )
+            assertTrue(
+                "${case.label}: end tab inset ($endTabInset) must match single reserved gutter ($reservedGutterWidth) without double-insetting",
+                abs(endTabInset.value - reservedGutterWidth.value) <= 1.0f,
+            )
+            assertTrue(
+                "${case.label}: end tab inset ($endTabInset) must clear capsule rim ($expectedClearance)",
+                endTabInset >= expectedClearance - 0.5.dp,
+            )
+        }
+    }
+
+    @Test
     fun compactActiveAudioMiniPlayerClearsPolishedDockAndNavBarWithInteractive48DpControls() {
         val host = testHost()
         host.documentAudioReader.playDocument(
@@ -4549,6 +4713,395 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             )
         } finally {
             host.documentAudioReader.stop()
+        }
+    }
+
+    @Test
+    fun radialPieMenuClearsFloatingPolishedDockAndRemainsClickable() {
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+        val selectedActions = mutableListOf<RadialPieAction>()
+        var moreActionsClicks = 0
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(viewportWidthDp = viewportWidth),
+                    ) {
+                        WorldRadialPieMenuContent(
+                            targetName = "Dockside Lamp",
+                            anchorXPx = with(density) { (viewportWidth * 0.5f).toPx() },
+                            anchorYPx = with(density) { (viewportHeight - 16.dp).toPx() },
+                            slices = slices,
+                            onSelectAction = { selectedActions += it },
+                            onMoreActions = { moreActionsClicks++ },
+                            onDismiss = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val scrimBounds = composeRule.onNodeWithTag("world_radial_scrim").getUnclippedBoundsInRoot()
+        assertEquals(0f, scrimBounds.left.value, 1.0f)
+        assertEquals(viewportWidth.value, scrimBounds.right.value, 1.0f)
+        assertEquals(viewportHeight.value, scrimBounds.bottom.value, 1.0f)
+        assertTrue(
+            "Radial scrim bottom (${scrimBounds.bottom}) must extend behind floating dock top (${dockBounds.top})",
+            scrimBounds.bottom > dockBounds.top,
+        )
+
+        val ringBounds = composeRule.onNodeWithTag("world_radial_ring").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val moreBounds = composeRule.onNodeWithTag("world_radial_more_actions").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertFalse(
+            "Radial ring ($ringBounds) must not overlap shell_polished_dock ($dockBounds)",
+            rectsIntersect(ringBounds, dockBounds),
+        )
+        assertTrue(
+            "Radial ring bottom (${ringBounds.bottom}) must stay above shell_polished_dock top (${dockBounds.top})",
+            ringBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        assertFalse(
+            "More Actions pill ($moreBounds) must not overlap shell_polished_dock ($dockBounds)",
+            rectsIntersect(moreBounds, dockBounds),
+        )
+        assertTrue(
+            "More Actions pill bottom (${moreBounds.bottom}) must stay above radial ring top (${ringBounds.top})",
+            moreBounds.bottom <= ringBounds.top + 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("world_radial_more_actions").assertIsEnabled().performClick()
+        val _ = composeRule.onNodeWithTag("world_radial_slice_inspect").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, moreActionsClicks)
+        assertEquals(listOf(RadialPieAction.INSPECT), selectedActions)
+    }
+
+    @Test
+    fun systemDialogSheetAndMacroReplayBannerClearFloatingDockWhenImeClosed() {
+        val host = testHost()
+        val session = host.session
+        val alert = NotificationRecord(
+            id = "alert:polished-dock:${UUID.randomUUID()}",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = "Simulator Alert",
+            subtitle = "Estate",
+            body = "Parcel access rules updated for this region.",
+            timestampMs = 1_000L,
+            status = NotificationStatus.UNREAD,
+            modal = true,
+        )
+        val runningMacro = ScriptDialogMacroReplayState.Running(
+            macroName = "Dock Clearance Macro",
+            objectId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+            steps = listOf(
+                ScriptDialogMacroStep(kind = ScriptDialogMacroStepKind.BUTTON, value = "Next"),
+                ScriptDialogMacroStep(kind = ScriptDialogMacroStepKind.BUTTON, value = "Confirm"),
+            ),
+            currentStepIndex = 0,
+            waitingForNextDialog = true,
+            stepStartedAtMs = 1_700_000_000_000L,
+        )
+
+        setSessionFlowValue(session, "_notifications", listOf(alert))
+        setSessionFlowValue(session, "_scriptDialogMacroReplay", runningMacro)
+        lateinit var hostView: View
+        val viewportWidth = 411.dp
+        val viewportHeight = 800.dp
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(viewportWidthDp = viewportWidth),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                SystemDialogSheetHost(
+                                    host = host,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val density = hostView.resources.displayMetrics.density
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (48f * density).toInt(),
+                    imeBottom = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val sheetBounds = composeRule.onNodeWithTag("simulator_alert_sheet")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val dismissBounds = composeRule.onNodeWithTag("simulator_alert_dismiss")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "System dialog sheet bottom (${sheetBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top})",
+                sheetBounds.bottom <= dockBounds.top + 1.dp,
+            )
+            assertTrue(
+                "System dialog dismiss action bottom (${dismissBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top})",
+                dismissBounds.bottom <= dockBounds.top + 1.dp,
+            )
+            assertFalse(
+                "System dialog dismiss action ($dismissBounds) must not intersect shell_polished_dock ($dockBounds)",
+                rectsIntersect(dismissBounds, dockBounds),
+            )
+
+            // Dismissing the active dialog reveals the running ScriptDialogMacroReplayBanner,
+            // whose Stop button must also sit cleanly above shell_polished_dock.
+            setSessionFlowValue(session, "_notifications", emptyList<NotificationRecord>())
+            composeRule.waitForIdle()
+
+            val bannerBounds = composeRule.onNodeWithTag("script_dialog_macro_replay_status")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val stopBounds = composeRule.onNodeWithTag("script_dialog_macro_stop")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Macro replay banner bottom (${bannerBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top})",
+                bannerBounds.bottom <= dockBounds.top + 1.dp,
+            )
+            assertTrue(
+                "Macro replay stop button bottom (${stopBounds.bottom}) must clear shell_polished_dock top (${dockBounds.top})",
+                stopBounds.bottom <= dockBounds.top + 1.dp,
+            )
+            assertFalse(
+                "Macro replay stop button ($stopBounds) must not intersect shell_polished_dock ($dockBounds)",
+                rectsIntersect(stopBounds, dockBounds),
+            )
+        } finally {
+            setSessionFlowValue(session, "_notifications", emptyList<NotificationRecord>())
+            setSessionFlowValue(session, "_scriptDialogMacroReplay", ScriptDialogMacroReplayState.Idle)
+        }
+    }
+
+    @Test
+    fun systemDialogSheetClearsImeWithoutDoublePaddingAndHonorsWideRail() {
+        val host = testHost()
+        val session = host.session
+        val alert = NotificationRecord(
+            id = "alert:polished-ime-wide:${UUID.randomUUID()}",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = "Simulator Alert",
+            subtitle = "Estate",
+            body = "Testing IME and wide-rail clearance.",
+            timestampMs = 1_000L,
+            status = NotificationStatus.UNREAD,
+            modal = true,
+        )
+        setSessionFlowValue(session, "_notifications", listOf(alert))
+        lateinit var hostView: View
+        var isWide by mutableStateOf(false)
+        val viewportHeight = 800.dp
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val viewportWidth = if (isWide) 840.dp else 411.dp
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = isWide,
+                                viewportWidthDp = viewportWidth,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                SystemDialogSheetHost(
+                                    host = host,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // IME open hides shell_polished_dock and resets LocalShellOverlayInsets bottom to 0.dp,
+            // so the sheet sits flush above the 260dp IME without double-counting dock height.
+            val density = hostView.resources.displayMetrics.density
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (48f * density).toInt(),
+                    imeBottom = (260f * density).toInt(),
+                )
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+            val sheetImeBounds = composeRule.onNodeWithTag("simulator_alert_sheet")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val expectedImeTop = viewportHeight - 260.dp
+            assertTrue(
+                "Sheet bottom with IME open (${sheetImeBounds.bottom}) must clear 260dp IME ($expectedImeTop)",
+                sheetImeBounds.bottom <= expectedImeTop + 1.dp,
+            )
+            assertTrue(
+                "Sheet bottom with IME open (${sheetImeBounds.bottom}) must not double-pad dock above IME ($expectedImeTop)",
+                sheetImeBounds.bottom >= expectedImeTop - 16.dp,
+            )
+
+            // Wide mode (useStartRail = true) with IME closed hides dock and reserves only the 48dp nav bar.
+            composeRule.runOnUiThread {
+                isWide = true
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (48f * density).toInt(),
+                    imeBottom = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_polished_rail").assertIsDisplayed()
+            composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+            val sheetWideBounds = composeRule.onNodeWithTag("simulator_alert_sheet")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val expectedNavTop = viewportHeight - 48.dp
+            assertTrue(
+                "Wide-rail sheet bottom (${sheetWideBounds.bottom}) must clear 48dp nav bar ($expectedNavTop)",
+                sheetWideBounds.bottom <= expectedNavTop + 1.dp,
+            )
+            assertTrue(
+                "Wide-rail sheet bottom (${sheetWideBounds.bottom}) must not add floating dock padding above nav bar ($expectedNavTop)",
+                sheetWideBounds.bottom >= expectedNavTop - 16.dp,
+            )
+        } finally {
+            setSessionFlowValue(session, "_notifications", emptyList<NotificationRecord>())
+        }
+    }
+
+    @Test
+    fun systemDialogSheetInBookPostureWithLeadingPaneDockDoesNotOverPadTrailingPane() {
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp-port")
+        val host = testHost()
+        val session = host.session
+        val alert = NotificationRecord(
+            id = "alert:polished-book:${UUID.randomUUID()}",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.SIMULATOR_ALERT,
+            title = "Simulator Alert",
+            subtitle = "Estate",
+            body = "Testing BOOK posture trailing-pane placement.",
+            timestampMs = 1_000L,
+            status = NotificationStatus.UNREAD,
+            modal = true,
+        )
+        setSessionFlowValue(session, "_notifications", listOf(alert))
+        val viewportWidth = 720.dp
+        val viewportHeight = 800.dp
+        var leadingPaneDockOnly = false
+
+        try {
+            composeRule.setContent {
+                val densityScale = LocalDensity.current.density
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = (350f * densityScale).toInt(),
+                        top = 0,
+                        right = (370f * densityScale).toInt(),
+                        bottom = (800f * densityScale).toInt(),
+                    ),
+                )
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                        Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.BOTTOM_DOCK,
+                                state = makeState(
+                                    isWide = false,
+                                    viewportWidthDp = viewportWidth,
+                                ),
+                            ) {
+                                leadingPaneDockOnly = LocalShellLeadingPaneBottomDock.current
+                                Box(Modifier.fillMaxSize()) {
+                                    SystemDialogSheetHost(
+                                        host = host,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "BOOK posture PolishedGlassShell must publish LocalShellLeadingPaneBottomDock = true",
+                leadingPaneDockOnly,
+            )
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val sheetBounds = composeRule.onNodeWithTag("simulator_alert_sheet")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "BOOK LTR dock ($dockBounds) must stay in leading pane (<= 350dp)",
+                dockBounds.right.value <= 351.5f,
+            )
+            assertTrue(
+                "BOOK LTR system dialog sheet ($sheetBounds) must stay in trailing pane (>= 370dp)",
+                sheetBounds.left.value >= 368.5f,
+            )
+            assertTrue(
+                "Trailing-pane sheet bottom (${sheetBounds.bottom}) must not reserve leading-pane dock padding (dock top=${dockBounds.top})",
+                sheetBounds.bottom > dockBounds.top,
+            )
+        } finally {
+            setSessionFlowValue(session, "_notifications", emptyList<NotificationRecord>())
         }
     }
 

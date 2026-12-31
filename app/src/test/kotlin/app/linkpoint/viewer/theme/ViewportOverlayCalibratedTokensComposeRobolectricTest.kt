@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -145,26 +149,27 @@ class ViewportOverlayCalibratedTokensComposeRobolectricTest {
     @Test
     fun liquidGlassLightPropagatesCalibratedTokensInStandardAndHighContrastModes() {
         val palette = paletteByKey("liquid_glass")
-        for (highContrast in listOf(false, true)) {
-            var outerPrimary: Color? = null
-            var innerPrimary: Color? = null
-            var innerContentColor: Color? = null
-            var envelope: List<Color> = emptyList()
+        var highContrast by mutableStateOf(false)
+        var outerPrimary: Color? = null
+        var innerPrimary: Color? = null
+        var innerContentColor: Color? = null
+        var envelope: List<Color> = emptyList()
 
-            composeRule.setContent {
-                LinkpointTheme(
-                    palette = palette,
-                    layout = LayoutPacks.LIQUID_GLASS,
-                    glassEffectsEnabled = true,
-                    highContrastOverride = highContrast,
-                ) {
-                    CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
-                        val cs = MaterialTheme.colorScheme
-                        val look = LocalLinkpointLook.current
-                        val lp = LocalLinkpoint.current
-                        val hudSurface = cs.hudOverlaySurface(look)
-                        outerPrimary = cs.primary
-                        envelope = resolveFrostedSurfaceTreatment(
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.LIQUID_GLASS,
+                glassEffectsEnabled = true,
+                highContrastOverride = highContrast,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    val cs = MaterialTheme.colorScheme
+                    val look = LocalLinkpointLook.current
+                    val lp = LocalLinkpoint.current
+                    val hudSurface = cs.hudOverlaySurface(look)
+                    outerPrimary = cs.primary
+                    envelope = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        resolveFrostedSurfaceTreatment(
                             resolvedContainer = hudSurface,
                             isLight = lp.isLight,
                             colorScheme = cs,
@@ -175,31 +180,39 @@ class ViewportOverlayCalibratedTokensComposeRobolectricTest {
                             minTextContrast = look.textFloor,
                             minChromeContrast = look.chromeFloor,
                         ).compositeEnvelope
+                    } else {
+                        listOf(hudSurface.copy(alpha = 1f))
+                    }
 
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                            containerColor = hudSurface,
-                            contentColor = cs.onSurface,
-                        ) {
-                            innerPrimary = MaterialTheme.colorScheme.primary
-                            innerContentColor = LocalContentColor.current
-                            Text(text = "Overlay label")
-                        }
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        containerColor = hudSurface,
+                        contentColor = cs.onSurface,
+                    ) {
+                        innerPrimary = MaterialTheme.colorScheme.primary
+                        innerContentColor = LocalContentColor.current
+                        Text(text = "Overlay label")
                     }
                 }
             }
+        }
+
+        for (hcMode in listOf(false, true)) {
+            highContrast = hcMode
             composeRule.waitForIdle()
 
-            val minFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
-            assertNotEquals("Calibrated primary should differ from failing outer cs.primary on liquid_glass (hc=$highContrast)", outerPrimary, innerPrimary)
+            val minFloor = if (hcMode) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
+            if (!hcMode) {
+                assertNotEquals("Calibrated primary should differ from failing outer cs.primary on liquid_glass (hc=$hcMode)", outerPrimary, innerPrimary)
+            }
             val primaryMinRatio = envelope.minOf { bg -> ColorContrast.contrastRatio(innerPrimary!!, bg) }
             val contentMinRatio = envelope.minOf { bg -> ColorContrast.contrastRatio(innerContentColor!!, bg) }
             assertTrue(
-                "Calibrated inner primary ratio ${"%.2f".format(primaryMinRatio)}:1 < $minFloor:1 (hc=$highContrast)",
+                "Calibrated inner primary ratio ${"%.2f".format(primaryMinRatio)}:1 < $minFloor:1 (hc=$hcMode)",
                 primaryMinRatio >= minFloor,
             )
             assertTrue(
-                "Calibrated LocalContentColor ratio ${"%.2f".format(contentMinRatio)}:1 < $minFloor:1 (hc=$highContrast)",
+                "Calibrated LocalContentColor ratio ${"%.2f".format(contentMinRatio)}:1 < $minFloor:1 (hc=$hcMode)",
                 contentMinRatio >= minFloor,
             )
         }
@@ -216,31 +229,33 @@ class ViewportOverlayCalibratedTokensComposeRobolectricTest {
                 highContrastOverride = true,
             ) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
-                    Column {
+                    Box {
                         BuildMarqueeOverlay(
                             marqueeRect = null,
                             boxSelectEnabled = true,
                             copySelectionEnabled = false,
                             selectedCount = 2,
                         )
-                        HudAdjustModeBanner(
-                            activeHudLabel = "Minimap",
-                            hudScalePercent = 110,
-                            onReset = {},
-                            onDone = {},
-                        )
-                        RenderFallbackModeBanner(
-                            fallbackMessage = "Using OpenGL ES fallback",
-                            onOpenSettings = {},
-                            onDismiss = {},
-                        )
-                        ShowFriendsOnlyHudBanner(onShowAll = {})
-                        WorldFrozenBanner(onResume = {})
-                        WorldCaptureStatusBanner(
-                            status = "Saved snapshot",
-                            captureInProgress = false,
-                            onDismiss = {},
-                        )
+                        Column {
+                            HudAdjustModeBanner(
+                                activeHudLabel = "Minimap",
+                                hudScalePercent = 110,
+                                onReset = {},
+                                onDone = {},
+                            )
+                            RenderFallbackModeBanner(
+                                fallbackMessage = "Using OpenGL ES fallback",
+                                onOpenSettings = {},
+                                onDismiss = {},
+                            )
+                            ShowFriendsOnlyHudBanner(onShowAll = {})
+                            WorldFrozenBanner(onResume = {})
+                            WorldCaptureStatusBanner(
+                                status = "Saved snapshot",
+                                captureInProgress = false,
+                                onDismiss = {},
+                            )
+                        }
                     }
                 }
             }

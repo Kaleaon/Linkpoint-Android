@@ -84,6 +84,7 @@ fun DesktopMenuTelemetryStrip(
         desktopAdaptation = look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = look.look.card == CardStyle.CHAMFER,
+        flatOverlayChrome = look.flatOverlayChrome,
         chamferMode = look.chamferMode,
     ).controlShape
     val showRegion = telemetryLayout?.showRegion ?: true

@@ -48,7 +48,9 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -58,6 +60,7 @@ import app.linkpoint.viewer.theme.ResolvedMotionTokens
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -230,7 +233,8 @@ fun TeleportModalSheet(
     if (shouldShow && teleportState != null) {
         lastTeleport = teleportState
     }
-    var disconnectedFeedback by remember(lastTeleport?.attemptId, isConnected) { mutableStateOf<String?>(null) }
+    val lastTeleportAttemptId = lastTeleport?.attemptId
+    var disconnectedFeedback by remember(lastTeleportAttemptId, isConnected) { mutableStateOf<String?>(null) }
 
     val reducedMotion = rememberReducedMotionEnabled()
     val themeMotion = LocalLinkpointMotion.current
@@ -415,7 +419,11 @@ fun TeleportModalSheetContent(
                     )
                     val headerLeading: @Composable RowScope.() -> Unit = {
                         val heroBadgeContainerColor = if (isFailed) {
-                            errColor.copy(alpha = 0.14f)
+                            contentCs.themedSurfaceTint(
+                                tint = errColor,
+                                alpha = 0.14f,
+                                opaqueFallback = contentCs.errorContainer,
+                            )
                         } else {
                             contentCs.surfaceContainerHighest.copy(alpha = look.hudBannerSurfaceAlpha)
                         }
@@ -602,6 +610,8 @@ fun TeleportModalSheetContent(
                                 primary = contentCs.primary,
                                 error = errColor,
                                 outlineVariant = contentCs.outlineVariant,
+                                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                                highContrast = LocalHighContrastEnabled.current || look.highContrast,
                             )
                             Row(
                                 modifier = Modifier

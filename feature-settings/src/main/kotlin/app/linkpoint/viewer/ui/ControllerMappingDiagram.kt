@@ -110,6 +110,7 @@ object ControllerMappingLabels {
         WorldAction.TOGGLE_FLY -> "Toggle Fly"
         WorldAction.TOGGLE_RUN -> "Always Run"
         WorldAction.TOGGLE_MOUSELOOK -> "Mouselook"
+        WorldAction.TOGGLE_FLYCAM -> "Flycam"
         WorldAction.RESET_CAMERA -> "Reset Cam"
         WorldAction.ZOOM_IN -> "Zoom In"
         WorldAction.ZOOM_OUT -> "Zoom Out"
@@ -144,6 +145,7 @@ object ControllerMappingLabels {
         WorldAction.TOGGLE_FLY -> FeatureSettingsR.string.settings_controller_action_short_toggle_fly
         WorldAction.TOGGLE_RUN -> FeatureSettingsR.string.settings_controller_action_short_toggle_run
         WorldAction.TOGGLE_MOUSELOOK -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_mouselook", "Mouselook")
+        WorldAction.TOGGLE_FLYCAM -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_flycam", "Flycam")
         WorldAction.RESET_CAMERA -> FeatureSettingsR.string.settings_controller_action_short_reset_camera
         WorldAction.ZOOM_IN -> FeatureSettingsR.string.settings_controller_action_short_zoom_in
         WorldAction.ZOOM_OUT -> FeatureSettingsR.string.settings_controller_action_short_zoom_out
@@ -351,7 +353,10 @@ fun VisualGameControllerPanel(
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
     val subtitleText = when {
-        connectedGamepads.isNotEmpty() -> stringResource(FeatureSettingsR.string.settings_controller_mapping_subtitle_connected, connectedGamepads.joinToString(", "))
+        connectedGamepads.isNotEmpty() -> stringResource(
+            FeatureSettingsR.string.settings_controller_mapping_subtitle_connected,
+            connectedGamepads.joinToString(", "),
+        )
 
         !config.gamepadEnabled ->
             stringResource(FeatureSettingsR.string.settings_controller_mapping_subtitle_disabled)
@@ -401,7 +406,7 @@ fun VisualGameControllerPanel(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_clear_pad))
             }
         }
@@ -543,7 +548,7 @@ fun VisualGameControllerPanel(
                                         liveState = liveState,
                                         selectedButtonCode = selectedButtonCode,
                                         onSelectButton = onSelectButton,
-                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                                     )
 
                                     FaceDiamondCluster(
@@ -581,7 +586,10 @@ fun VisualGameControllerPanel(
                             AnalogStickCard(
                                 stickTitle = stringResource(FeatureSettingsR.string.settings_controller_right_stick),
                                 roleLabel = ControllerMappingLabels.rightStickInvertedAxes(config)?.let { axes ->
-                                    stringResource(FeatureSettingsR.string.settings_controller_right_stick_camera_rotate_inverted, axes)
+                                    stringResource(
+                                        FeatureSettingsR.string.settings_controller_right_stick_camera_rotate_inverted,
+                                        axes,
+                                    )
                                 } ?: stringResource(FeatureSettingsR.string.settings_controller_right_stick_camera_rotate),
                                 axisX = liveState.rightStickX,
                                 axisY = liveState.rightStickY,
@@ -628,12 +636,23 @@ fun VisualGameControllerPanel(
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
                 if (action != null) {
-                    stringResource(FeatureSettingsR.string.settings_controller_mapping_pressed_action, activeNames.joinToString(" + "), LocaleFormatters.directionalArrow(), stringResource(action.labelRes))
+                    stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_pressed_action,
+                        activeNames.joinToString(" + "),
+                        LocaleFormatters.directionalArrow(),
+                        stringResource(action.labelRes),
+                    )
                 } else {
-                    stringResource(FeatureSettingsR.string.settings_controller_mapping_pressed_unbound, activeNames.joinToString(" + "))
+                    stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_pressed_unbound,
+                        activeNames.joinToString(" + "),
+                    )
                 }
             } else {
-                stringResource(FeatureSettingsR.string.settings_controller_mapping_last_pressed, KeyChord.gamepadButtonLabel(lastCode ?: 0))
+                stringResource(
+                    FeatureSettingsR.string.settings_controller_mapping_last_pressed,
+                    KeyChord.gamepadButtonLabel(lastCode ?: 0),
+                )
             }
             ThemedInlineStatusBanner(
                 message = statusLine,
@@ -802,7 +821,7 @@ private fun ShoulderButtonHotspot(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .padding(LocalLinkpointDensity.current.compactSpacing)
                     .clearAndSetSemantics {},
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1069,7 +1088,10 @@ private fun PadNodeButton(
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                )
                 .clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -1281,7 +1303,7 @@ fun AssignGamepadButtonDialog(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_sl_default))
             }
         },
@@ -1300,7 +1322,7 @@ fun AssignGamepadButtonDialog(
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 4.dp)
+                        .padding(bottom = LocalLinkpointDensity.current.microSpacing)
                         .selectableGroup(),
                     horizontalSpacing = 6.dp,
                 ) {
@@ -1325,9 +1347,21 @@ fun AssignGamepadButtonDialog(
                 val existingButton = config.gamepadBindings[action] ?: 0
                 val catLabel = stringResource(action.category.labelRes)
                 val existingNote = when {
-                    action == currentAction -> stringResource(FeatureSettingsR.string.settings_controller_mapping_currently_bound, buttonSpec.shortGlyph)
-                    existingButton != 0 -> stringResource(FeatureSettingsR.string.settings_controller_mapping_currently_on_reassign, catLabel, KeyChord.gamepadButtonLabel(existingButton))
-                    else -> stringResource(FeatureSettingsR.string.settings_controller_mapping_category_unbound, catLabel)
+                    action == currentAction -> stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_currently_bound,
+                        buttonSpec.shortGlyph,
+                    )
+
+                    existingButton != 0 -> stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_currently_on_reassign,
+                        catLabel,
+                        KeyChord.gamepadButtonLabel(existingButton),
+                    )
+
+                    else -> stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_category_unbound,
+                        catLabel,
+                    )
                 }
                 ThemedRadioRow(
                     title = stringResource(action.labelRes),

@@ -4965,6 +4965,19 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun win95RawBevel3DFrameGuardrailFlagsUnexemptedCallsAndAllowsDocumentedExemptions() {
+        assertTrue(
+            "win95ChromeBevelGuardedFiles must cover ThemedSelectionControls.kt",
+            "components/ThemedSelectionControls.kt" in win95ChromeBevelGuardedFiles,
+        )
+        assertTrue(
+            "win95ChromeBevelGuardedFiles must cover SkinCheckboxControl.kt",
+            "components/SkinCheckboxControl.kt" in win95ChromeBevelGuardedFiles,
+        )
+        assertTrue(
+            "win95ChromeBevelGuardedFiles must cover SkinSliderControl.kt",
+            "components/SkinSliderControl.kt" in win95ChromeBevelGuardedFiles,
+        )
+
         val offending = findUnexemptedRawBevel3DFrameCalls(
             relPath = "DesktopChrome.kt",
             lines = listOf(
@@ -4979,6 +4992,19 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected line 5 violation, got: $offending",
             offending.single().startsWith("DesktopChrome.kt:5:"),
+        )
+
+        val offendingFormControl = findUnexemptedRawBevel3DFrameCalls(
+            relPath = "components/SkinSliderControl.kt",
+            lines = listOf(
+                "Modifier.retroBevelChrome(tokens = retroBevel, polarity = thumbPolarity, compact = true)",
+                "Modifier.bevel3DFrame(raised = true, thickness = retroBevel.thickness)",
+            ),
+        )
+        assertEquals(1, offendingFormControl.size)
+        assertTrue(
+            "Expected line 2 violation in SkinSliderControl.kt, got: $offendingFormControl",
+            offendingFormControl.single().startsWith("components/SkinSliderControl.kt:2:"),
         )
 
         val clean = findUnexemptedRawBevel3DFrameCalls(

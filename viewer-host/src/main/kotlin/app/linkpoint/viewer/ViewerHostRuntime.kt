@@ -65,6 +65,7 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.CastSessionCoordinator
 import app.linkpoint.viewer.media.MediaPlayerFactory
@@ -212,6 +213,7 @@ internal class ViewerHostRuntime(
     @Volatile
     override var notificationIoDispatcher: CoroutineDispatcher,
     internal val persistenceIoDispatcher: CoroutineDispatcher,
+    internal val freeSpaceProviderOverride: ((File) -> Long)? = null,
 ) : ViewerHostRuntimeApi {
     internal lateinit var host: ViewerHost
 
@@ -553,6 +555,7 @@ internal class ViewerHostRuntime(
     )
 
     internal fun queryFreeDiskBytesFor(dir: File): Long {
+        freeSpaceProviderOverride?.let { return it(dir).coerceAtLeast(0L) }
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
         val resolved = target ?: app.cacheDir
@@ -831,6 +834,13 @@ internal class ViewerHostRuntime(
 
     internal val tryOnSandboxController = TryOnSandboxController(
         gateway = object : TryOnSandboxGateway {
+            override fun isCrowdDietActive(): Boolean = if (isHostInitialized) host.crowdDietState.value.active else false
+
+            override fun crowdDietActiveNotice(): String = ViewerHostBridge.getString(
+                LocalizedContextProvider.wrap(app),
+                ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE,
+            )
+
             override fun captureSnapshot(): app.linkpoint.core.TryOnOutfitSnapshot = session.captureTryOnSnapshot(host.resolveSelfAvatarComplexity())
 
             override fun computeDiff(

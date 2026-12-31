@@ -105,9 +105,10 @@ data class ThemedAccordionHeaderColors(
 /**
  * Resolves the explicit border color passed to [ThemedSurface] for [ThemedAccordionSection].
  * Danger headers pass [ColorScheme.error] (routed into the Frutiger Aero specular rim under
- * [SurfaceTreatment.GLOSS], hairline rule under [CardStyle.QUIET]/[CardStyle.RULE], or solid
- * border otherwise); non-danger headers return `null` so each layout pack inherits its default
- * card border policy and preserves Frutiger Aero's outer specular rim.
+ * [SurfaceTreatment.GLOSS], the Liquid Glass frosted rim under [SurfaceTreatment.FROSTED],
+ * hairline rule under [CardStyle.QUIET]/[CardStyle.RULE], or solid border otherwise);
+ * non-danger headers return `null` so each layout pack inherits its default card border policy
+ * and preserves shader rim rendering.
  */
 fun resolveThemedAccordionHeaderBorderColor(
     isDanger: Boolean,
@@ -116,10 +117,10 @@ fun resolveThemedAccordionHeaderBorderColor(
 
 /**
  * Resolves the container color passed to [ThemedSurface] for [ThemedAccordionSection].
- * Under [SurfaceTreatment.GLOSS], translucent danger tints are pre-composited onto
- * [ColorScheme.surfaceContainerHigh] so [ThemedSurface] activates the Frutiger Aero gloss shader
- * and routes the danger border into the specular rim; all other packs keep the exact
- * [resolveThemedAccordionHeaderContainerColor] fill.
+ * Under [SurfaceTreatment.GLOSS] and [SurfaceTreatment.FROSTED] in standard contrast, translucent
+ * danger tints are pre-composited onto [ColorScheme.surfaceContainerHigh] so [ThemedSurface]
+ * activates the gloss/frosted shader backdrop and routes the danger border into the specular or
+ * frosted rim; all other packs keep the exact [resolveThemedAccordionHeaderContainerColor] fill.
  */
 fun resolveThemedAccordionHeaderSurfaceContainerColor(
     look: ResolvedLook,
@@ -133,7 +134,9 @@ fun resolveThemedAccordionHeaderSurfaceContainerColor(
         isDanger = isDanger,
         highContrast = highContrast,
     )
-    return if (isDanger && look.surfaceTreatment == SurfaceTreatment.GLOSS && headerBg.alpha < 1f) {
+    val preCompositeDanger = look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+        look.surfaceTreatment == SurfaceTreatment.FROSTED
+    return if (isDanger && !highContrast && preCompositeDanger && headerBg.alpha < 1f) {
         ColorContrast.compositeOver(headerBg, colorScheme.surfaceContainerHigh)
     } else {
         headerBg
@@ -174,11 +177,14 @@ fun resolveThemedAccordionHeaderHorizontalPadding(
  * Resolves WCAG-calibrated title, summary, leading icon/cap accent, and expand chevron colors
  * for [ThemedAccordionSection].
  *
- * Calibrates against both the opaque base header fill (composited over `surface` and
- * `surfaceContainerHigh` for translucent danger tints) and, under [SurfaceTreatment.GLOSS],
- * the peak Frutiger Aero gloss surface ([ColorContrast.aeroGlossCompositedSurface]), enforcing
- * `textFloor` (`4.5:1` standard, `7.0:1` high-contrast) for title and summary text and
- * `chromeFloor` (`3.0:1` standard, `4.5:1` high-contrast) for leading icons and chevrons.
+ * Calibrates against the opaque base header fill (composited over `surface` and
+ * `surfaceContainerHigh` for translucent danger tints), the peak Frutiger Aero gloss surface
+ * ([ColorContrast.aeroGlossCompositedSurface]) under [SurfaceTreatment.GLOSS], and the Liquid
+ * Glass frosted composite envelope ([ResolvedLook.frostedCardEnvelope],
+ * [resolveFrostedSurfaceTreatment], and [ColorContrast.frostedControlCompositeEnvelope]) under
+ * [SurfaceTreatment.FROSTED], enforcing `textFloor` (`4.5:1` standard, `7.0:1` high-contrast)
+ * for title and summary text and `chromeFloor` (`3.0:1` standard, `4.5:1` high-contrast) for
+ * leading icons and chevrons.
  */
 fun resolveThemedAccordionHeaderColors(
     look: ResolvedLook,
@@ -218,12 +224,58 @@ fun resolveThemedAccordionHeaderColors(
             }
         }
     }
-    val backgrounds = if (look.surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast) {
-        baseSurfaces + baseSurfaces.map { base ->
-            ColorContrast.aeroGlossCompositedSurface(base = base, highlight = specularHighlight)
+    val backgrounds = when {
+        look.surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast -> {
+            baseSurfaces + baseSurfaces.map { base ->
+                ColorContrast.aeroGlossCompositedSurface(base = base, highlight = specularHighlight)
+            }
         }
-    } else {
-        baseSurfaces
+
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast -> {
+            val frostedBase = resolveThemedAccordionHeaderSurfaceContainerColor(
+                look = look,
+                colorScheme = colorScheme,
+                isDanger = isDanger,
+                highContrast = false,
+            ).copy(alpha = 1f)
+            val frostedIsLight = ColorContrast.isLightSurface(frostedBase)
+            val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+            val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+            val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+            buildList {
+                addAll(baseSurfaces)
+                if (!isDanger && look.frostedCardEnvelope.isNotEmpty()) {
+                    addAll(look.frostedCardEnvelope)
+                }
+                addAll(
+                    resolveFrostedSurfaceTreatment(
+                        resolvedContainer = frostedBase,
+                        isLight = frostedIsLight,
+                        colorScheme = colorScheme,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = textFloor,
+                        minChromeContrast = chromeFloor,
+                    ).compositeEnvelope,
+                )
+                addAll(
+                    ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = frostedBase,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = specularHighlight,
+                        isLight = frostedIsLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = textFloor,
+                    ),
+                )
+            }.distinct()
+        }
+
+        else -> baseSurfaces
     }
     val roleColor = resolveSectionTitleColor(
         role = look.sectionTitleChrome.titleColorRole,

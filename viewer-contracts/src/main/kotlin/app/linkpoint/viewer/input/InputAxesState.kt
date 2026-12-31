@@ -19,4 +19,5 @@ data class InputAxesState(
      */
     val rightTriggerPressed: Boolean = false,
     val hardwareActive: Boolean = false,
+    val transientSprint: Boolean = false,
 )

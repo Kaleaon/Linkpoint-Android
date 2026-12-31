@@ -170,6 +170,110 @@ class SharedSceneCullerFriendsOnlyTest {
     }
 
     @Test
+    fun bothCullerOverloadsRenderIsolatedNonFriendAvatarOrAttachmentWhileRenderFriendsOnlyIsTrue() {
+        val selfId = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+
+        val selfAv = avatar(localId = 1L, fullId = selfId)
+        val friendAv = avatar(localId = 3L, fullId = friendId, pos = Vec3(130f, 128f, 25f))
+        val strangerAv = avatar(localId = 5L, fullId = strangerId, pos = Vec3(132f, 128f, 25f))
+        val strangerAtt = prim(localId = 6L, parentId = strangerAv.localId, pos = Vec3.ZERO, attachmentPoint = 2)
+
+        val scene = SceneStore().apply {
+            putForTest(selfAv)
+            putForTest(friendAv)
+            putForTest(strangerAv)
+            putForTest(strangerAtt)
+        }
+        val friends = setOf(friendId)
+
+        // Isolate non-friend avatar while renderFriendsOnly is active
+        val isolateAvatarFilter = RenderDebugFilter(renderFriendsOnly = true, isolatedLocalId = strangerAv.localId)
+        val indexedAvatarResult = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = isolateAvatarFilter,
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            friendAvatarIds = friends,
+        )
+        assertTrue(
+            "Indexed culler must render isolated non-friend avatar under renderFriendsOnly",
+            indexedAvatarResult.candidates.map { it.obj.localId } == listOf(strangerAv.localId),
+        )
+        val listAvatarResult = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = isolateAvatarFilter,
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            friendAvatarIds = friends,
+        )
+        assertTrue(
+            "List-scan culler must render isolated non-friend avatar under renderFriendsOnly",
+            listAvatarResult.candidates.map { it.obj.localId } == listOf(strangerAv.localId),
+        )
+
+        // Isolate non-friend attachment while renderFriendsOnly is active
+        val isolateAttachmentFilter = RenderDebugFilter(renderFriendsOnly = true, isolatedLocalId = strangerAtt.localId)
+        val indexedAttachmentResult = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = isolateAttachmentFilter,
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            friendAvatarIds = friends,
+        )
+        assertTrue(
+            "Indexed culler must render isolated non-friend attachment under renderFriendsOnly",
+            indexedAttachmentResult.candidates.map { it.obj.localId } == listOf(strangerAtt.localId),
+        )
+        val listAttachmentResult = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = isolateAttachmentFilter,
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            friendAvatarIds = friends,
+        )
+        assertTrue(
+            "List-scan culler must render isolated non-friend attachment under renderFriendsOnly",
+            listAttachmentResult.candidates.map { it.obj.localId } == listOf(strangerAtt.localId),
+        )
+    }
+
+    @Test
     fun backgroundFramePrepWorkerInvalidatesCacheOnFriendIdsVersionOrFilterChange() {
         val selfId = UUID.randomUUID()
         val friendId = UUID.randomUUID()

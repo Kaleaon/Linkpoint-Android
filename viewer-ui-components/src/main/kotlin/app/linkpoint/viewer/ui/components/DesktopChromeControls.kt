@@ -709,6 +709,7 @@ fun DesktopStatusActionButton(
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        forceSharp = LookResolver.isSharpBevel(LocalLinkpointLook.current),
         isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
         chamferMode = LocalLinkpointLook.current.chamferMode,
     ),
@@ -716,21 +717,38 @@ fun DesktopStatusActionButton(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val useRetroBevel = look.retroControlBevel.enabled
     val interactionSource = remember { MutableInteractionSource() }
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = interactionSource,
+    )
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .clip(shape)
+            .then(
+                if (useRetroBevel) {
+                    Modifier
+                        .background(cs.surface)
+                        .retroBevelChrome(look = look, polarity = bevelPolarity)
+                } else {
+                    Modifier
+                },
+            )
             .themedInteractiveState(
                 interactionSource = interactionSource,
                 enabled = true,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
+                drawBorder = !useRetroBevel,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = ripple(),
+                indication = if (useRetroBevel) null else ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,

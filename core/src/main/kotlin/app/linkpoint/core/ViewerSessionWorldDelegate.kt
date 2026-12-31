@@ -74,6 +74,8 @@ internal class ViewerSessionWorldDelegate(
     override val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> get() = with(session) { _parcelAllowedList }
     override val parcelBannedList: StateFlow<List<ParcelAccessEntry>> get() = with(session) { _parcelBannedList }
     override val parcelObjectOwners: StateFlow<List<ParcelObjectOwner>> get() = with(session) { _parcelObjectOwners }
+    override val parcelHighlightedLocalIds: StateFlow<Set<Long>> get() = with(session) { _parcelHighlightedLocalIds }
+    override val parcelObjectHighlight: StateFlow<ParcelObjectHighlightState?> get() = with(session) { _parcelObjectHighlight }
     override val landHoldings: StateFlow<LandHoldingsState> get() = with(session) { landHoldingsController.state }
     override val landTier: StateFlow<LandTierSummary> get() = with(session) { landHoldingsController.tier }
     override val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>> get() = with(session) { _taskInventories }
@@ -114,6 +116,7 @@ internal class ViewerSessionWorldDelegate(
     override val configuredDrawDistanceMeters: Float get() = with(session) { agentUpdateCoordinator.drawDistanceMeters }
     override val isMouselookActive: Boolean get() = with(session) { (controlFlags and AgentControl.MOUSELOOK) != 0L }
     override fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean) = with(session) { applyDeviceTierImpl(newTier, syncLocalMeshBudget) }
+    override fun setBatterySaverEnabled(enabled: Boolean) = with(session) { setBatterySaverEnabledImpl(enabled) }
     override fun activeSimConsoleCapability(): RegionDebugConsoleCapability = with(session) { activeSimConsoleCapabilityInternal() }
     override fun hasSimConsoleCapability(): Boolean = with(session) { activeSimConsoleCapability() != RegionDebugConsoleCapability.NONE }
     override suspend fun sendRegionDebugConsoleCommand(command: String): Boolean = with(session) { sendRegionDebugConsoleCommandInternal(command) }
@@ -226,6 +229,13 @@ internal class ViewerSessionWorldDelegate(
     override fun requestParcelExperienceLists() = with(session) { requestParcelExperienceListsImpl() }
     override fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean = with(session) { updateParcelExperienceListImpl(blocked, experienceIds) }
     override fun returnParcelObjects(returnType: Long, ownerIds: List<UUID>): Boolean = with(session) { returnParcelObjectsImpl(returnType, ownerIds) }
+    override fun selectParcelObjects(
+        returnType: Long,
+        ownerIds: List<UUID>,
+        label: String,
+        primCount: Int?,
+    ): Boolean = with(session) { selectParcelObjectsImpl(returnType, ownerIds, label, primCount) }
+    override fun clearParcelObjectHighlight() = with(session) { clearParcelObjectHighlightImpl() }
     override fun requestParcelObjectOwners() = with(session) { requestParcelObjectOwnersImpl() }
     override fun requestParcelDwell() = with(session) { requestParcelDwellImpl() }
     override fun setParcelAutoReturn(minutes: Int): Boolean = with(session) { setParcelAutoReturnImpl(minutes) }
@@ -311,6 +321,17 @@ internal class ViewerSessionWorldDelegate(
     ): Result<List<ExperienceSummary>> = with(session) { findExperiencesByNameImpl(query, page, pageSize) }
     override suspend fun fetchCreatorExperiences(): Result<List<ExperienceSummary>> = with(session) { fetchCreatorExperiencesImpl() }
     override fun fullAvatarReset(onResetSkeleton: () -> Unit): AvatarHealthActionResult = with(session) { avatarHealthCoordinator.fullAvatarReset(onResetSkeleton) }
+    override suspend fun runCharacterTest(
+        gender: CharacterTestGender,
+        saveBackup: Boolean,
+        onResetSkeleton: () -> Unit,
+    ): AvatarHealthActionResult = with(session) {
+        avatarHealthCoordinator.runCharacterTest(
+            gender = gender,
+            saveBackup = saveBackup,
+            onResetSkeleton = onResetSkeleton,
+        )
+    }
     override fun setDoNotDisturb(enabled: Boolean) = with(session) { setDoNotDisturbImpl(enabled) }
     override fun markWebLinkOpened(id: String) = with(session) { markWebLinkOpenedImpl(id) }
     override fun scriptPermissionRefId(prompt: ScriptPermissionPrompt): String = with(session) { "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}" }

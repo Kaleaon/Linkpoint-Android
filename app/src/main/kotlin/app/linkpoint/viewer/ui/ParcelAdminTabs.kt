@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GroupInfo
@@ -994,6 +995,10 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
     knownNames: Map<UUID, String>,
     landResourcesController: ParcelLandResourcesUiController,
 ) {
+    val activeHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+    val othersHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_others_label)
+    val groupHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_group_label)
+    val selectedOwnersLabel = stringResource(R.string.settings_parcel_admin_highlight_selected_label, selectedOwnerIds.size)
     ParcelObjectsSection(
         parcel = p,
         host = host,
@@ -1037,6 +1042,72 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
         landResourcesState = landResourcesController.state,
         onRefreshScriptInfo = landResourcesController.refresh,
         onOpenBudgetInspector = { showBudgetInspector = true },
+        activeHighlight = activeHighlight,
+        onToggleHighlightOwner = { owner ->
+            if (canManage && isConnected) {
+                val label = resolveResidentDisplayName(
+                    owner.name,
+                    if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
+                )
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
+                        ownerIds = listOf(owner.ownerId),
+                        label = label,
+                        primCount = owner.count,
+                    )
+                }
+            }
+        },
+        onHighlightSelected = {
+            if (canManage && isConnected && selectedOwnerIds.isNotEmpty()) {
+                val selectedList = selectedOwnerIds.toList()
+                val matchingOwners = objectOwners.filter { it.ownerId in selectedOwnerIds }
+                val primTotal = matchingOwners.sumOf { it.count }.takeIf { it > 0 }
+                val label = if (selectedList.size == 1) {
+                    val onlyOwner = matchingOwners.firstOrNull()
+                    if (onlyOwner != null) {
+                        resolveResidentDisplayName(
+                            onlyOwner.name,
+                            if (!onlyOwner.isGroupOwned) knownNames[onlyOwner.ownerId] else null,
+                        )
+                    } else {
+                        selectedOwnersLabel
+                    }
+                } else {
+                    selectedOwnersLabel
+                }
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
+                        ownerIds = selectedList,
+                        label = label,
+                        primCount = primTotal,
+                    )
+                }
+            }
+        },
+        onShowOthers = {
+            if (canManage && isConnected) {
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        returnType = app.linkpoint.core.model.ParcelReturnType.OTHER,
+                        label = othersHighlightLabel,
+                    )
+                }
+            }
+        },
+        onShowGroup = {
+            if (canManage && isConnected) {
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        returnType = app.linkpoint.core.model.ParcelReturnType.GROUP,
+                        label = groupHighlightLabel,
+                    )
+                }
+            }
+        },
+        onClearHighlight = { host.session.clearParcelObjectHighlight() },
     )
 }
 

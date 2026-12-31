@@ -53,8 +53,9 @@ fun wireframeOuterCornerRadius(
 
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.FRUTIGER_AERO,
-    NavChrome.PSP_XMB,
     -> CornerRadius(8f, 8f)
+
+    NavChrome.PSP_XMB -> (8f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
 
     NavChrome.COMPACT_DOCK -> (3f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
 
@@ -386,18 +387,19 @@ data class TerminalWireframeGeometry(
 
 /**
  * Computes density-scaled header, split body, and footer prompt wireframe geometry for
- * [NavChrome.BOTTOM_TERMINAL].
+ * [NavChrome.BOTTOM_TERMINAL], thickened when [highContrast] is enabled.
  */
 fun computeTerminalWireframeGeometry(
     widthPx: Float,
     heightPx: Float,
     density: Float,
+    highContrast: Boolean = false,
 ): TerminalWireframeGeometry {
     val safeWidth = widthPx.coerceAtLeast(0f)
     val safeHeight = heightPx.coerceAtLeast(0f)
     val safeDensity = density.coerceAtLeast(0f)
 
-    val strokePx = 1f * safeDensity
+    val strokePx = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
     val horizontalInset = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
     val verticalInset = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
     val contentLeft = horizontalInset
@@ -439,6 +441,190 @@ fun computeTerminalWireframeGeometry(
         footerSize = Size(contentWidth, footerHeight),
         footerPromptStart = Offset(footerPromptStartX, footerPromptY),
         footerPromptEnd = Offset(footerPromptEndX, footerPromptY),
+    )
+}
+
+data class TerminalWireframeColors(
+    val frameStrokeColor: Color,
+    val gridLineColor: Color,
+)
+
+fun terminalWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): TerminalWireframeColors {
+    val rawFrame = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    return TerminalWireframeColors(
+        frameStrokeColor = ColorContrast.ensureMinContrast(
+            rawFrame,
+            frameBg,
+            chromeFloor,
+        ),
+        gridLineColor = ColorContrast.ensureMinContrast(
+            colorScheme.outlineVariant,
+            frameBg,
+            chromeFloor,
+        ),
+    )
+}
+
+data class PipBoyWireframeColors(
+    val accent: Color,
+    val muted: Color,
+    val scanline: Color,
+)
+
+fun pipBoyWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): PipBoyWireframeColors {
+    val rawAccent = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val resolvedAccent = ColorContrast.ensureMinContrast(
+        rawAccent,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedMuted = ColorContrast.ensureMinContrast(
+        colorScheme.outlineVariant,
+        frameBg,
+        chromeFloor,
+    )
+    return PipBoyWireframeColors(
+        accent = resolvedAccent,
+        muted = resolvedMuted,
+        scanline = resolvedAccent.copy(alpha = 0.25f),
+    )
+}
+
+/**
+ * Returns whether interior CRT scanlines should be drawn in the [NavChrome.PIP_BOY] wireframe.
+ * Matches [PipBoyConsoleShell] by suppressing scanlines when CRT effects are disabled or High
+ * Contrast mode is active.
+ */
+fun shouldDrawPipBoyWireframeScanlines(
+    crtEnabled: Boolean,
+    highContrast: Boolean,
+): Boolean = crtEnabled && !highContrast
+
+data class PipBoyWireframeTelemetrySegment(
+    val logicalIndex: Int,
+    val topLeft: Offset,
+    val size: Size,
+    val isActive: Boolean,
+)
+
+data class PipBoyWireframeGeometry(
+    val strokeWidth: Float,
+    val scanlineStrokeWidth: Float,
+    val telemetrySegments: List<PipBoyWireframeTelemetrySegment>,
+    val screenTopLeft: Offset,
+    val screenSize: Size,
+    val scanlineStartX: Float,
+    val scanlineEndX: Float,
+    val scanlineYs: List<Float>,
+    val tabBarLeft: Float,
+    val tabBarRight: Float,
+    val tabBarRuleY: Float,
+    val activeTabTopLeft: Offset,
+    val activeTabSize: Size,
+)
+
+/**
+ * Computes density-scaled top telemetry segments, middle CRT viewport, and bottom inverted notched
+ * tab bar geometry for [NavChrome.PIP_BOY], mirrored horizontally when [isRtl] is true and
+ * thickened when [highContrast] is enabled.
+ */
+fun computePipBoyWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
+    highContrast: Boolean = false,
+): PipBoyWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val strokeWidth = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
+    val scanlineStrokeWidth = 1f * safeDensity
+    val padX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val padY = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val innerLeft = padX
+    val innerRight = (safeWidth - padX).coerceAtLeast(innerLeft)
+    val innerWidth = (innerRight - innerLeft).coerceAtLeast(0f)
+    val availableHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+
+    // Top 3 segmented telemetry blocks (matching PipBoyTelemetryStrip at the top of the shell)
+    val telemetryTop = padY
+    val telemetryHeight = (3f * safeDensity).coerceAtMost(availableHeight)
+    val telemetryBottom = telemetryTop + telemetryHeight
+    val segGap = (2f * safeDensity).coerceAtMost(innerWidth * 0.5f)
+    val segWidth = ((innerWidth - segGap * 2f) / 3f).coerceAtLeast(0f)
+    val telemetrySegments = (0..2).map { index ->
+        val ltrLeft = innerLeft + index * (segWidth + segGap)
+        val segLeft = if (isRtl) {
+            (safeWidth - ltrLeft - segWidth).coerceIn(0f, safeWidth)
+        } else {
+            ltrLeft.coerceIn(0f, safeWidth)
+        }
+        PipBoyWireframeTelemetrySegment(
+            logicalIndex = index,
+            topLeft = Offset(segLeft, telemetryTop),
+            size = Size(segWidth, telemetryHeight),
+            isActive = index == 0,
+        )
+    }
+
+    // Bottom inverted notched tab bar opening upward into the CRT viewport
+    val remainingAfterTelemetry = (availableHeight - telemetryHeight).coerceAtLeast(0f)
+    val dockHeight = (5f * safeDensity).coerceAtMost(remainingAfterTelemetry)
+    val dockTop = (safeHeight - padY - dockHeight).coerceAtLeast(telemetryBottom)
+    val activeTabWidth = (innerWidth * 0.30f).coerceAtLeast(0f)
+    val activeTabInset = (2f * safeDensity).coerceAtMost((innerWidth - activeTabWidth).coerceAtLeast(0f))
+    val ltrActiveTabLeft = innerLeft + activeTabInset
+    val activeTabLeft = if (isRtl) {
+        (safeWidth - ltrActiveTabLeft - activeTabWidth).coerceIn(innerLeft, innerRight)
+    } else {
+        ltrActiveTabLeft.coerceIn(innerLeft, innerRight)
+    }
+
+    // Middle CRT screen viewport + interior scanline coordinates
+    val spaceBetween = (dockTop - telemetryBottom).coerceAtLeast(0f)
+    val verticalGap = (2f * safeDensity).coerceAtMost(spaceBetween * 0.5f)
+    val screenTop = telemetryBottom + verticalGap
+    val screenHeight = (dockTop - verticalGap - screenTop).coerceAtLeast(0f)
+    val scanlineInsetX = (1f * safeDensity).coerceAtMost(innerWidth * 0.5f)
+    val scanlineStartX = (innerLeft + scanlineInsetX).coerceIn(innerLeft, innerRight)
+    val scanlineEndX = (innerRight - scanlineInsetX).coerceAtLeast(scanlineStartX)
+    val scanlineYs = if (screenHeight > 0f) {
+        listOf(
+            screenTop + screenHeight * 0.36f,
+            screenTop + screenHeight * 0.64f,
+        )
+    } else {
+        emptyList()
+    }
+
+    return PipBoyWireframeGeometry(
+        strokeWidth = strokeWidth,
+        scanlineStrokeWidth = scanlineStrokeWidth,
+        telemetrySegments = telemetrySegments,
+        screenTopLeft = Offset(innerLeft, screenTop),
+        screenSize = Size(innerWidth, screenHeight),
+        scanlineStartX = scanlineStartX,
+        scanlineEndX = scanlineEndX,
+        scanlineYs = scanlineYs,
+        tabBarLeft = innerLeft,
+        tabBarRight = innerRight,
+        tabBarRuleY = dockTop,
+        activeTabTopLeft = Offset(activeTabLeft, dockTop),
+        activeTabSize = Size(activeTabWidth, dockHeight),
     )
 }
 
@@ -491,6 +677,159 @@ fun computeStargateWireframeChevronTrapezoids(
     }
 }
 
+data class PspXmbWireframeColors(
+    val wave: Color,
+    val activeDot: Color,
+    val inactiveDot: Color,
+    val dock: Color,
+    val activePill: Color,
+)
+
+fun pspXmbWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): PspXmbWireframeColors {
+    val rawAccent = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueFrameBg = frameBg.copy(alpha = 1f)
+    val waveTint = ColorContrast.blend(opaqueFrameBg, rawAccent.copy(alpha = 1f), 0.65f)
+    val dockTint = ColorContrast.blend(opaqueFrameBg, colorScheme.outlineVariant.copy(alpha = 1f), 0.55f)
+    val resolvedWave = ColorContrast.ensureMinContrast(
+        waveTint,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedActiveDot = ColorContrast.ensureMinContrast(
+        rawAccent,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedInactiveDot = ColorContrast.ensureMinContrast(
+        colorScheme.outlineVariant,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedDock = ColorContrast.ensureMinContrast(
+        dockTint,
+        frameBg,
+        chromeFloor,
+    )
+    val resolvedActivePill = ColorContrast.ensureMinContrast(
+        rawAccent,
+        resolvedDock,
+        chromeFloor,
+    )
+    return PspXmbWireframeColors(
+        wave = resolvedWave,
+        activeDot = resolvedActiveDot,
+        inactiveDot = resolvedInactiveDot,
+        dock = resolvedDock,
+        activePill = resolvedActivePill,
+    )
+}
+
+data class PspXmbWireframePivotDot(
+    val index: Int,
+    val center: Offset,
+    val radius: Float,
+    val isActive: Boolean,
+)
+
+data class PspXmbWireframeGeometry(
+    val waveStart: Offset,
+    val waveControl1: Offset,
+    val waveControl2: Offset,
+    val waveEnd: Offset,
+    val waveStrokeWidth: Float,
+    val pivotDots: List<PspXmbWireframePivotDot>,
+    val dockTopLeft: Offset,
+    val dockSize: Size,
+    val dockCornerRadius: CornerRadius,
+    val activePillTopLeft: Offset,
+    val activePillSize: Size,
+    val activePillCornerRadius: CornerRadius,
+)
+
+/**
+ * Computes density-scaled sine ribbon, 5-dot pivot axis, and bottom crossbar dock wireframe
+ * geometry for [NavChrome.PSP_XMB], thickening the wave stroke when [highContrast] is enabled.
+ */
+fun computePspXmbWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    highContrast: Boolean = false,
+): PspXmbWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val waveInsetX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val waveStartX = waveInsetX
+    val waveEndX = (safeWidth - waveInsetX).coerceAtLeast(waveStartX)
+    val waveStart = Offset(waveStartX, (safeHeight * 0.60f).coerceIn(0f, safeHeight))
+    val waveControl1 = Offset(
+        (safeWidth * 0.35f).coerceIn(0f, safeWidth),
+        (safeHeight * 0.32f).coerceIn(0f, safeHeight),
+    )
+    val waveControl2 = Offset(
+        (safeWidth * 0.65f).coerceIn(0f, safeWidth),
+        (safeHeight * 0.78f).coerceIn(0f, safeHeight),
+    )
+    val waveEnd = Offset(waveEndX, (safeHeight * 0.48f).coerceIn(0f, safeHeight))
+    val waveStrokeWidth = (if (highContrast) 3f else 2f) * safeDensity
+
+    val dotInsetX = (7f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val dotSpanX = (safeWidth - dotInsetX * 2f).coerceAtLeast(0f)
+    val dotCenterY = (9f * safeDensity).coerceIn(0f, safeHeight)
+    val maxDotRadius = minOf(safeWidth, safeHeight) * 0.5f
+    val activeDotRadius = (3.2f * safeDensity).coerceAtMost(maxDotRadius)
+    val inactiveDotRadius = (2f * safeDensity).coerceAtMost(maxDotRadius)
+    val pivotDots = (0..4).map { index ->
+        val isActive = index == 2
+        val dotX = (dotInsetX + index * (dotSpanX / 4f)).coerceIn(0f, safeWidth)
+        PspXmbWireframePivotDot(
+            index = index,
+            center = Offset(dotX, dotCenterY),
+            radius = if (isActive) activeDotRadius else inactiveDotRadius,
+            isActive = isActive,
+        )
+    }
+
+    val dockInsetX = (3f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val dockWidth = (safeWidth - dockInsetX * 2f).coerceAtLeast(0f)
+    val dockBottomInset = (2f * safeDensity).coerceAtMost(safeHeight)
+    val dockMaxBottom = (safeHeight - dockBottomInset).coerceAtLeast(0f)
+    val dockHeight = (5f * safeDensity).coerceAtMost(dockMaxBottom)
+    val dockTop = (dockMaxBottom - dockHeight).coerceAtLeast(0f)
+    val dockCornerRadius = (3f * safeDensity).let { CornerRadius(it, it) }
+
+    val activePillWidth = (safeWidth * 0.28f).coerceAtMost(dockWidth).coerceAtLeast(0f)
+    val activePillHeight = (3f * safeDensity).coerceAtMost(dockHeight).coerceAtLeast(0f)
+    val activePillLeft = (dockInsetX + (dockWidth - activePillWidth) * 0.5f)
+        .coerceIn(dockInsetX, dockInsetX + dockWidth)
+    val activePillTop = (dockTop + (dockHeight - activePillHeight) * 0.5f)
+        .coerceIn(dockTop, dockTop + dockHeight)
+    val activePillCornerRadius = (2f * safeDensity).let { CornerRadius(it, it) }
+
+    return PspXmbWireframeGeometry(
+        waveStart = waveStart,
+        waveControl1 = waveControl1,
+        waveControl2 = waveControl2,
+        waveEnd = waveEnd,
+        waveStrokeWidth = waveStrokeWidth,
+        pivotDots = pivotDots,
+        dockTopLeft = Offset(dockInsetX, dockTop),
+        dockSize = Size(dockWidth, dockHeight),
+        dockCornerRadius = dockCornerRadius,
+        activePillTopLeft = Offset(activePillLeft, activePillTop),
+        activePillSize = Size(activePillWidth, activePillHeight),
+        activePillCornerRadius = activePillCornerRadius,
+    )
+}
+
 /** Shared miniature wireframe rect for [LayoutWireframePreview] schematics. */
 private fun DrawScope.drawWireframeRoundRect(
     color: Color,
@@ -511,6 +850,7 @@ fun LayoutWireframePreview(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val highContrast = LocalHighContrastEnabled.current
+    val crtEnabled = LocalCrtEffectsEnabled.current
     val frameBg = if (chrome == NavChrome.LCARS_SPLIT_FRAME) cs.scrim else cs.background
     val accent = if (selected) cs.primary else cs.secondary
     val muted = cs.outlineVariant
@@ -606,27 +946,23 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.BOTTOM_TERMINAL -> {
-                val strokePx = 1.dp.toPx()
-                val stroke = Stroke(width = strokePx)
-                val frameStrokeColor = ColorContrast.ensureMinContrast(
-                    accent,
-                    frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-                val gridLineColor = ColorContrast.ensureMinContrast(
-                    muted,
-                    frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
                 val layout = computeTerminalWireframeGeometry(
                     widthPx = w,
                     heightPx = h,
                     density = density,
+                    highContrast = highContrast,
                 )
+                val colors = terminalWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                val stroke = Stroke(width = layout.strokePx)
 
                 if (layout.headerSize.width > 0f && layout.headerSize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.headerTopLeft,
                         size = layout.headerSize,
                         style = stroke,
@@ -634,37 +970,37 @@ fun LayoutWireframePreview(
                 }
                 if (layout.bodySize.width > 0f && layout.bodySize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.bodyTopLeft,
                         size = layout.bodySize,
                         style = stroke,
                     )
                     drawLine(
-                        color = gridLineColor,
+                        color = colors.gridLineColor,
                         start = layout.bodyVerticalDividerStart,
                         end = layout.bodyVerticalDividerEnd,
-                        strokeWidth = strokePx,
+                        strokeWidth = layout.strokePx,
                     )
                     drawLine(
-                        color = gridLineColor,
+                        color = colors.gridLineColor,
                         start = layout.bodyHorizontalDividerStart,
                         end = layout.bodyHorizontalDividerEnd,
-                        strokeWidth = strokePx,
+                        strokeWidth = layout.strokePx,
                     )
                 }
                 if (layout.footerSize.width > 0f && layout.footerSize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.footerTopLeft,
                         size = layout.footerSize,
                         style = stroke,
                     )
                     if (layout.footerPromptEnd.x > layout.footerPromptStart.x) {
                         drawLine(
-                            color = frameStrokeColor,
+                            color = colors.frameStrokeColor,
                             start = layout.footerPromptStart,
                             end = layout.footerPromptEnd,
-                            strokeWidth = strokePx,
+                            strokeWidth = layout.strokePx,
                         )
                     }
                 }
@@ -748,16 +1084,101 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.PIP_BOY -> {
-                // Notched top CRT tab bar + phosphor scanline screen + segmented bottom telemetry footer
-                drawLine(color = accent, start = Offset(2f, 7f), end = Offset(w - 2f, 7f), strokeWidth = 1.5f)
-                drawRect(color = accent, topLeft = Offset(4f, 3f), size = Size(w * 0.28f, 4f))
-                drawRect(color = surface, topLeft = Offset(2f, 9f), size = Size(w - 4f, h - 16f))
-                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.42f), end = Offset(w - 3f, h * 0.42f), strokeWidth = 1f)
-                drawLine(color = accent.copy(alpha = 0.25f), start = Offset(3f, h * 0.58f), end = Offset(w - 3f, h * 0.58f), strokeWidth = 1f)
-                // 3 bottom segmented telemetry blocks
-                val segW = (w - 8f) / 3f
-                for (i in 0..2) {
-                    drawRect(color = if (i == 0) accent else muted, topLeft = Offset(2f + i * (segW + 2f), h - 5f), size = Size(segW, 3f))
+                // Top segmented telemetry strip + CRT phosphor viewport + bottom notched tab bar opening upward
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computePipBoyWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                    highContrast = highContrast,
+                )
+                val colors = pipBoyWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                for (segment in layout.telemetrySegments) {
+                    if (segment.size.width > 0f && segment.size.height > 0f) {
+                        drawRect(
+                            color = if (segment.isActive) colors.accent else colors.muted,
+                            topLeft = segment.topLeft,
+                            size = segment.size,
+                        )
+                    }
+                }
+                if (layout.screenSize.width > 0f && layout.screenSize.height > 0f) {
+                    drawRect(
+                        color = surface,
+                        topLeft = layout.screenTopLeft,
+                        size = layout.screenSize,
+                    )
+                    if (
+                        shouldDrawPipBoyWireframeScanlines(
+                            crtEnabled = crtEnabled,
+                            highContrast = highContrast,
+                        ) &&
+                        layout.scanlineStrokeWidth > 0f &&
+                        layout.scanlineEndX > layout.scanlineStartX
+                    ) {
+                        for (scanlineY in layout.scanlineYs) {
+                            drawLine(
+                                color = colors.scanline,
+                                start = Offset(layout.scanlineStartX, scanlineY),
+                                end = Offset(layout.scanlineEndX, scanlineY),
+                                strokeWidth = layout.scanlineStrokeWidth,
+                            )
+                        }
+                    }
+                }
+                val activeTabLeft = layout.activeTabTopLeft.x
+                val activeTabRight = activeTabLeft + layout.activeTabSize.width
+                val activeTabBottom = layout.activeTabTopLeft.y + layout.activeTabSize.height
+                if (layout.activeTabSize.width > 0f && layout.activeTabSize.height > 0f) {
+                    drawRect(
+                        color = colors.accent.copy(alpha = 0.2f),
+                        topLeft = layout.activeTabTopLeft,
+                        size = layout.activeTabSize,
+                    )
+                }
+                if (layout.strokeWidth > 0f) {
+                    if (activeTabLeft > layout.tabBarLeft) {
+                        drawLine(
+                            color = colors.muted,
+                            start = Offset(layout.tabBarLeft, layout.tabBarRuleY),
+                            end = Offset(activeTabLeft, layout.tabBarRuleY),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                    }
+                    if (layout.tabBarRight > activeTabRight) {
+                        drawLine(
+                            color = colors.muted,
+                            start = Offset(activeTabRight, layout.tabBarRuleY),
+                            end = Offset(layout.tabBarRight, layout.tabBarRuleY),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                    }
+                    if (layout.activeTabSize.width > 0f && layout.activeTabSize.height > 0f) {
+                        drawLine(
+                            color = colors.accent,
+                            start = Offset(activeTabLeft, layout.tabBarRuleY),
+                            end = Offset(activeTabLeft, activeTabBottom),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                        drawLine(
+                            color = colors.accent,
+                            start = Offset(activeTabLeft, activeTabBottom),
+                            end = Offset(activeTabRight, activeTabBottom),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                        drawLine(
+                            color = colors.accent,
+                            start = Offset(activeTabRight, layout.tabBarRuleY),
+                            end = Offset(activeTabRight, activeTabBottom),
+                            strokeWidth = layout.strokeWidth,
+                        )
+                    }
                 }
             }
 
@@ -863,30 +1284,60 @@ fun LayoutWireframePreview(
 
             NavChrome.PSP_XMB -> {
                 // Flowing sine ribbon backdrop + top 5-dot pivot axis + bottom thumb crossbar dock
-                val wave = Path().apply {
-                    moveTo(2f, h * 0.60f)
-                    cubicTo(w * 0.35f, h * 0.32f, w * 0.65f, h * 0.78f, w - 2f, h * 0.48f)
-                }
-                drawPath(path = wave, color = accent.copy(alpha = 0.65f), style = Stroke(width = 2f))
-                for (i in 0..4) {
-                    drawCircle(
-                        color = if (i == 2) accent else muted,
-                        radius = if (i == 2) 3.2f else 2f,
-                        center = Offset(7f + i * ((w - 14f) / 4f), 9f),
+                val layout = computePspXmbWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    highContrast = highContrast,
+                )
+                val colors = pspXmbWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                if (w > 0f && h > 0f && layout.waveStrokeWidth > 0f && layout.waveEnd.x > layout.waveStart.x) {
+                    reusablePath.rewind()
+                    reusablePath.moveTo(layout.waveStart.x, layout.waveStart.y)
+                    reusablePath.cubicTo(
+                        layout.waveControl1.x,
+                        layout.waveControl1.y,
+                        layout.waveControl2.x,
+                        layout.waveControl2.y,
+                        layout.waveEnd.x,
+                        layout.waveEnd.y,
+                    )
+                    drawPath(
+                        path = reusablePath,
+                        color = colors.wave,
+                        style = Stroke(width = layout.waveStrokeWidth),
                     )
                 }
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.55f),
-                    topLeft = Offset(3f, h - 7f),
-                    size = Size(w - 6f, 5f),
-                    cornerRadius = CornerRadius(3f, 3f),
-                )
-                drawRoundRect(
-                    color = accent,
-                    topLeft = Offset(w * 0.36f, h - 6f),
-                    size = Size(w * 0.28f, 3f),
-                    cornerRadius = CornerRadius(2f, 2f),
-                )
+                for (dot in layout.pivotDots) {
+                    if (dot.radius > 0f && w > 0f && h > 0f) {
+                        drawCircle(
+                            color = if (dot.isActive) colors.activeDot else colors.inactiveDot,
+                            radius = dot.radius,
+                            center = dot.center,
+                        )
+                    }
+                }
+                if (layout.dockSize.width > 0f && layout.dockSize.height > 0f) {
+                    drawRoundRect(
+                        color = colors.dock,
+                        topLeft = layout.dockTopLeft,
+                        size = layout.dockSize,
+                        cornerRadius = layout.dockCornerRadius,
+                    )
+                }
+                if (layout.activePillSize.width > 0f && layout.activePillSize.height > 0f) {
+                    drawRoundRect(
+                        color = colors.activePill,
+                        topLeft = layout.activePillTopLeft,
+                        size = layout.activePillSize,
+                        cornerRadius = layout.activePillCornerRadius,
+                    )
+                }
             }
 
             NavChrome.MAC_AQUA -> {
@@ -1110,7 +1561,7 @@ fun MaterialYouPaletteTile(
             selected = selected,
             onClick = onClick,
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointLook.current.densityTokens.microSpacing, vertical = 2.dp)
                 .testTag("palette_${Palettes.MATERIAL_YOU_KEY}"),
             leadingPreview = {
                 Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -1173,7 +1624,7 @@ fun PaletteRow(
             selected = selected,
             onClick = onClick,
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointLook.current.densityTokens.microSpacing, vertical = 2.dp)
                 .testTag("palette_${palette.key}"),
             leadingPreview = {
                 Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {

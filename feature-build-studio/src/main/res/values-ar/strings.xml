@@ -6,7 +6,7 @@
     <string name="offline_array_hint">كرّر المجموعات المرتبطة بالكامل بإزاحة ثابتة على محاور العالم.</string>
     <string name="offline_array_step">خطوة %1$s (م)</string>
     <string name="offline_array_title">مصفوفة خطية</string>
-    <string name="offline_build_advisory_li_summary_with_budget">تأثير الأرض التقديري (إرشادي): ~%1$d / %2$d LI</string>
+    <string name="offline_build_advisory_li_summary_with_budget">تأثير الأرض التقديري (إرشادي): ~&#x2066;%1$d / %2$d&#x2069; LI</string>
     <string name="offline_build_budget_apply">تطبيق</string>
     <string name="offline_build_budget_button">ميزانية القطعة</string>
     <string name="offline_build_budget_clear">مسح</string>
@@ -117,7 +117,7 @@
     <string name="sketchpad_reload_error">تعذّر تحديث معاينة النسيج المباشرة. خطوطك محفوظة بأمان — حاول مرة أخرى.</string>
     <string name="sketchpad_reload_retry_action">إعادة المحاولة</string>
     <string name="sketchpad_reset_view_cd">إعادة تعيين التكبير والتحريك</string>
-    <string name="sketchpad_resolution_status">اللوحة: %1$d×%2$d بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
+    <string name="sketchpad_resolution_status">اللوحة: &#x2066;%1$d×%2$d&#x2069; بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
     <string name="sketchpad_status_finger_fallback">اللمس للرسم · إصبعان للتحريك والتكبير · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_status_stylus_active">القلم نشط (رفض راحة اليد، الإصبع للتحريك والتكبير) · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_title">لوحة رسم خامات UV</string>
@@ -132,7 +132,7 @@
     <string name="upload_camera_frame_hint">حاذِ السطح داخل الإطار المربع 1:1</string>
     <string name="upload_camera_retake">إعادة الالتقاط</string>
     <string name="upload_camera_snap">التقاط</string>
-    <string name="upload_camera_tile_preview">معاينة بلاط 2×2</string>
+    <string name="upload_camera_tile_preview">معاينة بلاط &#x2066;2×2&#x2069;</string>
     <string name="upload_camera_use_photo">استخدام الصورة</string>
     <string name="upload_pbr_dialog_title">مسح مادة PBR</string>
     <string name="upload_pbr_invert_normal_y">عكس المحور Y للعموديات</string>
@@ -188,7 +188,7 @@
     <string name="world_build_array_preflight_blocked">محظور</string>
     <string name="world_build_array_preflight_ready">جاهز</string>
     <string name="world_build_array_preflight_unlinked">غير مرتبط</string>
-    <string name="world_build_array_progress_creating">جارٍ الإنشاء %1$d / %2$d…</string>
+    <string name="world_build_array_progress_creating">جارٍ الإنشاء &#x2066;%1$d / %2$d&#x2069;…</string>
     <string name="world_build_array_progress_linking">جارٍ ربط المجسمات…</string>
     <string name="world_build_array_source_preset">من قالب جاهز</string>
     <string name="world_build_array_source_section">المصدر</string>
@@ -553,7 +553,7 @@
     <string name="world_build_studio_measure_pin_a_hint">تم تثبيت النقطة A — انقر على النقطة B</string>
     <string name="world_build_studio_measure_reset">إعادة تعيين</string>
     <string name="world_build_studio_measure_swap">تبديل</string>
-    <string name="world_build_studio_media_active_title">وسائط نشطة · %1$d × %2$d بكسل</string>
+    <string name="world_build_studio_media_active_title">وسائط نشطة · &#x2066;%1$d × %2$d&#x2069; بكسل</string>
     <string name="world_build_studio_media_active_title_auto">وسائط نشطة · حجم تلقائي</string>
     <string name="world_build_studio_media_align_uv">محاذاة UV</string>
     <string name="world_build_studio_media_apply">تطبيق</string>
@@ -930,7 +930,7 @@
     <string name="world_build_studio_uv_readout_offset">الإزاحة</string>
     <string name="world_build_studio_uv_readout_offset_value">%1$s, %2$s</string>
     <string name="world_build_studio_uv_readout_repeat">التكرار</string>
-    <string name="world_build_studio_uv_readout_repeat_value">%1$s × %2$s</string>
+    <string name="world_build_studio_uv_readout_repeat_value">&#x2066;%1$s × %2$s&#x2069;</string>
     <string name="world_build_studio_uv_readout_rot">التدوير</string>
     <string name="world_build_studio_uv_readout_rot_value">%1$s°</string>
     <string name="world_build_studio_uv_reset">إعادة تعيين UV</string>

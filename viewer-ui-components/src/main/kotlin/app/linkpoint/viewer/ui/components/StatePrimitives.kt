@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -284,13 +286,22 @@ fun LinkpointStateBlock(
                 }
 
                 if (!title.isNullOrBlank()) {
+                    val formattedTitle = feedbackChrome.formatTitle(title)
                     Text(
-                        text = feedbackChrome.formatTitle(title),
+                        text = formattedTitle,
                         style = feedbackChrome.headerTitleStyle,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = feedbackChrome.headerTitleStyle.fontWeight ?: FontWeight.SemiBold,
                         color = cs.onSurface,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (formattedTitle != title) {
+                                    Modifier.semantics { contentDescription = title }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     )
                 }
 

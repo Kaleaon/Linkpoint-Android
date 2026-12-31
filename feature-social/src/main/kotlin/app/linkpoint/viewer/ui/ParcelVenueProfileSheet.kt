@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -66,6 +67,9 @@ fun ParcelVenueProfileSheet(
     val cellularSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
     val savedProfile = venueState.savedProfile
     val currentLocation = venueState.currentLocation
@@ -80,19 +84,22 @@ fun ParcelVenueProfileSheet(
     } else if (regionName == "—") {
         parcelName
     } else {
-        stringResource(ViewerResourceBridge.stringResByName("venue_profile_location_subtitle", "%1\$s · %2\$s"), parcelName, regionName)
+        stringResource(ViewerResourceBridge.stringResByName("venue_profile_location_subtitle"), parcelName, regionName)
     }
 
-    var draftAutoRevert by remember(savedProfile?.key?.stableId, savedProfile?.autoRevertOnExit) {
-        mutableStateOf(savedProfile?.autoRevertOnExit ?: true)
+    val savedProfileStableId = savedProfile?.key?.stableId
+    val savedProfileAutoRevert = savedProfile?.autoRevertOnExit
+    val savedProfileUpdatedAtEpochMs = savedProfile?.updatedAtEpochMs
+    var draftAutoRevert by remember(savedProfileStableId, savedProfileAutoRevert) {
+        mutableStateOf(savedProfileAutoRevert ?: true)
     }
-    var justSaved by remember(savedProfile?.updatedAtEpochMs) { mutableStateOf(false) }
+    var justSaved by remember(savedProfileUpdatedAtEpochMs) { mutableStateOf(false) }
 
-    val graphicsSnapshot = remember(drawDistance, maxComplexity) {
-        host.currentGraphicsSnapshot()
-    }
-    val matchedPreset = remember(graphicsSnapshot) {
-        WorldRenderOptimization.matchingPreset(graphicsSnapshot)
+    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
+        WorldRenderOptimization.matchingWorldPreset(
+            snapshot = graphicsSnapshot,
+            activeBackend = renderBackendStatus.activeBackend,
+        )
     }
     val graphicsPresetLabel = matchedPreset?.let { stringResource(it.shortLabelRes) }
         ?: stringResource(FeatureSocialR.string.venue_profile_graphics_custom)
@@ -131,7 +138,8 @@ fun ParcelVenueProfileSheet(
     val deviceLimitsActive = cellularSaverActive ||
         batterySaverActive ||
         powerTelemetry.powerState.isThermalProtectionActive ||
-        powerTelemetry.powerState.isThermalPreThrottle
+        powerTelemetry.powerState.isThermalPreThrottle ||
+        deviceTier == DeviceTier.CONSTRAINED
     val canSave = currentLocation?.parcel != null
 
     Column(
@@ -152,7 +160,7 @@ fun ParcelVenueProfileSheet(
                 verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
             ) {
                 Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("venue_profile_sheet_title", "Venue Profile")),
+                    text = stringResource(ViewerResourceBridge.stringResByName("venue_profile_sheet_title")),
                     style = MaterialTheme.typography.headlineSmall,
                     color = cs.onSurface,
                     maxLines = 1,
@@ -269,7 +277,7 @@ fun ParcelVenueProfileSheet(
                     text = when {
                         justSaved -> stringResource(FeatureSocialR.string.venue_profile_saved_confirmation)
                         savedProfile != null -> stringResource(FeatureSocialR.string.venue_profile_update_button)
-                        else -> stringResource(ViewerResourceBridge.stringResByName("venue_profile_save_button", "Save Profile"))
+                        else -> stringResource(ViewerResourceBridge.stringResByName("venue_profile_save_button"))
                     },
                 )
             }
@@ -292,7 +300,7 @@ fun ParcelVenueProfileSheet(
                                 if (savedProfile.paused) {
                                     FeatureSocialR.string.venue_profile_resume_button
                                 } else {
-                                    ViewerResourceBridge.stringResByName("venue_profile_pause_button", "Pause")
+                                    ViewerResourceBridge.stringResByName("venue_profile_pause_button")
                                 },
                             ),
                         )
@@ -428,7 +436,7 @@ fun ParcelVenueQuickPrefsCard(
                     )
                     Column {
                         Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("venue_profile_sheet_title", "Venue Profile")),
+                            text = stringResource(ViewerResourceBridge.stringResByName("venue_profile_sheet_title")),
                             style = MaterialTheme.typography.titleSmall,
                             color = contentCs.onSurface,
                             maxLines = 1,
@@ -469,7 +477,7 @@ fun ParcelVenueQuickPrefsCard(
                             if (savedProfile != null) {
                                 FeatureSocialR.string.venue_profile_update_button
                             } else {
-                                ViewerResourceBridge.stringResByName("venue_profile_save_button", "Save Profile")
+                                ViewerResourceBridge.stringResByName("venue_profile_save_button")
                             },
                         ),
                         maxLines = 1,
@@ -490,7 +498,7 @@ fun ParcelVenueQuickPrefsCard(
                                 if (savedProfile.paused) {
                                     FeatureSocialR.string.venue_profile_resume_button
                                 } else {
-                                    ViewerResourceBridge.stringResByName("venue_profile_pause_button", "Pause")
+                                    ViewerResourceBridge.stringResByName("venue_profile_pause_button")
                                 },
                             ),
                         )

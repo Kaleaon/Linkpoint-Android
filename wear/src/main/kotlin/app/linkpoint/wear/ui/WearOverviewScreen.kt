@@ -91,7 +91,7 @@ internal fun WearOverviewScreen(
                 title = {
                     Text(
                         text = regionTitle,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -99,7 +99,8 @@ internal fun WearOverviewScreen(
                     Text(
                         text = statusLabel,
                         color = statusColor,
-                        maxLines = 1,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag(WearCompanionTestTags.STATUS_BADGE),
                     )
                 },
@@ -190,7 +191,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = voiceLabel,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -198,7 +199,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = hint,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -239,7 +240,7 @@ internal fun WearOverviewScreen(
                             } else {
                                 stringResource(R.string.wear_action_away)
                             },
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -247,7 +248,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = hint,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -288,7 +289,7 @@ internal fun WearOverviewScreen(
                             } else {
                                 stringResource(R.string.wear_action_busy)
                             },
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -296,7 +297,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = hint,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -323,7 +324,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_im_reply),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -331,7 +332,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = summary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -361,7 +362,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_radar),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -369,7 +370,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = summary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -407,7 +408,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_routines),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -415,7 +416,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = summary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -450,7 +451,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_offers),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -458,7 +459,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = summary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -493,7 +494,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_outfits),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -501,7 +502,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = summary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -522,7 +523,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_nav_camera),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -552,7 +553,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_teleport_home),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -560,7 +561,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = hint,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -586,7 +587,7 @@ internal fun WearOverviewScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_sync),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -594,7 +595,7 @@ internal fun WearOverviewScreen(
                         {
                             Text(
                                 text = hint,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -635,14 +636,14 @@ internal fun WearOverviewScreen(
                 label = {
                     Text(
                         text = soundLabel,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
                 secondaryLabel = {
                     Text(
                         text = soundSecondary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },

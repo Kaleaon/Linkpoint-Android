@@ -275,6 +275,7 @@
     <string name="inventory_smart_collection_deleted_notice">已删除智能收藏“%1$s”。</string>
     <string name="inventory_smart_collection_limit_reached">每个账号最多可保存 %1$d 个智能收藏。</string>
     <string name="inventory_smart_collection_manage_action">重命名或删除预设</string>
+    <string name="inventory_smart_collection_manage_cd">管理智能集合 %1$s</string>
     <string name="inventory_smart_collection_manage_title">管理智能收藏</string>
     <string name="inventory_smart_collection_name_label">预设名称</string>
     <string name="inventory_smart_collection_name_placeholder">例如：角色扮演服装</string>
@@ -297,6 +298,9 @@
     <string name="inventory_tags_editor_title">标签与标记：%1$s</string>
     <string name="inventory_tags_input_label">新标签</string>
     <string name="inventory_tags_input_placeholder">例如：formal, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="other">另有 %1$d 个标签</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">移除标签 %1$s</string>
     <string name="inventory_tags_section_color_label">颜色标记</string>

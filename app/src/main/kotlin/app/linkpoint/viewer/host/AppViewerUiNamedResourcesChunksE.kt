@@ -154,6 +154,37 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "commerce_upload_error_empty_payload" -> R.string.commerce_upload_error_empty_payload
     "commerce_upload_error_invalid_material_json" -> R.string.commerce_upload_error_invalid_material_json
     "commerce_upload_error_load_selected_asset" -> R.string.commerce_upload_error_load_selected_asset
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -309,6 +340,37 @@ internal fun resolveStringResChunk29(name: String): Int = when (name) {
     "hud_layout_cluster_perf_lag" -> R.string.hud_layout_cluster_perf_lag
     "hud_layout_edit_2d_reset_button" -> R.string.hud_layout_edit_2d_reset_button
     "inventory_action_cleanup_broken_links" -> R.string.inventory_action_cleanup_broken_links
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -464,6 +526,37 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "notecard_asset_type_animation" -> R.string.notecard_asset_type_animation
     "notecard_asset_type_body_part" -> R.string.notecard_asset_type_body_part
     "notecard_asset_type_calling_card" -> R.string.notecard_asset_type_calling_card
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -619,6 +712,37 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "radar_sort_friends_first" -> R.string.radar_sort_friends_first
     "radar_sort_name" -> R.string.radar_sort_name
     "region_debug_console_copied_feedback" -> R.string.region_debug_console_copied_feedback
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -774,6 +898,37 @@ internal fun resolveStringResChunk32(name: String): Int = when (name) {
     "shell_error_recovery_issue" -> R.string.shell_error_recovery_issue
     "shell_error_recovery_retry" -> R.string.shell_error_recovery_retry
     "shell_error_recovery_return_to_login" -> R.string.shell_error_recovery_return_to_login
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -929,6 +1084,37 @@ internal fun resolveStringResChunk33(name: String): Int = when (name) {
     "social_presence_standalone_auto_response_title" -> R.string.social_presence_standalone_auto_response_title
     "social_profile_action_im" -> R.string.social_profile_action_im
     "social_profile_classified_meta_base" -> R.string.social_profile_classified_meta_base
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -1084,6 +1270,37 @@ internal fun resolveStringResChunk34(name: String): Int = when (name) {
     "upload_bulk_dest_default" -> R.string.upload_bulk_dest_default
     "upload_bulk_dest_label" -> R.string.upload_bulk_dest_label
     "upload_bulk_detail_animation" -> R.string.upload_bulk_detail_animation
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -1239,6 +1456,37 @@ internal fun resolveStringResChunk35(name: String): Int = when (name) {
     "world_inline_cam_front" -> R.string.world_inline_cam_front
     "world_inline_cam_mouselook" -> R.string.world_inline_cam_mouselook
     "world_inline_cam_orbit" -> R.string.world_inline_cam_orbit
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -1394,6 +1642,37 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_tools_category_diagnostics" -> R.string.world_tools_category_diagnostics
     "world_tools_category_navigation_world" -> R.string.world_tools_category_navigation_world
     "world_tools_grief_quarantine_tray_count" -> R.string.world_tools_grief_quarantine_tray_count
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }
 
@@ -1453,5 +1732,63 @@ internal fun resolveStringResChunk37(name: String): Int = when (name) {
     "world_world_up" -> R.string.world_world_up
     "world_xray_pill_arc" -> R.string.world_xray_pill_arc
     "world_xray_pill_arc_jellydoll" -> R.string.world_xray_pill_arc_jellydoll
+    "automation_banner_fallback_parcel" -> R.string.automation_banner_fallback_parcel
+    "automation_banner_fallback_region" -> R.string.automation_banner_fallback_region
+    "automation_banner_trigger_app_background" -> R.string.automation_banner_trigger_app_background
+    "automation_banner_trigger_battery_saver" -> R.string.automation_banner_trigger_battery_saver
+    "automation_banner_trigger_bt_connected" -> R.string.automation_banner_trigger_bt_connected
+    "automation_banner_trigger_bt_connected_device" -> R.string.automation_banner_trigger_bt_connected_device
+    "automation_banner_trigger_bt_disconnected" -> R.string.automation_banner_trigger_bt_disconnected
+    "automation_banner_trigger_car_connected" -> R.string.automation_banner_trigger_car_connected
+    "automation_banner_trigger_car_disconnected" -> R.string.automation_banner_trigger_car_disconnected
+    "automation_banner_trigger_friend_nearby" -> R.string.automation_banner_trigger_friend_nearby
+    "automation_banner_trigger_friend_online" -> R.string.automation_banner_trigger_friend_online
+    "automation_banner_trigger_network_cellular" -> R.string.automation_banner_trigger_network_cellular
+    "automation_banner_trigger_network_wifi" -> R.string.automation_banner_trigger_network_wifi
+    "automation_banner_trigger_parcel_enter" -> R.string.automation_banner_trigger_parcel_enter
+    "automation_banner_trigger_power_battery_saver" -> R.string.automation_banner_trigger_power_battery_saver
+    "automation_banner_trigger_power_thermal_throttle" -> R.string.automation_banner_trigger_power_thermal_throttle
+    "automation_banner_trigger_region_enter" -> R.string.automation_banner_trigger_region_enter
+    "automation_banner_trigger_region_maturity_enter" -> R.string.automation_banner_trigger_region_maturity_enter
+    "automation_banner_trigger_schedule_window_start" -> R.string.automation_banner_trigger_schedule_window_start
+    "automation_banner_trigger_thermal_throttle" -> R.string.automation_banner_trigger_thermal_throttle
+    "automation_maturity_offline" -> R.string.automation_maturity_offline
+    "automation_maturity_unknown" -> R.string.automation_maturity_unknown
+    "automation_maturity_water" -> R.string.automation_maturity_water
+    "system_dialog_estate_message_announcement" -> R.string.system_dialog_estate_message_announcement
+    "venue_profile_banner_applied" -> R.string.venue_profile_banner_applied
+    "venue_profile_banner_keep" -> R.string.venue_profile_banner_keep
+    "venue_profile_banner_reverted" -> R.string.venue_profile_banner_reverted
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_avatar_health_character_test_backup_summary" -> R.string.world_avatar_health_character_test_backup_summary
+    "world_avatar_health_character_test_backup_title" -> R.string.world_avatar_health_character_test_backup_title
+    "world_avatar_health_character_test_blocked_crowd_diet" -> R.string.world_avatar_health_character_test_blocked_crowd_diet
+    "world_avatar_health_character_test_blocked_try_on" -> R.string.world_avatar_health_character_test_blocked_try_on
+    "world_avatar_health_character_test_cancel_button" -> R.string.world_avatar_health_character_test_cancel_button
+    "world_avatar_health_character_test_confirm_button" -> R.string.world_avatar_health_character_test_confirm_button
+    "world_avatar_health_character_test_description" -> R.string.world_avatar_health_character_test_description
+    "world_avatar_health_character_test_dialog_body_female" -> R.string.world_avatar_health_character_test_dialog_body_female
+    "world_avatar_health_character_test_dialog_body_male" -> R.string.world_avatar_health_character_test_dialog_body_male
+    "world_avatar_health_character_test_dialog_title_female" -> R.string.world_avatar_health_character_test_dialog_title_female
+    "world_avatar_health_character_test_dialog_title_male" -> R.string.world_avatar_health_character_test_dialog_title_male
+    "world_avatar_health_character_test_female_button" -> R.string.world_avatar_health_character_test_female_button
+    "world_avatar_health_character_test_male_button" -> R.string.world_avatar_health_character_test_male_button
+    "world_avatar_health_character_test_title" -> R.string.world_avatar_health_character_test_title
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
+    "world_perf_overlay_asset_pbo" -> R.string.world_perf_overlay_asset_pbo
     else -> 0
 }

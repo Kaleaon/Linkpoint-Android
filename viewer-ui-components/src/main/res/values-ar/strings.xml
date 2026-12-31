@@ -324,8 +324,8 @@
     <string name="automation_crowd_decrease_cd">تقليل العدد</string>
     <string name="automation_crowd_increase_cd">زيادة العدد</string>
     <string name="automation_custom_chip">مخصص</string>
-    <string name="automation_custom_cooldown_label">فترة تهدئة مخصصة (%1$d–%2$d ثانية)</string>
-    <string name="automation_custom_debounce_label">تأخير مخصص (%1$d–%2$d ثانية)</string>
+    <string name="automation_custom_cooldown_label">فترة تهدئة مخصصة (&#x2066;%1$d–%2$d&#x2069; ثانية)</string>
+    <string name="automation_custom_debounce_label">تأخير مخصص (&#x2066;%1$d–%2$d&#x2069; ثانية)</string>
     <plurals name="automation_custom_range_error">
         <item quantity="zero">أدخل عدداً صحيحاً بين %1$d و%2$d ثانية.</item>
         <item quantity="one">أدخل عدداً صحيحاً بين %1$d وثانية واحدة (%2$d).</item>
@@ -495,7 +495,7 @@
     <string name="bedtime_wind_down_chip_inactive_cd">فتح مؤقت الاسترخاء قبل النوم</string>
     <string name="bedtime_wind_down_custom_apply">بدء</string>
     <string name="bedtime_wind_down_custom_label">مخصص</string>
-    <string name="bedtime_wind_down_custom_minutes_hint">الدقائق (1–480)</string>
+    <string name="bedtime_wind_down_custom_minutes_hint">الدقائق (&#x2066;1–480&#x2069;)</string>
     <string name="bedtime_wind_down_fade_duration_label">مدة التلاشي</string>
     <string name="bedtime_wind_down_fade_seconds_value">%1$d ث</string>
     <string name="bedtime_wind_down_fading_in_minutes">متبقي · يتلاشى خلال %1$d د</string>
@@ -881,9 +881,9 @@
         <item quantity="other">استبدال %1$d عنصر</item>
     </plurals>
     <string name="conflict_resolver_action_retry_attach">إرفاق \'%1$s\' الآن</string>
-    <string name="conflict_resolver_cap_ready_subtitle">لديك الآن %1$d / %2$d ملحقًا مُرتدى. جاهز لإرفاق \'%3$s\'.</string>
+    <string name="conflict_resolver_cap_ready_subtitle">لديك الآن &#x2066;%1$d / %2$d&#x2069; ملحقًا مُرتدى. جاهز لإرفاق \'%3$s\'.</string>
     <string name="conflict_resolver_cap_subtitle">يسمح Second Life بما يصل إلى %1$d ملحقًا مُرتدى. افصل عنصرًا أدناه لإفساح المجال لـ \'%2$s\'.</string>
-    <string name="conflict_resolver_cap_title">تم بلوغ حد الملحقات (%1$d / %2$d)</string>
+    <string name="conflict_resolver_cap_title">تم بلوغ حد الملحقات (&#x2066;%1$d / %2$d&#x2069;)</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="zero">سيؤدي ارتداء \'%1$s\' إلى استبدال %2$d عنصر على %3$s</item>
         <item quantity="one">سيؤدي ارتداء \'%1$s\' إلى استبدال عنصر واحد (%2$d) على %3$s</item>
@@ -939,7 +939,7 @@
     <string name="core_notice_ancestor_contains_worn_item_delete">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن إفراغه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن مشاركته. اخلعه أو افصله أولاً.</string>
-    <string name="core_notice_attachment_limit_reached">تم بلوغ حد الملحقات (%1$d / %2$d). افصل عنصرًا قبل إضافة آخر.</string>
+    <string name="core_notice_attachment_limit_reached">تم بلوغ حد الملحقات (&#x2066;%1$d / %2$d&#x2069;). افصل عنصرًا قبل إضافة آخر.</string>
     <string name="core_notice_cannot_copy_link">لا يمكن نسخ الرابط %1$s. انسخ العنصر الأصلي بدلاً من ذلك.</string>
     <string name="core_notice_cannot_create_in_library_folder">لا يمكن إنشاء مجلدات في المكتبة.</string>
     <string name="core_notice_cannot_create_in_library_gesture">لا يمكن إنشاء إيماءات في المكتبة.</string>
@@ -1582,7 +1582,7 @@
     <string name="event_ready_kit_friends_empty">لا يوجد أصدقاء متاحون</string>
     <string name="event_ready_kit_friends_empty_title">لا يوجد أصدقاء لدعوتهم</string>
     <string name="event_ready_kit_friends_label">الأصدقاء للدعوة</string>
-    <string name="event_ready_kit_friends_picker_subtitle">تم تحديد %1$s / %2$s</string>
+    <string name="event_ready_kit_friends_picker_subtitle">تم تحديد &#x2066;%1$s / %2$s&#x2069;</string>
     <string name="event_ready_kit_friends_picker_title">اختر الأصدقاء للدعوة</string>
     <plurals name="event_ready_kit_friends_selected">
         <item quantity="zero">تم تحديد %1$s صديق</item>
@@ -2189,7 +2189,7 @@
     <string name="outfits_save_thumbnail_unavailable">لا توجد لقطة متاحة من المشهد</string>
     <string name="outfits_slot_empty_region_hint">جميع المواضع في هذه المنطقة متاحة.</string>
     <string name="outfits_slot_move_to_free">نقل إلى موضع متاح</string>
-    <string name="outfits_slot_occupied_count">المستخدم %1$d / %2$d</string>
+    <string name="outfits_slot_occupied_count">المستخدم &#x2066;%1$d / %2$d&#x2069;</string>
     <string name="outfits_slot_region_arms_hands">الذراعان واليدان</string>
     <string name="outfits_slot_region_extra">إضافية</string>
     <string name="outfits_slot_region_head">الرأس</string>
@@ -2198,12 +2198,12 @@
     <string name="outfits_slot_stacked_badge">مكدّس %1$dx</string>
     <string name="outfits_tag_editor_add_cd">إضافة وسم</string>
     <plurals name="outfits_tag_editor_count_hint">
-        <item quantity="zero">%1$d / %2$d وسم</item>
-        <item quantity="one">%1$d / %2$d وسم</item>
-        <item quantity="two">%1$d / %2$d وسمان</item>
-        <item quantity="few">%1$d / %2$d وسوم</item>
-        <item quantity="many">%1$d / %2$d وسمًا</item>
-        <item quantity="other">%1$d / %2$d وسم</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; وسم</item>
+        <item quantity="one">&#x2066;%1$d / %2$d&#x2069; وسم</item>
+        <item quantity="two">&#x2066;%1$d / %2$d&#x2069; وسمان</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; وسوم</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; وسمًا</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; وسم</item>
     </plurals>
     <string name="outfits_tag_editor_empty">لا توجد وسوم بعد. اختر فئة وأضف وسماً أعلاه.</string>
     <string name="outfits_tag_editor_placeholder">مثال: Maitreya، EvoX، Addams، كاجوال</string>
@@ -2325,11 +2325,11 @@
     <string name="settings_graphics_avatar_draw_distance_match_world">مطابقة العالم</string>
     <string name="settings_graphics_avatar_draw_distance_summary">يحدّ المسافة للأفاتارات البعيدة ومرفقاتها دون تقليل مسافة رسم العالم. يظل أفاتارك مرئياً دائماً.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">تقوم مسافة رسم العالم أو منظّم الإطارات أو RLVa حاليًا بتقييد مسافة عرض الأفاتار البعيد النشطة.</string>
-    <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 م</string>
+    <string name="settings_graphics_avatar_draw_distance_tick_range">&#x2066;16–512&#x2069; م</string>
     <string name="settings_graphics_avatar_lod_match_world">مطابقة العالم</string>
-    <string name="settings_graphics_avatar_lod_summary">عامل تفاصيل شبكة مستقل لأجسام الأفاتارات ومرفقاتها (0.5x–4.0x). القيم الأقل تقلل حمل هندسة الحشود دون إضعاف مباني العالم.</string>
+    <string name="settings_graphics_avatar_lod_summary">عامل تفاصيل شبكة مستقل لأجسام الأفاتارات ومرفقاتها (&#x2066;0.5x–4.0x&#x2069;). القيم الأقل تقلل حمل هندسة الحشود دون إضعاف مباني العالم.</string>
     <string name="settings_graphics_avatar_lod_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تحدّ حالياً من تفاصيل شبكة الأفاتار النشطة.</string>
-    <string name="settings_graphics_avatar_lod_tick_range">0.5–4.0 ضعف</string>
+    <string name="settings_graphics_avatar_lod_tick_range">&#x2066;0.5–4.0&#x2069; ضعف</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">يتحكم بمواد glTF 2.0 PBR على مرفقات الأفاتار بشكل مستقل عن كائنات العالم والتضاريس. خيار اللون الأساسي يتخطى خرائط Normal وORM والانبعاث.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
@@ -2354,8 +2354,8 @@
     <string name="settings_graphics_battery_saver_summary_game_mode">يُدار بواسطة وضع ألعاب Android (البطارية)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">يُدار بواسطة موفر طاقة النظام</string>
     <string name="settings_graphics_bloom_strength_summary_on">يضبط شدة التوهج في OpenGL ES وFilament</string>
-    <string name="settings_graphics_dynamic_res_summary_battery_saver" formatted="false">يديره موفر البطارية — مقياس التصيير ثلاثي الأبعاد محدود عند 50%–72% و30 إطاراً في الثانية</string>
-    <string name="settings_graphics_dynamic_res_summary_constrained">مقفل على التشغيل (مقياس تصيير %1$d%%–%2$d%%) على الأجهزة الاقتصادية وقليلة الذاكرة للحفاظ على سلاسة الإطارات</string>
+    <string name="settings_graphics_dynamic_res_summary_battery_saver" formatted="false">يديره موفر البطارية — مقياس التصيير ثلاثي الأبعاد محدود عند &#x2066;50%–72%&#x2069; و30 إطاراً في الثانية</string>
+    <string name="settings_graphics_dynamic_res_summary_constrained">مقفل على التشغيل (مقياس تصيير &#x2066;%1$d%%–%2$d%%&#x2069;) على الأجهزة الاقتصادية وقليلة الذاكرة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_off">متوقف — يصيّر دائماً بدقة العرض الأصلية</string>
     <string name="settings_graphics_dynamic_res_summary_on">يضبط مقياس تصيير وحدة الرسوميات تلقائياً في المشاهد الثقيلة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
@@ -2383,7 +2383,7 @@
     <string name="settings_graphics_max_attachments_per_avatar_summary">يحدّ مرفقات الجسم المعروضة لكل أفاتار بعيد، مع إعطاء الأولوية لأجسام الشبكة المجهزة والعناصر الأكبر. يُستثنى أفاتارك والأصدقاء المعروضون دائماً.</string>
     <string name="settings_graphics_max_attachments_per_avatar_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تحدّ حالياً من سقف المرفقات لكل أفاتار.</string>
     <string name="settings_graphics_max_attachments_per_avatar_tick_auto">تلقائي</string>
-    <string name="settings_graphics_max_attachments_per_avatar_tick_range">1–64</string>
+    <string name="settings_graphics_max_attachments_per_avatar_tick_range">&#x2066;1–64&#x2069;</string>
     <string name="settings_graphics_max_attachments_per_avatar_unlimited">غير محدود</string>
     <string name="settings_graphics_max_non_impostor_avatars_auto">تلقائي (فئة الجهاز)</string>
     <plurals name="settings_graphics_max_non_impostor_avatars_count">
@@ -2397,7 +2397,7 @@
     <string name="settings_graphics_max_non_impostor_avatars_summary">يحدّ عدد الأفاتارات القريبة كاملة التفاصيل قبل خفض السكان الزائدين إلى ظلال JellyDoll. اضبطه على 0 للتلقائي (فئة الجهاز) أو الحد الأقصى لغير المحدود.</string>
     <string name="settings_graphics_max_non_impostor_avatars_summary_ceiling">فئة الجهاز أو الحماية الحرارية تحدّ حالياً من عدد الأفاتارات النشطة كاملة التفاصيل.</string>
     <string name="settings_graphics_max_non_impostor_avatars_tick_auto">تلقائي</string>
-    <string name="settings_graphics_max_non_impostor_avatars_tick_range">1–65</string>
+    <string name="settings_graphics_max_non_impostor_avatars_tick_range">&#x2066;1–65&#x2069;</string>
     <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">محدود عند %1$d بكسل على الأجهزة المحدودة لحماية ذاكرة الأنسجة. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">محدود عند %1$d بكسل بسبب حدود عتاد معالج الرسومات. يتم حفظ التفضيل المحفوظ.</string>
@@ -2595,7 +2595,7 @@
     <string name="settings_parcel_script_info_loading">جارٍ تحميل استخدام سكربتات القطعة…</string>
     <string name="settings_parcel_script_info_refresh">تحديث</string>
     <string name="settings_parcel_script_info_summary">الإجمالي: %1$s كيلوبايت · الروابط: %2$s</string>
-    <string name="settings_parcel_script_info_summary_with_limit">الإجمالي: %1$s / %2$s كيلوبايت · الروابط: %3$s</string>
+    <string name="settings_parcel_script_info_summary_with_limit">الإجمالي: &#x2066;%1$s / %2$s&#x2069; كيلوبايت · الروابط: %3$s</string>
     <string name="settings_parcel_script_info_title">معلومات سكربتات القطعة</string>
     <string name="settings_parcel_script_info_unavailable">معلومات سكربتات القطعة غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="settings_proxy_error_http_host_empty">أدخل مضيف وكيل HTTP.</string>
@@ -3280,7 +3280,7 @@
     <string name="social_texture_picker_title_fl">اختر الصورة الأولى للحياة</string>
     <string name="social_texture_picker_title_sl">اختر بوابة الحياة الثانية</string>
     <string name="teleport_keypad_backspace_cd">حذف للخلف</string>
-    <string name="teleport_keypad_bounds_error">يجب أن يكون الإحداثي بين %1$d–%2$d</string>
+    <string name="teleport_keypad_bounds_error">يجب أن يكون الإحداثي بين &#x2066;%1$d–%2$d&#x2069;</string>
     <string name="teleport_keypad_clear_cd">مسح الإحداثي</string>
     <string name="teleport_keypad_confirm">تطبيق</string>
     <string name="teleport_keypad_presets_label">قيم سريعة</string>
@@ -3460,14 +3460,14 @@
     <string name="world_chat_error_usage_clrchat">الاستخدام: %1$sclrchat</string>
     <string name="world_chat_error_usage_dd">الاستخدام: %1$sdd &lt;أمتار&gt;</string>
     <string name="world_chat_error_usage_flr">الاستخدام: %1$sflr</string>
-    <string name="world_chat_error_usage_follow">الاستخدام: /follow &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_follow">الاستخدام: &#x2066;/follow&#x2069; &lt;اسم المقيم&gt;</string>
     <string name="world_chat_error_usage_gth">الاستخدام: %1$sgth &lt;الارتفاع&gt;</string>
     <string name="world_chat_error_usage_gtp">الاستخدام: %1$sgtp &lt;x&gt; &lt;y&gt; [z]</string>
-    <string name="world_chat_error_usage_lookat">الاستخدام: /lookat &lt;اسم المقيم&gt;</string>
+    <string name="world_chat_error_usage_lookat">الاستخدام: &#x2066;/lookat&#x2069; &lt;اسم المقيم&gt;</string>
     <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
-    <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد /%1$s</string>
-    <string name="world_chat_error_usage_message_command">الاستخدام: /%1$s &lt;رسالة&gt;</string>
-    <string name="world_chat_error_usage_tp">الاستخدام: /tp x y [z] أو /tp Region/x/y/z</string>
+    <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد &#x2066;/%1$s&#x2069;</string>
+    <string name="world_chat_error_usage_message_command">الاستخدام: &#x2066;/%1$s&#x2069; &lt;رسالة&gt;</string>
+    <string name="world_chat_error_usage_tp">الاستخدام: &#x2066;/tp&#x2069; x y [z] أو &#x2066;/tp&#x2069; Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
     <string name="world_chat_error_usage_tp2cam">الاستخدام: %1$stp2cam</string>
     <string name="world_chat_error_usage_tph">الاستخدام: %1$stph</string>
@@ -3482,7 +3482,7 @@
     <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
     <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
     <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
-    <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا (%1$d، %2$d، %3$d)</string>
+    <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا &#x2066;(%1$d، %2$d، %3$d)&#x2069;</string>
     <string name="world_chat_status_teleport_coords">جارٍ الانتقال الفوري إلى %1$d، %2$d، %3$d</string>
     <string name="world_chat_status_teleport_ground">جارٍ الانتقال الفوري إلى الأرض (%1$d م)</string>
     <string name="world_chat_status_teleport_home">جارٍ الانتقال الفوري إلى المنزل</string>
@@ -3718,12 +3718,12 @@
     <string name="world_pose_stand_stance_neutral_stand">وقوف</string>
     <string name="world_pose_stand_stance_t_pose">وضعية T</string>
     <plurals name="world_script_dialog_byte_count">
-        <item quantity="zero">%1$d / %2$d بايت</item>
-        <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايتان</item>
-        <item quantity="few">%1$d / %2$d بايتات</item>
-        <item quantity="many">%1$d / %2$d بايت</item>
-        <item quantity="other">%1$d / %2$d بايت</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; بايت</item>
+        <item quantity="one">&#x2066;%1$d / %2$d&#x2069; بايت</item>
+        <item quantity="two">&#x2066;%1$d / %2$d&#x2069; بايتان</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; بايتات</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; بايت</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; بايت</item>
     </plurals>
     <string name="world_studio_unsaved_edits">تعديلات غير محفوظة</string>
     <string name="world_teleport_history_collapse_cd">طي قائمة مواقع الانتقال الفوري الأخيرة</string>

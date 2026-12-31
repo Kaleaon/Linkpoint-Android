@@ -335,4 +335,76 @@ class SkinProgressStyleParityComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("parity_circ_indet").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun lcarsSegmentedPillsCircularProgressRendersDeterminateIndeterminateReducedMotionAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+        var progressValue by mutableFloatStateOf(0.5f)
+        val palette = Palettes.ALL.first()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides reducedMotion,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.LCARS,
+                    highContrastOverride = highContrast,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedCircularProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.testTag("lcars_circ_det"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.testTag("lcars_circ_indet"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            progress = { progressValue },
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.testTag("lcars_circ_narrow"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val configs = listOf(
+            Triple(false, false, 0.5f),
+            Triple(false, true, 0.0f),
+            Triple(true, false, 0.75f),
+            Triple(true, true, 1.0f),
+        )
+        for ((hc, rm, value) in configs) {
+            composeRule.runOnUiThread {
+                highContrast = hc
+                reducedMotion = rm
+                progressValue = value
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag(SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true)
+                .assertCountEquals(3)
+            val _ = composeRule.onNodeWithTag("lcars_circ_det").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("lcars_circ_indet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("lcars_circ_narrow").assertIsDisplayed()
+
+            assertEquals(
+                ProgressBarRangeInfo(current = value, range = 0f..1f),
+                composeRule.onNodeWithTag("lcars_circ_det").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo.Indeterminate,
+                composeRule.onNodeWithTag("lcars_circ_indet").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo(current = value, range = 0f..1f),
+                composeRule.onNodeWithTag("lcars_circ_narrow").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+        }
+    }
 }

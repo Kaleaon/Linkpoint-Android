@@ -52,6 +52,7 @@
     <string name="bedtime_wind_down_action_pause">Pause stream</string>
     <string name="bedtime_wind_down_cancel_timer">Cancel timer</string>
     <string name="bedtime_wind_down_extend_15m">+15m</string>
+    <string name="camera_mode_flycam">Flycam</string>
     <string name="camera_mode_mouselook">Mouselook</string>
     <string name="camera_snap_reset_default">Reset Default</string>
     <string name="chat_clipboard_label_group_message">Group message</string>
@@ -130,6 +131,16 @@
     <string name="core_appearance_success_synced_to_grid">Appearance synced to grid</string>
     <string name="core_appearance_upload_shape">Uploading shape to grid…</string>
     <string name="core_appearance_upload_wearable">Uploading %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Character Test blocked by active RLVa restrictions.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Character Test blocked by RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Character Test complete: applied %1$s and rebaked appearance.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Character Test complete: saved backup \"%2$s\", applied %1$s, and rebaked appearance.</string>
+    <string name="core_avatar_health_character_test_failed">Character Test failed without replacing your current outfit.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Character Test failed: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Resetting to default female avatar…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Resetting to default male avatar…</string>
+    <string name="core_avatar_health_character_test_missing_female">Could not find a default female starter avatar in Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Could not find a default male starter avatar in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Full avatar reset complete.</string>
     <string name="core_avatar_health_no_animation_selected">No animation selected.</string>
     <string name="core_avatar_health_offline">Offline — connect to a region first.</string>
@@ -302,6 +313,10 @@
         <item quantity="other">Snoozed %1$dm</item>
     </plurals>
     <string name="group_mute_status_until_relog">Until relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Items in Current Outfit cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_library_item">Library items cannot be attached to group notices. Copy the item to your inventory first.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventory links cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Move this item out of Trash before attaching it to a group notice.</string>
     <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
     <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
     <string name="group_notice_load_failed">Could not load notice body.</string>
@@ -349,6 +364,10 @@
     <string name="group_role_title_section">Active Role Title</string>
     <string name="group_roles_load_failed">Could not load group roles.</string>
     <string name="group_roles_load_timeout">Timed out loading group roles.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Attached inventory item is no longer available.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Invalid attachment ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Invalid group ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Could not send group notice.</string>
     <string name="group_search_members_generic">Search members…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Search %1$d member…</item>
@@ -836,6 +855,11 @@
     <string name="notecard_asset_type_settings">Settings</string>
     <string name="notecard_asset_type_sound">Sound</string>
     <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_attach_blocked_library_item">Library items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Inventory links cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">No-copy items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">No-transfer items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Items in Trash cannot be embedded in notecards.</string>
     <string name="notecard_attach_picker_attach">Attach</string>
     <string name="notecard_attach_picker_title">Attach Inventory Item</string>
     <string name="notecard_close_cd">Close notecard</string>
@@ -977,6 +1001,12 @@
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
     <string name="outfits_slot_region_torso">Torso</string>
+    <string name="outfits_tag_editor_facet_label">Tag category</string>
+    <string name="outfits_tag_filter_group_cd">Filter outfits by tag</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d more tag</item>
+        <item quantity="other">%1$d more tags</item>
+    </plurals>
     <string name="outfits_updating_folder_status">Updating %1$s…</string>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>

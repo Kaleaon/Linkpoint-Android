@@ -50,6 +50,7 @@
     <string name="bedtime_wind_down_action_pause">스트림 일시정지</string>
     <string name="bedtime_wind_down_cancel_timer">타이머 취소</string>
     <string name="bedtime_wind_down_extend_15m">+15분</string>
+    <string name="camera_mode_flycam">플라이캠</string>
     <string name="camera_mode_mouselook">마우스룩</string>
     <string name="camera_snap_reset_default">초기 설정</string>
     <string name="chat_clipboard_label_group_message">그룹 메시지</string>
@@ -126,6 +127,16 @@
     <string name="core_appearance_success_synced_to_grid">외형이 그리드와 동기화되었습니다</string>
     <string name="core_appearance_upload_shape">그리드에 체형 업로드 중…</string>
     <string name="core_appearance_upload_wearable">%1$s 업로드 중…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">활성 RLVa 제한으로 인해 캐릭터 테스트가 차단되었습니다.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVa에 의해 캐릭터 테스트가 차단되었습니다: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">캐릭터 테스트 완료: %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">캐릭터 테스트 완료: 백업 \"%2$s\" 저장 후 %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_failed">현재 의상을 교체하지 않고 캐릭터 테스트에 실패했습니다.</string>
+    <string name="core_avatar_health_character_test_failed_detail">캐릭터 테스트 실패: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">기본 여성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">기본 남성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits에서 기본 여성 스타터 아바타를 찾을 수 없습니다.</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits에서 기본 남성 스타터 아바타를 찾을 수 없습니다.</string>
     <string name="core_avatar_health_full_reset_complete">아바타 전체 초기화가 완료되었습니다.</string>
     <string name="core_avatar_health_no_animation_selected">선택된 애니메이션이 없습니다.</string>
     <string name="core_avatar_health_offline">오프라인 — 먼저 리전에 연결하세요.</string>
@@ -289,6 +300,10 @@
         <item quantity="other">일시 중지 %1$d분</item>
     </plurals>
     <string name="group_mute_status_until_relog">재로그인까지</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">현재 의상에 있는 항목은 그룹 공지에 첨부할 수 없습니다.</string>
+    <string name="group_notice_attachment_blocked_library_item">라이브러리 항목은 그룹 공지에 첨부할 수 없습니다. 먼저 인벤토리로 복사하세요.</string>
+    <string name="group_notice_attachment_blocked_link_item">인벤토리 링크는 그룹 공지에 첨부할 수 없습니다.</string>
+    <string name="group_notice_attachment_blocked_trash_item">그룹 공지에 첨부하기 전에 이 항목을 휴지통에서 꺼내세요.</string>
     <string name="group_notice_attachment_picker_close_cd">첨부 파일 선택기 닫기</string>
     <string name="group_notice_attachment_picker_title">인벤토리 항목 첨부</string>
     <string name="group_notice_load_failed">공지 본문을 불러올 수 없습니다.</string>
@@ -332,6 +347,10 @@
     <string name="group_role_title_section">Active 역할 제목</string>
     <string name="group_roles_load_failed">그룹 역할을 불러올 수 없습니다.</string>
     <string name="group_roles_load_timeout">그룹 역할 불러오기 시간이 초과되었습니다.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">첨부된 인벤토리 항목을 더 이상 사용할 수 없습니다.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">잘못된 첨부 파일 ID입니다.</string>
+    <string name="group_scheduled_notice_error_invalid_group">잘못된 그룹 ID입니다.</string>
+    <string name="group_scheduled_notice_error_send_failed">그룹 공지를 보내지 못했습니다.</string>
     <string name="group_search_members_generic">회원 정보</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">%1$d 회원을 검색 …</item>
@@ -793,6 +812,11 @@
     <string name="notecard_asset_type_settings">설정</string>
     <string name="notecard_asset_type_sound">사운드</string>
     <string name="notecard_asset_type_texture">텍스처</string>
+    <string name="notecard_attach_blocked_library_item">라이브러리 항목은 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_link_item">인벤토리 링크는 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_no_copy">복사 불가 항목은 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_no_transfer">전송 불가 항목은 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_trash_item">휴지통에 있는 항목은 노트카드에 삽입할 수 없습니다.</string>
     <string name="notecard_attach_picker_attach">첨부</string>
     <string name="notecard_attach_picker_title">인벤토리 항목 첨부</string>
     <string name="notecard_close_cd">노트카드 닫기</string>
@@ -931,6 +955,11 @@
     <string name="outfits_search_clear_cd">의상 검색 지우기</string>
     <string name="outfits_search_placeholder">의상 및 착용 항목 검색…</string>
     <string name="outfits_slot_region_torso">몸통</string>
+    <string name="outfits_tag_editor_facet_label">태그 분류</string>
+    <string name="outfits_tag_filter_group_cd">태그로 의상 필터링</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">태그 %1$d개 더</item>
+    </plurals>
     <string name="outfits_updating_folder_status">%1$s 업데이트 중…</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>
     <string name="payment_notices_empty">이 세션에서 L$ 지불 통지가 없습니다.</string>

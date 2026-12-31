@@ -31,6 +31,7 @@ VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoi
 DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "app/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui",
@@ -122,6 +123,7 @@ class UiTokenExemptionManifest:
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
+    non_ui_root_composable_allowlist: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -157,6 +159,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "circle_shape_exempt_files",
     "motion_guardrail_exempt_files",
     "non_ui_module_lcars_contract_files",
+    "non_ui_root_composable_allowlist",
 )
 
 
@@ -257,7 +260,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         desktop_chrome_adaptive_height_files=(
             "DesktopCameraHud.kt",
             "DesktopChrome.kt",
+            "DesktopMenuBar.kt",
+            "DesktopMenuTelemetryStrip.kt",
             "DesktopOverflowStrip.kt",
+            "DesktopTaskbar.kt",
             "LcarsSplitFrameSections.kt",
             "RootLcarsShell.kt",
             "ShellBookBottomDockChrome.kt",
@@ -371,8 +377,14 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "ClassicWin95Shell.kt",
                 "ClassicWinampShell.kt",
                 "DesktopChrome.kt",
+                "DesktopMenuBar.kt",
+                "DesktopMenuTelemetryStrip.kt",
+                "DesktopTaskbar.kt",
                 "components/DesktopChromeControls.kt",
                 "components/ParcelAudioBar.kt",
+                "components/SkinCheckboxControl.kt",
+                "components/SkinSliderControl.kt",
+                "components/ThemedSelectionControls.kt",
                 "components/ThemedToolChrome.kt",
             }
         ),
@@ -388,6 +400,17 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
             "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible.",
         },
+        non_ui_root_composable_allowlist=frozenset(
+            {
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt",
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt",
+            }
+        ),
     )
 
 
@@ -532,6 +555,9 @@ def load_ui_token_exemption_manifest(
             parsed_lists["non_ui_module_lcars_contract_files"]
         ),
         brutalist_ui_wash_exempt_canvas_overlays=brutalist_wash_exempt,
+        non_ui_root_composable_allowlist=frozenset(
+            parsed_lists["non_ui_root_composable_allowlist"]
+        ),
     )
     return manifest, errors
 
@@ -5197,32 +5223,85 @@ _BRUTALIST_UI_WASH_CLASSIC_SHELL_FILES = frozenset(
         "ClassicWinampShell.kt",
     }
 )
+_BRUTALIST_UI_WASH_ALPHA_CONST_DEF_RE = re.compile(
+    r"\bval\s+([A-Z][A-Z0-9_]*_ALPHA)\s*(?::\s*Float)?\s*=\s*(0?\.\d+|1(?:\.0+)?|0(?:\.0+)?)[fF]?"
+)
+_BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS = frozenset(
+    {
+        "MAX_SUBTLE_CONTAINER_TINT_ALPHA",
+        "SPATIAL_PIN_BADGE_FILL_ALPHA",
+        "COMPLEXITY_BADGE_TINT_ALPHA",
+    }
+)
 _BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
-    r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?(0?\.\d+)[fF]?"
+    r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b)"
+)
+_BRUTALIST_UI_WASH_LOCAL_VAL_RE = re.compile(
+    r"\bval\s+(?!\w*Disabled\w*)\w*(?:Bg|Background|Container|ContainerColor|Border|BorderColor|Fill|Tint|Wash|Surface)\s*="
 )
 _BRUTALIST_UI_WASH_PROPERTY_RE = re.compile(
     r"(?:\bcontainerColor\s*=|\bborderColor\s*=|\bbubbleBorder\s*=|"
-    r"\bborderStroke\s*\(|\.\s*themedBorder\s*\(|\.\s*background\s*\()"
+    r"\bborderStroke\s*\(|\.\s*themedBorder\s*\(|\.\s*background\s*\(|"
+    r"\b(?:Triple|Pair)\s*\()"
 )
+_BRUTALIST_UI_WASH_RESOLVER_FN_RE = re.compile(
+    r"\bfun\s+(?:\w+\.)?resolve(?!FrutigerAero|MacAqua|Aqua|Win95|Winamp|PipBoy|Skeuomorph|Lcars|Orbital|Frosted|Disabled)\w*(?:Color|Colors|Border|Background|Container|Surface|Badge|Style)\b"
+)
+_BRUTALIST_UI_WASH_SKIN_ONLY_FN_RE = re.compile(
+    r"\bfun\s+(?:\w+\.)?(?:resolve)?(?:FrutigerAero|MacAqua|Win95|Winamp|PipBoy|Skeuomorph|Lcars|Orbital|Frosted)\w*"
+)
+_BRUTALIST_UI_WASH_RESOLVER_RETURN_RE = re.compile(r"(?:->|\breturn\b)")
 _BRUTALIST_UI_WASH_GUARD_RE = re.compile(
-    r"(?:nonBrutalistBorderColor|ChromeProfile\.BRUTALIST|NavChrome\.PIP_BOY|"
-    r"isPipBoyInverted|clampOpaque\s*=\s*true|\bscrim\b|overlayScrim|recordIndicatorColor)"
+    r"(?:nonBrutalistBorderColor|ChromeProfile\.BRUTALIST|\bbrutalist\b|NavChrome\.PIP_BOY|"
+    r"isPipBoyInverted|clampOpaque\s*=\s*true|\bscrim\b|overlayScrim|recordIndicatorColor|"
+    r"isOpaqueOverlay|opaqueBaseFill|forceOpaqueContainer|useOpaqueHudBorders|"
+    r"useNestedFrostedInset|inFrostedHost|PanelLeadingBadge\.WINAMP_BAR|DisabledContainerColor)"
 )
 _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
-    r"(?:\.width\s*\(\s*[14]\.dp\s*\)|\.height\s*\(\s*[24]\.dp\s*\)|"
+    r"(?:\.width\s*\(\s*[12]\.dp\s*\)|\.height\s*\(\s*[12]\.dp\s*\)|"
     r"pillDividerWidth|dragHandleShape|width\s*=\s*6\.dp)"
 )
-_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"\bdraw[A-Z]\w*\s*\(")
+_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"(?:\bdraw[A-Z]\w*\s*\(|\bCanvas\s*\()")
+
+
+def _extract_brutalist_wash_alpha_constants(masked: str) -> dict[str, float]:
+    constants: dict[str, float] = {}
+    for match in _BRUTALIST_UI_WASH_ALPHA_CONST_DEF_RE.finditer(masked):
+        name = match.group(1)
+        try:
+            constants[name] = float(match.group(2))
+        except ValueError:
+            continue
+    return constants
+
+
+def _resolve_brutalist_wash_alpha(
+    match: re.Match[str],
+    file_alpha_constants: dict[str, float],
+) -> str | None:
+    literal = match.group(1)
+    if literal is not None:
+        try:
+            alpha = float(literal)
+        except ValueError:
+            return None
+        return f"{literal}f" if 0.0 < alpha < 1.0 else None
+    const_name = match.group(2)
+    if const_name is None:
+        return None
+    if const_name in file_alpha_constants:
+        alpha = file_alpha_constants[const_name]
+        return f"{const_name} ({alpha}f)" if 0.0 < alpha < 1.0 else None
+    if const_name in _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS:
+        return const_name
+    return None
 
 
 def _has_sub_opaque_copy_alpha(source: str) -> bool:
     masked = mask_kotlin_strings_and_comments_fast(source)
+    file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
     for match in _BRUTALIST_UI_WASH_COPY_ALPHA_RE.finditer(masked):
-        try:
-            alpha = float(match.group(1))
-        except ValueError:
-            continue
-        if 0.0 < alpha < 1.0:
+        if _resolve_brutalist_wash_alpha(match, file_alpha_constants) is not None:
             return True
     return False
 
@@ -5238,43 +5317,68 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
     if ".copy" not in source or "alpha" not in source:
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
+    file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
     raw_lines = _get_raw_lines(source)
     masked_lines = _get_masked_lines(source)
     violations: list[str] = []
     n_lines = len(masked_lines)
+    in_color_resolver_fn = False
+    in_skin_only_fn = False
+    fn_start_idx = 0
     for idx, mline in enumerate(masked_lines):
-        if ".copy" not in mline:
+        if re.search(r"\bfun\s+", mline) is not None:
+            fn_start_idx = idx
+            in_skin_only_fn = _BRUTALIST_UI_WASH_SKIN_ONLY_FN_RE.search(mline) is not None
+            in_color_resolver_fn = (
+                not in_skin_only_fn
+                and _BRUTALIST_UI_WASH_RESOLVER_FN_RE.search(mline) is not None
+            )
+        if in_skin_only_fn or ".copy" not in mline:
+            continue
+        if "==" in mline:
             continue
         for match in _BRUTALIST_UI_WASH_COPY_ALPHA_RE.finditer(mline):
-            try:
-                alpha = float(match.group(1))
-            except ValueError:
+            alpha_desc = _resolve_brutalist_wash_alpha(match, file_alpha_constants)
+            if alpha_desc is None:
                 continue
-            if not (0.0 < alpha < 1.0):
-                continue
-            prop_start = max(0, idx - 4)
+            prop_start = max(fn_start_idx, idx - 4)
             prop_window_masked = "\n".join(masked_lines[prop_start : idx + 1])
-            win_start = max(0, idx - 4)
+            win_start = max(fn_start_idx, idx - 4)
             win_end = min(n_lines, idx + 4)
             window_masked = "\n".join(masked_lines[win_start:win_end])
             window_raw = "\n".join(raw_lines[win_start:win_end])
-            if _BRUTALIST_UI_WASH_PROPERTY_RE.search(prop_window_masked) is None:
+            guard_start = max(fn_start_idx, idx - 24)
+            guard_window_masked = "\n".join(masked_lines[guard_start:win_end])
+            is_local_val_wash = _BRUTALIST_UI_WASH_LOCAL_VAL_RE.search(mline) is not None or (
+                re.search(r"\bval\s+\w+\s*=", mline) is None
+                and _BRUTALIST_UI_WASH_LOCAL_VAL_RE.search(prop_window_masked) is not None
+            )
+            is_property_wash = (
+                _BRUTALIST_UI_WASH_PROPERTY_RE.search(prop_window_masked) is not None
+                or is_local_val_wash
+            )
+            is_resolver_return_wash = (
+                in_color_resolver_fn
+                and _BRUTALIST_UI_WASH_RESOLVER_RETURN_RE.search(mline) is not None
+            )
+            if not (is_property_wash or is_resolver_return_wash):
                 continue
             if re.search(r"\bcontentColor\s*=", "\n".join(masked_lines[max(0, idx - 3) : idx + 1])) is not None and _BRUTALIST_UI_WASH_PROPERTY_RE.search(mline) is None:
                 continue
             if (
-                _BRUTALIST_UI_WASH_GUARD_RE.search(window_masked) is not None
+                _BRUTALIST_UI_WASH_GUARD_RE.search(guard_window_masked) is not None
                 or _INLINE_CONTAINER_ALPHA_EXEMPTION_RE.search(window_raw) is not None
             ):
                 continue
             if _BRUTALIST_UI_WASH_HAIRLINE_RE.search(window_masked) is not None:
                 continue
-            canvas_start = max(0, idx - 12)
-            if _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None:
+            canvas_start = max(fn_start_idx, idx - 12)
+            canvas_end = min(n_lines, idx + 20)
+            if _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start:canvas_end])) is not None:
                 continue
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
             violations.append(
-                f"{display_path}:{idx + 1}: unguarded sub-opaque .copy(alpha = {match.group(1)}f) UI wash "
+                f"{display_path}:{idx + 1}: unguarded sub-opaque .copy(alpha = {alpha_desc}) UI wash "
                 f"(use themedSurfaceTint, themedBorderTint, themedSubtleContainerTint, or "
                 f"brutalistAwareBorderColor): {raw_line}"
             )

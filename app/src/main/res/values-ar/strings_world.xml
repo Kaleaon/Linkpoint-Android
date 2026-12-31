@@ -9,6 +9,42 @@
     <string name="alpha_body_map_view_back">خلف</string>
     <string name="alpha_body_map_view_front">أمام</string>
     <string name="alpha_body_map_zone_head">الرأس</string>
+    <string name="automation_banner_fallback_parcel">قطعة الأرض</string>
+    <string name="automation_banner_fallback_region">المنطقة</string>
+    <string name="automation_banner_trigger_app_background">تم تشغيل %1$s عند انتقال التطبيق إلى الخلفية</string>
+    <string name="automation_banner_trigger_battery_saver">تم تشغيل %1$s عند تفعيل موفّر البطارية</string>
+    <string name="automation_banner_trigger_bt_connected">تم تشغيل %1$s عند توصيل صوت بلوتوث</string>
+    <string name="automation_banner_trigger_bt_connected_device">تم تشغيل %1$s عند توصيل صوت بلوتوث (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">تم تشغيل %1$s عند فصل صوت بلوتوث</string>
+    <string name="automation_banner_trigger_car_connected">تم تشغيل %1$s عند توصيل Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">تم تشغيل %1$s عند فصل Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="zero">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
+        <item quantity="one">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارًا واحدًا (%2$d)</item>
+        <item quantity="two">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارين (%2$d)</item>
+        <item quantity="few">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارات</item>
+        <item quantity="many">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارًا</item>
+        <item quantity="other">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="zero">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
+        <item quantity="one">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتار واحد (%2$d)</item>
+        <item quantity="two">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتارين (%2$d)</item>
+        <item quantity="few">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارات</item>
+        <item quantity="many">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارًا</item>
+        <item quantity="other">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">تم تشغيل %1$s عند وصول صديق مطابق بالقرب منك</string>
+    <string name="automation_banner_trigger_friend_online">تم تشغيل %1$s عند اتصال صديق مطابق</string>
+    <string name="automation_banner_trigger_network_cellular">تم تشغيل %1$s عند التبديل إلى بيانات الهاتف</string>
+    <string name="automation_banner_trigger_network_wifi">تم تشغيل %1$s عند الاتصال بشبكة Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">تم تشغيل %1$s عند دخول %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">تم تشغيل %1$s بسبب موفّر البطارية</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
+    <string name="automation_banner_trigger_region_enter">تم تشغيل %1$s عند الوصول إلى %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">تم تشغيل %1$s عند دخول منطقة %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">تم تشغيل %1$s في الفترة المجدولة %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
     <string name="automation_camera_preset_reset">إعادة تعيين</string>
     <string name="automation_cancel_button">إلغاء</string>
     <string name="automation_cond_type_wifi">واي فاي</string>
@@ -17,6 +53,9 @@
     <string name="automation_guard_desc_region">المنطقة · %1$s</string>
     <string name="automation_landmark_home_chip">المنزل</string>
     <string name="automation_maturity_general">عام</string>
+    <string name="automation_maturity_offline">غير متصل</string>
+    <string name="automation_maturity_unknown">غير معروف</string>
+    <string name="automation_maturity_water">مياه</string>
     <string name="automation_nfc_write_dialog_title">كتابة وسم NFC للروتين</string>
     <string name="automation_save_button">حفظ</string>
     <string name="automation_schedule_start_label">البداية (HH:MM)</string>
@@ -35,6 +74,7 @@
     <string name="enum_build_studio_tab_object">كائن</string>
     <string name="enum_build_studio_tab_permissions">الأذونات</string>
     <string name="enum_build_studio_tab_texture">نسيج</string>
+    <string name="enum_camera_mode_flycam">كاميرا حرة</string>
     <string name="enum_composition_guide_crosshair">تقاطع</string>
     <string name="enum_composition_guide_golden">النسبة الذهبية</string>
     <string name="enum_composition_guide_off">إيقاف</string>
@@ -93,13 +133,21 @@
     <string name="hud_visibility_inline_cam_gfx_summary">شريط سريع لإعدادات الكاميرا المسبقة وقراءات الرسوميات</string>
     <string name="hud_visibility_inline_cam_gfx_title">شريط الكاميرا والرسوميات المدمج</string>
     <string name="hud_visibility_show_all_button">إظهار HUD الأساسي</string>
+    <string name="land_watchdog_action_calendar_cd">تصدير %1$s إلى التقويم</string>
+    <string name="land_watchdog_action_delete_cd">حذف %1$s</string>
+    <string name="land_watchdog_action_edit_cd">تعديل %1$s</string>
+    <string name="land_watchdog_action_teleport_cd">انتقال فوري إلى %1$s</string>
     <string name="land_watchdog_empty_state">لا توجد عقود إيجار متتبعة بعد. ادفع لصندوق إيجار أو استلم رسالة انتهاء أو اضغط على «إضافة إيجار».</string>
     <string name="land_watchdog_error_expiry_format">استخدم التنسيق YYYY-MM-DD HH:MM لوقت الانتهاء.</string>
     <string name="land_watchdog_field_expiry">الانتهاء (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_urgent_badge">عاجل</string>
     <string name="my_land_parcels_empty">أنت لا تمتلك أي قطع أرض شخصية.</string>
     <string name="my_land_parcels_timeout_error">انتهت مهلة انتظار بيانات ممتلكات الأراضي من المحاكي.</string>
     <string name="my_land_sqm_format">%1$s م²</string>
     <string name="offline_build_asset_picker_textures_only">يدعم التصفح دون اتصال القوام المحلي فقط.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">لا يمكن تحويل كائنات النباتات إلى شبكات قابلة للتعديل.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">هندسة شبكة غير مدعومة</string>
+    <string name="offline_build_sub_object_unsupported_loading">يجب أن يكتمل تحميل هندسة الشبكة أو النحت قبل التحويل إلى شبكة قابلة للتعديل.</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_remove_folder_failed_fallback">تعذرت إزالة %1$s</string>
     <string name="outfits_remove_folder_success_fallback">تمت إزالة %1$s</string>
@@ -147,6 +195,11 @@
     <string name="phototools_pin_reference_a">تثبيت أ</string>
     <string name="phototools_pin_reference_a_cd">تثبيت المظهر الحالي كمرجع أ للمقارنة</string>
     <string name="phototools_scene_preset_active_subtitle">النشط: %1$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">تم تطبيق %1$s · مقيّد: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">تم تطبيق %1$s · مقيّد: %2$s · تم التخطي: %3$s</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">جهاز محدود القدرات</string>
+    <string name="phototools_scene_preset_skip_gles">حد GLES</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">تحذير حراري مسبق</string>
     <string name="phototools_split_compare">تقسيم</string>
     <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
     <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
@@ -329,6 +382,7 @@
         <item quantity="many">عرض أعلى %1$d من أصل %2$d نسيجًا</item>
         <item quantity="other">عرض أعلى %1$d من أصل %2$d نسيج</item>
     </plurals>
+    <string name="try_on_notice_crowd_diet_active">استعد زيك من وضع تخفيف الزحام قبل بدء تجربة القياس.</string>
     <string name="unpack_banner_done_title">تم تفريغ %1$s</string>
     <string name="unpack_banner_error_title">تعذر تفريغ %1$s</string>
     <string name="unpack_banner_unconfirmed_title">النسخ غير مؤكد — بقي الصندوق في العالم</string>
@@ -443,7 +497,9 @@
     </plurals>
     <string name="unpack_verifying_inventory">جارٍ التحقق من العناصر المنسوخة في المخزون…</string>
     <string name="unpack_verifying_progress">جارٍ التحقق من العناصر المنسوخة (%1$d/%2$d)…</string>
+    <string name="venue_profile_banner_applied">تم تطبيق ملف المكان لـ %1$s</string>
     <string name="venue_profile_banner_keep">إبقاء</string>
+    <string name="venue_profile_banner_reverted">تمت استعادة الإعدادات بعد مغادرة %1$s</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
     <string name="venue_profile_pause_button">إيقاف مؤقت</string>
     <string name="venue_profile_save_button">حفظ الملف</string>
@@ -573,8 +629,8 @@
     <string name="world_action_section_moderation">الإشراف</string>
     <string name="world_action_section_more_actions">مزيد من الإجراءات</string>
     <string name="world_action_sheet_blocked_by_rlva">محظور بواسطة RLVa</string>
-    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
-    <string name="world_action_sheet_hit_face_uv_st">الوجه %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · &#x2066;%2$s × %3$s × %4$s&#x2069; m</string>
+    <string name="world_action_sheet_hit_face_uv_st">الوجه %1$d · UV &#x2066;(%2$s, %3$s)&#x2069; · ST &#x2066;(%4$s, %5$s)&#x2069;</string>
     <string name="world_action_sheet_object_subtitle">المالك: %1$s · %2$s م</string>
     <string name="world_action_sheet_object_subtitle_for_sale">المالك: %1$s · %2$s م · للبيع &#x2066;L$%3$d&#x2069; (%4$s)</string>
     <string name="world_action_sheet_resident_distance">مقيم · %1$s م</string>
@@ -754,12 +810,15 @@
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
     <string name="world_area_search_filter_all">الكل</string>
     <string name="world_area_search_filter_click_action_any">أي إجراء</string>
+    <string name="world_area_search_filter_conflict_cleared_status">أدى %1$s إلى إلغاء %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
     <string name="world_area_search_filter_display_header">العرض والنطاق</string>
     <string name="world_area_search_filter_distance_header">المسافة (م)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">استبعاد %1$s</string>
     <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">تضمين %1$s</string>
     <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
     <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
     <string name="world_area_search_filter_mine">ملكي</string>
@@ -767,7 +826,9 @@
     <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
     <string name="world_area_search_filter_permissions_header">الأذونات</string>
+    <string name="world_area_search_filter_range_header">النطاق</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
+    <string name="world_area_search_filter_sort_header">ترتيب الفرز</string>
     <string name="world_area_search_filter_temp">مؤقت</string>
     <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
@@ -836,6 +897,20 @@
     <string name="world_area_search_teleport_disconnected">اتصل بمنطقة قبل الانتقال الفوري</string>
     <string name="world_area_search_teleport_failed">تعذر الانتقال الفوري إلى هذا الموقع</string>
     <string name="world_attachment_point_fallback">مرفق %1$s</string>
+    <string name="world_avatar_health_character_test_backup_summary">يحفظ في أزيائي قبل إعادة التعيين</string>
+    <string name="world_avatar_health_character_test_backup_title">حفظ نسخة احتياطية للزي الحالي أولاً</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">استعد وضع تخفيف الزحام قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">أنهِ أو تراجع عن التجربة قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_cancel_button">إلغاء</string>
+    <string name="world_avatar_health_character_test_confirm_button">إعادة تعيين الأفاتار</string>
+    <string name="world_avatar_health_character_test_description">استبدل زيك الحالي بأفاتار مبدئي نظيف من المكتبة لإصلاح حالات السحابة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الأنثوي المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الذكوري المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">إعادة التعيين إلى الأفاتار الأنثوي الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">إعادة التعيين إلى الأفاتار الذكوري الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_female_button">اختبار أنثى</string>
+    <string name="world_avatar_health_character_test_male_button">اختبار ذكر</string>
+    <string name="world_avatar_health_character_test_title">اختبار الشخصية (الأفاتار الافتراضي)</string>
     <string name="world_avatar_health_complexity_empty">لم يتم اكتشاف مرفقات جسم مرتداة.</string>
     <string name="world_avatar_health_title">حالة الصورة الرمزية</string>
     <string name="world_beacon_chip_clear_cd">مسح المنارة: %1$s</string>
@@ -995,12 +1070,12 @@
         <item quantity="other">توقف الإنشاء بعد إنشاء %1$d مجسم.</item>
     </plurals>
     <plurals name="world_build_array_preflight_summary">
-        <item quantity="zero">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="one">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="two">%1$d / %2$d مجسمان · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="few">%1$d / %2$d مجسمات · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="many">%1$d / %2$d مجسماً · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="other">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="one">&#x2066;%1$d / %2$d&#x2069; مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="two">&#x2066;%1$d / %2$d&#x2069; مجسمان · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; مجسمات · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; مجسماً · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; مجسم · أقصى امتداد %3$s م · %4$s</item>
     </plurals>
     <plurals name="world_build_array_status_cleaned_partial">
         <item quantity="zero">تم حذف %1$d مجسم جزئي.</item>
@@ -1010,6 +1085,7 @@
         <item quantity="many">تم حذف %1$d مجسماً جزئياً.</item>
         <item quantity="other">تم حذف %1$d مجسم جزئي.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">تعذر حفظ المصفوفة المُنشأة.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="zero">تم إنشاء %1$d مجسم.</item>
         <item quantity="one">تم إنشاء مجسم واحد (%1$d).</item>
@@ -1043,8 +1119,36 @@
     <string name="world_build_edit_kind_object_sale">إعدادات البيع</string>
     <string name="world_build_edit_kind_texture">النسيج</string>
     <string name="world_build_edit_kind_transform">التحويل</string>
+    <string name="world_build_foliage_grass_species_0">عشب 0</string>
+    <string name="world_build_foliage_grass_species_1">عشب 1</string>
+    <string name="world_build_foliage_grass_species_2">عشب 2</string>
+    <string name="world_build_foliage_grass_species_3">عشب 3</string>
+    <string name="world_build_foliage_grass_species_4">عشب 4</string>
+    <string name="world_build_foliage_grass_species_5">نباتات أرضية 1</string>
+    <string name="world_build_foliage_tree_species_0">صنوبر 1</string>
+    <string name="world_build_foliage_tree_species_1">بلوط</string>
+    <string name="world_build_foliage_tree_species_10">بلوميريا</string>
+    <string name="world_build_foliage_tree_species_11">صنوبر شتوي 1</string>
+    <string name="world_build_foliage_tree_species_12">حور شتوي</string>
+    <string name="world_build_foliage_tree_species_13">صنوبر شتوي 2</string>
+    <string name="world_build_foliage_tree_species_14">أوكالبتوس</string>
+    <string name="world_build_foliage_tree_species_15">سرخس</string>
+    <string name="world_build_foliage_tree_species_16">عشب بحري</string>
+    <string name="world_build_foliage_tree_species_17">سيف البحر</string>
+    <string name="world_build_foliage_tree_species_18">عشب البحر العملاق 1</string>
+    <string name="world_build_foliage_tree_species_19">عشب الشاطئ 1</string>
+    <string name="world_build_foliage_tree_species_2">شجيرة استوائية 1</string>
+    <string name="world_build_foliage_tree_species_20">عشب البحر العملاق 2</string>
+    <string name="world_build_foliage_tree_species_3">نخلة 1</string>
+    <string name="world_build_foliage_tree_species_4">قرانيا</string>
+    <string name="world_build_foliage_tree_species_5">شجيرة استوائية 2</string>
+    <string name="world_build_foliage_tree_species_6">نخلة 2</string>
+    <string name="world_build_foliage_tree_species_7">سرو 1</string>
+    <string name="world_build_foliage_tree_species_8">سرو 2</string>
+    <string name="world_build_foliage_tree_species_9">صنوبر 2</string>
     <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
+    <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="zero">أكّد تحديث %1$d كائن حي في العالم قبل المتابعة.</item>
         <item quantity="one">أكّد تحديث كائن حي واحد (%1$d) في العالم قبل المتابعة.</item>
@@ -1061,6 +1165,14 @@
         <item quantity="few">قدّر رسوم الرفع لـ %1$d أصول محلية قبل الإنشاء في العالم.</item>
         <item quantity="many">قدّر رسوم الرفع لـ %1$d أصلاً محلياً قبل الإنشاء في العالم.</item>
         <item quantity="other">قدّر رسوم الرفع لـ %1$d أصل محلي قبل الإنشاء في العالم.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="zero">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">تم إلغاء الإنشاء. تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">تم إلغاء الإنشاء. تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">تم إلغاء الإنشاء. تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">تم إلغاء الإنشاء. تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="zero">تم إلغاء الإنشاء. لم يتم إنشاء أي كائن في العالم (%1$d).</item>
@@ -1129,6 +1241,14 @@
         <item quantity="other">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصل مدمج مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="zero">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">فشل الإنشاء (%2$s). تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">فشل الإنشاء (%2$s). تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">فشل الإنشاء (%2$s). تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">فشل الإنشاء (%2$s). تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">فشل الإنشاء (%2$s). تم إنشاء كائن واحد (%1$d) في العالم.</item>
@@ -1158,6 +1278,14 @@
     </plurals>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">انقطع الاتصال قبل رفع الخامة %1$d من %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">فُقد الاتصال أثناء الإنشاء.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="zero">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">انقطع الاتصال (%2$s). تم حفظ كائن واحد (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">انقطع الاتصال (%2$s). تم حفظ كائنين (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">انقطع الاتصال (%2$s). تم حفظ %1$d كائنات. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">انقطع الاتصال (%2$s). تم حفظ %1$d كائنًا. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="zero">انقطع الاتصال (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d). احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="one">انقطع الاتصال (%2$s). تم إنشاء كائن واحد (%1$d) في العالم. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -1220,6 +1348,7 @@
         <item quantity="many">تمت إزالة %1$d كائنًا من هذه الخطة منذ آخر مزامنة.</item>
         <item quantity="other">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">استئناف الإنشاء</string>
     <plurals name="world_build_rez_studio_plan_update_in_place_count">
         <item quantity="zero">سيتم تحديث %1$d كائن حي في العالم في مكانه.</item>
         <item quantity="one">سيتم تحديث كائن حي واحد (%1$d) في العالم في مكانه.</item>
@@ -1243,6 +1372,14 @@
         <item quantity="few">فشلت تحديثات الوسائط على %1$d كائنات.</item>
         <item quantity="many">فشلت تحديثات الوسائط على %1$d كائنًا.</item>
         <item quantity="other">فشلت تحديثات الوسائط على %1$d كائن.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="zero">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+        <item quantity="one">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائن واحد (%1$d).</item>
+        <item quantity="two">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائنين (%1$d).</item>
+        <item quantity="few">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنات.</item>
+        <item quantity="many">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنًا.</item>
+        <item quantity="other">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
@@ -1353,6 +1490,10 @@
     <string name="world_build_studio_flag_phantom">شبحي</string>
     <string name="world_build_studio_flag_physical">فيزيائي</string>
     <string name="world_build_studio_flag_temporary">مؤقت</string>
+    <string name="world_build_studio_flip_h">قلب أفقي</string>
+    <string name="world_build_studio_flip_h_cd">قلب النسيج أفقيًا</string>
+    <string name="world_build_studio_flip_v">قلب رأسي</string>
+    <string name="world_build_studio_flip_v_cd">قلب النسيج رأسيًا</string>
     <string name="world_build_studio_hollow_shape_triangle">مثلث</string>
     <string name="world_build_studio_inspect">فحص</string>
     <plurals name="world_build_studio_linked_prims">
@@ -1450,6 +1591,11 @@
     </plurals>
     <string name="world_build_studio_price_l">السعر (&#x2066;L$&#x2069;)</string>
     <string name="world_build_studio_prim_number">شكل #%1$d</string>
+    <string name="world_build_studio_repeats_per_meter">التكرارات لكل متر</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">جميع الأوجه · أبعاد كل وجه</string>
+    <string name="world_build_studio_repeats_per_meter_apply">تطبيق</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">وجه %1$sم × %2$sم</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">أدخل قيمة بين 0.01 و100</string>
     <string name="world_build_studio_rot_x">دوران X</string>
     <string name="world_build_studio_rot_y">دوران Y</string>
     <string name="world_build_studio_rot_z">دوران Z</string>
@@ -1534,6 +1680,7 @@
     <string name="world_build_studio_status_copied_to_inventory">تم نسخ %1$s إلى المخزون</string>
     <string name="world_build_studio_status_moved_to_inventory">تم نقل %1$s إلى المخزون</string>
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
+    <string name="world_build_studio_status_rezzed_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <plurals name="world_build_studio_swatch_clear_confirm_message">
         <item quantity="zero">إزالة %1$d عينة غير مثبّتة من الدرج؟ ستبقى العينات المثبّتة محفوظة.</item>
         <item quantity="one">إزالة عينة واحدة غير مثبّتة (%1$d) من الدرج؟ ستبقى العينات المثبّتة محفوظة.</item>
@@ -1543,12 +1690,12 @@
         <item quantity="other">إزالة %1$d عينة غير مثبّتة من الدرج؟ ستبقى العينات المثبّتة محفوظة.</item>
     </plurals>
     <plurals name="world_build_studio_swatch_count_format">
-        <item quantity="zero">%1$d / %2$d عينة</item>
-        <item quantity="one">عينة واحدة (%1$d / %2$d)</item>
-        <item quantity="two">عينتان (%1$d / %2$d)</item>
-        <item quantity="few">%1$d / %2$d عينات</item>
-        <item quantity="many">%1$d / %2$d عينة</item>
-        <item quantity="other">%1$d / %2$d عينة</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; عينة</item>
+        <item quantity="one">عينة واحدة (&#x2066;%1$d / %2$d&#x2069;)</item>
+        <item quantity="two">عينتان (&#x2066;%1$d / %2$d&#x2069;)</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; عينات</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; عينة</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; عينة</item>
     </plurals>
     <string name="world_build_studio_swatch_default_face_label">الوجه %1$d</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (الوجه %2$d)</string>
@@ -1557,14 +1704,19 @@
     <string name="world_build_studio_tab_contents">المحتويات</string>
     <string name="world_build_studio_tab_texture">النص</string>
     <string name="world_build_undo_kind_cd">تراجع عن %1$s</string>
+    <string name="world_cam_reset_pill_flycam">الكاميرا الحرة · إعادة تعيين</string>
     <string name="world_cam_section_hover">ارتفاع التحليق</string>
     <string name="world_cam_sheet_close_cd">مراقبة الكاميرات</string>
     <string name="world_cam_sheet_title">آلة تصوير</string>
+    <string name="world_cam_state_flycam">الكاميرا الحرة نشطة</string>
     <string name="world_chat_channel_label">القناة %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">القسمة على صفر</string>
     <string name="world_chat_error_invalid_expression">تعبير غير صالح: %1$s</string>
-    <string name="world_chat_error_usage_roll">الاستخدام: /roll [private] &lt;NdS[+/-M]&gt; (مثال: /roll 1d20+4)</string>
+    <string name="world_chat_error_rez_platform_failed">تعذر إنشاء المنصة</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">الاستخدام: &#x2066;%1$srezplat [0.01-64]&#x2069;</string>
+    <string name="world_chat_error_usage_roll">الاستخدام: &#x2066;/roll&#x2069; [private] &lt;NdS[+/-M]&gt; (مثال: &#x2066;/roll&#x2069; 1d20+4)</string>
     <string name="world_chat_status_autopilot_stopped">تم إيقاف الطيار الآلي</string>
+    <string name="world_chat_status_rez_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_clear_overlays_cd">مسح جميع منارات الفئات النشطة وتمييز الشفافية</string>
     <string name="world_clear_overlays_chip">مسح الطبقات</string>
     <string name="world_command_palette_approve_once">الموافقة مرة واحدة</string>
@@ -1857,12 +2009,16 @@
     <string name="world_inline_cam_front">أمامي</string>
     <string name="world_inline_cam_mouselook">منظور أول</string>
     <string name="world_inline_cam_orbit">مداري</string>
+    <string name="world_inline_gfx_battery_disabled_cd">وضع البطارية: %1$s. يُدار بواسطة %2$s.</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. غير متاح حاليًا.</string>
     <string name="world_inline_gfx_draw_label">المدى</string>
     <string name="world_inline_gfx_draw_label_simple">مسافة الرؤية</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">معدل الإطارات</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s مقيد بواسطة %2$s.</string>
     <string name="world_inline_gfx_quality_label">الجودة</string>
     <string name="world_inline_gfx_quality_label_simple">الرسوميات</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">الظلال: %1$s. غير متاحة بسبب %2$s.</string>
     <string name="world_inspector_action_derender">إخفاء</string>
     <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>
     <string name="world_inspector_card_geometry">التحويل والهندسة</string>
@@ -2053,7 +2209,7 @@
     <string name="world_map_action_zoom_out">تصغير</string>
     <string name="world_map_back">العودة</string>
     <string name="world_map_beacon_cleared">تم مسح المنارة</string>
-    <string name="world_map_beacon_set_at">تم تعيين المنارة عند %1$s (%2$d، %3$d)</string>
+    <string name="world_map_beacon_set_at">تم تعيين المنارة عند %1$s &#x2066;(%2$d، %3$d)&#x2069;</string>
     <string name="world_map_bookmark">علامة الكتاب</string>
     <string name="world_map_bookmark_dialog_title">حفظ معلم</string>
     <string name="world_map_bookmark_name_label">الاسم العلامة</string>
@@ -2082,7 +2238,7 @@
     <string name="world_map_fwd">أمام</string>
     <string name="world_map_go">إذهب</string>
     <string name="world_map_grid_coords_fallback">الشبكة %1$d، %2$d</string>
-    <string name="world_map_grid_description">خريطة منطقة 5×5 تتمحور حول المنطقة الحالية %1$s</string>
+    <string name="world_map_grid_description">خريطة منطقة &#x2066;5×5&#x2069; تتمحور حول المنطقة الحالية %1$s</string>
     <string name="world_map_ground_default_hint">السطح الافتراضي (%1$d م)</string>
     <string name="world_map_home_set_failed">تعذّر تعيين موقع المنزل</string>
     <string name="world_map_home_set_success">تم تعيين الموقع الحالي كمنزل</string>
@@ -2101,8 +2257,8 @@
     <string name="world_map_item_type_unknown">عنصر خريطة</string>
     <string name="world_map_jump_dialog_title">الانتقال إلى إحداثيات الشبكة</string>
     <string name="world_map_jump_go">انتقال</string>
-    <string name="world_map_jump_grid_x">الشبكة X (0–65535)</string>
-    <string name="world_map_jump_grid_y">الشبكة Y (0–65535)</string>
+    <string name="world_map_jump_grid_x">الشبكة X (&#x2066;0–65535&#x2069;)</string>
+    <string name="world_map_jump_grid_y">الشبكة Y (&#x2066;0–65535&#x2069;)</string>
     <string name="world_map_jump_to_coordinates">الانتقال إلى الإحداثيات &lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_jump_to_coordinates_current_region">المنطقة الحالية · %1$s</string>
     <string name="world_map_jump_to_coordinates_selected_region">المنطقة المحددة · %1$s</string>
@@ -2137,7 +2293,7 @@
     <string name="world_map_navigation_mode_active_state">%1$s · التنقل نشط</string>
     <string name="world_map_no_regions_found">لا توجد مناطق على الانترنت وجدت مطابقة \"%1$s\".</string>
     <string name="world_map_offline_water">عرض/ماء</string>
-    <string name="world_map_offline_water_unavailable">غير متصل / مياه (%1$d، %2$d) — الانتقال غير متاح</string>
+    <string name="world_map_offline_water_unavailable">غير متصل / مياه &#x2066;(%1$d، %2$d)&#x2069; — الانتقال غير متاح</string>
     <string name="world_map_pan_east_cd">تحريك شرقاً</string>
     <string name="world_map_pan_north_cd">تحريك شمالاً</string>
     <string name="world_map_pan_south_cd">تحريك جنوباً</string>
@@ -2462,6 +2618,19 @@
     <string name="world_parcel_flag_restrict_pushobject">تقييد الدفع</string>
     <string name="world_parcel_flag_use_access_list">تقييد الوصول إلى قائمة المسموح لهم</string>
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
+    <string name="world_parcel_highlight_banner_clear">مسح</string>
+    <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
+    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
+    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
+    <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="zero">تمييز %1$s · %2$d عنصر</item>
+        <item quantity="one">تمييز %1$s · عنصر واحد (%2$d)</item>
+        <item quantity="two">تمييز %1$s · عنصران (%2$d)</item>
+        <item quantity="few">تمييز %1$s · %2$d عناصر</item>
+        <item quantity="many">تمييز %1$s · %2$d عنصرًا</item>
+        <item quantity="other">تمييز %1$s · %2$d عنصر</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
@@ -2511,6 +2680,10 @@
     <string name="world_phototools_dof_track_subject">التتبع</string>
     <string name="world_phototools_dof_track_subject_cd">تتبع هدف التركيز</string>
     <string name="world_phototools_exposure_label">التعريض</string>
+    <string name="world_phototools_flycam_auto_level_summary">تسوية ميل الكاميرا بسلاسة أثناء الطيران</string>
+    <string name="world_phototools_flycam_auto_level_title">تسوية الأفق تلقائيًا</string>
+    <string name="world_phototools_flycam_feathering">نعومة الكاميرا الحرة</string>
+    <string name="world_phototools_flycam_speed">سرعة الكاميرا الحرة</string>
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
     <string name="world_phototools_force_sky_aurora_preview">فرض معاينة الشفق السماوي</string>
     <string name="world_phototools_fov">ميدان الفيو (فيوف)</string>
@@ -2838,7 +3011,7 @@
     <string name="world_poser_publish_one_shot">مرة واحدة</string>
     <string name="world_poser_publish_play_after_summary">يوقف معاينة الوضعية المحلية ويشغّل الحركة المرفوعة عبر AgentAnimation.</string>
     <string name="world_poser_publish_play_after_title">التشغيل داخل العالم بعد الرفع</string>
-    <string name="world_poser_publish_priority_label">أولوية الحركة (0–6)</string>
+    <string name="world_poser_publish_priority_label">أولوية الحركة (&#x2066;0–6&#x2069;)</string>
     <string name="world_poser_publish_quoting">جارٍ طلب عرض رسوم &#x2066;L$&#x2069; من الخادم…</string>
     <string name="world_poser_publish_request_quote">طلب عرض الرسوم</string>
     <string name="world_poser_publish_success">تم رفع \"%1$s\" إلى مجلد الحركات.</string>
@@ -2848,7 +3021,9 @@
     <string name="world_poser_reset_all_avatars_undo">تم مسح جميع وضعيات وإزاحات الأفاتارات المنظمة</string>
     <string name="world_poser_reset_all_undo">أعيدوا كلّ عظام الأفاتار</string>
     <string name="world_poser_reset_joint_chip">إعادة ضبط المفصل</string>
+    <string name="world_poser_reset_joint_undo">تمت إعادة تعيين مفصل %1$s</string>
     <string name="world_poser_reset_target">إعادة تعيين الهدف</string>
+    <string name="world_poser_reset_target_undo">تم مسح وضعية وإزاحة الصورة الرمزية المستهدفة</string>
     <string name="world_poser_save">حفظ</string>
     <string name="world_poser_save_group_preset_name">اسم الإعداد الجماعي</string>
     <string name="world_poser_save_pose_name">احفظ اسم الفصيلة</string>
@@ -2870,6 +3045,7 @@
     <string name="world_poser_target_self">أنا (ذاتي)</string>
     <string name="world_poser_timeline_add_keyframe">إضافة إطار مفتاحي</string>
     <string name="world_poser_timeline_delete_keyframe">حذف</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">تم حذف الإطار الرئيسي</string>
     <string name="world_poser_timeline_duplicate_keyframe">تكرار</string>
     <string name="world_poser_timeline_empty_hint">أضف إطارات مفتاحية أو سجّل مقطع كاميرا لإنشاء رسوم متحركة متعددة الإطارات لـ Second Life (حتى 60 ثانية).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s ث</string>
@@ -2895,7 +3071,7 @@
         <item quantity="other">%1$d إطار مفتاحي · %2$s ث</item>
     </plurals>
     <string name="world_posture_controls_cd">عناصر التحكم في الوضعية</string>
-    <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_prim_local_scale_summary">المعرّف %1$d · &#x2066;(%2$d، %3$d، %4$d)&#x2069; · المقياس &#x2066;%5$s×%6$s×%7$s&#x2069;</string>
     <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
     <string name="world_quick_buy_sale_details_failed">تعذر تحميل تفاصيل بيع %1$s</string>
     <string name="world_quick_prefs_always_run">الجري دائمًا</string>
@@ -2927,6 +3103,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_summary">تكبير حتى 496 م وتجاوز حواجز المحاكي. تظل أقفال RLVa سارية.</string>
     <string name="world_quick_prefs_disable_camera_constraints_title">تعطيل قيود الكاميرا</string>
     <string name="world_quick_prefs_double_tap_land_section">النقر المزدوج على الأرض</string>
+    <string name="world_quick_prefs_flycam_enabled_title">وضع الكاميرا الحرة</string>
+    <string name="world_quick_prefs_flycam_feathering_title">نعومة الكاميرا الحرة</string>
+    <string name="world_quick_prefs_flycam_speed_title">سرعة الكاميرا الحرة</string>
     <string name="world_quick_prefs_graphics_advanced_section">الجودة والتعقيد والطاقة</string>
     <string name="world_quick_prefs_graphics_perf">الرسومات والأداء</string>
     <string name="world_quick_prefs_gyro_look_summary">أمل الهاتف للنظر حولك في الوضع المحمول باليد</string>
@@ -3020,7 +3199,10 @@
     <string name="world_screen_parcel_media_playing">جارٍ تشغيل وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_stopped">تم إيقاف وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_unable_open">تعذر فتح وسائط قطعة الأرض</string>
-    <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_coords">&#x2066;(%1$d, %2$d, %3$d)&#x2069;</string>
+    <string name="world_script_debug_copy_entry_cd">نسخ %1$s من %2$s في %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">نسخ %1$s في %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">نسخ الأمر الصادر على القناة %1$d في %2$s</string>
     <plurals name="world_script_debug_line_count">
         <item quantity="zero">%1$d سطر</item>
         <item quantity="one">%1$d سطر</item>
@@ -3029,6 +3211,7 @@
         <item quantity="many">%1$d سطرًا</item>
         <item quantity="other">%1$d سطر</item>
     </plurals>
+    <string name="world_script_debug_tag_runtime_error">[خطأ وقت التشغيل]</string>
     <string name="world_shared_media_action_details">التفاصيل</string>
     <string name="world_shared_media_action_focus">التركيز</string>
     <string name="world_shared_media_action_open_external">مفتوح خارجي</string>
@@ -3089,7 +3272,7 @@
     <string name="world_snapshot_360_stitching">جارٍ دمج بانوراما 360°…</string>
     <string name="world_soft_key_hud">الواجهة</string>
     <string name="world_soft_key_move">تحرك</string>
-    <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (10–30 ث).</string>
+    <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (&#x2066;10–30&#x2069; ث).</string>
     <string name="world_sound_3d_volume_label">مستوى صوت الأجسام 3D والبيئة</string>
     <string name="world_sound_cast_video_button">بث الفيديو</string>
     <string name="world_sound_close_player">اغلق اللاعب</string>

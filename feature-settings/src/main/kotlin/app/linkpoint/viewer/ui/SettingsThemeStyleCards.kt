@@ -180,7 +180,7 @@ fun PresetGroupHeaderStrip(
         modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { heading() }
-            .padding(top = 6.dp, bottom = 2.dp),
+            .padding(top = LocalLinkpointLook.current.densityTokens.compactSpacing, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -378,7 +378,7 @@ fun PresetGroupHeaderStrip(
                 }
             }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
         SettingsAccentBadge(
             text = viewerPluralStringResource("settings_settings_theme_style_preset_count_badge", "%1\$d preset", "%1\$d presets", count, count),
             accent = groupAccent,

@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from check_test_fork_and_robolectric_guardrails import (
+    ANDROID_COMPOSE_LIBRARY_PLUGIN_REL,
     ANDROID_LIBRARY_PLUGIN_REL,
     ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL,
     TEST_CONFIG_HELPERS_REL,
@@ -91,6 +92,18 @@ class AndroidLibraryRobolectricConventionPlugin {
 }
 """
 
+MINIMAL_ANDROID_COMPOSE_LIBRARY_PLUGIN = """\
+package app.linkpoint.buildlogic
+
+class AndroidComposeLibraryConventionPlugin {
+    fun configure() {
+        target.pluginManager.apply("linkpoint.android-library")
+        target.pluginManager.apply("linkpoint.kotlin-compile-limiter")
+        target.pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
+    }
+}
+"""
+
 
 def _write(root: Path, rel: str, content: str) -> Path:
     path = root / rel
@@ -106,6 +119,11 @@ def _create_valid_repo(root: Path) -> None:
         root,
         ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN_REL,
         MINIMAL_ANDROID_LIBRARY_ROBOLECTRIC_PLUGIN,
+    )
+    _write(
+        root,
+        ANDROID_COMPOSE_LIBRARY_PLUGIN_REL,
+        MINIMAL_ANDROID_COMPOSE_LIBRARY_PLUGIN,
     )
     _write(
         root,
@@ -518,6 +536,77 @@ class CommentAndStringTest {
                     for e in errors
                 ),
                 msg=f"Expected 1024m metaspace error for Robolectric plugin, got: {errors}",
+            )
+
+    def test_pure_jvm_and_opt_in_robolectric_compose_libraries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            _write(
+                root,
+                "feature-settings/build.gradle.kts",
+                'plugins {\n    id("linkpoint.android-compose-library")\n}\ndependencies {\n    testImplementation(libs.junit)\n}\n',
+            )
+            _write(
+                root,
+                "feature-settings/src/test/kotlin/FeatureSettingsSampleTest.kt",
+                "class FeatureSettingsSampleTest\n",
+            )
+            _write(
+                root,
+                "viewer-ui-components/build.gradle.kts",
+                'plugins {\n    id("linkpoint.android-compose-library")\n    id("linkpoint.android-library-robolectric")\n}\n',
+            )
+            _write(
+                root,
+                "viewer-ui-components/src/test/resources/robolectric.properties",
+                "sdk=35\napplication=app.linkpoint.viewer.uicomponents.TestUiApp\nqualifiers=w411dp-h891dp\n",
+            )
+            _write(
+                root,
+                "viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/uicomponents/TestUiApp.kt",
+                "package app.linkpoint.viewer.uicomponents\nclass TestUiApp\n",
+            )
+            _write(
+                root,
+                "viewer-ui-components/src/test/kotlin/UiSampleTest.kt",
+                "class UiSampleTest\n",
+            )
+            errors, stats = check_repository(root)
+            self.assertEqual(errors, [])
+            self.assertEqual(stats["android_modules_checked"], 4)
+            self.assertEqual(stats["pure_jvm_android_modules_checked"], 2)
+
+    def test_fails_when_compose_library_plugin_applies_robolectric_unconditionally(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_valid_repo(root)
+            _write(
+                root,
+                "feature-settings/build.gradle.kts",
+                'plugins {\n    id("linkpoint.android-compose-library")\n}\n',
+            )
+            _write(
+                root,
+                "feature-settings/src/test/kotlin/FeatureSettingsSampleTest.kt",
+                "class FeatureSettingsSampleTest\n",
+            )
+            _write(
+                root,
+                ANDROID_COMPOSE_LIBRARY_PLUGIN_REL,
+                MINIMAL_ANDROID_COMPOSE_LIBRARY_PLUGIN.replace(
+                    'target.pluginManager.apply("linkpoint.android-library")',
+                    'target.pluginManager.apply("linkpoint.android-library")\n        target.pluginManager.apply("linkpoint.android-library-robolectric")',
+                ),
+            )
+            errors, _ = check_repository(root)
+            self.assertTrue(
+                any(
+                    ANDROID_COMPOSE_LIBRARY_PLUGIN_REL in e
+                    and "linkpoint.android-library-robolectric" in e
+                    for e in errors
+                ),
+                msg=f"Expected unconditional Robolectric error for Compose plugin, got: {errors}",
             )
 
 

@@ -52,6 +52,12 @@ internal class PreViewPassDeferredResourceQueue<RT : Any, MI : Any>(
         pendingMaterialInstances.addLast(materialInstance)
     }
 
+    fun forEachPendingMaterialInstance(action: (MI) -> Unit) {
+        for (mi in pendingMaterialInstances) {
+            action(mi)
+        }
+    }
+
     /** Destroy all resources submitted in the completed frame. Call strictly after `Renderer.endFrame`. */
     fun onFrameCompleted() {
         drainQueues()
@@ -69,6 +75,114 @@ internal class PreViewPassDeferredResourceQueue<RT : Any, MI : Any>(
         while (pendingMaterialInstances.isNotEmpty()) {
             destroyMaterialInstance(pendingMaterialInstances.removeFirst())
         }
+    }
+}
+
+/**
+ * Pure-Kotlin lifecycle container for [CubemapGgxPrefilterPass]'s shared fullscreen-triangle
+ * resources. Detaching live resources via [retireLive] queues them for post-frame destruction via
+ * [drainRetired] so active command buffers never reference destroyed views, entities, or buffers,
+ * while [destroyAll] tears down both live and retired instances during synchronized shutdown.
+ */
+internal class PrefilterResourceLifecycle<R : Any> {
+    var live: R? = null
+        private set
+
+    private val retired = ArrayDeque<R>()
+
+    val retiredCount: Int
+        get() = retired.size
+
+    val residentCount: Int
+        get() = (if (live != null) 1 else 0) + retired.size
+
+    fun setLive(resource: R) {
+        live = resource
+    }
+
+    /** Detach [live] and queue it for post-frame destruction without destroying it synchronously. */
+    fun retireLive() {
+        val current = live ?: return
+        live = null
+        retired.addLast(current)
+    }
+
+    /** Visit [live] (if present) and every queued retired resource. */
+    fun forEachResident(action: (R) -> Unit) {
+        live?.let(action)
+        for (res in retired) {
+            action(res)
+        }
+    }
+
+    /** Destroy all queued retired resources after `Renderer.endFrame()` or `engine.flushAndWait()`. */
+    fun drainRetired(destroy: (R) -> Unit) {
+        while (retired.isNotEmpty()) {
+            destroy(retired.removeFirst())
+        }
+    }
+
+    /** Destroy both [live] and all queued retired resources during full pass teardown. */
+    fun destroyAll(destroy: (R) -> Unit) {
+        val current = live
+        live = null
+        if (current != null) {
+            destroy(current)
+        }
+        drainRetired(destroy)
+    }
+}
+
+/**
+ * Pure-Kotlin collector for native `MaterialInstance` handles (and their parent
+ * `Material.defaultInstance` handles) held by live/retired prefilter resources, active sessions,
+ * and pending deferred queues so `Materials.reclaimUnusedRetired()` keeps `probe_ggx_prefilter`
+ * pinned until deferred handles drain.
+ */
+internal fun <R : Any, MI : Any> collectPrefilterActiveMaterialHandles(
+    resourceLifecycle: PrefilterResourceLifecycle<R>,
+    activeSessionMaterialInstances: Iterable<MI>,
+    activeSessionDefaultInstanceHandles: Iterable<Long>,
+    deferredQueue: PreViewPassDeferredResourceQueue<*, MI>,
+    out: MutableSet<Long>,
+    quadEntityOf: (R) -> Int,
+    instanceOf: (Int) -> Int,
+    primitiveCountOf: (Int) -> Int,
+    materialInstanceAt: (Int, Int) -> MI?,
+    materialNativeObjectOf: (MI) -> Long,
+    defaultInstanceNativeObjectOf: (MI) -> Long,
+) {
+    fun recordInstance(mi: MI?) {
+        if (mi == null) return
+        val handle = materialNativeObjectOf(mi)
+        if (handle != 0L) {
+            val _ = out.add(handle)
+        }
+        val defaultHandle = defaultInstanceNativeObjectOf(mi)
+        if (defaultHandle != 0L) {
+            val _ = out.add(defaultHandle)
+        }
+    }
+
+    resourceLifecycle.forEachResident { res ->
+        val ri = instanceOf(quadEntityOf(res))
+        if (ri != 0) {
+            val primCount = primitiveCountOf(ri)
+            for (i in 0 until primCount) {
+                recordInstance(materialInstanceAt(ri, i))
+            }
+        }
+    }
+    for (mi in activeSessionMaterialInstances) {
+        recordInstance(mi)
+    }
+    for (defaultHandle in activeSessionDefaultInstanceHandles) {
+        if (defaultHandle != 0L) {
+            val _ = out.add(defaultHandle)
+        }
+    }
+    deferredQueue.forEachPendingMaterialInstance { mi ->
+        recordInstance(mi)
     }
 }
 
@@ -114,7 +228,7 @@ class CubemapGgxPrefilterPass(
         var finished: Boolean = false,
     )
 
-    private var resources: PrefilterResources? = null
+    private val resourceLifecycle = PrefilterResourceLifecycle<PrefilterResources>()
     private var initFailed: Boolean = false
     private val activeSessions: MutableSet<PrefilterSession> = Collections.newSetFromMap(IdentityHashMap())
     private val deferredResources = PreViewPassDeferredResourceQueue<RenderTarget, MaterialInstance>(
@@ -130,16 +244,70 @@ class CubemapGgxPrefilterPass(
     val isAvailable: Boolean
         get() = !initFailed && materialProvider() != null
 
-    /** Resident GPU vertex/index buffer bytes for the fullscreen prefilter triangle, or `0L` when unallocated. */
+    /** Resident GPU vertex/index buffer bytes for live and queued retired fullscreen prefilter triangles. */
     val estimatedGeometryBytes: Long
-        get() = if (resources != null) FULLSCREEN_TRIANGLE_GEOMETRY_BYTES else 0L
+        get() = resourceLifecycle.residentCount.toLong() * FULLSCREEN_TRIANGLE_GEOMETRY_BYTES
 
     /**
-     * Retires `RenderTarget`s and `MaterialInstance`s that were submitted during the completed
-     * frame. Call strictly after `Renderer.endFrame()` on the Filament render thread.
+     * Retires queued [PrefilterResources], `RenderTarget`s, and `MaterialInstance`s that were
+     * submitted during the completed frame. Call strictly after `Renderer.endFrame()` on the
+     * Filament render thread.
      */
     fun onFrameCompleted() {
+        flushDeferredResources()
+    }
+
+    /**
+     * Destroy all queued retired [PrefilterResources] and drain deferred `RenderTarget` and
+     * `MaterialInstance` handles. Call strictly after `Renderer.endFrame()` or a completed
+     * `engine.flushAndWait()` on the Filament render thread.
+     */
+    fun flushDeferredResources() {
+        resourceLifecycle.drainRetired(::destroyPrefilterResources)
         deferredResources.onFrameCompleted()
+    }
+
+    /**
+     * Record native `MaterialInstance` handles (and parent `Material.defaultInstance` handles)
+     * referenced by live or retired [PrefilterResources], active [PrefilterSession]s, and pending
+     * [deferredResources] so `Materials.reclaimUnusedRetired()` keeps `probe_ggx_prefilter` pinned
+     * until deferred handles drain.
+     */
+    fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
+        val sessionInstances = ArrayList<MaterialInstance>()
+        val sessionDefaultHandles = ArrayList<Long>()
+        for (session in activeSessions) {
+            for (mi in session.faceMaterialInstances) {
+                val _ = sessionInstances.add(mi)
+            }
+            val defaultHandle = try {
+                safeMaterialNativeObject(session.material.defaultInstance)
+            } catch (_: IllegalStateException) {
+                0L
+            }
+            if (defaultHandle != 0L) {
+                val _ = sessionDefaultHandles.add(defaultHandle)
+            }
+        }
+        collectPrefilterActiveMaterialHandles(
+            resourceLifecycle = resourceLifecycle,
+            activeSessionMaterialInstances = sessionInstances,
+            activeSessionDefaultInstanceHandles = sessionDefaultHandles,
+            deferredQueue = deferredResources,
+            out = out,
+            quadEntityOf = { it.quadEntity },
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialInstanceAt = rm::getMaterialInstanceAt,
+            materialNativeObjectOf = ::safeMaterialNativeObject,
+            defaultInstanceNativeObjectOf = { mi ->
+                try {
+                    safeMaterialNativeObject(mi.material.defaultInstance)
+                } catch (_: IllegalStateException) {
+                    0L
+                }
+            },
+        )
     }
 
     private fun retireTexture(texture: Texture) {
@@ -159,7 +327,7 @@ class CubemapGgxPrefilterPass(
     }
 
     private fun ensureResources(material: Material): PrefilterResources? {
-        resources?.let { return it }
+        resourceLifecycle.live?.let { return it }
         if (initFailed) return null
         var createdScene: Scene? = null
         var createdCamEntity = 0
@@ -238,7 +406,7 @@ class CubemapGgxPrefilterPass(
                 indexBuffer = ib,
                 quadEntity = quadEntity,
                 sampler = sampler,
-            ).also { resources = it }
+            ).also { resourceLifecycle.setLive(it) }
         } catch (_: Exception) {
             initFailed = true
             if (createdQuadEntity != 0) {
@@ -446,7 +614,7 @@ class CubemapGgxPrefilterPass(
         session: PrefilterSession,
         deferDestruction: Boolean,
     ) {
-        resources?.view?.renderTarget = null
+        resourceLifecycle.live?.view?.renderTarget = null
         val targets = session.activeLevelTargets
         if (targets != null) {
             for (i in targets.indices) {
@@ -499,7 +667,7 @@ class CubemapGgxPrefilterPass(
         level: Int,
     ): Boolean {
         if (session.finished) return false
-        val res = resources ?: return false
+        val res = resourceLifecycle.live ?: return false
         val rm = engine.renderableManager
         val renderableInstance = rm.getInstance(res.quadEntity)
         if (renderableInstance == 0) return false
@@ -553,10 +721,12 @@ class CubemapGgxPrefilterPass(
     }
 
     /**
-     * Finish any active [PrefilterSession]s and destroy [PrefilterResources] (including `quadEntity`
-     * which holds `probe_ggx_prefilter.defaultInstance`) so [Materials] can safely unload
-     * `probe_ggx_prefilter` on a runtime tier downgrade. Resources are lazily recreated on the next
-     * prefilter pass after a tier upgrade reattaches the material.
+     * Finish any active [PrefilterSession]s and queue [PrefilterResources] (including `quadEntity`
+     * which holds `probe_ggx_prefilter.defaultInstance`) for deferred retirement in
+     * [onFrameCompleted] / [flushDeferredResources] so [Materials] can safely unload
+     * `probe_ggx_prefilter` on a runtime tier downgrade without destroying GPU handles mid-frame.
+     * Resources are lazily recreated on the next prefilter pass after a tier upgrade reattaches
+     * the material.
      */
     fun releaseResources() {
         if (activeSessions.isNotEmpty()) {
@@ -565,26 +735,32 @@ class CubemapGgxPrefilterPass(
                 finishSession(session)
             }
         }
-        destroy()
+        resourceLifecycle.retireLive()
     }
 
-    /** Destroy the shared fullscreen-triangle resources. Call on the Filament render thread during teardown. */
+    /** Destroy live and queued fullscreen-triangle resources and flush deferred handles. Call after `engine.flushAndWait()` during teardown. */
     fun destroy() {
-        val res = resources
-        if (res != null) {
-            resources = null
-            res.view.renderTarget = null
-            res.scene.remove(res.quadEntity)
-            engine.destroyEntity(res.quadEntity)
-            EntityManager.get().destroy(res.quadEntity)
-            engine.destroyVertexBuffer(res.vertexBuffer)
-            engine.destroyIndexBuffer(res.indexBuffer)
-            engine.destroyView(res.view)
-            engine.destroyCameraComponent(res.cameraEntity)
-            EntityManager.get().destroy(res.cameraEntity)
-            engine.destroyScene(res.scene)
+        if (activeSessions.isNotEmpty()) {
+            val snapshot = ArrayList(activeSessions)
+            for (session in snapshot) {
+                finishSession(session)
+            }
         }
+        resourceLifecycle.destroyAll(::destroyPrefilterResources)
         deferredResources.flushAll()
+    }
+
+    private fun destroyPrefilterResources(res: PrefilterResources) {
+        res.view.renderTarget = null
+        res.scene.remove(res.quadEntity)
+        engine.destroyEntity(res.quadEntity)
+        EntityManager.get().destroy(res.quadEntity)
+        engine.destroyVertexBuffer(res.vertexBuffer)
+        engine.destroyIndexBuffer(res.indexBuffer)
+        engine.destroyView(res.view)
+        engine.destroyCameraComponent(res.cameraEntity)
+        EntityManager.get().destroy(res.cameraEntity)
+        engine.destroyScene(res.scene)
     }
 
     companion object {
@@ -613,6 +789,10 @@ class CubemapGgxPrefilterPass(
  * Retire frame-scoped Filament resources deferred until strictly after `renderer.endFrame()`.
  */
 internal fun WorldRenderer.completePostFrameDeferredDestruction() {
+    if (materials.hasRetiredTerrainInstances) {
+        reclaimUnusedRetiredMaterials()
+    }
     textureDestroyer.onFrameCompleted()
     cubemapGgxPrefilterPass.onFrameCompleted()
+    localProbeCapturePass.onFrameCompleted()
 }

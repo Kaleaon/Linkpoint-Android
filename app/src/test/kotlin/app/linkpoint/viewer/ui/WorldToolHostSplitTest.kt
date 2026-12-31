@@ -23,12 +23,7 @@ class WorldToolHostSplitTest {
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        val file = KotlinPackageSourceLookup.resolveAppSourceFile("src/main/kotlin/$relativePath")
         if (file.name == "WorldScreen.kt") {
             return loadPackage("app", "app.linkpoint.viewer.ui")
         }
@@ -409,8 +404,7 @@ class WorldToolHostSplitTest {
     fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
         val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val dockedBandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val bottomCenterGuard =
-            "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {"
+        val bottomCenterGuard = "shouldShowWorldDockedOverlayBand("
         val bottomCenterBlock = extractBalancedBraceBlock(dockedBandSrc, bottomCenterGuard)
 
         assertFalse(

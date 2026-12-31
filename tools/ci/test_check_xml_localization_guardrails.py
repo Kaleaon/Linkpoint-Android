@@ -1168,14 +1168,27 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "unisolated_signed_digit": "+15 د",
                 "unisolated_lrm_only_negative": "مثل 99 أو \u200e-420",
                 "unbalanced_lri_only": "\u2066+2.00 m",
+                "unisolated_ratio": "لديك الآن %1$d / %2$d ملحقًا",
+                "unisolated_split_currency_ratio": "إنفاق اليوم: \u2066L$ %1$d\u2069 / \u2066L$ %2$d\u2069",
+                "unisolated_dimension_literal": "عرض 3×2",
+                "unisolated_dimension_placeholder": "%1$d × %2$d بكسل",
+                "unisolated_endash_range": "الوقت (5–30 ثانية)",
+                "unisolated_hyphen_date": "استخدم التنسيق 2026-11-05 19:30.",
+                "unisolated_hyphen_uuid": "مثال: 00000000-0000-0000-0000-000000000000.",
+                "unisolated_slash_command": "الاستخدام: /follow <اسم المقيم>",
+                "unisolated_slash_placeholder": "أنت ← /%1$d",
+                "unisolated_coord_tuple": "نقطة الهبوط: (%1$s, %2$s, %3$s)",
+                "unisolated_arabic_comma_tuple": "الكاميرا (%1$d، %2$d، %3$d)",
             },
             localized_plurals={
                 "unisolated_plural": {"other": "المطلوب L$%1$d"},
+                "unisolated_ratio_plural": {"other": "%1$d / %2$d ملحق"},
             },
         )
         formatted = [v.format() for v in synthetic_bad]
         self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:ascii_arrow" in v for v in formatted))
         self.assertTrue(any("[unflipped_rtl_arrow]" in v and "string:unicode_arrow" in v for v in formatted))
+        self.assertTrue(any("[unbalanced_rtl_bidi_isolate]" in v and "string:unbalanced_lri_only" in v for v in formatted))
         self.assertTrue(any("[unisolated_rtl_currency]" in v and "string:unisolated_linden" in v for v in formatted))
         self.assertTrue(
             any("[unisolated_rtl_currency]" in v and "string:unisolated_bare_linden" in v for v in formatted)
@@ -1207,15 +1220,52 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
         self.assertTrue(
             any("[unisolated_rtl_signed_number]" in v and "string:unbalanced_lri_only" in v for v in formatted)
         )
+        self.assertTrue(any("[unisolated_rtl_ratio]" in v and "string:unisolated_ratio" in v for v in formatted))
+        self.assertTrue(
+            any("[unisolated_rtl_ratio]" in v and "string:unisolated_split_currency_ratio" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_dimension]" in v and "string:unisolated_dimension_literal" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_dimension]" in v and "string:unisolated_dimension_placeholder" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_range]" in v and "string:unisolated_endash_range" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_range]" in v and "string:unisolated_hyphen_date" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_range]" in v and "string:unisolated_hyphen_uuid" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_slash_command]" in v and "string:unisolated_slash_command" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_slash_command]" in v and "string:unisolated_slash_placeholder" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_coordinate_tuple]" in v and "string:unisolated_coord_tuple" in v for v in formatted)
+        )
+        self.assertTrue(
+            any(
+                "[unisolated_rtl_coordinate_tuple]" in v and "string:unisolated_arabic_comma_tuple" in v
+                for v in formatted
+            )
+        )
         self.assertTrue(
             any("[unisolated_rtl_currency]" in v and "plurals:unisolated_plural[other]" in v for v in formatted)
+        )
+        self.assertTrue(
+            any("[unisolated_rtl_ratio]" in v and "plurals:unisolated_ratio_plural[other]" in v for v in formatted)
         )
 
         synthetic_good = guard.find_arabic_rtl_bidi_violations(
             file_name="strings_synthetic.xml",
             localized_strings={
                 "flipped_arrow": "سحب التركيز A ← B",
-                "flipped_outbound": "أنت ← /%1$d",
+                "flipped_outbound": "أنت ← \u2066/%1$d\u2069",
                 "isolated_linden": "تأكيد الرفع (\u2066L$%1$d\u2069)",
                 "isolated_bare_linden": "دفع \u2066L$\u2069",
                 "isolated_signed_linden": "تم بلوغ الحد اليومي (\u2066+L$ %1$d\u2069 إضافي)",
@@ -1224,9 +1274,22 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "isolated_signed_digit": "\u2066+15\u2069 د",
                 "isolated_negative": "مثل 99 أو \u2066-420\u2069",
                 "isolated_decimal": "\u2066+2.00 m\u2069",
+                "isolated_ratio": "لديك الآن \u2066%1$d / %2$d\u2069 ملحقًا",
+                "isolated_currency_ratio": "إنفاق اليوم: \u2066L$ %1$d / L$ %2$d\u2069",
+                "isolated_dimension": "عرض \u20663×2\u2069 و\u2066%1$d × %2$d\u2069 بكسل",
+                "isolated_range": "الوقت (\u20665–30\u2069 ثانية)",
+                "isolated_date": "استخدم التنسيق \u20662026-11-05 19:30\u2069.",
+                "isolated_uuid": "مثال: \u206600000000-0000-0000-0000-000000000000\u2069.",
+                "isolated_slash_command": "الاستخدام: \u2066/follow\u2069 <اسم المقيم>",
+                "isolated_coord_tuple": "نقطة الهبوط: \u2066(%1$s, %2$s, %3$s)\u2069",
+                "isolated_arabic_comma_tuple": "الكاميرا \u2066(%1$d، %2$d، %3$d)\u2069",
+                "prose_hyphenation": "منخفض-متوسط · Wi-Fi · Z-Up · الاسم (أ–ي)",
+                "prose_parenthetical": "بعض الأصول مفقودة (%1$s، %2$s)",
+                "unspaced_ratio": "إعدادات محفوظة (%1$d/%2$d)",
             },
             localized_plurals={
                 "isolated_plural": {"other": "المطلوب \u2066L$%1$d\u2069"},
+                "isolated_ratio_plural": {"other": "\u2066%1$d / %2$d\u2069 ملحق"},
             },
         )
         self.assertEqual(synthetic_good, [])

@@ -96,14 +96,20 @@ fun formatRecentTeleportAge(
 ): String {
     if (timestampMs <= 0L) return ""
     val deltaMs = (nowMs - timestampMs).coerceAtLeast(0L)
+    if (context == null) {
+        return LocaleFormatters.formatRelativeAgeSeconds(
+            elapsedSeconds = deltaMs / 1_000L,
+            monthsTemplate = null,
+        )
+    }
     val mins = deltaMs / 60_000L
     val hours = mins / 60L
     val days = hours / 24L
     return when {
-        mins < 1L -> context?.getString(UiComponentsR.string.social_recent_time_just_now) ?: "Just now"
-        mins < 60L -> context?.getString(UiComponentsR.string.social_recent_time_minutes_ago, mins) ?: "${mins}m ago"
-        hours < 24L -> context?.getString(UiComponentsR.string.social_recent_time_hours_ago, hours) ?: "${hours}h ago"
-        else -> context?.getString(UiComponentsR.string.social_recent_time_days_ago, days) ?: "${days}d ago"
+        mins < 1L -> ViewerResourceBridge.getStringByName(context, "social_recent_time_just_now", "Just now")
+        mins < 60L -> ViewerResourceBridge.getStringByName(context, "social_recent_time_minutes_ago", "%1\$dm ago", mins)
+        hours < 24L -> ViewerResourceBridge.getStringByName(context, "social_recent_time_hours_ago", "%1\$dh ago", hours)
+        else -> ViewerResourceBridge.getStringByName(context, "social_recent_time_days_ago", "%1\$dd ago", days)
     }
 }
 

@@ -1,6 +1,7 @@
 package app.linkpoint.core.env
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -54,28 +55,28 @@ data class WaterRippleTierConfig(
 }
 
 /**
- * Pure-JVM policy mapping [DeviceTier], 7-step graphics preset level (`0` = Low, `1` = Low-Mid,
- * `2` = Mid, `3` = Mid-High, `4` = High, `5` = High-Ultra, `6` = Ultra), and runtime
+ * Pure-JVM policy mapping [DeviceTier], [EffectsQualityTier], and runtime
  * power/thermal/governor constraints to a [WaterRippleTierConfig].
  */
 object WaterRipplePolicy {
     fun resolve(
         deviceTier: DeviceTier,
-        presetLevel: Int,
+        presetLevel: Int = 2,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
     ): WaterRippleTierConfig {
         if (
             deviceTier == DeviceTier.CONSTRAINED ||
-            presetLevel <= 1 ||
+            effectsBudgetTier == EffectsQualityTier.LOW ||
             batterySaverEnabled ||
             thermalThrottling ||
             conserveMode
         ) {
             return WaterRippleTierConfig.DISABLED
         }
-        return if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4) {
+        return if (deviceTier == DeviceTier.HIGH_END && effectsBudgetTier >= EffectsQualityTier.HIGH) {
             WaterRippleTierConfig.HIGH
         } else {
             WaterRippleTierConfig.STANDARD

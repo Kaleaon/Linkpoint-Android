@@ -297,7 +297,10 @@ fun TranslationTargetLanguageSheet(
     }
     val resolvedAppTargetCode = SupportedTranslationLanguages.normalizeCode(activeLocale.language) ?: "en"
     val resolvedAppTargetName = SupportedTranslationLanguages.displayNameFor(resolvedAppTargetCode, activeLocale)
-    val followAppLabel = stringResource(FeatureSettingsR.string.settings_chat_translation_follow_app_language_summary, resolvedAppTargetName)
+    val followAppLabel = stringResource(
+        FeatureSettingsR.string.settings_chat_translation_follow_app_language_summary,
+        resolvedAppTargetName,
+    )
     val trimmedQuery = query.trim().lowercase(activeLocale)
     val showFollowAppOption = onSelectFollowAppLanguage != null && (
         trimmedQuery.isEmpty() ||
@@ -503,7 +506,7 @@ fun OfflineLanguagePacksSheet(
                     AdaptiveContentActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                         content = {
                             Column {
                                 Text(
@@ -536,7 +539,7 @@ fun OfflineLanguagePacksSheet(
                                         layout = LinkpointLoadingLayout.Inline,
                                         size = 20.dp,
                                         contentDescription = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloading),
-                                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
+                                        contentPadding = PaddingValues(),
                                         modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                     )
                                 }
@@ -554,7 +557,7 @@ fun OfflineLanguagePacksSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete))
                                     }
                                 }
@@ -572,7 +575,7 @@ fun OfflineLanguagePacksSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_download))
                                     }
                                 }

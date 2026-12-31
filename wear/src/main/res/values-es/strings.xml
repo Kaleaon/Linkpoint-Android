@@ -108,10 +108,12 @@
         <item quantity="many">%1$d disponibles</item>
         <item quantity="other">%1$d disponibles</item>
     </plurals>
+    <string name="wear_offer_accept_cd">Aceptar %1$s de %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">¿Unirse a %1$s por L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">¿Unirse a grupo de pago?</string>
     <string name="wear_offer_confirm_lure_body">¿Aceptar teletransporte de %1$s?</string>
     <string name="wear_offer_confirm_lure_title">¿Aceptar teletransporte?</string>
+    <string name="wear_offer_decline_cd">Rechazar %1$s de %2$s</string>
     <string name="wear_offer_kind_conference">Conferencia</string>
     <string name="wear_offer_kind_friend">Amistad</string>
     <string name="wear_offer_kind_group">Grupo</string>

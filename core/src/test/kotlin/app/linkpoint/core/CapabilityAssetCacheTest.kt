@@ -9,6 +9,7 @@ import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.net.AssetTelemetryCounters
 import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.Http
@@ -45,6 +46,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -2446,6 +2448,198 @@ class CapabilityAssetCacheTest {
         } finally {
             scope.cancel()
             tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun assetTelemetryCountersComputeRollingPercentilesWithWrapAroundAndMergeDecode() {
+        val nowMs = AtomicLong(10_000L)
+        val counters = AssetTelemetryCounters(clockMs = nowMs::get)
+
+        // Empty counters return 0f for all rolling percentiles.
+        val empty = counters.snapshot(pending = 0, nowMs = nowMs.get())
+        assertEquals(0f, empty.decodeP50Ms, 1e-4f)
+        assertEquals(0f, empty.decodeP95Ms, 1e-4f)
+        assertEquals(0f, empty.httpFetchP50Ms, 1e-4f)
+        assertEquals(0f, empty.httpFetchP95Ms, 1e-4f)
+
+        // Record 100 known samples: 1..100 ms for decode, 10..1000 ms (step 10) for HTTP fetch.
+        for (i in 1..100) {
+            counters.recordDecodeNanos(i * 1_000_000L)
+            counters.recordHttpFetchNanos(i * 10_000_000L, responseBytes = 100L, nowMs = nowMs.get())
+        }
+        val initial = counters.snapshot(pending = 2, nowMs = nowMs.get())
+        assertEquals(50f, initial.decodeP50Ms, 1e-3f)
+        assertEquals(95f, initial.decodeP95Ms, 1e-3f)
+        assertEquals(500f, initial.httpFetchP50Ms, 1e-3f)
+        assertEquals(950f, initial.httpFetchP95Ms, 1e-3f)
+        assertEquals(100f, initial.decodeMaxMs, 1e-3f)
+        assertEquals(1000f, initial.httpFetchMaxMs, 1e-3f)
+
+        // Push 128 low-latency samples (2 ms decode, 20 ms fetch) to wrap the 128-sample ring
+        // and completely evict the earlier high-latency spikes from rolling p50/p95 while preserving lifetime max.
+        for (i in 0 until AssetTelemetryCounters.LATENCY_WINDOW_SIZE) {
+            counters.recordDecodeNanos(2_000_000L)
+            counters.recordHttpFetchNanos(20_000_000L, responseBytes = 64L, nowMs = nowMs.get())
+        }
+        val wrapped = counters.snapshot(pending = 0, nowMs = nowMs.get())
+        assertEquals(2f, wrapped.decodeP50Ms, 1e-3f)
+        assertEquals(2f, wrapped.decodeP95Ms, 1e-3f)
+        assertEquals(20f, wrapped.httpFetchP50Ms, 1e-3f)
+        assertEquals(20f, wrapped.httpFetchP95Ms, 1e-3f)
+        assertEquals("Lifetime decode max must remain 100ms after ring wrap", 100f, wrapped.decodeMaxMs, 1e-3f)
+        assertEquals("Lifetime fetch max must remain 1000ms after ring wrap", 1000f, wrapped.httpFetchMaxMs, 1e-3f)
+
+        // snapshotMergedWithDecode merges decodeP50Ms/decodeP95Ms from decodeSource while keeping base HTTP fetch percentiles.
+        val decodeSource = AssetTelemetryCounters(clockMs = nowMs::get)
+        for (i in 1..20) {
+            decodeSource.recordDecodeNanos(i * 5_000_000L) // 5..100 ms -> p50=50ms, p95=95ms
+        }
+        val merged = counters.snapshotMergedWithDecode(pending = 1, decodeSource = decodeSource)
+        assertEquals(20L, merged.decodeCount)
+        assertEquals(50f, merged.decodeP50Ms, 1e-3f)
+        assertEquals(95f, merged.decodeP95Ms, 1e-3f)
+        assertEquals(20f, merged.httpFetchP50Ms, 1e-3f)
+        assertEquals(20f, merged.httpFetchP95Ms, 1e-3f)
+
+        // reset() zeroes all rolling percentile rings.
+        counters.reset()
+        val afterReset = counters.snapshot(pending = 0, nowMs = nowMs.get())
+        assertEquals(0f, afterReset.decodeP50Ms, 1e-4f)
+        assertEquals(0f, afterReset.decodeP95Ms, 1e-4f)
+        assertEquals(0f, afterReset.httpFetchP50Ms, 1e-4f)
+        assertEquals(0f, afterReset.httpFetchP95Ms, 1e-4f)
+    }
+
+    @Test
+    fun assetTelemetryCountersCategorizeHttpErrorsTimeoutsAndRetries() {
+        val nowMs = AtomicLong(20_000L)
+        val counters = AssetTelemetryCounters(clockMs = nowMs::get)
+
+        counters.recordHttpStatusError(429, nowMs = nowMs.get())
+        counters.recordHttpStatusError(503, nowMs = nowMs.get())
+        counters.recordHttpStatusError(500, nowMs = nowMs.get())
+        counters.recordHttpStatusError(404, nowMs = nowMs.get())
+        counters.recordHttpStatusError(408, nowMs = nowMs.get())
+        counters.recordHttpTransportError(SocketTimeoutException("read timed out"), nowMs = nowMs.get())
+        counters.recordHttpTransportError(IOException("wrapped", SocketTimeoutException("connect timed out")), nowMs = nowMs.get())
+        counters.recordHttpTransportError(IOException("connection reset"), nowMs = nowMs.get())
+        counters.recordHttpError(nowMs = nowMs.get()) // e.g. response size overflow
+        counters.recordHttpRetry()
+        counters.recordHttpRetry()
+
+        val snap = counters.snapshot(pending = 0, nowMs = nowMs.get())
+        assertEquals("Every failure must increment aggregate httpErrors", 9L, snap.httpErrors)
+        assertEquals("Every failure must increment 10s windowHttpErrors", 9L, snap.windowHttpErrors)
+        assertEquals(1L, snap.httpErrors429)
+        assertEquals(2L, snap.httpErrors5xx)
+        assertEquals("429 and 408 must stay separate from httpErrors4xx", 1L, snap.httpErrors4xx)
+        assertEquals("408 + direct SocketTimeoutException + wrapped SocketTimeoutException", 3L, snap.httpTimeouts)
+        assertEquals(2L, snap.httpRetries)
+
+        counters.reset()
+        val afterReset = counters.snapshot(pending = 0, nowMs = nowMs.get())
+        assertEquals(0L, afterReset.httpErrors)
+        assertEquals(0L, afterReset.httpErrors429)
+        assertEquals(0L, afterReset.httpErrors5xx)
+        assertEquals(0L, afterReset.httpErrors4xx)
+        assertEquals(0L, afterReset.httpTimeouts)
+        assertEquals(0L, afterReset.httpRetries)
+    }
+
+    @Test
+    fun assetDownloadersRecordCategorizedHttpErrorsTimeoutsAndRetries() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            // 1) CapabilityAssetCache: 429, 503, 404, SocketTimeoutException, and size overflow.
+            val cacheResponses = ArrayDeque<() -> HttpResponse>().apply {
+                add { HttpResponse(429, ByteArray(0)) }
+                add { HttpResponse(503, ByteArray(0)) }
+                add { HttpResponse(404, ByteArray(0)) }
+                add { throw SocketTimeoutException("read timeout") }
+                add { HttpResponse(200, ByteArray(64)) } // exceeds maxResponseBytes = 16
+            }
+            val cacheHttp = RecordingHttp { cacheResponses.removeFirst().invoke() }
+            val cache = CapabilityAssetCache(
+                http = cacheHttp,
+                scope = scope,
+                capability = { "https://sim.example/cap/ViewerAsset" },
+                queryParam = "material_id",
+                label = "Material",
+                maxResponseBytes = 16,
+            ) { it.size }
+            repeat(5) {
+                val res = cache.request(UUID.randomUUID())!!.await()
+                assertTrue(res.isFailure)
+            }
+            val cacheSnap = cache.telemetrySnapshot()
+            assertEquals(5L, cacheSnap.httpErrors)
+            assertEquals(1L, cacheSnap.httpErrors429)
+            assertEquals(1L, cacheSnap.httpErrors5xx)
+            assertEquals(1L, cacheSnap.httpErrors4xx)
+            assertEquals(1L, cacheSnap.httpTimeouts)
+            assertEquals(0L, cacheSnap.httpRetries)
+
+            // 2) TextureFetcher (TextureHttpTransport, MAX_HTTP_ATTEMPTS = 2):
+            //    request 1: 429 -> retry -> 200; request 2: wrapped SocketTimeoutException -> retry -> 200.
+            val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
+            val texAttempt = AtomicInteger(0)
+            val texHttp = RecordingHttp {
+                when (texAttempt.getAndIncrement()) {
+                    0 -> HttpResponse(429, ByteArray(0))
+                    1 -> HttpResponse(200, checker128)
+                    2 -> throw IOException("wrapped", SocketTimeoutException("timed out"))
+                    else -> HttpResponse(200, checker128)
+                }
+            }
+            val texFetcher = TextureFetcher(
+                http = texHttp,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetTexture" },
+            )
+            val texId1 = UUID.randomUUID()
+            assertTrue(texFetcher.request(texId1))
+            observeFullDeferred(texFetcher, texId1, "texture-retry-429")
+                .awaitObserved(texFetcher, texId1, "texture-retry-429")
+            val texId2 = UUID.randomUUID()
+            assertTrue(texFetcher.request(texId2))
+            observeFullDeferred(texFetcher, texId2, "texture-retry-timeout")
+                .awaitObserved(texFetcher, texId2, "texture-retry-timeout")
+            val texSnap = texFetcher.telemetrySnapshot()
+            assertEquals(2L, texSnap.httpErrors)
+            assertEquals(1L, texSnap.httpErrors429)
+            assertEquals(0L, texSnap.httpErrors5xx)
+            assertEquals(0L, texSnap.httpErrors4xx)
+            assertEquals(1L, texSnap.httpTimeouts)
+            assertEquals(2L, texSnap.httpRetries)
+            assertTrue("Expected non-negative rolling decode p50", texSnap.decodeP50Ms >= 0f)
+            assertTrue("Expected rolling decode p95 >= p50", texSnap.decodeP95Ms >= texSnap.decodeP50Ms)
+
+            // 3) MeshFetcher (MeshSliceDownloader): 429, 503, 404, and SocketTimeoutException.
+            val meshResponses = ArrayDeque<() -> HttpResponse>().apply {
+                add { HttpResponse(429, ByteArray(0)) }
+                add { HttpResponse(503, ByteArray(0)) }
+                add { HttpResponse(404, ByteArray(0)) }
+                add { throw SocketTimeoutException("mesh read timeout") }
+            }
+            val meshHttp = RecordingHttp { meshResponses.removeFirst().invoke() }
+            val meshFetcher = MeshFetcher(
+                http = meshHttp,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+            )
+            repeat(4) {
+                val res = meshFetcher.request(UUID.randomUUID())!!.await()
+                assertTrue(res.isFailure)
+            }
+            val meshSnap = meshFetcher.telemetrySnapshot()
+            assertEquals(4L, meshSnap.httpErrors)
+            assertEquals(1L, meshSnap.httpErrors429)
+            assertEquals(1L, meshSnap.httpErrors5xx)
+            assertEquals(1L, meshSnap.httpErrors4xx)
+            assertEquals(1L, meshSnap.httpTimeouts)
+        } finally {
+            scope.cancel()
         }
     }
 }

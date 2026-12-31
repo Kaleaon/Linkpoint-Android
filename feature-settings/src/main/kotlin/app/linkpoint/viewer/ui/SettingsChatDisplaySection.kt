@@ -6,7 +6,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,15 +58,16 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -142,19 +141,16 @@ fun SettingsChatDisplaySection(
         style = MaterialTheme.typography.labelLarge,
         color = cs.onSurface,
     )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+    ThemedRadioChipGroup(
+        horizontalSpacing = look.densityTokens.listSpacing,
+        verticalSpacing = look.densityTokens.compactSpacing,
     ) {
         for (size in ChatFontSize.entries) {
-            ThemedChip(
+            RadioChip(
                 selected = chatFontSize == size,
                 onClick = { host.setChatFontSize(size) },
                 label = { Text(chatFontSizeLabel(size)) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_chat_font_size_${size.storageKey}"),
+                modifier = Modifier.testTag("settings_chat_font_size_${size.storageKey}"),
             )
         }
     }
@@ -302,26 +298,22 @@ fun SettingsChatDisplaySection(
                         )
                     }
                     if (isExpanded) {
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    start = density.cardPadding,
-                                    end = density.cardPadding,
-                                    bottom = density.cardPadding,
-                                ),
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ThemedRadioChipGroup(
+                            modifier = Modifier.padding(
+                                start = density.cardPadding,
+                                end = density.cardPadding,
+                                bottom = density.cardPadding,
+                            ),
+                            horizontalSpacing = look.densityTokens.compactSpacing,
+                            verticalSpacing = look.densityTokens.compactSpacing,
                         ) {
-                            ThemedChip(
+                            RadioChip(
                                 selected = customArgb == null,
                                 onClick = { host.setChatTextColor(source, null) },
                                 label = {
                                     Text(stringResource(FeatureSettingsR.string.settings_chat_text_colors_theme_default))
                                 },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_chat_color_preset_default_${source.storageKey}"),
+                                modifier = Modifier.testTag("settings_chat_color_preset_default_${source.storageKey}"),
                             )
                             ChatDisplayPrefs.PRESET_COLOR_ARGBS.forEachIndexed { idx, presetArgb ->
                                 val isPicked = customArgb == presetArgb
@@ -340,16 +332,16 @@ fun SettingsChatDisplaySection(
                                             interactionSource = swatchInteractionSource,
                                             shape = swatchShape,
                                         )
-                                        .audioClickable(
+                                        .audioSelectable(
+                                            selected = isPicked,
                                             interactionSource = swatchInteractionSource,
                                             indication = LocalIndication.current,
-                                            role = Role.Button,
+                                            role = Role.RadioButton,
                                             sound = UiInteractionSound.SELECTION_TICK,
                                         ) {
                                             host.setChatTextColor(source, presetArgb)
                                         }
                                         .semantics {
-                                            selected = isPicked
                                             contentDescription = swatchCd
                                         }
                                         .testTag("settings_chat_color_preset_${source.storageKey}_$idx"),

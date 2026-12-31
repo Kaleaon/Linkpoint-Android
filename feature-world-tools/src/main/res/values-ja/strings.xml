@@ -1973,7 +1973,6 @@
     <string name="world_script_debug_command_input_cd">LSLチャンネルコマンド入力</string>
     <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド…</string>
     <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
-    <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
     <string name="world_script_debug_empty_body">LSLランタイムエラーとDEBUG_CHANNEL警告はローカルチャットではなくここに表示されます。</string>
     <string name="world_script_debug_empty_filtered_body">選択したフィルターに一致するメッセージはありません。</string>
     <string name="world_script_debug_empty_title">スクリプトエラーはありません</string>

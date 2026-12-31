@@ -44,11 +44,14 @@ class GridCacheDisplayLabelTest {
 
     @Test
     fun perGridClearControlsUseConfirmDestructiveDialogAnd48dpTouchTargets() {
-        val cacheSettings = loadPackage("app", "app.linkpoint.viewer.ui")
+        val cacheSettings = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue(
             "CacheSettingsSection must render the Cached Grids panel",
             cacheSettings.contains("settings_cache_cached_grids_panel") &&
-                cacheSettings.contains("R.string.settings_cache_cached_grids_title"),
+                (
+                    cacheSettings.contains("R.string.settings_cache_cached_grids_title") ||
+                        cacheSettings.contains("\"settings_cache_cached_grids_title\"")
+                    ),
         )
         assertTrue(
             "CacheSettingsSection must gate per-grid clear behind ConfirmDestructiveDialog",

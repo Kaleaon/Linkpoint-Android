@@ -413,7 +413,10 @@ fun BuildStudioPbrSection(
                     modifier = Modifier.testTag("build_pbr_face_state"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -756,6 +759,79 @@ fun BuildStudioPbrSection(
 
     // PBR Textures
     ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_pbr_textures))
+    if (editorState.editable) {
+        val pbrFaceAxes = remember(liveObject.params, inspectionFaceIdx, liveObject.sculpt, liveObject.isFoliage) {
+            BuildStudioTextureLogic.resolveFaceScaleAxes(
+                params = liveObject.params,
+                faceIndex = inspectionFaceIdx,
+                sculpt = liveObject.sculpt,
+                isFoliage = liveObject.isFoliage,
+            )
+        }
+        val pbrFaceDimensions = remember(liveObject.scale, pbrFaceAxes) {
+            pbrFaceAxes.dimensions(liveObject.scale)
+        }
+        val currentPbrScaleU = editorState.material.transforms[TextureSlot.BASE_COLOR]?.scaleU
+            ?: editorState.material.transforms.values.firstOrNull()?.scaleU
+            ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+        var pbrRpmInput by remember(liveObject.localId, inspectionFaceIdx, liveObject.scale, editorState.material.transforms) {
+            mutableStateOf(
+                LocaleFormatters.formatDecimal(
+                    BuildStudioTextureLogic.estimateRepeatsPerMeter(
+                        repeatU = currentPbrScaleU,
+                        scale = liveObject.scale,
+                        axes = pbrFaceAxes,
+                    ),
+                    decimals = 2,
+                ),
+            )
+        }
+        var pbrRpmError by remember(liveObject.localId, inspectionFaceIdx, editorState.material.transforms) {
+            mutableStateOf<String?>(null)
+        }
+        val invalidPbrRpmMsg = viewerStringResource(
+            "world_build_studio_repeats_per_meter_invalid_error",
+            "Enter a value between 0.01 and 100",
+        )
+        val pbrDimensionsText = pbrFaceDimensions.let { (dimU, dimV) ->
+            if (dimU.isFinite() && dimU > 0f && dimV.isFinite() && dimV > 0f) {
+                viewerStringResource(
+                    "world_build_studio_repeats_per_meter_face_dimensions",
+                    "%1\$sm × %2\$sm face",
+                    LocaleFormatters.formatDecimal(dimU, decimals = 2),
+                    LocaleFormatters.formatDecimal(dimV, decimals = 2),
+                )
+            } else {
+                null
+            }
+        }
+        BuildStudioRepeatsPerMeterRow(
+            tagPrefix = "build_pbr",
+            value = pbrRpmInput,
+            onValueChange = {
+                pbrRpmInput = it
+                pbrRpmError = null
+            },
+            errorMessage = pbrRpmError,
+            enabled = controlsEnabled,
+            helperText = pbrDimensionsText,
+            worldInput = materialEnv.worldInput,
+            onApply = {
+                val parsedRpm = BuildStudioTextureLogic.parseRepeatsPerMeter(pbrRpmInput)
+                if (parsedRpm == null) {
+                    pbrRpmError = invalidPbrRpmMsg
+                    return@BuildStudioRepeatsPerMeterRow
+                }
+                pbrRpmError = null
+                val (repeatU, repeatV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                    scale = liveObject.scale,
+                    axes = pbrFaceAxes,
+                    repeatsPerMeter = parsedRpm,
+                )
+                commitPbrEdit(MaterialEdit.TextureScale(scaleU = repeatU, scaleV = repeatV))
+            },
+        )
+    }
     PbrTextureSlotRow(
         slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color_short),
         label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color),

@@ -1075,8 +1075,8 @@ class PlanetRendererTest {
         assertTrue(highTaa.enabled)
         assertTrue(highTaa.preventFlickering)
         assertEquals(FilamentTaaBoxType.AABB_VARIANCE, highTaa.boxType)
-        assertEquals(FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA, highTaa.varianceGamma, 1e-4f)
-        assertFalse(highTaa.depthDisocclusion)
+        assertEquals(FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA, highTaa.varianceGamma, 1e-4f)
+        assertTrue(highTaa.depthDisocclusion)
         assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, highTaa.sharpness, 1e-4f)
 
         val ultraSettings = PlanetRenderSettings.DEFAULT.copy(

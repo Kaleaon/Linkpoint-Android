@@ -47,10 +47,6 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "hud_toolbar_button_style_label" -> R.string.hud_toolbar_button_style_label
     "hud_toolbar_style_icons_and_labels" -> R.string.hud_toolbar_style_icons_and_labels
     "hud_toolbar_style_icons_only" -> R.string.hud_toolbar_style_icons_only
-    else -> 0
-}
-
-internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "hud_visibility_inline_cam_gfx_summary" -> R.string.hud_visibility_inline_cam_gfx_summary
     "hud_visibility_inline_cam_gfx_title" -> R.string.hud_visibility_inline_cam_gfx_title
     "hud_visibility_show_all_button" -> R.string.hud_visibility_show_all_button
@@ -142,11 +138,10 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "offline_build_sub_object_mode_edge" -> R.string.offline_build_sub_object_mode_edge
     "offline_build_sub_object_mode_triangle" -> R.string.offline_build_sub_object_mode_triangle
     "offline_build_sub_object_mode_vertex" -> R.string.offline_build_sub_object_mode_vertex
-    else -> 0
-}
-
-internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "offline_build_sub_object_selection_summary" -> R.string.offline_build_sub_object_selection_summary
+    "offline_build_sub_object_unsupported_foliage" -> R.string.offline_build_sub_object_unsupported_foliage
+    "offline_build_sub_object_unsupported_geometry" -> R.string.offline_build_sub_object_unsupported_geometry
+    "offline_build_sub_object_unsupported_loading" -> R.string.offline_build_sub_object_unsupported_loading
     "offline_dressing_room_light_neutral_daylight" -> R.string.offline_dressing_room_light_neutral_daylight
     "offline_dressing_room_light_rim_drama" -> R.string.offline_dressing_room_light_rim_drama
     "offline_dressing_room_light_soft_studio" -> R.string.offline_dressing_room_light_soft_studio
@@ -229,13 +224,11 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "settings_appearance_preview_chip_friends" -> R.string.settings_appearance_preview_chip_friends
     "settings_appearance_preview_chip_groups" -> R.string.settings_appearance_preview_chip_groups
     "settings_appearance_preview_chip_nearby" -> R.string.settings_appearance_preview_chip_nearby
+    "settings_audio_voice_mute_when_minimized_summary" -> R.string.settings_audio_voice_mute_when_minimized_summary
+    "settings_audio_voice_mute_when_minimized_title" -> R.string.settings_audio_voice_mute_when_minimized_title
     "settings_audio_voice_open_mixer_button" -> R.string.settings_audio_voice_open_mixer_button
     "settings_audio_voice_open_ui_sounds_button" -> R.string.settings_audio_voice_open_ui_sounds_button
     "settings_audio_voice_open_voice_button" -> R.string.settings_audio_voice_open_voice_button
-    else -> 0
-}
-
-internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_auto_replace_screen_title" -> R.string.settings_auto_replace_screen_title
     "settings_background_battery_opt_badge_optimized" -> R.string.settings_background_battery_opt_badge_optimized
     "settings_background_battery_opt_badge_restricted" -> R.string.settings_background_battery_opt_badge_restricted
@@ -285,10 +278,6 @@ internal fun resolveStringResChunk10(name: String): Int = when (name) {
     "settings_cache_shared_snapshot_journal_index_label" -> R.string.settings_cache_shared_snapshot_journal_index_label
     "settings_cache_shared_snapshot_journal_thumbnails_label" -> R.string.settings_cache_shared_snapshot_journal_thumbnails_label
     "settings_cache_shared_spatial_pins_label" -> R.string.settings_cache_shared_spatial_pins_label
-    else -> 0
-}
-
-internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_cache_shared_studio_build_sync_label" -> R.string.settings_cache_shared_studio_build_sync_label
     "settings_cache_shared_studio_local_textures_label" -> R.string.settings_cache_shared_studio_local_textures_label
     "settings_cache_shared_track_journal_label" -> R.string.settings_cache_shared_track_journal_label
@@ -309,6 +298,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_ai_title" -> R.string.settings_chat_ai_title
     "settings_chat_display_preview_message" -> R.string.settings_chat_display_preview_message
     "settings_chat_font_size_large" -> R.string.settings_chat_font_size_large
+    "settings_chat_rez_platform_size_summary" -> R.string.settings_chat_rez_platform_size_summary
+    "settings_chat_rez_platform_size_title" -> R.string.settings_chat_rez_platform_size_title
     "settings_chat_text_colors_reset" -> R.string.settings_chat_text_colors_reset
     "settings_clear_history_button" -> R.string.settings_clear_history_button
     "settings_color_vision_mode_deuteranopia" -> R.string.settings_color_vision_mode_deuteranopia
@@ -325,10 +316,7 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_connection_subtitle_battery_unrestricted" -> R.string.settings_connection_subtitle_battery_unrestricted
     "settings_connection_subtitle_exact_alarm_allowed" -> R.string.settings_connection_subtitle_exact_alarm_allowed
     "settings_connection_subtitle_exact_alarm_restricted" -> R.string.settings_connection_subtitle_exact_alarm_restricted
-    else -> 0
-}
-
-internal fun resolveStringResChunk12(name: String): Int = when (name) {
+    "settings_controller_action_short_toggle_flycam" -> R.string.settings_controller_action_short_toggle_flycam
     "settings_controller_action_short_toggle_mouselook" -> R.string.settings_controller_action_short_toggle_mouselook
     "settings_controller_map_button_action" -> R.string.settings_controller_map_button_action
     "settings_controller_mapping_dia_actions" -> R.string.settings_controller_mapping_dia_actions
@@ -337,6 +325,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controller_mapping_state_pressed" -> R.string.settings_controller_mapping_state_pressed
     "settings_controller_mapping_unbound" -> R.string.settings_controller_mapping_unbound
     "settings_controls_alternate_key_cd" -> R.string.settings_controls_alternate_key_cd
+    "settings_controls_automatic_fly_summary" -> R.string.settings_controls_automatic_fly_summary
+    "settings_controls_automatic_fly_title" -> R.string.settings_controls_automatic_fly_title
     "settings_controls_binding_add_alt" -> R.string.settings_controls_binding_add_alt
     "settings_controls_binding_bound" -> R.string.settings_controls_binding_bound
     "settings_controls_binding_pad_none" -> R.string.settings_controls_binding_pad_none
@@ -352,6 +342,8 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controls_rebind_alternate_action" -> R.string.settings_controls_rebind_alternate_action
     "settings_controls_rebind_controller_action" -> R.string.settings_controls_rebind_controller_action
     "settings_controls_rebind_primary_action" -> R.string.settings_controls_rebind_primary_action
+    "settings_controls_tap_tap_hold_run_summary" -> R.string.settings_controls_tap_tap_hold_run_summary
+    "settings_controls_tap_tap_hold_run_title" -> R.string.settings_controls_tap_tap_hold_run_title
     "settings_controls_unit_multiplier" -> R.string.settings_controls_unit_multiplier
     "settings_controls_unit_rad_per_sec" -> R.string.settings_controls_unit_rad_per_sec
     "settings_developer_badge_3d_hud_off" -> R.string.settings_developer_badge_3d_hud_off
@@ -382,10 +374,6 @@ internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_estate_admin_terrain_xfer_session_disconnected" -> R.string.settings_estate_admin_terrain_xfer_session_disconnected
     "settings_estate_admin_terrain_xfer_simulator_aborted_download" -> R.string.settings_estate_admin_terrain_xfer_simulator_aborted_download
     "settings_estate_admin_terrain_xfer_simulator_aborted_upload" -> R.string.settings_estate_admin_terrain_xfer_simulator_aborted_upload
-    else -> 0
-}
-
-internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_estate_admin_terrain_xfer_truncated_header_packet" -> R.string.settings_estate_admin_terrain_xfer_truncated_header_packet
     "settings_estate_admin_terrain_xfer_upload_packet_stalled" -> R.string.settings_estate_admin_terrain_xfer_upload_packet_stalled
     "settings_estate_admin_terrain_xfer_upload_timeout" -> R.string.settings_estate_admin_terrain_xfer_upload_timeout

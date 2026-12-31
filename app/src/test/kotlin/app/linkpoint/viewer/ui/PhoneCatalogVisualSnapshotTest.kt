@@ -412,6 +412,7 @@ class PhoneCatalogVisualSnapshotTest {
                 fontScale = 1.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+                keypadActive = true,
             ),
         )
     }

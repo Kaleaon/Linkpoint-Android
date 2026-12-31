@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -23,6 +21,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -151,7 +150,7 @@ fun WornAttachmentActionSheet(
                     },
                     leadingContent = {
                         Icon(
-                            imageVector = Icons.Filled.SwapHoriz,
+                            imageVector = ViewerExtendedIcons.SwapHoriz,
                             contentDescription = null,
                             tint = if (!canMutate) LocalContentColor.current else contentCs.onSurfaceVariant,
                         )

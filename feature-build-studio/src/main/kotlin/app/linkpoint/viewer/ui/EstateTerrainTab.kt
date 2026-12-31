@@ -292,8 +292,9 @@ fun EstateTerrainTabContent(
     var rawTransferLabel by remember { mutableStateOf<String?>(null) }
     var applyingChanges by remember { mutableStateOf(false) }
 
-    val defaultRawName = remember(region?.name) {
-        TerrainRawXferManager.sanitizeRawFilename(region?.name?.ifBlank { "region_terrain" } ?: "region_terrain")
+    val regionName = region?.name
+    val defaultRawName = remember(regionName) {
+        TerrainRawXferManager.sanitizeRawFilename(regionName?.ifBlank { "region_terrain" } ?: "region_terrain")
     }
 
     val downloadRawLauncher = rememberLauncherForActivityResult(
@@ -1146,8 +1147,7 @@ private fun TerrainSurfaceSwatch(
         onClick = if (enabled || mode == TerrainSurfaceMode.PBR) onSelectOrEdit else null,
         borderColor = if (isSelected) cs.primary else null,
         allowRuleBorderRouting = !isSelected,
-        // guardrail-allow-zero-padding: full-bleed terrain preview swatch tile
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(),
         modifier = modifier.aspectRatio(1f),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -1196,10 +1196,10 @@ private fun TerrainSurfaceSwatch(
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = contentCs.hudOverlaySurface(look),
                     borderColor = if (isSelected) contentCs.primary else null,
-                    contentPadding = PaddingValues(6.dp),
+                    contentPadding = LocalLinkpointLook.current.densityTokens.compactContentPadding,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(LocalLinkpointLook.current.densityTokens.compactSpacing)
                         .semantics { role = Role.Button },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1218,7 +1218,10 @@ private fun TerrainSurfaceSwatch(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(contentCs.hudOverlaySurface(look, glassEnabled = LocalGlassEffectsEnabled.current))
-                    .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 6.dp),
+                    .padding(
+                        horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding,
+                        vertical = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    ),
             ) {
                 Text(
                     text = slotLabel,

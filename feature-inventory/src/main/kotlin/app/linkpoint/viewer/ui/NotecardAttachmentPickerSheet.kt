@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -8,10 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.inventory.NotecardEmbedBlockedReason
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -28,10 +31,21 @@ import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
+/** Maps each pure-Kotlin [NotecardEmbedBlockedReason] exhaustively to a localized string resource. */
+@StringRes
+fun NotecardEmbedBlockedReason.messageResId(): Int = when (this) {
+    NotecardEmbedBlockedReason.LINK_ITEM -> ViewerResourceBridge.stringResByName("notecard_attach_blocked_link_item", "Inventory links cannot be embedded in notecards.")
+    NotecardEmbedBlockedReason.LIBRARY_ITEM -> ViewerResourceBridge.stringResByName("notecard_attach_blocked_library_item", "Library items cannot be embedded in notecards.")
+    NotecardEmbedBlockedReason.TRASH_ITEM -> ViewerResourceBridge.stringResByName("notecard_attach_blocked_trash_item", "Items in Trash cannot be embedded in notecards.")
+    NotecardEmbedBlockedReason.MISSING_COPY_AND_TRANSFER -> FeatureInventoryR.string.notecard_attach_copy_transfer_required
+    NotecardEmbedBlockedReason.NO_COPY -> ViewerResourceBridge.stringResByName("notecard_attach_blocked_no_copy", "No-copy items cannot be embedded in notecards.")
+    NotecardEmbedBlockedReason.NO_TRANSFER -> ViewerResourceBridge.stringResByName("notecard_attach_blocked_no_transfer", "No-transfer items cannot be embedded in notecards.")
+}
+
 /** Eligibility evaluation for attaching an inventory item to a notecard. */
 data class NotecardAttachCandidateEvaluation(
     val canAttach: Boolean,
-    val blockedReason: String?,
+    val blockedReason: NotecardEmbedBlockedReason?,
 )
 
 /**
@@ -81,7 +95,7 @@ object NotecardAttachmentPickerLogic {
         state: InventoryState,
         item: InventoryItem,
     ): NotecardAttachCandidateEvaluation {
-        val blockedReason = NotecardParser.embedEligibilityError(state, item)
+        val blockedReason = NotecardParser.embedEligibilityReason(state, item)
         return NotecardAttachCandidateEvaluation(
             canAttach = blockedReason == null,
             blockedReason = blockedReason,
@@ -158,6 +172,7 @@ fun NotecardAttachmentPickerSheetContent(
     onRlvaDisable: () -> Unit = {},
     showHeader: Boolean = true,
 ) {
+    val context = LocalContext.current
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(ViewerResourceBridge.stringResByName("notecard_attach_picker_title", "Attach Inventory Item"))
     val closeCd = stringResource(ViewerResourceBridge.stringResByName("notecard_close_cd", "Close notecard"))
@@ -185,7 +200,7 @@ fun NotecardAttachmentPickerSheetContent(
             val eval = NotecardAttachmentPickerLogic.evaluateItem(inv, item)
             InventoryPickerItemPresentation(
                 isEligible = eval.canAttach,
-                blockedReason = eval.blockedReason,
+                blockedReason = eval.blockedReason?.let { context.getString(it.messageResId()) },
             )
         },
         onItemClick = { item ->
@@ -196,7 +211,7 @@ fun NotecardAttachmentPickerSheetContent(
                 onDismiss()
             } else {
                 inlineFeedback = AsyncActionFeedback.Error(
-                    eval.blockedReason ?: copyTransferRequiredMsg,
+                    eval.blockedReason?.let { context.getString(it.messageResId()) } ?: copyTransferRequiredMsg,
                 )
             }
         },

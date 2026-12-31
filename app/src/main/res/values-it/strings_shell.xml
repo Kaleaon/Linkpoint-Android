@@ -147,6 +147,8 @@
         <item quantity="many">+%1$d in coda</item>
         <item quantity="other">+%1$d in coda</item>
     </plurals>
+    <string name="mcp_bridge_error_background_start">Impossibile avviare il bridge MCP in background; apri Linkpoint e riprova.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Impossibile avviare il servizio in primo piano del bridge MCP.</string>
     <string name="mcp_bridge_mode_lan">Wi-Fi / LAN TLS · %1$s</string>
     <string name="mcp_bridge_scope_remote_public">Pubblico / Tunnel diretto</string>
     <string name="more_area_search_label">Ricerca area</string>
@@ -954,6 +956,7 @@
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_crt_on">CRT:ON</string>
     <string name="shell_login_custom_region_or_slurl">Regione personalizzata o SLurl…</string>
+    <string name="shell_login_delete_active_custom_grid_error">Disconnettiti o annulla la riconnessione prima di eliminare una griglia personalizzata attiva.</string>
     <string name="shell_login_destination">Destinazione: %1$s</string>
     <string name="shell_login_grid">Grid</string>
     <string name="shell_login_home">Casa</string>
@@ -981,6 +984,7 @@
     <string name="shell_login_settings">Impostazioni</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE SGC // COLLEGAMENTO GRID</string>
     <string name="shell_login_sound">Audio</string>
+    <string name="shell_login_start_region_prefix">Regione: %1$s</string>
     <string name="shell_login_tab_sign_in">Accedi</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // DECK LINKPOINT</string>
     <string name="shell_login_world_display_name">Nome visualizzato</string>
@@ -1291,4 +1295,6 @@
     <string name="tab_transactions">Transazioni</string>
     <string name="tab_world">Mondo</string>
     <string name="tab_world_rail">Mondo 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Passa al quadrante dell\'orologio</string>
+    <string name="time_picker_switch_to_input_cd">Passa all\'inserimento testo</string>
 </resources>

@@ -5,6 +5,7 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ui.RegionTrackerSortMode
 import app.linkpoint.viewer.ui.RegionTrackerStatus
 import app.linkpoint.viewer.ui.TrackRegionResult
@@ -181,23 +182,26 @@ object RegionTrackerReducer {
     fun sortItems(
         items: List<TrackedRegionItem>,
         sortMode: RegionTrackerSortMode,
-    ): List<TrackedRegionItem> = when (sortMode) {
-        RegionTrackerSortMode.AGENTS -> items.sortedWith(
-            compareByDescending<TrackedRegionItem> { statusRankForAgentSort(it.live.status) }
-                .thenByDescending { it.live.agents ?: -1 }
-                .thenBy { it.entry.displayTitle.lowercase(Locale.ROOT) }
-                .thenBy { it.entry.regionName.lowercase(Locale.ROOT) },
-        )
+    ): List<TrackedRegionItem> {
+        val collator = LocaleCollation.stringComparator()
+        return when (sortMode) {
+            RegionTrackerSortMode.AGENTS -> items.sortedWith(
+                compareByDescending<TrackedRegionItem> { statusRankForAgentSort(it.live.status) }
+                    .thenByDescending { it.live.agents ?: -1 }
+                    .thenBy(collator) { it.entry.displayTitle }
+                    .thenBy(collator) { it.entry.regionName },
+            )
 
-        RegionTrackerSortMode.LABEL -> items.sortedWith(
-            compareBy<TrackedRegionItem> { it.entry.displayTitle.lowercase(Locale.ROOT) }
-                .thenBy { it.entry.regionName.lowercase(Locale.ROOT) },
-        )
+            RegionTrackerSortMode.LABEL -> items.sortedWith(
+                compareBy<TrackedRegionItem, String>(collator) { it.entry.displayTitle }
+                    .thenBy(collator) { it.entry.regionName },
+            )
 
-        RegionTrackerSortMode.REGION_NAME -> items.sortedWith(
-            compareBy<TrackedRegionItem> { it.entry.regionName.lowercase(Locale.ROOT) }
-                .thenBy { it.entry.displayTitle.lowercase(Locale.ROOT) },
-        )
+            RegionTrackerSortMode.REGION_NAME -> items.sortedWith(
+                compareBy<TrackedRegionItem, String>(collator) { it.entry.regionName }
+                    .thenBy(collator) { it.entry.displayTitle },
+            )
+        }
     }
 
     private fun statusRankForAgentSort(status: RegionTrackerStatus): Int = when (status) {

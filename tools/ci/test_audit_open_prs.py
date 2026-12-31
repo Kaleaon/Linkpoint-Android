@@ -7540,7 +7540,10 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertNotIn("label", verify_if)
         ci_group_expr = str((ci_jobs["verify"].get("concurrency") or {}).get("group") or "")
         guardrails_conc = ci_jobs["main-static-guardrails"].get("concurrency") or {}
-        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        guardrails_group = str(guardrails_conc.get("group") or "").strip()
+        self.assertIn("github.ref", guardrails_group)
+        self.assertNotIn("github.run_id", guardrails_group)
+        self.assertNotEqual(guardrails_group, ci_group_expr.strip())
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         eval_group = WorkflowConfigTest._eval_gha_concurrency_group
 
@@ -10769,6 +10772,398 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
         self.assertFalse(failed.queue_saturated)
         failed_md = audit.format_step_summary([], dry_run=False, dynamic_queue_telemetry=failed)
         self.assertIn("unavailable (fail-open)", failed_md)
+
+    def test_guarded_pre_merge_auto_closure_closes_automated_stitch_duplicates_when_canonical_mergeable(
+        self,
+    ) -> None:
+        args_default = audit.parse_args(["--repo", "Kaleaon/Linkpoint-Android"])
+        self.assertFalse(args_default.close_automated_duplicates)
+        args_enabled = audit.parse_args(
+            ["--repo", "Kaleaon/Linkpoint-Android", "--close-automated-duplicates"]
+        )
+        self.assertTrue(args_enabled.close_automated_duplicates)
+
+        canon = make_pr(
+            number=7400,
+            node_id="PR_7400",
+            title="Fix inventory filter debounce",
+            head_ref_name="stitch/inventory-filter-debounce-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=("app/src/main/kotlin/InventoryFilter.kt",),
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        dup_slug = make_pr(
+            number=7401,
+            node_id="PR_7401",
+            title="Debounce inventory filter updates",
+            head_ref_name="stitch/inventory-filter-debounce-jm1-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            changed_files=("app/src/main/kotlin/InventoryFilter.kt",),
+            mergeable="MERGEABLE",
+            comments=(
+                audit.ExistingComment(
+                    database_id=1,
+                    author_login="github-actions[bot]",
+                    body=f"{audit.COMMENT_MARKER}\n### Automated PR Conflict & Merge Queue Triage",
+                ),
+                audit.ExistingComment(
+                    database_id=2,
+                    author_login="coderabbitai[bot]",
+                    body="Automated review summary",
+                ),
+            ),
+            latest_reviews=(
+                audit.PullRequestReview(author_login="coderabbitai[bot]", state="COMMENTED"),
+            ),
+        )
+        # Default (flag disabled): duplicate stays open while canonical is open.
+        rec_default = RecordingClient(active_run_ids_by_pr={7400: [101], 7401: [102]})
+        res_default = audit.audit_pull_requests(
+            client=rec_default,
+            pull_requests=[canon, dup_slug],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+        )
+        by_num_default = {r["number"]: r for r in res_default}
+        self.assertTrue(by_num_default[7401]["is_duplicate"])
+        self.assertFalse(by_num_default[7401]["should_close"])
+        self.assertNotIn(("close_pull_request", "PR_7401"), rec_default.calls)
+
+        # Opt-in enabled: automated stitch/* branch-slug duplicate closes, cancels CI, and links canonical.
+        rec_enabled = RecordingClient(active_run_ids_by_pr={7400: [201], 7401: [202]})
+        res_enabled = audit.audit_pull_requests(
+            client=rec_enabled,
+            pull_requests=[canon, dup_slug],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            close_automated_duplicates=True,
+        )
+        by_num_enabled = {r["number"]: r for r in res_enabled}
+        self.assertFalse(by_num_enabled[7400]["should_close"])
+        self.assertTrue(by_num_enabled[7401]["should_close"])
+        self.assertTrue(by_num_enabled[7401]["closed"])
+        self.assertIn("#7400", by_num_enabled[7401]["close_reason"] or "")
+        self.assertIn("inventory-filter-debounce", by_num_enabled[7401]["close_reason"] or "")
+        self.assertIn(("cancel_active_pr_workflow_runs", 7401, dup_slug.head_ref_oid), rec_enabled.calls)
+        self.assertIn(("close_pull_request", "PR_7401"), rec_enabled.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 7400, canon.head_ref_oid), rec_enabled.calls)
+        self.assertNotIn(("close_pull_request", "PR_7400"), rec_enabled.calls)
+        comment_body = next(
+            c[2] for c in rec_enabled.calls if c[0] == "update_comment" and c[1] == 1
+        )
+        self.assertIn("#7400", comment_body)
+        self.assertIn(audit.AUTO_CLOSE_COMMENT_MARKER, comment_body)
+
+        # Exact normalized title match also closes in single-PR event-driven mode via DuplicatePrCandidate.
+        canon_candidate = audit.DuplicatePrCandidate(
+            number=7410,
+            title="Harden avatar texture cache eviction",
+            base_ref_name="main",
+            is_draft=False,
+            in_merge_queue=False,
+            changed_files=("app/src/main/kotlin/TextureCache.kt",),
+            files_complete=True,
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+            is_cross_repository=False,
+            head_ref_name="feature/manual-canonical",
+        )
+        dup_title = make_pr(
+            number=7411,
+            node_id="PR_7411",
+            title="[WIP] Harden avatar texture cache eviction",
+            head_ref_name="stitch/texture-cache-eviction-jm1-12345678-1234-1234-1234-1234567890ab",
+            changed_files=("app/src/main/kotlin/TextureCache.kt",),
+            mergeable="MERGEABLE",
+        )
+        rec_single = RecordingClient(active_run_ids_by_pr={7411: [301]})
+        res_single = audit.audit_pull_requests(
+            client=rec_single,
+            pull_requests=[dup_title],
+            all_open_prs=[canon_candidate],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            close_automated_duplicates=True,
+        )
+        self.assertTrue(res_single[0]["should_close"])
+        self.assertTrue(res_single[0]["closed"])
+        self.assertIn("#7410", res_single[0]["close_reason"] or "")
+        self.assertIn(("cancel_active_pr_workflow_runs", 7411, dup_title.head_ref_oid), rec_single.calls)
+        self.assertIn(("close_pull_request", "PR_7411"), rec_single.calls)
+
+    def test_guarded_pre_merge_auto_closure_preserves_human_and_unsafe_prs(self) -> None:
+        base_canon = make_pr(
+            number=7420,
+            node_id="PR_7420",
+            title="Stabilize HUD status pills",
+            head_ref_name="stitch/hud-status-pills-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=("app/src/main/kotlin/HudStatus.kt", "app/src/main/kotlin/HudPills.kt"),
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        base_dup_kwargs: dict[str, Any] = {
+            "number": 7421,
+            "node_id": "PR_7421",
+            "title": "Stabilize HUD status pills",
+            "head_ref_name": "stitch/hud-status-pills-jm1-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            "changed_files": ("app/src/main/kotlin/HudStatus.kt", "app/src/main/kotlin/HudPills.kt"),
+            "mergeable": "MERGEABLE",
+        }
+
+        cases: list[tuple[str, audit.PullRequestSnapshot, audit.PullRequestSnapshot]] = [
+            (
+                "human_branch_name",
+                base_canon,
+                make_pr(**{**base_dup_kwargs, "head_ref_name": "feature/hud-status-pills"}),
+            ),
+            (
+                "human_comment",
+                base_canon,
+                make_pr(
+                    **{
+                        **base_dup_kwargs,
+                        "comments": (
+                            audit.ExistingComment(
+                                database_id=10,
+                                author_login="Kaleaon",
+                                body="Hold on, keeping this branch for reference.",
+                            ),
+                        ),
+                    }
+                ),
+            ),
+            (
+                "human_review_approval",
+                base_canon,
+                make_pr(
+                    **{
+                        **base_dup_kwargs,
+                        "review_decision": "APPROVED",
+                        "latest_reviews": (
+                            audit.PullRequestReview(author_login="Kaleaon", state="APPROVED"),
+                        ),
+                    }
+                ),
+            ),
+            (
+                "human_review_comment",
+                base_canon,
+                make_pr(
+                    **{
+                        **base_dup_kwargs,
+                        "latest_reviews": (
+                            audit.PullRequestReview(author_login="reviewer1", state="COMMENTED"),
+                        ),
+                    }
+                ),
+            ),
+            (
+                "truncated_reviews",
+                base_canon,
+                make_pr(**{**base_dup_kwargs, "reviews_complete": False}),
+            ),
+            (
+                "truncated_duplicate_files",
+                base_canon,
+                make_pr(**{**base_dup_kwargs, "files_complete": False}),
+            ),
+            (
+                "truncated_canonical_files",
+                make_pr(**{**base_canon.__dict__, "files_complete": False}),
+                make_pr(**base_dup_kwargs),
+            ),
+            (
+                "fork_duplicate",
+                base_canon,
+                make_pr(**{**base_dup_kwargs, "is_cross_repository": True}),
+            ),
+            (
+                "non_main_base",
+                make_pr(**{**base_canon.__dict__, "base_ref_name": "release/2.0"}),
+                make_pr(**{**base_dup_kwargs, "base_ref_name": "release/2.0"}),
+            ),
+            (
+                "canonical_empty_diff",
+                make_pr(**{**base_canon.__dict__, "changed_files": ()}),
+                make_pr(**base_dup_kwargs),
+            ),
+            (
+                "canonical_dirty",
+                make_pr(**{**base_canon.__dict__, "merge_state_status": "DIRTY"}),
+                make_pr(**base_dup_kwargs),
+            ),
+            (
+                "opt_out_label",
+                base_canon,
+                make_pr(**{**base_dup_kwargs, "labels": ("keep-open",)}),
+            ),
+            (
+                "file_overlap_only_no_slug_or_title_match",
+                base_canon,
+                make_pr(
+                    **{
+                        **base_dup_kwargs,
+                        "title": "Refactor HUD pill typography",
+                        "head_ref_name": "stitch/hud-pill-typography-jm1-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                    }
+                ),
+            ),
+        ]
+
+        for case_name, canon_pr, dup_pr in cases:
+            with self.subTest(case=case_name):
+                rec = RecordingClient(active_run_ids_by_pr={7420: [401], 7421: [402]})
+                results = audit.audit_pull_requests(
+                    client=rec,
+                    pull_requests=[canon_pr, dup_pr],
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy={},
+                    close_automated_duplicates=True,
+                )
+                by_num = {r["number"]: r for r in results}
+                self.assertFalse(by_num[7421]["should_close"], msg=f"unexpected close for {case_name}")
+                self.assertNotIn(("close_pull_request", "PR_7421"), rec.calls)
+
+    def test_unknown_canonical_mergeability_defers_cancellation_and_pre_merge_closure(self) -> None:
+        older_unknown = make_pr(
+            number=7470,
+            node_id="PR_7470",
+            title="Fix voice telemetry reconnect",
+            head_ref_name="stitch/voice-telemetry-reconnect-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=("app/src/main/kotlin/VoiceTelemetry.kt",),
+            mergeable="UNKNOWN",
+            merge_state_status="UNKNOWN",
+        )
+        newer_healthy = make_pr(
+            number=7479,
+            node_id="PR_7479",
+            title="Fix voice telemetry reconnect",
+            head_ref_name="stitch/voice-telemetry-reconnect-jm1-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            changed_files=("app/src/main/kotlin/VoiceTelemetry.kt",),
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+            check_contexts=(
+                {"__typename": "CheckRun", "name": "verify / Verify Gate", "status": "IN_PROGRESS", "conclusion": ""},
+            ),
+        )
+        # Step 1: While older sibling #7470 is UNKNOWN, triage must NOT cancel #7479's runs or close #7479.
+        rec_unknown = RecordingClient(active_run_ids_by_pr={7470: [5001], 7479: [5002]})
+        res_unknown = audit.audit_pull_requests(
+            client=rec_unknown,
+            pull_requests=[older_unknown, newer_healthy],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            close_automated_duplicates=True,
+        )
+        by_num_unknown = {r["number"]: r for r in res_unknown}
+        self.assertTrue(by_num_unknown[7479]["is_duplicate"])
+        self.assertEqual(by_num_unknown[7479]["duplicate_of"], 7470)
+        self.assertFalse(by_num_unknown[7479]["should_close"])
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 7479, newer_healthy.head_ref_oid), rec_unknown.calls)
+        self.assertNotIn(("close_pull_request", "PR_7479"), rec_unknown.calls)
+
+        # Step 2a: If #7470 resolves to CONFLICTING, #7479 becomes canonical and retains its active runs.
+        older_conflicting = make_pr(
+            **{**older_unknown.__dict__, "mergeable": "CONFLICTING", "merge_state_status": "DIRTY"}
+        )
+        rec_flip = RecordingClient(active_run_ids_by_pr={7470: [5001], 7479: [5002]})
+        res_flip = audit.audit_pull_requests(
+            client=rec_flip,
+            pull_requests=[older_conflicting, newer_healthy],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            close_automated_duplicates=True,
+        )
+        by_num_flip = {r["number"]: r for r in res_flip}
+        self.assertFalse(by_num_flip[7479]["is_duplicate"])
+        self.assertTrue(by_num_flip[7470]["is_duplicate"])
+        self.assertEqual(by_num_flip[7470]["duplicate_of"], 7479)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 7479, newer_healthy.head_ref_oid), rec_flip.calls)
+        self.assertIn(("cancel_active_pr_workflow_runs", 7470, older_conflicting.head_ref_oid), rec_flip.calls)
+        self.assertIn(("close_pull_request", "PR_7470"), rec_flip.calls)
+
+        # Step 2b: If #7470 resolves to MERGEABLE, triage cancels #7479's runs and closes #7479.
+        older_mergeable = make_pr(
+            **{**older_unknown.__dict__, "mergeable": "MERGEABLE", "merge_state_status": "CLEAN"}
+        )
+        rec_resolved = RecordingClient(active_run_ids_by_pr={7470: [5001], 7479: [5002]})
+        res_resolved = audit.audit_pull_requests(
+            client=rec_resolved,
+            pull_requests=[older_mergeable, newer_healthy],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            sensitive_policy={},
+            close_automated_duplicates=True,
+        )
+        by_num_resolved = {r["number"]: r for r in res_resolved}
+        self.assertTrue(by_num_resolved[7479]["should_close"])
+        self.assertIn(("cancel_active_pr_workflow_runs", 7479, newer_healthy.head_ref_oid), rec_resolved.calls)
+        self.assertIn(("close_pull_request", "PR_7479"), rec_resolved.calls)
+
+    def test_cancel_active_pr_workflow_runs_skips_current_github_run_id(self) -> None:
+        cancelled_urls: list[str] = []
+
+        class FakeSelfRunClient(audit.GitHubClient):
+            def _request_json(self, method: str, url: str, payload: dict[str, Any] | None = None) -> Any:
+                if method == "GET":
+                    return {
+                        "workflow_runs": [
+                            {
+                                "id": 999001,
+                                "event": "pull_request",
+                                "status": "in_progress",
+                                "head_sha": "deadbeef",
+                                "pull_requests": [{"number": 7479, "head": {"sha": "deadbeef"}}],
+                            },
+                            {
+                                "id": 999002,
+                                "event": "pull_request",
+                                "status": "queued",
+                                "head_sha": "deadbeef",
+                                "pull_requests": [{"number": 7479, "head": {"sha": "deadbeef"}}],
+                            },
+                        ]
+                    }
+                cancelled_urls.append(url)
+                return {}
+
+        gh = FakeSelfRunClient(repo="Kaleaon/Linkpoint-Android", token="tok")
+        with mock.patch.dict("os.environ", {"GITHUB_RUN_ID": "999001"}, clear=False):
+            cancelled = gh.cancel_active_pr_workflow_runs(7479, "deadbeef")
+        self.assertEqual(cancelled, [999002])
+        self.assertEqual(len(cancelled_urls), 1)
+        self.assertIn("/actions/runs/999002/cancel", cancelled_urls[0])
+
+    def test_duplicate_pr_workflow_guards_and_event_driven_triage_contract(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        pr_audit_text = (repo_root / ".github" / "workflows" / "pr-audit.yml").read_text(encoding="utf-8")
+        self.assertNotIn("pull_request_target", pr_audit_text)
+        self.assertIn("pull_request:", pr_audit_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", pr_audit_text)
+        self.assertIn("--close-automated-duplicates", pr_audit_text)
+
+        reusable_verify_text = (repo_root / ".github" / "workflows" / "reusable-verify.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Fail closed on duplicate-pr label", reusable_verify_text)
+        self.assertIn(
+            "github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')",
+            reusable_verify_text,
+        )
+        self.assertIn("DUPLICATE_PR: ${{ needs.detect-changes.outputs.duplicate_pr }}", reusable_verify_text)
+
+        codeql_text = (repo_root / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
+        self.assertEqual(
+            codeql_text.count(
+                "(github.event_name != 'pull_request' || (github.event.action != 'closed' && !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr')))"
+            ),
+            2,
+        )
 
     def test_fetch_workflow_runs_by_status_and_telemetry_capture_exact_total_count_when_truncated(
         self,

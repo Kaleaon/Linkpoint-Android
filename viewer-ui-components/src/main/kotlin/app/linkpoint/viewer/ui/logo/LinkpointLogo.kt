@@ -661,13 +661,14 @@ fun LinkpointLogo(
                         drawLogoMark(colours, frameTimeMs, plate = false)
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                val microSpacing = LocalLinkpointLook.current.densityTokens.microSpacing
+                Spacer(Modifier.height(microSpacing))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = microSpacing),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(microSpacing),
                 ) {
                     Text(
                         text = LinkpointLogoSpec.LOCKUP_TITLE,

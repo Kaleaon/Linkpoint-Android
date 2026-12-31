@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -69,12 +71,18 @@ enum class LandExperienceListKind(val tagSuffix: String) {
     BLOCKED("blocked"),
 }
 
+private data class PendingExperienceRemoval(
+    val category: LandExperienceListKind,
+    val experienceId: UUID,
+    val title: String,
+)
+
 /**
  * Shared Experiences management panel used by both About Land (`Allowed`, `Blocked`) and
  * Estate Admin (`Key`, `Allowed`, `Blocked`).
  *
  * Supports filter chips with live counts, Experience search via `FindExperienceByName` or direct
- * UUID entry, single-tap removal, read-only permission gating, and an unsupported-grid state for
+ * UUID entry, confirmed removal, read-only permission gating, and an unsupported-grid state for
  * OpenSim / LocalGrid sessions.
  */
 @Composable
@@ -99,6 +107,7 @@ fun LandExperiencesPanel(
     worldInput: WorldInputController? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val density = LocalLinkpointLook.current.densityTokens
     val coroutineScope = rememberCoroutineScope()
     var activeCategoryName by rememberSaveable(scopeTag) {
@@ -111,6 +120,15 @@ fun LandExperiencesPanel(
     var showAddDialog by remember { mutableStateOf(false) }
     var actionBusy by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
+    var addError by remember { mutableStateOf<String?>(null) }
+    var pendingRemove by remember { mutableStateOf<PendingExperienceRemoval?>(null) }
+
+    LaunchedEffect(isConnected, canEdit) {
+        if (!isConnected || !canEdit) {
+            pendingRemove = null
+            addError = null
+        }
+    }
 
     Column(
         modifier = modifier
@@ -167,6 +185,8 @@ fun LandExperiencesPanel(
                         onClick = {
                             activeCategoryName = category.name
                             actionError = null
+                            addError = null
+                            pendingRemove = null
                         },
                         label = { Text(label) },
                         modifier = Modifier
@@ -187,6 +207,7 @@ fun LandExperiencesPanel(
         ThemedButton(
             onClick = {
                 actionError = null
+                addError = null
                 showAddDialog = true
             },
             enabled = isConnected && canEdit && !actionBusy,
@@ -325,20 +346,12 @@ fun LandExperiencesPanel(
                             ThemedButton(
                                 onClick = {
                                     if (!isConnected || !canEdit || actionBusy) return@ThemedButton
-                                    actionBusy = true
                                     actionError = null
-                                    val _ = coroutineScope.launch {
-                                        try {
-                                            val result = onRemoveExperience(activeCategory, expId)
-                                            result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }?.let { msg ->
-                                                actionError = msg
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } finally {
-                                            actionBusy = false
-                                        }
-                                    }
+                                    pendingRemove = PendingExperienceRemoval(
+                                        category = activeCategory,
+                                        experienceId = expId,
+                                        title = title,
+                                    )
                                 },
                                 enabled = isConnected && canEdit && !actionBusy,
                                 variant = ThemedButtonVariant.TEXT,
@@ -360,25 +373,71 @@ fun LandExperiencesPanel(
         }
     }
 
+    val targetRemoval = pendingRemove
+    if (targetRemoval != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(ViewerResourceBridge.stringResByName("settings_land_experiences_remove_confirm_title", "Remove Experience?")),
+            message = stringResource(ViewerResourceBridge.stringResByName("settings_land_experiences_remove_confirm_body", "Remove \\\"%1\$s\\\" from this list? Scripts belonging to this Experience will no longer use this list entry."), targetRemoval.title),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_land_experiences_remove),
+            dismissLabel = stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel")),
+            confirmTestTag = "${scopeTag}_experiences_remove_confirm_btn",
+            dismissTestTag = "${scopeTag}_experiences_remove_cancel_btn",
+            onConfirm = {
+                if (!isConnected || !canEdit || actionBusy) return@ConfirmDestructiveDialog
+                pendingRemove = null
+                actionBusy = true
+                actionError = null
+                val _ = coroutineScope.launch {
+                    try {
+                        val result = onRemoveExperience(targetRemoval.category, targetRemoval.experienceId)
+                        result.exceptionOrNull()?.let { err ->
+                            actionError = err.toUserFacingError(
+                                context = context,
+                                fallbackResId = ViewerResourceBridge.stringResByName("settings_land_experiences_remove_failed", "Could not remove this Experience. Please try again."),
+                                logTag = "LandExperiencesPanel",
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } finally {
+                        actionBusy = false
+                    }
+                }
+            },
+            onDismiss = {
+                if (!actionBusy) {
+                    pendingRemove = null
+                }
+            },
+        )
+    }
+
     if (showAddDialog) {
         AddLandExperienceDialog(
             scopeTag = scopeTag,
             existingIds = listsByCategory[activeCategory].orEmpty().toSet(),
             findByNameAvailable = findByNameAvailable,
             actionBusy = actionBusy,
+            addError = addError,
             worldInput = worldInput,
+            onClearAddError = { addError = null },
             onSearchByName = onSearchByName,
             onSelectExperience = { expId ->
                 if (!isConnected || !canEdit || actionBusy) return@AddLandExperienceDialog
                 actionBusy = true
-                actionError = null
+                addError = null
                 val _ = coroutineScope.launch {
                     try {
                         val result = onAddExperience(activeCategory, expId)
                         val err = result.exceptionOrNull()
                         if (err != null) {
-                            actionError = err.message?.takeIf { it.isNotBlank() }
+                            addError = err.toUserFacingError(
+                                context = context,
+                                fallbackResId = ViewerResourceBridge.stringResByName("settings_land_experiences_add_failed", "Could not add this Experience. Please try again."),
+                                logTag = "LandExperiencesPanel",
+                            )
                         } else {
+                            addError = null
                             showAddDialog = false
                         }
                     } catch (e: CancellationException) {
@@ -390,6 +449,7 @@ fun LandExperiencesPanel(
             },
             onDismiss = {
                 if (!actionBusy) {
+                    addError = null
                     showAddDialog = false
                 }
             },
@@ -403,11 +463,14 @@ private fun AddLandExperienceDialog(
     existingIds: Set<UUID>,
     findByNameAvailable: Boolean,
     actionBusy: Boolean,
+    addError: String?,
     worldInput: WorldInputController?,
+    onClearAddError: () -> Unit,
     onSearchByName: suspend (String) -> Result<List<ExperienceSummary>>,
     onSelectExperience: (UUID) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val density = LocalLinkpointLook.current.densityTokens
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -439,7 +502,11 @@ private fun AddLandExperienceDialog(
                 },
                 onFailure = { err ->
                     searchResults = emptyList()
-                    searchError = err.message?.takeIf { it.isNotBlank() }
+                    searchError = err.toUserFacingError(
+                        context = context,
+                        fallbackResId = ViewerResourceBridge.stringResByName("settings_land_experiences_search_failed", "Could not search Experiences. Please try again."),
+                        logTag = "LandExperiencesPanel",
+                    )
                 },
             )
         } catch (e: CancellationException) {
@@ -492,6 +559,7 @@ private fun AddLandExperienceDialog(
 
                         else -> {
                             validationError = null
+                            onClearAddError()
                             onSelectExperience(id)
                         }
                     }
@@ -515,6 +583,7 @@ private fun AddLandExperienceDialog(
                 onValueChange = {
                     query = it
                     validationError = null
+                    onClearAddError()
                 },
                 label = {
                     Text(
@@ -531,7 +600,7 @@ private fun AddLandExperienceDialog(
                 modifier = fieldModifier.linkpointFieldError(validationError),
             )
 
-            val activeError = validationError ?: searchError
+            val activeError = validationError ?: addError ?: searchError
             if (!activeError.isNullOrBlank()) {
                 Text(
                     text = activeError,
@@ -610,6 +679,7 @@ private fun AddLandExperienceDialog(
                                             if (alreadyPresent) {
                                                 validationError = alreadyInListMsg
                                             } else {
+                                                onClearAddError()
                                                 onSelectExperience(item.experienceId)
                                             }
                                         },

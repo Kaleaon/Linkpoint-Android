@@ -75,8 +75,8 @@ import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 /**
- * 9. Pip-Boy: authentic wrist-console CRT shell with notched top category tabs,
- * monospace bracketed headers, bottom segmented telemetry bar, and optional CRT scanline overlay.
+ * 9. Pip-Boy: authentic wrist-console CRT shell with top segmented telemetry strip,
+ * monospace bracketed headers, bottom notched category tabs, and optional CRT scanline overlay.
  */
 @Composable
 internal fun PipBoyConsoleShell(

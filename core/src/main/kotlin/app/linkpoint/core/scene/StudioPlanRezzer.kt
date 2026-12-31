@@ -475,6 +475,7 @@ class StudioPlanRezCoordinator(
         var deletedCount = 0
         var untrackedCount = 0
         var manifestDirty = false
+        var manifestPersisted = initialManifest != null
         val promotedTextureMap = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
         val promotedMaterialMap = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
         val trackedLocalIds = ArrayList<Long>(project.prims.size)
@@ -535,9 +536,12 @@ class StudioPlanRezCoordinator(
                     store.save(snapshot)
                 }
             }
+            synchronized(stateLock) {
+                manifestPersisted = true
+            }
         }
 
-        return try {
+        suspend fun executeRezPhases(): StudioPlanRezOutcome {
             // Phase 1: Upload and promote un-promoted bundled/local textures with bounded concurrency.
             if (textureUploadQueue.isNotEmpty()) {
                 assetUploader.uploadTextures(
@@ -1325,6 +1329,8 @@ class StudioPlanRezCoordinator(
                 unconfirmedLinkLocalIds.isEmpty()
 
             // Phase 5: Apply deferred physics/temporary flags after linking (or immediately for single-prim builds).
+            val appliedFlagFinalizedLocalIds = HashSet<Long>()
+            val skippedFlagFinalizationLocalIds = HashSet<Long>()
             for ((localId, flags) in deferredFlagFinalizations) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED ||
@@ -1336,6 +1342,16 @@ class StudioPlanRezCoordinator(
                         interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
                     )
                 }
+                if (localId in unconfirmedLinkLocalIds || localId in unconfirmedDelinkLocalIds) {
+                    val _ = skippedFlagFinalizationLocalIds.add(localId)
+                    continue
+                }
+                val expectedFullId = expectedPhase4Ids[localId]
+                val liveFullId = session.scene.get(localId)?.fullId
+                if (expectedFullId == null || liveFullId != expectedFullId) {
+                    val _ = skippedFlagFinalizationLocalIds.add(localId)
+                    continue
+                }
                 session.updateObjectFlags(
                     localId = localId,
                     usePhysics = flags.usePhysics,
@@ -1343,6 +1359,7 @@ class StudioPlanRezCoordinator(
                     isPhantom = flags.isPhantom,
                     castShadows = flags.castShadows,
                 )
+                val _ = appliedFlagFinalizedLocalIds.add(localId)
             }
 
             // Capture final canonical world-space live hashes after Phase 4 delinking/linking and
@@ -1351,14 +1368,22 @@ class StudioPlanRezCoordinator(
                 compensatedUnchangedLocalIds.isNotEmpty() ||
                 confirmedLinkedLocalIds.isNotEmpty() ||
                 delinkedLocalIds.isNotEmpty() ||
-                deferredFlagFinalizations.isNotEmpty()
+                appliedFlagFinalizedLocalIds.isNotEmpty() ||
+                skippedFlagFinalizationLocalIds.isNotEmpty()
             ) {
-                val flagFinalizedLocalIds = if (deferredFlagFinalizations.isNotEmpty()) {
-                    deferredFlagFinalizations.mapTo(HashSet()) { it.first }
-                } else {
-                    emptySet()
-                }
+                val flagFinalizedLocalIds = appliedFlagFinalizedLocalIds
                 for ((projectPrimId, liveLocalId) in liveLocalIdsByProjectPrim) {
+                    if (liveLocalId in skippedFlagFinalizationLocalIds) {
+                        val existingRecord = manifestPrims[projectPrimId]
+                        if (existingRecord != null && existingRecord.lastSyncedPropertyHash.isNotEmpty()) {
+                            manifestPrims[projectPrimId] = existingRecord.copy(
+                                lastSyncedPropertyHash = "",
+                                updatedAtUtc = Instant.now().toString(),
+                            )
+                            manifestDirty = true
+                        }
+                        continue
+                    }
                     if (liveLocalId in unconfirmedDelinkLocalIds || liveLocalId in unconfirmedLinkLocalIds) {
                         continue
                     }
@@ -1405,7 +1430,7 @@ class StudioPlanRezCoordinator(
                 session.deselectObject(localId)
             }
 
-            StudioPlanRezOutcome.Completed(
+            return StudioPlanRezOutcome.Completed(
                 rezzedCount = rezzedCount,
                 linked = linked,
                 uploadedTexturesCount = uploadedTexturesCount,
@@ -1420,7 +1445,12 @@ class StudioPlanRezCoordinator(
                 skippedLinksetCount = skippedLinksetCount,
                 failedMaterialPrimCount = failedMaterialPrimIds.size,
                 failedMediaPrimCount = failedMediaPrimIds.size,
+                skippedFlagFinalizationCount = skippedFlagFinalizationLocalIds.size,
             )
+        }
+
+        val rawOutcome = try {
+            executeRezPhases()
         } catch (e: PhaseDisconnectedException) {
             StudioPlanRezOutcome.Interrupted(
                 rezzedCount = rezzedCount,
@@ -1454,6 +1484,31 @@ class StudioPlanRezCoordinator(
             }
         } finally {
             persistManifestSnapshot()
+        }
+
+        val persistedRef = synchronized(stateLock) {
+            if (manifestPersisted && manifestStore != null && accountScope.isNotBlank()) {
+                StudioPlanPersistedManifestRef(
+                    projectId = persistProjectId,
+                    provenanceToken = activeProvenanceToken,
+                )
+            } else {
+                null
+            }
+        }
+
+        return when (rawOutcome) {
+            is StudioPlanRezOutcome.Completed -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Cancelled -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Interrupted -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Failed -> rawOutcome.copy(persistedManifest = persistedRef)
+
+            is StudioPlanRezOutcome.Blocked,
+            is StudioPlanRezOutcome.ConflictDetected,
+            -> rawOutcome
         }
     }
 

@@ -120,6 +120,7 @@ def validate_baseline_workload_contract(
     *,
     required_tiers: Sequence[str],
     manifest_path: str = CANONICAL_WORKLOADS_PATH,
+    allow_pending_calibration: bool = True,
 ) -> dict[str, Any]:
     """Validate a baseline document's workloadContract (and optional pendingCalibration) against canonical_workloads.json."""
     canonical = load_canonical_workload_contract(manifest_path)
@@ -154,12 +155,37 @@ def validate_baseline_workload_contract(
     for tier_id in required_tiers:
         if tier_id not in canonical["tierFingerprints"]:
             raise ValueError(f"Unknown required canonical tier {tier_id!r}")
-        if tier_id not in tier_fps:
+
+    required_tier_set = set(required_tiers)
+    pending = contract.get("pendingCalibration")
+    if not allow_pending_calibration and pending is not None:
+        raise ValueError(
+            f"Baseline {source!r} workloadContract must not contain 'pendingCalibration'; "
+            f"recalibrate against {canonical['manifest']}"
+        )
+
+    if pending is not None:
+        if not tier_fps or not set(tier_fps.keys()).issubset(required_tier_set):
             raise ValueError(
-                f"Baseline {source!r} workloadContract.tierFingerprints missing required tier {tier_id!r}"
+                f"Baseline {source!r} workloadContract.tierFingerprints keys "
+                f"{sorted(tier_fps.keys())} must be a non-empty subset of required tiers "
+                f"{sorted(required_tier_set)} while pendingCalibration is active"
             )
+    else:
+        for tier_id in required_tiers:
+            if tier_id not in tier_fps:
+                raise ValueError(
+                    f"Baseline {source!r} workloadContract.tierFingerprints missing required tier {tier_id!r}"
+                )
+        extra_tiers = sorted(set(tier_fps.keys()) - required_tier_set)
+        if extra_tiers:
+            raise ValueError(
+                f"Baseline {source!r} workloadContract.tierFingerprints contains unexpected tiers {extra_tiers}"
+            )
+
+    for tier_id, digest in tier_fps.items():
         _require_sha256_hex(
-            tier_fps.get(tier_id),
+            digest,
             f"Baseline {source!r} workloadContract.tierFingerprints[{tier_id!r}]",
         )
 
@@ -167,7 +193,6 @@ def validate_baseline_workload_contract(
         tier_fps.get(tier_id) == canonical["tierFingerprints"][tier_id]
         for tier_id in required_tiers
     )
-    pending = contract.get("pendingCalibration")
 
     if matches_current:
         if pending is not None:
@@ -177,7 +202,7 @@ def validate_baseline_workload_contract(
             )
         return contract
 
-    if not isinstance(pending, dict):
+    if not allow_pending_calibration or not isinstance(pending, dict):
         raise ValueError(
             f"Baseline {source!r} workloadContract does not match current {canonical['manifest']} "
             f"(baseline manifestSha256={manifest_sha}, current={canonical['manifestSha256']}) "

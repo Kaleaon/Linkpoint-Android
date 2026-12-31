@@ -10,11 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,6 +35,27 @@ internal fun shouldCancelActiveTouchGestures(
     hudLoupeActive: Boolean,
 ): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
 
+internal val WorldScreenState.viewportOverlayIsolationState: ViewportOverlayIsolationState
+    get() = ViewportOverlayIsolationState(
+        zenMode = zenMode,
+        capturingPhoto = capturingPhoto,
+        capturing360 = capturing360,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        showSnapshotPreview = showSnapshotPreview,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        hudEditLayoutMode = hudEditLayoutMode,
+        cameraPassthroughActive = cameraPassthroughState.active,
+        isInPip = isInPip,
+    )
+
+internal fun shouldShowDofTapFocusReticleOverlay(
+    activeTool: ActiveWorldTool,
+    dofEnabled: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+    dofEnabled &&
+    isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME)
+
 internal fun shouldShowDofTapFocusReticleOverlay(
     activeTool: ActiveWorldTool,
     dofEnabled: Boolean,
@@ -41,14 +65,20 @@ internal fun shouldShowDofTapFocusReticleOverlay(
     isHidingCaptureOverlaysForSnapshot: Boolean,
     hud2dEditLayoutMode: Boolean,
     showSnapshotPreview: Boolean,
-): Boolean = activeTool == ActiveWorldTool.PHOTOTOOLS &&
-    dofEnabled &&
-    !zenMode &&
-    !capturingPhoto &&
-    !capturing360 &&
-    !isHidingCaptureOverlaysForSnapshot &&
-    !hud2dEditLayoutMode &&
-    !showSnapshotPreview
+    cameraPassthroughActive: Boolean = false,
+): Boolean = shouldShowDofTapFocusReticleOverlay(
+    activeTool = activeTool,
+    dofEnabled = dofEnabled,
+    isolationState = ViewportOverlayIsolationState(
+        zenMode = zenMode,
+        capturingPhoto = capturingPhoto,
+        capturing360 = capturing360,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        showSnapshotPreview = showSnapshotPreview,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        cameraPassthroughActive = cameraPassthroughActive,
+    ),
+)
 
 @Composable
 internal fun WorldScreenState.WorldViewportAndOverlayHost(
@@ -81,6 +111,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = {
                 haltWorldInputs()
                 onFocusChat()
@@ -105,6 +136,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { chatMiniFeedExpanded = false },
         ),
         enabled = isActive && !isInPip && !zenMode && chatMiniFeedExpanded,
@@ -118,6 +150,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { hudEditLayoutMode = false },
         ),
         enabled = isActive && !isInPip && !zenMode && hudEditLayoutMode,
@@ -131,6 +164,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { exitHud2dEditLayoutMode() },
         ),
         enabled = isActive && !isInPip && !zenMode && hud2dEditLayoutMode,
@@ -186,10 +220,33 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         )
     }
 
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val windowContainerWidthPx = LocalWindowInfo.current.containerSize.width
+    val effectiveViewportWidthDp = with(density) {
+        (if (viewportWidthPx > 0) viewportWidthPx else windowContainerWidthPx).toDp()
+    }
+    val dockedTrailingDrawerActive = effectiveViewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH &&
+        shouldShowDockedViewportHost(
+            zenMode = zenMode,
+            hasSelectedPick = selectedPick != null,
+            showSnapshotPreview = showSnapshotPreview,
+            isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+            capturing360 = capturing360,
+            hud2dEditLayoutMode = hud2dEditLayoutMode,
+            activeTool = activeTool,
+            camControlsExpanded = camControlsExpanded,
+        )
+    val overlayHorizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive)
+
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { dragAndStylusState.viewportOriginInRoot = it.positionInRoot() }
+            .onGloballyPositioned {
+                dragAndStylusState.viewportOriginInRoot = it.positionInRoot()
+                if (it.size.width > 0 && it.size.width != viewportWidthPx) {
+                    viewportWidthPx = it.size.width
+                }
+            }
             .dragAndDropTarget(
                 shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
                 target = worldDropTarget,
@@ -202,16 +259,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         WorldViewportSurface(boxScope = this)
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
-            WorldViewportLabelsAndReticle(boxScope = this)
+            val isolationState = viewportOverlayIsolationState
+            WorldViewportLabelsAndReticle(
+                boxScope = this,
+                dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+            )
             if (shouldShowDofTapFocusReticleOverlay(
                     activeTool = activeTool,
                     dofEnabled = cinematicLook.dofEnabled,
-                    zenMode = zenMode,
-                    capturingPhoto = capturingPhoto,
-                    capturing360 = capturing360,
-                    isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
-                    hud2dEditLayoutMode = hud2dEditLayoutMode,
-                    showSnapshotPreview = showSnapshotPreview,
+                    isolationState = isolationState,
                 )
             ) {
                 val liveDofDist by renderer.liveDofFocusDistanceMeters.collectAsStateWithLifecycle()
@@ -249,11 +305,17 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     },
                     safeAreaInsets = WindowInsets.safeDrawing,
                     shellOverlayInsets = shellOverlayInsets,
+                    horizontalAnchor = overlayHorizontalAnchor,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (activeTool == ActiveWorldTool.BUILD_STUDIO &&
-                (buildBoxSelectMode || buildCopySelectionMode || buildMarqueeRect != null)
+            if (shouldShowBuildMarqueeOverlay(
+                    activeTool = activeTool,
+                    buildBoxSelectMode = buildBoxSelectMode,
+                    buildCopySelectionMode = buildCopySelectionMode,
+                    hasBuildMarqueeRect = buildMarqueeRect != null,
+                    isolationState = isolationState,
+                )
             ) {
                 val marqueeSelectedCount = buildMultiSelectedIds.size.takeIf { it > 0 }
                     ?: if (buildStudioTarget?.first?.obj != null) 1 else 0
@@ -262,6 +324,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     boxSelectEnabled = buildBoxSelectMode,
                     copySelectionEnabled = buildCopySelectionMode,
                     selectedCount = marqueeSelectedCount,
+                    horizontalAnchor = overlayHorizontalAnchor,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -269,7 +332,10 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 modifier = hudInsetModifier,
                 keypadActive = keypadActive,
             )
-            WorldRadialAndCaptureOverlays(boxScope = this)
+            WorldRadialAndCaptureOverlays(
+                boxScope = this,
+                shellOverlayInsets = shellOverlayInsets,
+            )
             if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
@@ -441,6 +507,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             minimapTopClearance = desktopMinimapClearance.minimapTopClearance,
             minimapBudget = desktopMinimapClearance.minimapBudget,
             extraHorizontalInsetDp = extraHudPadH,
+            minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         )
     } else {

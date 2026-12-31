@@ -530,8 +530,10 @@ fragment {
         // only the refracted colour is modulated — the sky reflection and
         // the glint are not. Underwater.mat and the finite-box walls have
         // no wave terms and do not consume C.
-        float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);
-        refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;
+        if (materialParams.uCaustics > 0.001) {
+            float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);
+            refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;
+        }
         // Sun / moon glint — GGX pbrPunctual (waterF.glsl:321, 323;
         // class1/deferred/deferredUtil.glsl:457-517), NOT a Blinn-Phong
         // exponent: with metallic 1.0 the diffuse is zero and the term is

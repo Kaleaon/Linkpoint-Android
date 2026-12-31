@@ -6,6 +6,7 @@ import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.data.ShoppingWishlistItem
 import app.linkpoint.viewer.data.ShoppingWishlistReducer
 import app.linkpoint.viewer.data.ShoppingWishlistSnapshot
@@ -470,14 +471,16 @@ class ShoppingWishlistController(
             }
         }
 
+        val nameComparator = LocaleCollation.stringComparator()
         return results
-            .sortedWith(compareByDescending<WishlistDemoLinkCandidate> { it.score }.thenBy { it.name.lowercase(Locale.US) })
+            .sortedWith(compareByDescending<WishlistDemoLinkCandidate> { it.score }.thenBy(nameComparator) { it.name })
             .take(limit.coerceAtLeast(1))
     }
 
     /** Lists all non-trashed, non-protected demo folders in [inventoryState] for manual picker fallback. */
     fun listAllDemoFolders(inventoryState: InventoryState): List<WishlistDemoLinkCandidate> {
         val trashId = inventoryState.trashFolderId()
+        val nameComparator = LocaleCollation.stringComparator()
         return inventoryState.folders.values
             .asSequence()
             .filter { folder ->
@@ -499,7 +502,7 @@ class ShoppingWishlistController(
                     score = 0,
                 )
             }
-            .sortedBy { it.name.lowercase(Locale.US) }
+            .sortedWith(compareBy(nameComparator) { it.name })
             .toList()
     }
 

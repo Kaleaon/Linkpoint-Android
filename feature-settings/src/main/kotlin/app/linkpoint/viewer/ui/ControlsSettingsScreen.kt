@@ -262,7 +262,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     if (gamepads.isEmpty()) {
                         stringResource(FeatureSettingsR.string.settings_controls_hardware_input_no_gamepad)
                     } else {
-                        stringResource(FeatureSettingsR.string.settings_controls_hardware_input_connected, gamepads.joinToString(", "))
+                        stringResource(
+                            FeatureSettingsR.string.settings_controls_hardware_input_connected,
+                            gamepads.joinToString(", "),
+                        )
                     },
                     headerActions = {
                         ThemedIconButton(
@@ -303,6 +306,42 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.gamepadEnabled) onOffState.first else onOffState.second }
                             .testTag("controls_gamepad_toggle"),
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = viewerStringResource("settings_controls_automatic_fly_title", "Hold jump or crouch to fly"),
+                        summary = viewerStringResource(
+                            "settings_controls_automatic_fly_summary",
+                            "Hold Jump while grounded to start flying, or hold Crouch while flying to land",
+                        ),
+                        checked = config.automaticFly,
+                        onCheckedChange = { host.updateInputConfig(config.copy(automaticFly = it)) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Fly, contentDescription = null, tint = cs.primary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.automaticFly) onOffState.first else onOffState.second }
+                            .testTag("controls_automatic_fly_toggle"),
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = viewerStringResource("settings_controls_tap_tap_hold_run_title", "Tap-tap-hold to run"),
+                        summary = viewerStringResource(
+                            "settings_controls_tap_tap_hold_run_summary",
+                            "Double-tap and hold Forward on keyboard or controller to sprint temporarily",
+                        ),
+                        checked = config.tapTapHoldRun,
+                        onCheckedChange = { host.updateInputConfig(config.copy(tapTapHoldRun = it)) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Walk, contentDescription = null, tint = cs.secondary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) { stateDescription = if (config.tapTapHoldRun) onOffState.first else onOffState.second }
+                            .testTag("controls_tap_tap_hold_run_toggle"),
                     )
                 }
             }
@@ -384,7 +423,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val sensitivityFormatted = viewerStringResource("settings_controls_unit_multiplier", "%1\$s×", LocaleFormatters.formatDecimal(config.lookSensitivity, decimals = 2))
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
-                                stringResource(FeatureSettingsR.string.settings_controls_settings_camera_look_sensitivity, sensitivityFormatted),
+                                stringResource(
+                                    FeatureSettingsR.string.settings_controls_settings_camera_look_sensitivity,
+                                    sensitivityFormatted,
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
@@ -402,7 +444,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val turnSpeedFormatted = viewerStringResource("settings_controls_unit_rad_per_sec", "%1\$s rad/s", LocaleFormatters.formatDecimal(config.turnSpeedRadPerSec, decimals = 1))
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
-                                stringResource(FeatureSettingsR.string.settings_controls_settings_keyboard_stick_turn_speed, turnSpeedFormatted),
+                                stringResource(
+                                    FeatureSettingsR.string.settings_controls_settings_keyboard_stick_turn_speed,
+                                    turnSpeedFormatted,
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
@@ -500,7 +545,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureSettingsR.string.settings_controls_settings_reset_sl_defaults))
                         }
                     }
@@ -508,7 +553,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                 for (cat in ActionCategory.entries) {
                     item(key = "cat_${cat.name}") {
-                        ThemedSectionTitle(stringResource(cat.labelRes), modifier = Modifier.padding(top = 6.dp))
+                        ThemedSectionTitle(
+                            stringResource(cat.labelRes),
+                            modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
+                        )
                     }
                     val actionsInCat = WorldAction.entries.filter { it.category == cat }
                     items(actionsInCat, key = { it.name }) { action ->
@@ -760,14 +808,22 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 val conflictingAction = activeConflict.conflictingAction
                 if (conflictingAction != null) {
                     Text(
-                        stringResource(FeatureSettingsR.string.settings_controls_settings_is_already_assigned_to_reassign, inputDesc, stringResource(conflictingAction.labelRes)),
+                        stringResource(
+                            FeatureSettingsR.string.settings_controls_settings_is_already_assigned_to_reassign,
+                            inputDesc,
+                            stringResource(conflictingAction.labelRes),
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 val conflictingDesktop = activeConflict.conflictingDesktopShortcut
                 if (conflictingDesktop != null) {
                     Text(
-                        stringResource(FeatureSettingsR.string.settings_controls_settings_desktop_shortcut_conflict, inputDesc, stringResource(conflictingDesktop.labelRes)),
+                        stringResource(
+                            FeatureSettingsR.string.settings_controls_settings_desktop_shortcut_conflict,
+                            inputDesc,
+                            stringResource(conflictingDesktop.labelRes),
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = frostedCs.error,
                         modifier = Modifier.testTag("controls_desktop_conflict_warning"),
@@ -875,7 +931,11 @@ private fun BindingRow(
             if (desktopConflictPair != null) {
                 val (conflictChord, conflictEntry) = desktopConflictPair
                 Text(
-                    text = stringResource(FeatureSettingsR.string.settings_controls_settings_desktop_shortcut_conflict_inline, conflictChord.displayLabel(), stringResource(conflictEntry.labelRes)),
+                    text = stringResource(
+                        FeatureSettingsR.string.settings_controls_settings_desktop_shortcut_conflict_inline,
+                        conflictChord.displayLabel(),
+                        stringResource(conflictEntry.labelRes),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.error,
                     modifier = Modifier.testTag("bind_desktop_conflict_${action.name.lowercase()}"),

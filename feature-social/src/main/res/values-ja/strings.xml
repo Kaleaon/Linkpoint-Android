@@ -800,7 +800,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">無制限</string>
     <string name="venue_profile_delete_cd">会場プロファイルを削除</string>
-    <string name="venue_profile_device_caps_note">デバイスのデータ・バッテリー・温度制限は引き続き上限として適用されます。</string>
+    <string name="venue_profile_device_caps_note">デバイスのハードウェア階層・データ・バッテリー・温度制限は引き続き上限として適用されます。</string>
     <string name="venue_profile_graphics_custom">カスタム</string>
     <string name="venue_profile_graphics_value">%1$s · 描画 %2$d m</string>
     <string name="venue_profile_media_voice_value">%1$s · ボイス: %2$s</string>

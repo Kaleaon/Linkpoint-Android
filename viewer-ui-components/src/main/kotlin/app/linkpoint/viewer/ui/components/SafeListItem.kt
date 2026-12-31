@@ -286,8 +286,9 @@ fun SafeListItem(
     } else {
         ThemedSurface(
             modifier = modifier.fillMaxWidth(),
+            enabled = enabled,
             containerColor = containerColor,
-            contentColor = disabledTokens?.listRowDisabledTitleColor ?: contentColor,
+            contentColor = contentColor,
             useDefaultBorder = false,
             allowBorderlessInBrutalist = true,
             content = rowContent,

@@ -126,6 +126,21 @@ enum class HingeSafeOverlayHorizontalAnchor {
 }
 
 /**
+ * Resolves the [HingeSafeOverlayHorizontalAnchor] for floating World overlays in `BOOK` posture.
+ *
+ * When a docked trailing drawer is active, overlays relocate to
+ * [HingeSafeOverlayHorizontalAnchor.LEADING] so they stay clear of both the vertical hinge and the
+ * docked trailing drawer. Otherwise they default to [HingeSafeOverlayHorizontalAnchor.TRAILING].
+ */
+fun resolveWorldOverlayHorizontalAnchor(
+    dockedTrailingDrawerActive: Boolean,
+): HingeSafeOverlayHorizontalAnchor = if (dockedTrailingDrawerActive) {
+    HingeSafeOverlayHorizontalAnchor.LEADING
+} else {
+    HingeSafeOverlayHorizontalAnchor.TRAILING
+}
+
+/**
  * Pixel rectangle inside the host container representing the hinge-safe placement pane for modal
  * overlays (dialogs, bottom/side sheets, and system dialog sheets).
  *

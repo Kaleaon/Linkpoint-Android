@@ -41,6 +41,7 @@ import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.AoSlotConfig
 import app.linkpoint.core.tools.AoStepDirection
 import app.linkpoint.core.tools.ZhaoAoImportResult
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -121,7 +122,12 @@ fun WorldAoDrawer(
     val beatClock by host.beatClock.collectAsStateWithLifecycle()
     val danceDeck by host.danceDeckState.collectAsStateWithLifecycle()
     val syncedDance by host.syncedGroupDanceState.collectAsStateWithLifecycle()
-    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
+    }
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
@@ -180,9 +186,9 @@ fun WorldAoDrawer(
     }
 
     val loadingAnimsMsg = stringResource(FeatureWorldToolsR.string.world_world_ao_loading_animations_folder)
-    val loadAnimsFailedMsg = stringResource(ViewerResourceBridge.stringResByName("world_ao_load_animations_failed", "Could not load the Animations folder from inventory."))
+    val loadAnimsFailedMsg = stringResource(ViewerResourceBridge.stringResByName("world_ao_load_animations_failed"))
     val loadingNotecardsMsg = stringResource(FeatureWorldToolsR.string.world_world_ao_loading_notecards_folder)
-    val loadNotecardsFailedMsg = stringResource(ViewerResourceBridge.stringResByName("world_ao_load_notecards_failed", "Could not load the Notecards folder from inventory."))
+    val loadNotecardsFailedMsg = stringResource(ViewerResourceBridge.stringResByName("world_ao_load_notecards_failed"))
 
     fun loadAnimFolder(folderId: java.util.UUID) {
         if (host.rlvaEnabled.value && !host.session.rlva.canOpenInventory()) return
@@ -561,6 +567,7 @@ fun WorldAoDrawer(
             nearbyAvatars = nearbyAvatars,
             selfId = host.session.selfId,
             alreadyJoinedIds = syncedDance.participants.map { it.agentId }.toSet(),
+            canShowNames = privacyPolicy.canShowNames,
             onInvite = host.danceDeck::inviteNearbyToSyncedDance,
             onDismiss = { showInviteNearbyDialog = false },
         )
@@ -583,7 +590,7 @@ fun WorldAoDrawer(
         ConfirmDestructiveDialog(
             title = stringResource(FeatureWorldToolsR.string.world_ao_confirm_delete_set_title),
             message = stringResource(FeatureWorldToolsR.string.world_ao_confirm_delete_set_message, activeSet.name),
-            confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_confirm_delete_action", "Delete")),
+            confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_confirm_delete_action")),
             onConfirm = {
                 showDeleteSetConfirm = false
                 host.deleteAoSet(activeSet.id)
@@ -660,7 +667,7 @@ fun WorldAoDrawer(
                 confirmButton = {
                     ThemedButton(onClick = {
                         showAnimPicker = false
-                    }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(ViewerResourceBridge.stringResByName("world_world_ao_done", "Done"))) }
+                    }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(ViewerResourceBridge.stringResByName("world_world_ao_done"))) }
                 },
             ) {
                 val contentCs = MaterialTheme.colorScheme
@@ -926,7 +933,7 @@ fun AoImportResultDialog(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("ao_import_result_done"),
-            ) { Text(stringResource(ViewerResourceBridge.stringResByName("world_world_ao_done", "Done"))) }
+            ) { Text(stringResource(ViewerResourceBridge.stringResByName("world_world_ao_done"))) }
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -937,13 +944,13 @@ fun AoImportResultDialog(
             if (importedCount > 0) {
                 val animCountLabel =
                     pluralStringResource(
-                        ViewerResourceBridge.pluralResByName("world_world_ao_animation_count", "%1\$d animation", "%1\$d animations"),
+                        ViewerResourceBridge.pluralResByName("world_world_ao_animation_count"),
                         importedCount,
                         importedCount,
                     )
                 val slotCountLabel =
                     pluralStringResource(
-                        ViewerResourceBridge.pluralResByName("world_world_ao_slot_count", "%1\$d slot", "%1\$d slots"),
+                        ViewerResourceBridge.pluralResByName("world_world_ao_slot_count"),
                         populatedSlotCount,
                         populatedSlotCount,
                     )
@@ -990,7 +997,7 @@ fun AoImportResultDialog(
                     }
                 }
                 Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("world_world_ao_import_missing_hint", "Open the folder containing these animations in Inventory and import again to include them.")),
+                    text = stringResource(ViewerResourceBridge.stringResByName("world_world_ao_import_missing_hint")),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -1091,10 +1098,10 @@ fun AoNotecardImportStatus(
 @Composable
 private fun resolveExternalAoFallbackLabel(kind: app.linkpoint.core.tools.ExternalAoConflictKind?): String = when (kind) {
     app.linkpoint.core.tools.ExternalAoConflictKind.BODY_ATTACHMENT ->
-        stringResource(ViewerResourceBridge.stringResByName("world_ao_body_attachment_fallback", "Body Attachment AO"))
+        stringResource(ViewerResourceBridge.stringResByName("world_ao_body_attachment_fallback"))
 
     app.linkpoint.core.tools.ExternalAoConflictKind.SERVER_OVERRIDE ->
-        stringResource(ViewerResourceBridge.stringResByName("world_ao_server_override_fallback", "Server-side AO"))
+        stringResource(ViewerResourceBridge.stringResByName("world_ao_server_override_fallback"))
 
     app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
         stringResource(FeatureWorldToolsR.string.world_ao_hud_fallback)

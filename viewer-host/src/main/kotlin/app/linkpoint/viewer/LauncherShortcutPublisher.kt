@@ -580,11 +580,16 @@ object LauncherShortcutPlanner {
             feature = intent.getStringExtra(LauncherShortcutActions.EXTRA_FEATURE),
             thingName = intent.getStringExtra(LauncherShortcutActions.EXTRA_THING_NAME),
             triggerSource = intent.getStringExtra(LauncherShortcutActions.EXTRA_TRIGGER_SOURCE),
-            landmarkFallback = context?.let { ViewerHostBridge.getString(it, ViewerHostStringKey.SHORTCUT_FALLBACK_FAVORITE_LANDMARK) } ?: "Favorite Landmark",
-            outfitFallback = context?.let { ViewerHostBridge.getString(it, ViewerHostStringKey.OFFLINE_HUB_INVENTORY_TYPE_OUTFIT) } ?: "Outfit",
-            residentFallback = context?.let { ViewerHostBridge.getString(it, ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT) } ?: "Resident",
+            landmarkFallback = resolveHostFallback(context, ViewerHostStringKey.SHORTCUT_FALLBACK_FAVORITE_LANDMARK),
+            outfitFallback = resolveHostFallback(context, ViewerHostStringKey.OFFLINE_HUB_INVENTORY_TYPE_OUTFIT),
+            residentFallback = resolveHostFallback(context, ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT),
         )
     }
+
+    private fun resolveHostFallback(
+        context: Context?,
+        key: ViewerHostStringKey,
+    ): String = context?.let { ViewerHostBridge.getString(it, key) } ?: key.fallbackText
 
     fun clearFromIntent(intent: Intent?) {
         if (intent == null) return

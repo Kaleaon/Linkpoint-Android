@@ -167,8 +167,27 @@ SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\
 ARABIC_HALLUCINATED_ALIF_PREFIX_RE = re.compile(r"^\s*\(أ\)")
 ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+")
 ARABIC_CURRENCY_TOKEN_RE = re.compile(r"[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?")
-ARABIC_SIGNED_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]")
+ARABIC_SIGNED_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_$])[+-]%\d+\$(?:[.,0-9]+)?[sdfoxegac]")
 ARABIC_SIGNED_DIGIT_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?")
+_ARABIC_NUM_ATOM = r"(?:%\d+\$(?:[.,0-9]+)?[sdfoxegac]|\d+(?:\.\d+)?)"
+_ARABIC_STRICT_NUM_ATOM = r"(?:%\d+\$(?:[.,0-9]+)?[dfoxeg]|\d+(?:\.\d+)?)"
+ARABIC_SPACED_SLASH_RATIO_RE = re.compile(
+    rf"(?:L\$\s*)?{_ARABIC_NUM_ATOM}(?:[a-zA-Z%]{{1,3}})?(?:\s+/\s+(?:L\$\s*)?{_ARABIC_NUM_ATOM}(?:[a-zA-Z%]{{1,3}})?)+"
+    rf"|\u2069\s+/\s+\u2066"
+)
+ARABIC_MULTIPLICATION_DIMENSION_RE = re.compile(rf"{_ARABIC_NUM_ATOM}(?:\s*×\s*{_ARABIC_NUM_ATOM})+")
+ARABIC_NUMERIC_RANGE_RE = re.compile(
+    rf"{_ARABIC_NUM_ATOM}(?:%%|[%xم])?(?:\s*–\s*{_ARABIC_NUM_ATOM}(?:%%|[%xم])?)+"
+    rf"|(?<![A-Za-z0-9_])(?:{_ARABIC_NUM_ATOM}(?:-{_ARABIC_NUM_ATOM})+|[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{4}}-[0-9a-fA-F]{{12}})(?![A-Za-z0-9_])"
+)
+ARABIC_SLASH_COMMAND_RE = re.compile(
+    r"(?<![A-Za-z0-9_/:$)\u0600-\u06FF])/(?:[A-Za-z][A-Za-z0-9_-]*|%\d+\$[sdfoxegac])"
+)
+ARABIC_COORDINATE_TUPLE_RE = re.compile(
+    rf"\(\s*{_ARABIC_NUM_ATOM}(?:\s*,\s*{_ARABIC_NUM_ATOM}){{1,3}}\s*\)"
+    rf"|\(\s*{_ARABIC_NUM_ATOM}(?:\s*،\s*{_ARABIC_NUM_ATOM}){{2,3}}\s*\)"
+    rf"|\(\s*{_ARABIC_STRICT_NUM_ATOM}\s*،\s*{_ARABIC_STRICT_NUM_ATOM}\s*\)"
+)
 BASE_LETTER_A_PREFIX_RE = re.compile(r"^\s*\([Aa]\)")
 FREE_SPACE_OR_ORBIT_BASE_RE = re.compile(r"\bfree\s+(?:orbit|storage|disk|space)\b", re.IGNORECASE)
 HEADROOM_BASE_RE = re.compile(r"\bheadroom\b", re.IGNORECASE)
@@ -827,12 +846,25 @@ def is_range_enclosed_in_lri_pdi(text: str, start: int, end: int) -> bool:
     return open_at_start and depth == 0
 
 
+def has_balanced_lri_pdi(text: str) -> bool:
+    """Return True iff every U+2066 (LRI) has a matching U+2069 (PDI) and depth never drops below zero."""
+    depth = 0
+    for ch in text:
+        if ch == "\u2066":
+            depth += 1
+        elif ch == "\u2069":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
 def find_arabic_rtl_bidi_violations(
     file_name: str,
     localized_strings: dict[str, str],
     localized_plurals: dict[str, dict[str, str]],
 ) -> list[LocalizationViolation]:
-    """Detect unflipped LTR arrows and unisolated L$/signed tokens in values-ar catalogs."""
+    """Detect unflipped LTR arrows, unbalanced LRI/PDI, and unisolated LTR numeric/command tokens in values-ar catalogs."""
     violations: list[LocalizationViolation] = []
 
     def inspect(resource_label: str, text: str) -> None:
@@ -843,6 +875,14 @@ def find_arabic_rtl_bidi_violations(
                     category="unflipped_rtl_arrow",
                     location=location,
                     detail=f'unflipped LTR arrow in Arabic string ("{text}")',
+                )
+            )
+        if not has_balanced_lri_pdi(text):
+            violations.append(
+                LocalizationViolation(
+                    category="unbalanced_rtl_bidi_isolate",
+                    location=location,
+                    detail=f'unbalanced LRI/PDI BiDi isolate in Arabic string ("{text}")',
                 )
             )
         for match in ARABIC_CURRENCY_TOKEN_RE.finditer(text):
@@ -870,6 +910,51 @@ def find_arabic_rtl_bidi_violations(
                         category="unisolated_rtl_signed_number",
                         location=location,
                         detail=f'unisolated LTR signed token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_SPACED_SLASH_RATIO_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_ratio",
+                        location=location,
+                        detail=f'unisolated LTR ratio token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_MULTIPLICATION_DIMENSION_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_dimension",
+                        location=location,
+                        detail=f'unisolated LTR dimension token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_NUMERIC_RANGE_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_range",
+                        location=location,
+                        detail=f'unisolated LTR range token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_SLASH_COMMAND_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_slash_command",
+                        location=location,
+                        detail=f'unisolated LTR slash command token "{match.group(0)}" ("{text}")',
+                    )
+                )
+        for match in ARABIC_COORDINATE_TUPLE_RE.finditer(text):
+            if not is_range_enclosed_in_lri_pdi(text, match.start(), match.end()):
+                violations.append(
+                    LocalizationViolation(
+                        category="unisolated_rtl_coordinate_tuple",
+                        location=location,
+                        detail=f'unisolated LTR coordinate tuple "{match.group(0)}" ("{text}")',
                     )
                 )
 

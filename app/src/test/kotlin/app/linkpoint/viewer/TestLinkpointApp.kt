@@ -9,6 +9,7 @@ import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
+import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.ui.BuildStudioRecentSwatchSession
@@ -43,6 +44,8 @@ class TestLinkpointApp : LinkpointApp() {
         largeMemoryClassMb = 512,
         maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
     )
+
+    override fun freeSpaceProviderOverride(): ((File) -> Long) = { 16L * DeviceTierThresholds.BYTES_PER_GIB }
 
     @Volatile
     var simulateNoExternalCacheDir: Boolean = false
@@ -91,6 +94,7 @@ class TestLinkpointApp : LinkpointApp() {
         runBestEffortTeardown { AppLocaleController.clearPendingConfigRefreshForTest() }
         runBestEffortTeardown { McpRuntime.resetForTesting() }
         runBestEffortTeardown { EventReminderStore.clearAllForTesting(this) }
+        runBestEffortTeardown { ScheduledGroupNoticeCoordinator.resetForTesting() }
         runBestEffortTeardown { SessionPresenceStore.resetForTesting() }
         runBestEffortTeardown { WebViewLocaleGuard.resetForTest() }
         runBestEffortTeardown { BuildStudioRecentSwatchSession.clear() }

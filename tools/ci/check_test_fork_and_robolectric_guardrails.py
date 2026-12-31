@@ -12,15 +12,15 @@ Enforces across all Gradle modules in the repository:
      keeping a 512m Metaspace cap and Robolectric Android modules keeping a
      1024m Metaspace cap.
   3. Every Robolectric Android and Wear module (`:app`, `:wear`,
-     `linkpoint.android-library-robolectric`, `linkpoint.android-compose-library`,
+     `linkpoint.android-library-robolectric`,
      or raw Android modules with `src/test`) declares
      `src/test/resources/robolectric.properties` with standardized `sdk=35`,
      canonical default `qualifiers`, and a non-empty `application=` teardown
      class backed by a Kotlin source file under `src/test/kotlin` (with `:app`
      pinned to `app.linkpoint.viewer.TestLinkpointApp`).
-  4. Pure-JVM Android library modules (`linkpoint.android-library` without
-     `linkpoint.android-library-robolectric` or
-     `linkpoint.android-compose-library`) declare zero `libs.robolectric`
+  4. Pure-JVM Android library modules (`linkpoint.android-library` or
+     `linkpoint.android-compose-library` without
+     `linkpoint.android-library-robolectric`) declare zero `libs.robolectric`
      dependencies and zero `@RunWith` annotations in `src/test/kotlin`.
   5. Kotlin unit tests across all Robolectric Android modules obey canonical
      `@Config` qualifier allowlists and reject empty or redundant default
@@ -466,11 +466,20 @@ def check_android_compose_library_plugin(repo_root: Path) -> list[str]:
         return [f"missing required convention plugin '{ANDROID_COMPOSE_LIBRARY_PLUGIN_REL}'."]
 
     stripped = strip_kotlin_comments(plugin_path.read_text(encoding="utf-8"))
-    if '"linkpoint.android-library-robolectric"' not in stripped:
-        return [
-            f"{ANDROID_COMPOSE_LIBRARY_PLUGIN_REL}: must apply linkpoint.android-library-robolectric."
-        ]
-    return []
+    errors: list[str] = []
+    if '"linkpoint.android-library"' not in stripped:
+        errors.append(
+            f"{ANDROID_COMPOSE_LIBRARY_PLUGIN_REL}: must apply linkpoint.android-library."
+        )
+    if '"linkpoint.android-library-robolectric"' in stripped:
+        errors.append(
+            f"{ANDROID_COMPOSE_LIBRARY_PLUGIN_REL}: must not apply linkpoint.android-library-robolectric unconditionally."
+        )
+    if '"linkpoint.robolectric-test-limiter"' in stripped:
+        errors.append(
+            f"{ANDROID_COMPOSE_LIBRARY_PLUGIN_REL}: must not apply linkpoint.robolectric-test-limiter unconditionally."
+        )
+    return errors
 
 
 def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
@@ -508,22 +517,19 @@ def check_repository(repo_root: Path) -> tuple[list[str], dict[str, int]]:
         )
         is_pure_jvm_android_library = (
             is_android
-            and uses_base_lib_convention
+            and (uses_base_lib_convention or uses_compose_lib_convention)
             and not uses_robolectric_lib_convention
-            and not uses_compose_lib_convention
         )
 
         stats["modules_checked"] += 1
         if uses_any_lib_convention:
-            if uses_base_lib_convention and not android_library_plugin_checked:
+            if (uses_base_lib_convention or uses_compose_lib_convention) and not android_library_plugin_checked:
                 android_library_plugin_checked = True
                 errors.extend(check_android_library_plugin(repo_root))
             if uses_compose_lib_convention and not android_compose_library_plugin_checked:
                 android_compose_library_plugin_checked = True
                 errors.extend(check_android_compose_library_plugin(repo_root))
-            if (
-                uses_robolectric_lib_convention or uses_compose_lib_convention
-            ) and not android_library_robolectric_plugin_checked:
+            if uses_robolectric_lib_convention and not android_library_robolectric_plugin_checked:
                 android_library_robolectric_plugin_checked = True
                 errors.extend(check_android_library_robolectric_plugin(repo_root))
         else:

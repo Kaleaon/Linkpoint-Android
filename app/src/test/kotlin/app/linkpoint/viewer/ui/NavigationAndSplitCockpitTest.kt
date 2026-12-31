@@ -6,19 +6,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class NavigationAndSplitCockpitTest {
 
-    private fun uiSource(fileName: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $fileName in ${candidates.map { it.absolutePath }}")
-        return file.readText()
-    }
+    private fun uiSource(fileName: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$fileName")
 
     @Test
     fun navDestination_hasCanonicalTwelveItemsAndSixCompactItems() {
@@ -389,6 +380,8 @@ class NavigationAndSplitCockpitTest {
         )
         listOf(
             "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
             "CompactDockShell.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",

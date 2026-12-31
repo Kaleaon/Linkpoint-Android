@@ -282,6 +282,9 @@ fun OutfitsStartersSubView(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(host, gridViewMode) {
+        host.subViews.setOutfitsGridMode("starters", gridViewMode)
+    }
     val contentWidthPolicy = if (gridViewMode) {
         PanelContentWidthPolicy.WIDE_GRID
     } else {

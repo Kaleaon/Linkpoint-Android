@@ -53,6 +53,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -381,8 +382,8 @@ fun InspectAvatarAttachmentsSheet(
 
     val context = LocalContext.current
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-    val unnamedLabel = stringResource(ViewerResourceBridge.stringResByName("world_unnamed_object", "Unnamed object"))
-    val hiddenResidentLabel = stringResource(ViewerResourceBridge.stringResByName("world_nearby_resident", "Nearby resident"))
+    val unnamedLabel = stringResource(ViewerResourceBridge.stringResByName("world_unnamed_object"))
+    val hiddenResidentLabel = stringResource(ViewerResourceBridge.stringResByName("world_nearby_resident"))
 
     val baseAttachments = remember(target.avatarLocalId, avatarComplexity, session.scene) {
         onResolveAttachmentRoots?.invoke()
@@ -479,7 +480,8 @@ fun InspectAvatarAttachmentsSheet(
     }
 
     // Expand the top item by default when first populated.
-    LaunchedEffect(displayedItems.firstOrNull()?.localId) {
+    val firstDisplayedLocalId = displayedItems.firstOrNull()?.localId
+    LaunchedEffect(firstDisplayedLocalId) {
         if (expandedLocalId == null && displayedItems.isNotEmpty()) {
             expandedLocalId = displayedItems.first().localId
         }
@@ -638,9 +640,9 @@ fun InspectAvatarAttachmentsSheet(
         val fullId = item.fullId
         if (fullId != null) {
             ConfirmDestructiveDialog(
-                title = stringResource(ViewerResourceBridge.stringResByName("world_confirm_derender_perm_title", "Permanently Derender?")),
-                message = stringResource(ViewerResourceBridge.stringResByName("world_confirm_derender_perm_message", "Permanently hides \\\"%1\$s\\\" from your 3D view and adds it to your local Asset Blacklist until you remove it."), item.displayName),
-                confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_confirm_derender_perm_action", "Derender (Perm)")),
+                title = stringResource(ViewerResourceBridge.stringResByName("world_confirm_derender_perm_title")),
+                message = stringResource(ViewerResourceBridge.stringResByName("world_confirm_derender_perm_message"), item.displayName),
+                confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_confirm_derender_perm_action")),
                 onConfirm = {
                     pendingBlacklistItem = null
                     val _ = host.derenderPermanent(fullId, item.displayName, AssetBlacklistType.OBJECT)
@@ -684,11 +686,12 @@ fun InspectAvatarAttachmentsSheetContent(
         lpColors = lp,
         severity = severity,
         containerSurface = cs.surfaceContainerLow,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
     )
     val severityLabel = when (severity) {
-        AvatarComplexitySeverity.OVER_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_over_limit", "Over limit"))
-        AvatarComplexitySeverity.JELLYDOLL -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_jellydoll_active", "JellyDoll"))
-        AvatarComplexitySeverity.NEAR_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_near_limit", "Near limit"))
+        AvatarComplexitySeverity.OVER_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_over_limit"))
+        AvatarComplexitySeverity.JELLYDOLL -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_jellydoll_active"))
+        AvatarComplexitySeverity.NEAR_LIMIT -> stringResource(ViewerResourceBridge.stringResByName("world_action_arc_triage_near_limit"))
         AvatarComplexitySeverity.LOW -> null
     }
 
@@ -919,7 +922,7 @@ fun InspectAvatarAttachmentsSheetContent(
                             if (hasAnyAttachments) {
                                 FeatureInventoryR.string.world_inspect_attachments_no_matches
                             } else {
-                                ViewerResourceBridge.stringResByName("world_avatar_health_complexity_empty", "No worn body attachments detected.")
+                                ViewerResourceBridge.stringResByName("world_avatar_health_complexity_empty")
                             },
                         ),
                         actionLabel = if (isFiltered) {
@@ -1160,7 +1163,7 @@ private fun InspectedAttachmentCard(
                                 .testTag("inspect_attachment_local_mesh_${item.localId}"),
                         ) {
                             Text(
-                                text = stringResource(ViewerResourceBridge.stringResByName("world_local_mesh_open_action", "Local Mesh (L\$0)")),
+                                text = stringResource(ViewerResourceBridge.stringResByName("world_local_mesh_open_action")),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )

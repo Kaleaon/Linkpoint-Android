@@ -154,6 +154,11 @@ var Prefs.notifyEventReminders: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, v) }
 
+/** Post offline reminder notifications for scheduled group notices when not connected. */
+var Prefs.notifyScheduledGroupNotices: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_SCHEDULED_GROUP_NOTICES, true)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_SCHEDULED_GROUP_NOTICES, v) }
+
 /** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
 var Prefs.radarAlertChatRange: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, true)

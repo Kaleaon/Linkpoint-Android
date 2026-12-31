@@ -14,7 +14,7 @@
 # Format: <repo-relative-path> <max_branch_swaps>
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt 1
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 1
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 1
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 1
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt 1

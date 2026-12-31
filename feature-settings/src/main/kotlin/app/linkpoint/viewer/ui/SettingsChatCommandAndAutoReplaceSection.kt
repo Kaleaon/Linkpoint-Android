@@ -14,9 +14,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
@@ -25,6 +30,7 @@ fun SettingsChatCommandAndAutoReplaceSection(
     buttonShape: androidx.compose.ui.graphics.Shape,
 ) {
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
+    val rezPlatformSizeMeters by host.rezPlatformSizeMeters.collectAsStateWithLifecycle()
     val chatAllowMuPose by host.chatAllowMuPose.collectAsStateWithLifecycle()
     val chatAutoCloseOoc by host.chatAutoCloseOoc.collectAsStateWithLifecycle()
     val chatAutoSplitLongMessages by host.chatAutoSplitLongMessages.collectAsStateWithLifecycle()
@@ -45,6 +51,20 @@ fun SettingsChatCommandAndAutoReplaceSection(
         checked = chatBarCommandLineEnabled,
         onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
         modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
+    )
+    ThemedLabeledSlider(
+        label = viewerStringResource("settings_chat_rez_platform_size_title", "Default platform size"),
+        summary = viewerStringResource("settings_chat_rez_platform_size_summary", "Default width in meters used by /rezplat and Build Studio"),
+        value = rezPlatformSizeMeters,
+        onValueChange = { meters ->
+            host.setRezPlatformSizeMeters(meters.roundToInt().toFloat())
+        },
+        valueRange = Prefs.MIN_REZ_PLATFORM_SIZE_METERS..Prefs.MAX_REZ_PLATFORM_SIZE_METERS,
+        steps = (Prefs.MAX_REZ_PLATFORM_SIZE_METERS - Prefs.MIN_REZ_PLATFORM_SIZE_METERS).toInt() - 1,
+        unit = SliderValueUnit.METERS,
+        valueFormatter = { meters -> "${meters.roundToInt()} m" },
+        modifier = Modifier.testTag("settings_chat_rez_platform_size_row"),
+        sliderModifier = Modifier.testTag("settings_chat_rez_platform_size_slider"),
     )
     ThemedSwitchRow(
         title = stringResource(FeatureSettingsR.string.settings_chat_allow_mu_pose_title),
@@ -113,7 +133,10 @@ fun SettingsChatCommandAndAutoReplaceSection(
         variant = ThemedButtonVariant.TONAL,
     ) {
         Text(
-            stringResource(FeatureSettingsR.string.settings_manage_auto_replace_lists_button, chatAutoReplaceLists.size),
+            stringResource(
+                FeatureSettingsR.string.settings_manage_auto_replace_lists_button,
+                chatAutoReplaceLists.size,
+            ),
         )
     }
     if (showAutoReplaceManager) {

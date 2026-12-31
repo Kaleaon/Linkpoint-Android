@@ -29,7 +29,7 @@ class FontScaleAdaptiveShellTest {
         return File(".")
     }
 
-    private fun uiFile(relativePath: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$relativePath").readText()
+    private fun uiFile(relativePath: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$relativePath", repoRoot())
 
     private fun uiPackageSource(): String = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
@@ -468,7 +468,11 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allCompactShellBars_adoptAdaptiveCompactNavBarAndM3ExpressiveSwitches() {
-        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootNav = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiPackageSource()
@@ -568,7 +572,11 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allShellRails_useAdaptiveWidthAndAllowTwoLineWrapping() {
-        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootNav = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcars = uiFile("RootLcarsShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
@@ -1077,7 +1085,11 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
-        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootNav = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val design = uiPackageSource()

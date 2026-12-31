@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 
 class InventoryHygieneScannerTest {
@@ -505,5 +506,33 @@ class InventoryHygieneScannerTest {
         val unprotectedDemoItemEntry = demoById.getValue(unprotectedDemoItem.id)
         assertFalse(unprotectedDemoItemEntry.isProtected)
         assertFalse(unprotectedDemoItemEntry.isLockedFromTrash)
+    }
+
+    @Test
+    fun emptyFolderSortingUsesLocaleCollationForAccentedNames() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            val folders = baseFolders()
+            val zebraId = UUID.randomUUID()
+            val birneId = UUID.randomUUID()
+            val aepfelId = UUID.randomUUID()
+            folders[zebraId] = InventoryFolder(zebraId, objectsId, "Zebra", typeDefault = -1, version = 1)
+            folders[birneId] = InventoryFolder(birneId, objectsId, "Birne", typeDefault = -1, version = 1)
+            folders[aepfelId] = InventoryFolder(aepfelId, objectsId, "Äpfel", typeDefault = -1, version = 1)
+
+            val state = InventoryState(
+                rootId = rootId,
+                libraryRootId = libraryRootId,
+                folders = folders,
+                items = emptyMap(),
+                loaded = folders.keys.toSet(),
+            )
+            val report = InventoryHygieneScanner.scan(state = state, isCrawlComplete = true)
+            val names = report.emptyFolders.map { it.folder.name }
+            assertEquals(listOf("Äpfel", "Birne", "Zebra"), names)
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }

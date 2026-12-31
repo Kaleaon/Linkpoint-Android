@@ -1,16 +1,22 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookCodec
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -41,8 +47,19 @@ enum class UnifiedPresetSkipReason {
     CAMERA_RIG_UNAVAILABLE,
     POSTFX_BATTERY_SAVER,
     POSTFX_THERMAL_THROTTLING,
+    POSTFX_THERMAL_PRE_THROTTLE,
+    POSTFX_CONSTRAINED_TIER,
     POSTFX_GLES2_UNSUPPORTED,
     DOMAIN_NOT_IN_PRESET,
+}
+
+/** Reason a requested [UnifiedPresetDomain] was clamped to safe limits while applying a [UnifiedVisualPreset]. */
+enum class UnifiedPresetClampReason {
+    BATTERY_SAVER,
+    THERMAL_THROTTLING,
+    THERMAL_PRE_THROTTLE,
+    CONSTRAINED_TIER,
+    GLES_UNSUPPORTED,
 }
 
 /** Structured outcome of applying a [UnifiedVisualPreset] (full or selective). */
@@ -51,7 +68,124 @@ data class UnifiedPresetApplyResult(
     val presetName: String,
     val appliedDomains: Set<UnifiedPresetDomain>,
     val skippedDomains: Map<UnifiedPresetDomain, UnifiedPresetSkipReason> = emptyMap(),
+    val clampedDomains: Map<UnifiedPresetDomain, UnifiedPresetClampReason> = emptyMap(),
+) {
+    /** True when at least one requested domain was skipped or clamped and should surface an inline notice. */
+    val hasNotices: Boolean
+        get() = skippedDomains.isNotEmpty() || clampedDomains.isNotEmpty()
+}
+
+/** Result of clamping a [UnifiedQualitySnapshot] against device tier, power, thermal, and backend policy. */
+data class EffectiveUnifiedQualityPolicy(
+    val quality: UnifiedQualitySnapshot,
+    val clampReason: UnifiedPresetClampReason? = null,
 )
+
+/**
+ * Pure quality-clamping policy function for [UnifiedPresetDomain.QUALITY].
+ *
+ * Keeps all eight quality fields unchanged when [deviceTier] is not [DeviceTier.CONSTRAINED],
+ * [effectiveBatterySaver] is false, [thermalTier] is [ThermalHeadroomTier.NORMAL], and the
+ * active backend supports Filament quality features. Otherwise clamps all eight fields to align
+ * with [RenderTierPolicy.forTier] and `GraphicsControlCapabilities`, returning a non-null
+ * [EffectiveUnifiedQualityPolicy.clampReason] whenever any field was reduced or disabled.
+ */
+fun resolveEffectiveUnifiedQuality(
+    requested: UnifiedQualitySnapshot,
+    deviceTier: DeviceTier,
+    effectiveBatterySaver: Boolean,
+    thermalTier: ThermalHeadroomTier,
+    renderBackendStatus: RenderBackendStatus,
+): EffectiveUnifiedQualityPolicy {
+    val clean = requested.sanitized()
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val isConstrainedTier = tierPolicy.tier == DeviceTier.CONSTRAINED
+    val isThermalPressured = thermalTier != ThermalHeadroomTier.NORMAL
+    val isFilament = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT
+    val isGlesActive = !isFilament
+    val isGles2Only = isGlesActive && renderBackendStatus.detectedGlesMajor in 1..2
+
+    if (!isConstrainedTier && !effectiveBatterySaver && !isThermalPressured && isFilament) {
+        return EffectiveUnifiedQualityPolicy(quality = clean, clampReason = null)
+    }
+
+    val sunMoonDisabledByPolicy = effectiveBatterySaver ||
+        isThermalPressured ||
+        (isGlesActive && isConstrainedTier)
+    val sunMoonShadowEnabled = !isGles2Only && !sunMoonDisabledByPolicy
+    val projectorsShadowEnabled = !isGles2Only &&
+        !effectiveBatterySaver &&
+        !isThermalPressured &&
+        !isConstrainedTier
+    val clampedShadowDetail = when {
+        !sunMoonShadowEnabled -> 0
+        !projectorsShadowEnabled && clean.shadowDetail >= 2 -> 1
+        else -> clean.shadowDetail
+    }
+
+    val isBudgetGuarded = isConstrainedTier || effectiveBatterySaver || isThermalPressured
+    val constrainedDefaults = DeviceTierDefaults.CONSTRAINED
+    val clampedShadowResolutionScale = if (isBudgetGuarded || isGles2Only) {
+        minOf(clean.shadowResolutionScale, constrainedDefaults.shadowResolutionScale)
+    } else {
+        clean.shadowResolutionScale
+    }
+    val clampedLodFactor = if (isBudgetGuarded) {
+        minOf(clean.lodFactor, constrainedDefaults.lodFactor)
+    } else {
+        clean.lodFactor
+    }
+
+    val postProcessingQualityEnabled = !isGles2Only
+    val heavyPostAndAaEnabled = postProcessingQualityEnabled &&
+        !effectiveBatterySaver &&
+        !isThermalPressured &&
+        tierPolicy.allowHeavyPostAndAa
+    val clampedAntiAliasingMode = when {
+        !isFilament -> AntiAliasingMode.NONE
+
+        !heavyPostAndAaEnabled &&
+            (clean.antiAliasingMode == AntiAliasingMode.TAA || clean.antiAliasingMode == AntiAliasingMode.MSAA_4X) ->
+            AntiAliasingMode.NONE
+
+        else -> clean.antiAliasingMode
+    }
+
+    val clampedSsaoQuality = if (heavyPostAndAaEnabled) clean.ssaoQuality else SsaoQuality.OFF
+    val clampedDynamicSkyIbl = if (isBudgetGuarded || !isFilament) false else clean.dynamicSkyIbl
+    val clampedSsrEnabled = heavyPostAndAaEnabled && clampedDynamicSkyIbl && clean.ssrEnabled
+
+    val optionalPostFxEnabled = !effectiveBatterySaver && !isThermalPressured && !tierPolicy.capOptionalPostFx
+    val clampedGlowOn = optionalPostFxEnabled && clean.glowOn
+
+    val clamped = UnifiedQualitySnapshot(
+        shadowDetail = clampedShadowDetail,
+        shadowResolutionScale = clampedShadowResolutionScale,
+        lodFactor = clampedLodFactor,
+        antiAliasingMode = clampedAntiAliasingMode,
+        ssaoQuality = clampedSsaoQuality,
+        ssrEnabled = clampedSsrEnabled,
+        glowOn = clampedGlowOn,
+        dynamicSkyIbl = clampedDynamicSkyIbl,
+    ).sanitized()
+
+    val reason = if (clamped != clean) {
+        when {
+            effectiveBatterySaver -> UnifiedPresetClampReason.BATTERY_SAVER
+            thermalTier == ThermalHeadroomTier.THROTTLED -> UnifiedPresetClampReason.THERMAL_THROTTLING
+            thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> UnifiedPresetClampReason.THERMAL_PRE_THROTTLE
+            isConstrainedTier -> UnifiedPresetClampReason.CONSTRAINED_TIER
+            else -> UnifiedPresetClampReason.GLES_UNSUPPORTED
+        }
+    } else {
+        null
+    }
+
+    return EffectiveUnifiedQualityPolicy(
+        quality = clamped,
+        clampReason = reason,
+    )
+}
 
 /** Immutable snapshot of EEP sky preset, sun orientation, optional inventory asset, and weather. */
 data class UnifiedSkySnapshot(

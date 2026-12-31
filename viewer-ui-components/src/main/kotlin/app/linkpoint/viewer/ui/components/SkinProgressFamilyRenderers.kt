@@ -336,6 +336,7 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
         highContrast = highContrast,
         glassEnabled = false,
     )
+    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
     val strokeCap = resolveThemedCircularProgressStrokeCap(look)
 
     Box(
@@ -361,6 +362,13 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
             val arcSize = Size(arcDiameter, arcDiameter)
             val stepDegrees = 360f / segmentCount
             val sweepDegrees = stepDegrees * 0.56f
+            val arcStyle = resolveSegmentedPillsCircularArcStyle(
+                colors = colors,
+                strokePx = strokePx,
+                borderWidthPx = borderWidth.toPx(),
+                ringRadius = ringRadius,
+                strokeCap = strokeCap,
+            )
             val filledCount = clampedProgress?.let { value ->
                 if (value <= 0f) 0 else (segmentCount * value).roundToInt().coerceIn(1, segmentCount)
             }
@@ -373,15 +381,43 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
                 } else {
                     (i - activeStep).mod(segmentCount) < 3
                 }
-                drawArc(
-                    color = if (isActive) colors.activeFill else colors.trackBorder,
-                    startAngle = -90f + i * stepDegrees,
-                    sweepAngle = sweepDegrees,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = strokeCap),
-                )
+                val startAngle = -90f + i * stepDegrees
+                if (isActive) {
+                    drawArc(
+                        color = arcStyle.activeArcFill,
+                        startAngle = startAngle,
+                        sweepAngle = sweepDegrees,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = strokeCap),
+                    )
+                } else {
+                    if (arcStyle.outlineStrokePx > 0f) {
+                        drawArc(
+                            color = arcStyle.inactiveArcOutline,
+                            startAngle = startAngle,
+                            sweepAngle = sweepDegrees,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = strokeCap),
+                        )
+                    }
+                    val innerStartAngle = startAngle + arcStyle.innerFillAngleInsetDegrees
+                    val innerSweepAngle = (sweepDegrees - 2f * arcStyle.innerFillAngleInsetDegrees).coerceAtLeast(0f)
+                    if (arcStyle.innerFillStrokePx > 0f && innerSweepAngle > 0f) {
+                        drawArc(
+                            color = arcStyle.inactiveArcFill,
+                            startAngle = innerStartAngle,
+                            sweepAngle = innerSweepAngle,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = arcStyle.innerFillStrokePx, cap = strokeCap),
+                        )
+                    }
+                }
             }
         }
     }

@@ -2043,7 +2043,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_command_input_cd">LSL channel command input</string>
     <string name="world_script_debug_command_placeholder">Command on ch %1$d…</string>
     <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
-    <string name="world_script_debug_copy_line_cd">Copy error line</string>
     <string name="world_script_debug_empty_body">LSL runtime errors and DEBUG_CHANNEL warnings appear here instead of local chat.</string>
     <string name="world_script_debug_empty_filtered_body">No messages match the selected filter.</string>
     <string name="world_script_debug_empty_title">No script errors</string>

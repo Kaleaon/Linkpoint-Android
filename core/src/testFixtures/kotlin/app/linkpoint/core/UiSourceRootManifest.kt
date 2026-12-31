@@ -110,6 +110,36 @@ object UiSourceRootManifest {
     }
 
     /**
+     * Resolve `<viewerRoot>/<subpackage>` directories across all manifest viewer roots,
+     * returning existing directories deduplicated in deterministic manifest order.
+     */
+    fun resolveViewerSubpackageDirs(
+        subpackage: String,
+        repoRoot: File = resolveRepoRoot(),
+    ): List<File> {
+        val normalized = subpackage.trim().replace('\\', '/').trim('/')
+        check(normalized.isNotEmpty()) { "subpackage must not be blank" }
+        val seen = LinkedHashSet<String>()
+        val dirs = mutableListOf<File>()
+        for (viewerRoot in resolveViewerRoots(repoRoot)) {
+            val candidate = File(viewerRoot, normalized)
+            if (candidate.isDirectory && seen.add(candidate.canonicalPath)) {
+                dirs += candidate
+            }
+        }
+        return dirs
+    }
+
+    /** Resolve all existing `app/linkpoint/viewer/data` directories across manifest modules. */
+    fun resolveViewerDataDirs(repoRoot: File = resolveRepoRoot()): List<File> = resolveViewerSubpackageDirs("data", repoRoot)
+
+    /** Resolve all existing `app/linkpoint/viewer/voice` directories across manifest modules. */
+    fun resolveViewerVoiceDirs(repoRoot: File = resolveRepoRoot()): List<File> = resolveViewerSubpackageDirs("voice", repoRoot)
+
+    /** Resolve all existing `app/linkpoint/viewer/audio` directories across manifest modules. */
+    fun resolveViewerAudioDirs(repoRoot: File = resolveRepoRoot()): List<File> = resolveViewerSubpackageDirs("audio", repoRoot)
+
+    /**
      * List all `.kt` files across [roots] as `(relativePath, file)` pairs sorted deterministically
      * by root order and relative path.
      */
@@ -161,6 +191,15 @@ object UiSourceRootManifest {
         }
         return result
     }
+
+    /** List all `.kt` files across manifest `ui_kotlin_source_roots` keyed by repo-relative path. */
+    fun listRepoRelativeUiKotlinFiles(repoRoot: File = resolveRepoRoot()): List<Pair<String, File>> = listRepoRelativeKotlinFiles(repoRoot, resolveUiDirs(repoRoot))
+
+    /** List all `.kt` files across manifest viewer roots keyed by repo-relative path. */
+    fun listRepoRelativeViewerKotlinFiles(repoRoot: File = resolveRepoRoot()): List<Pair<String, File>> = listRepoRelativeKotlinFiles(repoRoot, resolveViewerRoots(repoRoot))
+
+    /** List all `.kt` files across manifest parent `src/main/kotlin` roots keyed by repo-relative path. */
+    fun listRepoRelativeMainKotlinFiles(repoRoot: File = resolveRepoRoot()): List<Pair<String, File>> = listRepoRelativeKotlinFiles(repoRoot, resolveMainKotlinRoots(repoRoot))
 
     /** Find [relativePath] under any directory in [roots], or return `null` if absent. */
     fun findFileInRoots(relativePath: String, roots: List<File>): File? = roots.firstNotNullOfOrNull { root ->

@@ -32,6 +32,7 @@ import app.linkpoint.viewer.data.saveMediaFilterRules
 import app.linkpoint.viewer.data.saveProtectedFolderIds
 import app.linkpoint.viewer.data.saveVipFriendIds
 import app.linkpoint.viewer.data.upsertSavedAccount
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -404,6 +405,12 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
         host.hopItineraryStore.save(bobAgniScope, HopItinerarySnapshot(itineraries = listOf(bobTour)))
         host.hopItineraryStore.save(aliceAditiScope, HopItinerarySnapshot(itineraries = listOf(aditiTour)))
         host.hopItineraryController.bindAccount(aliceAgniScope)
+        host.hopItineraryController.ensureHydrated()
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.hopItineraryController.state.first { it.itineraries.size == 1 }
+            }
+        }
         assertEquals(1, host.hopItineraryController.state.value.itineraries.size)
 
         host.removeSavedAccount(aliceAgni)

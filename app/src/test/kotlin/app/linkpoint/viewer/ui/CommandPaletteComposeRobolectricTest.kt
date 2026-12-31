@@ -56,7 +56,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.CommandPaletteCategory
 import app.linkpoint.core.mcp.CommandPaletteRegistry
-import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPendingApproval
@@ -301,7 +300,7 @@ class CommandPaletteComposeRobolectricTest {
     @Test
     fun emergencyKillSwitchDisablesRunButtonsAndShowsBanner() {
         val policy = McpPolicyController()
-        policy.triggerKillSwitch("Test") {}
+        policy.triggerKillSwitch(app.linkpoint.core.mcp.McpKillSwitchSource.USER) {}
 
         composeRule.setContent {
             val perms by policy.permissions.collectAsStateWithLifecycle()

@@ -30,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -1200,6 +1201,37 @@ class ShoppingWishlistControllerTest {
             val _ = clearGridCount.incrementAndGet()
             val _ = ioThreads.add(Thread.currentThread().name)
             super.clearGrid(gridCacheKey)
+        }
+    }
+
+    @Test
+    fun `listAllDemoFolders sorts accented names with LocaleCollation`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            val (wishlistController, _) = createControllers()
+            val rootId = UUID.randomUUID()
+            val libRootId = UUID.randomUUID()
+            val objectsId = UUID.randomUUID()
+            val zId = UUID.randomUUID()
+            val bId = UUID.randomUUID()
+            val aId = UUID.randomUUID()
+            val state = InventoryState(
+                rootId = rootId,
+                libraryRootId = libRootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                    libRootId to InventoryFolder(libRootId, null, "Library", typeDefault = 8, version = 1),
+                    objectsId to InventoryFolder(objectsId, rootId, "Objects", typeDefault = 6, version = 1),
+                    zId to InventoryFolder(zId, objectsId, "Zylinder DEMO", typeDefault = -1, version = 1),
+                    bId to InventoryFolder(bId, objectsId, "Bein DEMO", typeDefault = -1, version = 1),
+                    aId to InventoryFolder(aId, objectsId, "Ärmel DEMO", typeDefault = -1, version = 1),
+                ),
+            )
+            val names = wishlistController.listAllDemoFolders(state).map { it.name }
+            assertEquals(listOf("Ärmel DEMO", "Bein DEMO", "Zylinder DEMO"), names)
+        } finally {
+            Locale.setDefault(previous)
         }
     }
 }

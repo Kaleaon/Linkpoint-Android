@@ -16,60 +16,12 @@ internal object AppViewerUiNamedResources {
     fun resolveStringRes(name: String): Int {
         val c0 = resolveStringResChunk0(name)
         if (c0 != 0) return c0
-        val c1 = resolveStringResChunk1(name)
-        if (c1 != 0) return c1
-        val c2 = resolveStringResChunk2(name)
-        if (c2 != 0) return c2
-        val c3 = resolveStringResChunk3(name)
-        if (c3 != 0) return c3
-        val c4 = resolveStringResChunk4(name)
-        if (c4 != 0) return c4
-        val c5 = resolveStringResChunk5(name)
-        if (c5 != 0) return c5
-        val c6 = resolveStringResChunk6(name)
-        if (c6 != 0) return c6
         val c7 = resolveStringResChunk7(name)
         if (c7 != 0) return c7
-        val c8 = resolveStringResChunk8(name)
-        if (c8 != 0) return c8
-        val c9 = resolveStringResChunk9(name)
-        if (c9 != 0) return c9
-        val c10 = resolveStringResChunk10(name)
-        if (c10 != 0) return c10
-        val c11 = resolveStringResChunk11(name)
-        if (c11 != 0) return c11
-        val c12 = resolveStringResChunk12(name)
-        if (c12 != 0) return c12
-        val c13 = resolveStringResChunk13(name)
-        if (c13 != 0) return c13
         val c14 = resolveStringResChunk14(name)
         if (c14 != 0) return c14
-        val c15 = resolveStringResChunk15(name)
-        if (c15 != 0) return c15
-        val c16 = resolveStringResChunk16(name)
-        if (c16 != 0) return c16
-        val c17 = resolveStringResChunk17(name)
-        if (c17 != 0) return c17
-        val c18 = resolveStringResChunk18(name)
-        if (c18 != 0) return c18
-        val c19 = resolveStringResChunk19(name)
-        if (c19 != 0) return c19
-        val c20 = resolveStringResChunk20(name)
-        if (c20 != 0) return c20
         val c21 = resolveStringResChunk21(name)
         if (c21 != 0) return c21
-        val c22 = resolveStringResChunk22(name)
-        if (c22 != 0) return c22
-        val c23 = resolveStringResChunk23(name)
-        if (c23 != 0) return c23
-        val c24 = resolveStringResChunk24(name)
-        if (c24 != 0) return c24
-        val c25 = resolveStringResChunk25(name)
-        if (c25 != 0) return c25
-        val c26 = resolveStringResChunk26(name)
-        if (c26 != 0) return c26
-        val c27 = resolveStringResChunk27(name)
-        if (c27 != 0) return c27
         val c28 = resolveStringResChunk28(name)
         if (c28 != 0) return c28
         val c29 = resolveStringResChunk29(name)
@@ -95,6 +47,8 @@ internal object AppViewerUiNamedResources {
 
     @PluralsRes
     fun resolvePluralRes(name: String): Int = when (name) {
+        "automation_banner_trigger_crowd_count_high" -> R.plurals.automation_banner_trigger_crowd_count_high
+        "automation_banner_trigger_crowd_count_low" -> R.plurals.automation_banner_trigger_crowd_count_low
         "avatar_render_settings_clear_all_message" -> R.plurals.avatar_render_settings_clear_all_message
         "avatar_render_settings_footer_count" -> R.plurals.avatar_render_settings_footer_count
         "avatar_render_settings_updated_days_ago" -> R.plurals.avatar_render_settings_updated_days_ago
@@ -193,6 +147,7 @@ internal object AppViewerUiNamedResources {
         "world_build_array_status_undone" -> R.plurals.world_build_array_status_undone
         "world_build_rez_studio_plan_blocker_in_place_update_approval" -> R.plurals.world_build_rez_studio_plan_blocker_in_place_update_approval
         "world_build_rez_studio_plan_blocker_upload_fee_quote" -> R.plurals.world_build_rez_studio_plan_blocker_upload_fee_quote
+        "world_build_rez_studio_plan_cancelled_resumable_summary" -> R.plurals.world_build_rez_studio_plan_cancelled_resumable_summary
         "world_build_rez_studio_plan_cancelled_summary" -> R.plurals.world_build_rez_studio_plan_cancelled_summary
         "world_build_rez_studio_plan_completed_deleted" -> R.plurals.world_build_rez_studio_plan_completed_deleted
         "world_build_rez_studio_plan_completed_linked" -> R.plurals.world_build_rez_studio_plan_completed_linked
@@ -201,9 +156,11 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_completed_untracked" -> R.plurals.world_build_rez_studio_plan_completed_untracked
         "world_build_rez_studio_plan_conflict_summary" -> R.plurals.world_build_rez_studio_plan_conflict_summary
         "world_build_rez_studio_plan_failed_missing_asset_payload" -> R.plurals.world_build_rez_studio_plan_failed_missing_asset_payload
+        "world_build_rez_studio_plan_failed_resumable_summary" -> R.plurals.world_build_rez_studio_plan_failed_resumable_summary
         "world_build_rez_studio_plan_failed_summary" -> R.plurals.world_build_rez_studio_plan_failed_summary
         "world_build_rez_studio_plan_interrupted_after_prims" -> R.plurals.world_build_rez_studio_plan_interrupted_after_prims
         "world_build_rez_studio_plan_interrupted_before_linking" -> R.plurals.world_build_rez_studio_plan_interrupted_before_linking
+        "world_build_rez_studio_plan_interrupted_resumable_summary" -> R.plurals.world_build_rez_studio_plan_interrupted_resumable_summary
         "world_build_rez_studio_plan_interrupted_summary" -> R.plurals.world_build_rez_studio_plan_interrupted_summary
         "world_build_rez_studio_plan_local_texture_count" -> R.plurals.world_build_rez_studio_plan_local_texture_count
         "world_build_rez_studio_plan_parse_root_index_out_of_range" -> R.plurals.world_build_rez_studio_plan_parse_root_index_out_of_range
@@ -214,6 +171,7 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_update_in_place_count" -> R.plurals.world_build_rez_studio_plan_update_in_place_count
         "world_build_rez_studio_plan_warning_failed_materials" -> R.plurals.world_build_rez_studio_plan_warning_failed_materials
         "world_build_rez_studio_plan_warning_failed_media" -> R.plurals.world_build_rez_studio_plan_warning_failed_media
+        "world_build_rez_studio_plan_warning_skipped_flag_finalizations" -> R.plurals.world_build_rez_studio_plan_warning_skipped_flag_finalizations
         "world_build_rez_studio_plan_warning_skipped_linksets" -> R.plurals.world_build_rez_studio_plan_warning_skipped_linksets
         "world_build_rez_studio_plan_warning_unconfirmed_delinks" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_delinks
         "world_build_rez_studio_plan_warning_unconfirmed_linksets" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_linksets

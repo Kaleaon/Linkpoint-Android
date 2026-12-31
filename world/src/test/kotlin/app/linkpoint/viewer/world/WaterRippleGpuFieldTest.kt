@@ -378,4 +378,61 @@ class WaterRippleGpuFieldTest {
         assertNotNull(ring)
         assertEquals(0, ring!!.inFlightCount)
     }
+
+    @Test(timeout = 15_000L)
+    fun `mid-session release unbinds before deferred retirement clears bytes and allows reallocation`() {
+        val harness = TestHarness()
+        val queue = harness.destroyQueue!!
+
+        val _ = harness.controller.update(
+            avatarX = 64f,
+            avatarY = 64f,
+            avatarZ = 19.5f,
+            waterHeight = 20f,
+            dtSeconds = 0.05f,
+            config = WaterRippleTierConfig.HIGH,
+        )
+        harness.controller.injectImpulse(64f, 64f, 1.5f, 0.9f)
+        val firstTex = harness.createdTextures.single()
+        assertEquals(64L * 64L * 4L, harness.controller.estimatedGpuTextureBytes)
+        assertNotNull(harness.controller.activeUploadRing)
+        assertTrue(harness.controller.isActive)
+
+        harness.controller.release { old -> harness.events.add("unbind:${old.id}") }
+
+        assertFalse(harness.controller.isActive)
+        assertNull(harness.controller.activeTexture)
+        assertEquals(0L, harness.controller.estimatedGpuTextureBytes)
+        assertNull(harness.controller.activeUploadRing)
+        assertEquals(0, firstTex.destroyCount)
+        assertTrue(queue.isPendingDestroy(firstTex))
+        assertEquals(1, queue.pendingCount)
+
+        val unbindIdx = harness.events.indexOf("unbind:${firstTex.id}")
+        val retireIdx = harness.events.indexOf("retire:${firstTex.id}")
+        assertTrue("onBeforeDestroyTexture must run before deferred retirement", unbindIdx in 0 until retireIdx)
+
+        // Stopped-trim flush destroys the retired texture immediately without double-destroy.
+        assertEquals(1, queue.flushAll())
+        assertEquals(1, firstTex.destroyCount)
+        assertEquals(0, queue.pendingCount)
+
+        // Repeated release when already empty is a safe no-op.
+        harness.controller.release { old -> harness.events.add("unexpected:${old.id}") }
+        assertFalse(harness.events.any { it.startsWith("unexpected:") })
+
+        // Subsequent active frame lazily reallocates a fresh texture and staging ring.
+        val _ = harness.controller.update(
+            avatarX = 64f,
+            avatarY = 64f,
+            avatarZ = 19.5f,
+            waterHeight = 20f,
+            dtSeconds = 0.05f,
+            config = WaterRippleTierConfig.STANDARD,
+        )
+        assertEquals(2, harness.createdTextures.size)
+        assertNotSame(firstTex, harness.createdTextures[1])
+        assertEquals(32L * 32L * 4L, harness.controller.estimatedGpuTextureBytes)
+        assertNotNull(harness.controller.activeUploadRing)
+    }
 }

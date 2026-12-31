@@ -46,6 +46,8 @@ class RlvaSecurityEvaluatorTest {
             "@touchattachother_sec=n",
             "@touchall_sec=n",
             "@edit_sec=n",
+            "@editworld_sec=n",
+            "@editattach_sec=n",
         )
 
         for (cmd in commands) {
@@ -271,8 +273,9 @@ class RlvaSecurityEvaluatorTest {
         assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
         assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(childId, rootId)))
 
-        // @editattach=n restricts ATTACHMENT scope while leaving WORLD scope open.
-        val _ = rlva.processCommand(controllerA, "CollarA", "@editattach=n")
+        // @editattach_sec=n on a controller without an exception restricts ATTACHMENT scope while leaving WORLD scope open.
+        val controllerC = UUID.randomUUID()
+        val _ = rlva.processCommand(controllerC, "CollarC", "@editattach_sec=n")
         assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
         assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(childId, rootId)))
 
@@ -286,6 +289,7 @@ class RlvaSecurityEvaluatorTest {
         val rlva = enabledEngine()
         val controllerA = UUID.randomUUID()
         val controllerB = UUID.randomUUID()
+        val controllerC = UUID.randomUUID()
         val rootId = UUID.randomUUID()
         val childId = UUID.randomUUID()
 
@@ -296,13 +300,13 @@ class RlvaSecurityEvaluatorTest {
         assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId)))
         assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
 
-        // Scope isolation: @editworld blocks WORLD while leaving ATTACHMENT allowed.
-        val _ = rlva.processCommand(controllerA, "CollarA", "@editworld=n,permissive=n")
+        // Scope isolation: @editworld + @permissive on Controller C blocks WORLD while leaving ATTACHMENT allowed.
+        val _ = rlva.processCommand(controllerC, "CollarC", "@editworld=n,permissive=n")
         val _ = rlva.processCommand(controllerB, "CollarB", "@editworld:$childId=add")
         assertFalse(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
         assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.ATTACHMENT, listOf(childId, rootId)))
 
-        val _ = rlva.processCommand(controllerA, "CollarA", "@editworld:$rootId=add")
+        val _ = rlva.processCommand(controllerC, "CollarC", "@editworld:$rootId=add")
         assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
 
         // @editobj on any candidate UUID denies the target.
@@ -313,5 +317,70 @@ class RlvaSecurityEvaluatorTest {
         // Disabled engine opens canEditTarget immediately.
         rlva.enabled = false
         assertTrue(rlva.canEditTarget(RlvaEngine.EditScope.WORLD, listOf(childId, rootId)))
+    }
+
+    @Test
+    fun canEditTargetUnifiesCrossScopeExceptionsAndEnforcesEditWorldSecAndEditAttachSec() {
+        val rlva = enabledEngine()
+        val controllerA = UUID.randomUUID()
+        val controllerB = UUID.randomUUID()
+        val propId = UUID.randomUUID()
+        val hudId = UUID.randomUUID()
+        val collarId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+
+        assertTrue("editworld_sec" in SUPPORTED_RESTRICTION_BEHAVIOURS)
+        assertTrue("editattach_sec" in SUPPORTED_RESTRICTION_BEHAVIOURS)
+        assertEquals(RlvaCommandCategory.WORLD_AND_ENVIRONMENT, classifyRlvaCommandBehaviour("editworld_sec"))
+        assertEquals(RlvaCommandCategory.WORLD_AND_ENVIRONMENT, classifyRlvaCommandBehaviour("editattach_sec"))
+
+        // 1. @edit:<uuid>=add satisfies @editworld=n and @editattach=n in a single composite pass.
+        val _ = rlva.processCommand(controllerA, "CollarA", "@editworld=n,editattach=n")
+        val _ = rlva.processCommand(controllerB, "RelayB", "@edit:$propId=add,edit:$hudId=add")
+        assertTrue(rlva.canEditWorld(propId))
+        assertFalse(rlva.canEditWorld(otherId))
+        assertTrue(rlva.canEditAttach(hudId))
+        assertFalse(rlva.canEditAttach(otherId))
+
+        // 2. Scoped exceptions satisfy global @edit=n only within their own scope (not unscoped or opposite scope).
+        val _ = rlva.processCommand(controllerA, "CollarA", "@clear,edit=n")
+        val _ = rlva.processCommand(controllerB, "RelayB", "@clear,editworld:$propId=add,editattach:$collarId=add")
+        assertTrue(rlva.canEditWorld(propId))
+        assertFalse(rlva.canEditAttach(propId))
+        assertFalse(rlva.canEditObject(propId))
+        assertTrue(rlva.canEditAttach(collarId))
+        assertFalse(rlva.canEditWorld(collarId))
+        assertFalse(rlva.canEditObject(collarId))
+        assertFalse(rlva.canEdit())
+
+        // 3. @editattach_sec=n enforces per-object exception ownership for both @edit and @editattach exceptions.
+        val _ = rlva.processCommand(controllerA, "CollarA", "@clear,editattach_sec=n,editattach:$collarId=add")
+        val _ = rlva.processCommand(controllerB, "RelayB", "@clear,edit:$hudId=add")
+        assertFalse(rlva.canEditAttach(hudId))
+        assertTrue(rlva.canEditAttach(collarId))
+        assertTrue(rlva.canEditWorld(hudId))
+        val _ = rlva.processCommand(controllerA, "CollarA", "@edit:$hudId=add")
+        assertTrue(rlva.canEditAttach(hudId))
+
+        // 4. @editworld_sec=n enforces per-object exception ownership for both @edit and @editworld exceptions.
+        val _ = rlva.processCommand(controllerA, "CollarA", "@clear,editworld_sec=n")
+        val _ = rlva.processCommand(controllerB, "RelayB", "@clear,edit:$propId=add,editworld:$propId=add")
+        assertFalse(rlva.canEditWorld(propId))
+        assertTrue(rlva.canEditAttach(propId))
+        val _ = rlva.processCommand(controllerA, "CollarA", "@edit:$propId=add")
+        assertTrue(rlva.canEditWorld(propId))
+
+        // 5. @permissive=n enforces per-object exception ownership for plain @editworld=n / @editattach=n.
+        val _ = rlva.processCommand(controllerA, "CollarA", "@clear,permissive=n,editworld=n")
+        val _ = rlva.processCommand(controllerB, "RelayB", "@clear,edit:$propId=add")
+        assertFalse(rlva.canEditWorld(propId))
+        val _ = rlva.processCommand(controllerA, "CollarA", "@edit:$propId=add")
+        assertTrue(rlva.canEditWorld(propId))
+
+        // 6. @editobj:<uuid>=n and @interact=n always override edit exceptions.
+        val _ = rlva.processCommand(controllerB, "DenierB", "@editobj:$propId=n")
+        assertFalse(rlva.canEditWorld(propId))
+        val _ = rlva.processCommand(controllerB, "DenierB", "@clear,interact=n")
+        assertFalse(rlva.canEditWorld(propId))
     }
 }

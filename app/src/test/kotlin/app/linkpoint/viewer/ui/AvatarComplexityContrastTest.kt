@@ -210,4 +210,69 @@ class AvatarComplexityContrastTest {
         assertEquals("142K", formatCompactArcScore(142_400, java.util.Locale.US))
         assertEquals("1.2M", formatCompactArcScore(1_200_000, java.util.Locale.US))
     }
+
+    @Test
+    fun brutalistComplexityResolversEmitOpaqueFillsAndMeetWcagAaAcrossAll64Palettes() {
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette)
+            val lpColors = buildLinkpointExtraColors(palette)
+            for (isAboveLimit in listOf(false, true)) {
+                val colors = resolveAvatarComplexityColors(
+                    colorScheme = scheme,
+                    isAboveLimit = isAboveLimit,
+                    containerSurface = scheme.surfaceContainer,
+                    brutalist = true,
+                )
+                assertEquals(
+                    "${palette.key} (isAboveLimit=$isAboveLimit) Brutalist badgeContainerColor must be opaque",
+                    1f,
+                    colors.badgeContainerColor.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${palette.key} (isAboveLimit=$isAboveLimit) Brutalist badgeBorderColor must be opaque",
+                    1f,
+                    colors.badgeBorderColor.alpha,
+                    0.0001f,
+                )
+                assertTrue(
+                    "${palette.key} (isAboveLimit=$isAboveLimit) Brutalist text contrast must meet 4.5:1",
+                    ColorContrast.contrastRatio(colors.badgeTextColor, colors.badgeContainerColor) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "${palette.key} (isAboveLimit=$isAboveLimit) Brutalist border contrast must meet 3.0:1",
+                    ColorContrast.contrastRatio(colors.badgeBorderColor, scheme.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+            for (severity in AvatarComplexitySeverity.entries) {
+                val severityColors = resolveAvatarComplexitySeverityColors(
+                    colorScheme = scheme,
+                    lpColors = lpColors,
+                    severity = severity,
+                    containerSurface = scheme.surfaceContainerLow,
+                    brutalist = true,
+                )
+                assertEquals(
+                    "${palette.key} [$severity] Brutalist severity badgeContainerColor must be opaque",
+                    1f,
+                    severityColors.badgeContainerColor.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${palette.key} [$severity] Brutalist severity badgeBorderColor must be opaque",
+                    1f,
+                    severityColors.badgeBorderColor.alpha,
+                    0.0001f,
+                )
+                assertTrue(
+                    "${palette.key} [$severity] Brutalist severity text contrast must meet 4.5:1",
+                    ColorContrast.contrastRatio(severityColors.badgeTextColor, severityColors.badgeContainerColor) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "${palette.key} [$severity] Brutalist severity border contrast must meet 3.0:1",
+                    ColorContrast.contrastRatio(severityColors.badgeBorderColor, scheme.surfaceContainerLow) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
 }

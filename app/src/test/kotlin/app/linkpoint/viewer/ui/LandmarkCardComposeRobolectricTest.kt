@@ -5,15 +5,20 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -42,8 +48,12 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DecodedMapTile
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
@@ -53,6 +63,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -420,5 +431,173 @@ class LandmarkCardComposeRobolectricTest {
         )
         val outFile = File(outputPath)
         assertTrue(outFile.exists() && outFile.length() > 0L)
+    }
+
+    @Test
+    fun terminalLandmarkMaturityBadgeAlignsClipAndBorderShapeWithControlBorderAndHighContrastWidth() {
+        val destination = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 25)
+        val regionBlock = MapBlockInfo(997, 1002, "Ahern", access = 13, regionFlags = 0L, waterHeight = 20, agents = 18, mapImageId = UUID(0L, 0L))
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                LandmarkCard(
+                    destination = destination,
+                    onTeleport = {},
+                    onViewOnMap = {},
+                    onSave = {},
+                    isConnected = true,
+                    isSaved = false,
+                    regionBlock = regionBlock,
+                    mapServerUrl = null,
+                    mapTileLoader = null,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stdLook = requireNotNull(observedLook)
+        val stdBadgeNode = composeRule.onNodeWithTag("landmark_card_maturity_badge").fetchSemanticsNode()
+        val stdBorder = stdBadgeNode.observedBorders().single()
+        val stdClips = stdBadgeNode.observedClipShapes()
+        assertEquals(stdLook.controlBorder, stdBorder.color)
+        assertEquals(stdLook.controlBorderWidth, stdBorder.width)
+        assertEquals(stdLook.badgeShape, stdBorder.shape)
+        assertTrue(
+            "Expected landmark_card_maturity_badge clip shape to match look.badgeShape (${stdLook.badgeShape}), got $stdClips",
+            stdClips.contains(stdLook.badgeShape),
+        )
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        val hcBadgeNode = composeRule.onNodeWithTag("landmark_card_maturity_badge").fetchSemanticsNode()
+        val hcBorder = hcBadgeNode.observedBorders().single()
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+        assertEquals(hcLook.controlBorder, hcBorder.color)
+        assertEquals(2.dp, hcBorder.width)
+        assertEquals(hcLook.badgeShape, hcBorder.shape)
+    }
+
+    @Test
+    fun terminalLandmarkCardDividerUsesPrimaryColorAndTwoDpHighContrastThicknessInHorizontalAndStackedLayouts() {
+        val destination = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 25)
+        val regionBlock = MapBlockInfo(997, 1002, "Ahern", access = 13, regionFlags = 0L, waterHeight = 20, agents = 18, mapImageId = UUID(0L, 0L))
+        val darkPalette = Palettes.ALL.first { !it.light }
+        var highContrast by mutableStateOf(false)
+        var stacked by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+        var observedOutlineVariant: androidx.compose.ui.graphics.Color? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val activeDensity = if (stacked) {
+                Density(density = baseDensity.density, fontScale = 1.6f)
+            } else {
+                Density(density = baseDensity.density, fontScale = 1.0f)
+            }
+            CompositionLocalProvider(LocalDensity provides activeDensity) {
+                LinkpointTheme(
+                    palette = darkPalette,
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = highContrast,
+                ) {
+                    observedLook = LocalLinkpointLook.current
+                    observedOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+                    Box(modifier = Modifier.width(if (stacked) 300.dp else 400.dp)) {
+                        LandmarkCard(
+                            destination = destination,
+                            onTeleport = {},
+                            onViewOnMap = {},
+                            onSave = {},
+                            isConnected = true,
+                            isSaved = false,
+                            regionBlock = regionBlock,
+                            mapServerUrl = null,
+                            mapTileLoader = null,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Horizontal layout, standard contrast: 1dp width, primary themed divider color (distinct from outlineVariant).
+        val stdHorizontalLook = requireNotNull(observedLook)
+        val stdHorizontalExpected = resolveThemedDividerStyle(look = stdHorizontalLook, highContrast = false)
+        assertNotEquals(
+            "Precondition: Terminal divider color must differ from outlineVariant",
+            observedOutlineVariant,
+            stdHorizontalExpected.color,
+        )
+        val stdHorizontalNode = composeRule.onNodeWithTag("landmark_card_divider")
+        val stdHorizontalBounds = stdHorizontalNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 1dp horizontal divider width, got ${stdHorizontalBounds.width}",
+            stdHorizontalBounds.width in 0.75.dp..1.25.dp,
+        )
+        assertEquals(
+            stdHorizontalExpected.color,
+            stdHorizontalNode.fetchSemanticsNode().observedBackgroundColors().single(),
+        )
+
+        // Horizontal layout, High Contrast: 2dp width and High Contrast verified divider color.
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcHorizontalLook = requireNotNull(observedLook)
+        val hcHorizontalExpected = resolveThemedDividerStyle(look = hcHorizontalLook, highContrast = true)
+        assertEquals(2.dp, hcHorizontalExpected.thickness)
+        val hcHorizontalNode = composeRule.onNodeWithTag("landmark_card_divider")
+        val hcHorizontalBounds = hcHorizontalNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 2dp High Contrast horizontal divider width, got ${hcHorizontalBounds.width}",
+            hcHorizontalBounds.width in 1.75.dp..2.25.dp,
+        )
+        assertEquals(
+            hcHorizontalExpected.color,
+            hcHorizontalNode.fetchSemanticsNode().observedBackgroundColors().single(),
+        )
+
+        // Stacked layout (narrow width + 1.6x fontScale), High Contrast: 2dp height spanning full card width.
+        composeRule.runOnUiThread { stacked = true }
+        composeRule.waitForIdle()
+
+        val hcStackedNode = composeRule.onNodeWithTag("landmark_card_divider")
+        val hcStackedBounds = hcStackedNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected full-width stacked divider (> 200dp), got ${hcStackedBounds.width}",
+            hcStackedBounds.width > 200.dp,
+        )
+        assertTrue(
+            "Expected 2dp High Contrast stacked divider height, got ${hcStackedBounds.height}",
+            hcStackedBounds.height in 1.75.dp..2.25.dp,
+        )
+        assertEquals(
+            hcHorizontalExpected.color,
+            hcStackedNode.fetchSemanticsNode().observedBackgroundColors().single(),
+        )
+
+        // Stacked layout, standard contrast: 1dp height and Terminal primary divider color.
+        composeRule.runOnUiThread { highContrast = false }
+        composeRule.waitForIdle()
+
+        val stdStackedNode = composeRule.onNodeWithTag("landmark_card_divider")
+        val stdStackedBounds = stdStackedNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected 1dp stacked divider height, got ${stdStackedBounds.height}",
+            stdStackedBounds.height in 0.75.dp..1.25.dp,
+        )
+        assertEquals(
+            stdHorizontalExpected.color,
+            stdStackedNode.fetchSemanticsNode().observedBackgroundColors().single(),
+        )
     }
 }

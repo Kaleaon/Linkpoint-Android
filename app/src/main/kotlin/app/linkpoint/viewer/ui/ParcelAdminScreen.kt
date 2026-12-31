@@ -12,6 +12,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -325,12 +326,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
         val landResourcesController = rememberParcelLandResourcesUiController(
             session = host.session,
-            parcelKey = p?.localId,
+            parcelKey = parcelLocalId,
             isConnected = isConnected,
             hasLandResourcesCap = hasLandResourcesCap,
         )
 
-        LaunchedEffect(activeTab, p?.localId) {
+        LaunchedEffect(activeTab, parcelLocalId) {
             if (p != null && p.localId >= 0) {
                 when (activeTab) {
                     ParcelAdminTab.GENERAL -> {
@@ -366,8 +367,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
 
         val splitSelection = LocalNonWorldSplitSelection.current
-        LaunchedEffect(splitSelection, splitSelection?.isSplitDetailPaneActive, activeSubView, selectedOwnerIds) {
-            if (splitSelection?.isSplitDetailPaneActive == true) {
+        val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive
+        LaunchedEffect(splitSelection, isSplitDetailPaneActive, activeSubView, selectedOwnerIds) {
+            if (isSplitDetailPaneActive == true) {
                 splitSelection.selectParcelContext(
                     tabKey = activeSubView,
                     objectOwnerId = selectedOwnerIds.firstOrNull(),
@@ -375,7 +377,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        LaunchedEffect(p?.ownerId, allowedList, bannedList) {
+        val parcelOwnerId = p?.ownerId
+        LaunchedEffect(parcelOwnerId, allowedList, bannedList) {
             val ids =
                 buildList {
                     p?.ownerId?.takeIf { it != Messages.NULL_UUID }?.let(::add)
@@ -405,12 +408,18 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
-        val contentWidthPolicy = if (
+        val isParcelTerraformBoundsActive =
             p != null &&
-            activeDraft != null &&
-            activeTab == ParcelAdminTab.TERRAFORM &&
-            landToolMode == ParcelLandToolMode.PARCEL_BOUNDS
-        ) {
+                activeDraft != null &&
+                activeTab == ParcelAdminTab.TERRAFORM &&
+                landToolMode == ParcelLandToolMode.PARCEL_BOUNDS
+        DisposableEffect(host, isParcelTerraformBoundsActive) {
+            host.subViews.setParcelTerraformBoundsActive(isParcelTerraformBoundsActive)
+            onDispose {
+                host.subViews.setParcelTerraformBoundsActive(false)
+            }
+        }
+        val contentWidthPolicy = if (isParcelTerraformBoundsActive) {
             PanelContentWidthPolicy.FULL_WORKSPACE
         } else {
             PanelContentWidthPolicy.READING

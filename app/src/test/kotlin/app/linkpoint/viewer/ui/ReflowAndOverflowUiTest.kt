@@ -215,7 +215,8 @@ class ReflowAndOverflowUiTest {
             // 1: Classic Win95 menu bar strip
             "ClassicWin95Shell.kt" to 1,
             // 2: Desktop chrome menu/dock strips
-            "DesktopChrome.kt" to 2,
+            "DesktopMenuBar.kt" to 1,
+            "DesktopTaskbar.kt" to 1,
             // 1: Monospace LSL script source code editor (lsl_source_input)
             "LslScriptEditorDialog.kt" to 1,
             // 2: Offline hub inventory filter strip & folder breadcrumb trail

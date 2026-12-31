@@ -58,7 +58,9 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.world.HudOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1264,6 +1266,61 @@ class SharedMediaSheetAccessibilityComposeTest {
         val _ = composeRule.onNodeWithTag("shared_media_reload")
             .assertExists()
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun terminalMediaCanvasAlignsClipAndBorderShapeWithControlBorderAndHighContrastWidth() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(entry))
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = hit,
+                    initialFaceIndex = 0,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stdLook = requireNotNull(observedLook)
+        val stdCanvasNode = composeRule.onNodeWithTag("shared_media_canvas").fetchSemanticsNode()
+        val stdBorder = stdCanvasNode.observedBorders().single()
+        val stdClips = stdCanvasNode.observedClipShapes()
+        assertEquals(stdLook.controlBorder, stdBorder.color)
+        assertEquals(stdLook.controlBorderWidth, stdBorder.width)
+        assertEquals(stdLook.cardShape, stdBorder.shape)
+        assertTrue(
+            "Expected shared_media_canvas clip shape to match look.cardShape (${stdLook.cardShape}), got $stdClips",
+            stdClips.contains(stdLook.cardShape),
+        )
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        val hcCanvasNode = composeRule.onNodeWithTag("shared_media_canvas").fetchSemanticsNode()
+        val hcBorder = hcCanvasNode.observedBorders().single()
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+        assertEquals(hcLook.controlBorder, hcBorder.color)
+        assertEquals(2.dp, hcBorder.width)
+        assertEquals(hcLook.cardShape, hcBorder.shape)
     }
 
     @OptIn(UnstableApi::class)

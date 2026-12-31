@@ -784,16 +784,43 @@ _CCACHE_ABI_SETS = {
 }
 
 
-def _parse_ccache_profile(profile: str) -> tuple[str, set[str]] | None:
+_CCACHE_ABI_NAMES_BY_LENGTH = tuple(
+    sorted(_CCACHE_ABI_SETS, key=len, reverse=True)
+)
+
+
+def _parse_ccache_profile(profile: str) -> list[tuple[str, set[str]]] | None:
     cleaned = profile.strip()
-    if "-" not in cleaned:
+    if not cleaned:
         return None
-    build_type, abi = cleaned.split("-", 1)
-    flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
-    abi_set = _CCACHE_ABI_SETS.get(abi)
-    if flag_group is None or abi_set is None:
-        return None
-    return flag_group, abi_set
+    targets: list[tuple[str, set[str]]] = []
+    remaining = cleaned
+    while remaining:
+        if "-" not in remaining:
+            return None
+        build_type, rest = remaining.split("-", 1)
+        flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
+        if flag_group is None:
+            return None
+        matched_abi: str | None = None
+        next_remaining = ""
+        for abi_name in _CCACHE_ABI_NAMES_BY_LENGTH:
+            if rest == abi_name:
+                matched_abi = abi_name
+                next_remaining = ""
+                break
+            prefix = f"{abi_name}-"
+            if rest.startswith(prefix):
+                matched_abi = abi_name
+                next_remaining = rest[len(prefix) :]
+                if not next_remaining:
+                    return None
+                break
+        if matched_abi is None:
+            return None
+        targets.append((flag_group, _CCACHE_ABI_SETS[matched_abi]))
+        remaining = next_remaining
+    return targets or None
 
 
 def find_incompatible_ccache_fallback_profiles(
@@ -838,14 +865,20 @@ def find_incompatible_ccache_fallback_profiles(
                         f"unrecognized ccache profile pairing '{primary}' -> '{fb}'"
                     )
                     continue
-                primary_group, primary_abis = primary_parsed
-                fb_group, fb_abis = fb_parsed
-                if primary_group != fb_group or not (primary_abis & fb_abis):
+                has_compatible_target = any(
+                    primary_group == fb_group and bool(primary_abis & fb_abis)
+                    for primary_group, primary_abis in primary_parsed
+                    for fb_group, fb_abis in fb_parsed
+                )
+                if not has_compatible_target:
+                    primary_targets = [
+                        (group, sorted(abis)) for group, abis in primary_parsed
+                    ]
+                    fb_targets = [(group, sorted(abis)) for group, abis in fb_parsed]
                     errors.append(
                         f"{workflow_name} (job '{job_id}', step '{step_name}'): "
                         f"incompatible ccache fallback_profile '{fb}' for profile '{primary}' "
-                        f"(flag groups {primary_group!r} vs {fb_group!r}, "
-                        f"ABIs {sorted(primary_abis)} vs {sorted(fb_abis)})"
+                        f"(targets {primary_targets!r} vs {fb_targets!r})"
                     )
     return errors
 
@@ -915,8 +948,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                             )
                             self.assertEqual(
                                 str(with_cfg.get("key-suffix") or "").strip(),
-                                "${{ github.run_id }}-${{ github.run_attempt }}",
-                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v5 miss-aware config-cache refresh",
+                                "",
+                                f"{wf_name}:{job_id} must omit key-suffix for content-addressed v5 config-cache keys",
                             )
                             task_signature = str(with_cfg.get("task-signature") or "").strip()
                             self.assertTrue(
@@ -1686,13 +1719,20 @@ class WorkflowCacheContractsTest(unittest.TestCase):
 
         # Verify all three OpenSim workflows reuse ./.github/actions/setup-opensim-dist.
         workload_refresh = workflows["opensim-workload-baseline-refresh.yml"]
-        workload_steps = workload_refresh["jobs"]["refresh-opensim-baseline"]["steps"]
-        self.assertTrue(
-            any(
-                isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
-                for s in workload_steps
-            ),
-            "opensim-workload-baseline-refresh.yml must use ./.github/actions/setup-opensim-dist",
+        workload_steps = workload_refresh["jobs"]["capture-opensim-profile"]["steps"]
+        workload_setup = [
+            s
+            for s in workload_steps
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-opensim-dist"
+        ]
+        self.assertEqual(
+            len(workload_setup),
+            1,
+            "opensim-workload-baseline-refresh.yml:capture-opensim-profile must use ./.github/actions/setup-opensim-dist",
+        )
+        self.assertIn(
+            "matrix.profile == 'sparse-baseline'",
+            str((workload_setup[0].get("with") or {}).get("save_cache") or ""),
         )
 
         latency_refresh = workflows["opensim-live-latency-baseline-refresh.yml"]
@@ -2177,6 +2217,74 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             "app-checks must not launch a second cold JVM with a wiped --project-cache-dir",
         )
 
+    def test_split_lib_unit_tests_and_benchmark_dex_jobs_use_isolated_caches_and_readonly_setup_gradle(
+        self,
+    ) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        jobs = wf["jobs"]
+
+        lib_job = jobs["lib-unit-tests"]
+        dex_job = jobs["app-benchmark-dex-check"]
+
+        for job_id, job, expected_scope, expected_build_cache_key in (
+            (
+                "lib-unit-tests",
+                lib_job,
+                "lib-unit-tests-shard-${{ matrix.shard_index }}-of-3",
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+            ),
+            (
+                "app-benchmark-dex-check",
+                dex_job,
+                "app-benchmark-dex-check",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+            ),
+        ):
+            steps = job.get("steps") or []
+            setup_gradle_steps = [
+                step
+                for step in steps
+                if isinstance(step, dict)
+                and str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+            ]
+            self.assertEqual(len(setup_gradle_steps), 1, f"{job_id}: expected 1 setup-gradle step")
+            self.assertIs(
+                (setup_gradle_steps[0].get("with") or {}).get("cache-read-only"),
+                True,
+                f"{job_id}: must keep setup-gradle cache-read-only: true",
+            )
+
+            build_cache_steps = [
+                step
+                for step in steps
+                if isinstance(step, dict) and step.get("id") == "restore-build-cache"
+            ]
+            self.assertEqual(len(build_cache_steps), 1, f"{job_id}: expected 1 build-cache restore step")
+            self.assertEqual(
+                (build_cache_steps[0].get("with") or {}).get("key"),
+                expected_build_cache_key,
+            )
+
+            config_cache_steps = [
+                step
+                for step in steps
+                if isinstance(step, dict)
+                and step.get("uses") == "./.github/actions/setup-gradle-config-cache"
+            ]
+            self.assertEqual(len(config_cache_steps), 1, f"{job_id}: expected 1 config-cache restore step")
+            cc_with = config_cache_steps[0].get("with") or {}
+            self.assertEqual(cc_with.get("scope"), expected_scope)
+            self.assertEqual(cc_with.get("key-version"), "v5")
+            task_sig = str(cc_with.get("task-signature") or "")
+            self.assertIn("-Plinkpoint.skipNativeBuild=true", task_sig)
+            self.assertIn("-Plinkpoint.skipFilamentMaterials=true", task_sig)
+            if job_id == "lib-unit-tests":
+                self.assertIn("-Plinkpoint.maxConcurrentTestModules=2", task_sig)
+                self.assertNotIn(":app:mergeDexBenchmark", task_sig)
+            else:
+                self.assertIn(":app:mergeDexBenchmark", task_sig)
+                self.assertNotIn("testDebugUnitTest", task_sig)
+
     def test_skip_filament_materials_flag_guardrails_across_all_workflows(self) -> None:
         blocked_task_re = re.compile(
             r"(?:^|[\s'\"(=:]):?(?:app:)?(?:assemble\w*|bundle(?!\w*ClassesTo(?:Compile|Runtime)Jar\b)\w*|"
@@ -2299,6 +2407,42 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         }
                     ]
                 },
+                "composite-bad-host": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "host-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "composite-bad-cross-pair": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "debug-arm64",
+                            },
+                        }
+                    ]
+                },
+                "valid-composite-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "release-arm",
+                            },
+                        }
+                    ]
+                },
                 "valid-release-fallback": {
                     "steps": [
                         {
@@ -2325,10 +2469,13 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             }
         }
         errors = find_incompatible_ccache_fallback_profiles("synthetic-ccache.yml", bad_wf)
-        self.assertEqual(len(errors), 3, errors)
+        self.assertEqual(len(errors), 5, errors)
         self.assertTrue(any("cross-build-type" in e for e in errors), errors)
         self.assertTrue(any("cross-abi" in e for e in errors), errors)
         self.assertTrue(any("host-to-ndk" in e for e in errors), errors)
+        self.assertTrue(any("composite-bad-host" in e for e in errors), errors)
+        self.assertTrue(any("composite-bad-cross-pair" in e for e in errors), errors)
+        self.assertFalse(any("valid-composite-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
 

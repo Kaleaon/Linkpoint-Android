@@ -101,6 +101,8 @@ fun BuildStudioObjectTab(
     transformClipboard: BuildTransformClipboard? = null,
     onTransformClipboardChange: ((BuildTransformClipboard) -> Unit)? = null,
     resetRevision: Int = 0,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -132,10 +134,15 @@ fun BuildStudioObjectTab(
     val invalidNumberMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_number_error)
     val fixInvalidNumbersStatus = stringResource(BuildStudioR.string.world_build_studio_fix_invalid_numbers_status)
     val gridOptionsSavedStatus = stringResource(BuildStudioR.string.world_build_studio_grid_options_saved_status)
-    var chosenReferenceLocalId by remember(effectiveSelectedIds) {
+    var localChosenReferenceLocalId by remember(effectiveSelectedIds) {
         mutableStateOf(effectiveSelectedIds.lastOrNull())
     }
-    val resolvedReferenceLocalId = chosenReferenceLocalId?.takeIf { it in effectiveSelectedIds }
+    val activeReferenceLocalId = if (onSelectReferenceLocalId != null) {
+        selectedReferenceLocalId
+    } else {
+        localChosenReferenceLocalId
+    }
+    val resolvedReferenceLocalId = activeReferenceLocalId?.takeIf { it in effectiveSelectedIds }
         ?: effectiveSelectedIds.lastOrNull()
     val referenceObject = remember(resolvedReferenceLocalId, backend.sceneVersion) {
         resolvedReferenceLocalId?.let { backend.getObject(it) }
@@ -148,7 +155,13 @@ fun BuildStudioObjectTab(
         selectedReferenceLocalId = resolvedReferenceLocalId,
         enabled = !isObjectLocked,
         gridOptionsSavedStatus = gridOptionsSavedStatus,
-        onSelectReferenceLocalId = { chosenReferenceLocalId = it },
+        onSelectReferenceLocalId = { localId ->
+            if (onSelectReferenceLocalId != null) {
+                onSelectReferenceLocalId(localId)
+            } else {
+                localChosenReferenceLocalId = localId
+            }
+        },
         onUpdateGridSettings = onUpdateGridSettings,
         onStatus = onStatus,
         host = host,

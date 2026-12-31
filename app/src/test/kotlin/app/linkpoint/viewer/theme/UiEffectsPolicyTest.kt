@@ -319,7 +319,7 @@ class UiEffectsPolicyTest {
 
     @Test
     fun xmbSilkWaveBackdropPreallocatesPathsAndAvoidsPerFramePathAllocation() {
-        val shaders = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val shaders = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
         val fnStart = shaders.indexOf("fun XmbSilkWaveBackdrop(")
         val fnEnd = shaders.indexOf("fun WinampEqVisualizer(")
         assertTrue("Expected XmbSilkWaveBackdrop before WinampEqVisualizer", fnStart in 0 until fnEnd)
@@ -454,7 +454,7 @@ class UiEffectsPolicyTest {
 
     @Test
     fun decorativeAnimationsAndOverlaysRespectPowerGatingContracts() {
-        val shaders = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val shaders = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
         val themeShaders = loadPackage("viewer-theme", "app.linkpoint.viewer.ui.components")
         val winampStart = shaders.indexOf("fun WinampEqVisualizer(")
         val winampEnd = shaders.indexOf("fun MacAquaTrafficLights(")
@@ -468,7 +468,7 @@ class UiEffectsPolicyTest {
                 0 until liquidGlassBody.indexOf("RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL)"),
         )
 
-        val statePrimitives = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val statePrimitives = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
         val shimmerStart = statePrimitives.indexOf("fun rememberSkeletonShimmerAlpha(")
         val shimmerEnd = statePrimitives.indexOf("fun SkeletonBar(")
         assertTrue("Expected rememberSkeletonShimmerAlpha before SkeletonBar", shimmerStart in 0 until shimmerEnd)
@@ -476,13 +476,16 @@ class UiEffectsPolicyTest {
         assertTrue("rememberSkeletonShimmerAlpha must check LocalDecorativeMotionAllowed", shimmerBody.contains("LocalDecorativeMotionAllowed.current"))
         assertTrue("rememberSkeletonShimmerAlpha must use shouldRunDecorativeAnimation", shimmerBody.contains("AccessibleControlsDefaults.shouldRunDecorativeAnimation("))
 
-        val shells = loadPackage("app", "app.linkpoint.viewer.ui")
-        val crtStart = shells.indexOf("fun CrtScanlineOverlay(")
-        val crtEnd = shells.indexOf("internal fun PipBoyConsoleShell(")
-        val crtBody = shells.substring(crtStart, crtEnd)
+        val sharedPrimitives = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui")
+        val crtStart = sharedPrimitives.indexOf("fun CrtScanlineOverlay(")
+        assertTrue("Expected CrtScanlineOverlay in viewer-ui-components", crtStart >= 0)
+        val crtEnd = sharedPrimitives.indexOf("\n@Composable", startIndex = crtStart + 1)
+            .let { if (it > crtStart) it else sharedPrimitives.length }
+        val crtBody = sharedPrimitives.substring(crtStart, crtEnd)
         assertTrue("CrtScanlineOverlay must return early when disabled", crtBody.contains("if (!enabled) return"))
         assertTrue("CrtScanlineOverlay must cache scanlines via drawWithCache", "drawWithCache" in crtBody)
         assertFalse("CrtScanlineOverlay must not use uncached drawLine loop", "drawLine(" in crtBody)
+        val shells = loadPackage("app", "app.linkpoint.viewer.ui")
         val pipBoyBody = shells.split("internal fun PipBoyConsoleShell(")[1]
             .split("internal fun formatPipBoyBalanceValue(")[0]
         assertTrue(
@@ -490,7 +493,7 @@ class UiEffectsPolicyTest {
             "CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)" in pipBoyBody,
         )
 
-        val picker = loadPackage("app", "app.linkpoint.viewer.ui")
+        val picker = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue("AppearancePicker must display CRT paused note", picker.contains("appearance_crt_paused_note"))
         assertTrue("AppearancePicker must display Glass paused note", picker.contains("appearance_glass_paused_note"))
     }

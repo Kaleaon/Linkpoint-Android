@@ -1674,7 +1674,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             )
             assertNull(friendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
 
-            // With unread badges visible, child shell_tab_unread_count semantics are preserved alongside full names.
+            // With unread badges visible, child shell_tab_unread_count semantics are exposed via StateDescription alongside full names.
             composeRule.runOnUiThread {
                 badges = mapOf(
                     NavDestination.INVENTORY to 3,
@@ -1687,35 +1687,43 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val badgedInventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(
-                    app.getString(R.string.tab_inventory),
-                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
-                ),
+                listOf(app.getString(R.string.tab_inventory)),
                 badgedInventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3),
+                badgedInventoryNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
 
             val badgedMuteNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MUTE_LIST.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(
-                    app.getString(R.string.tab_mute_list),
-                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
-                ),
+                listOf(app.getString(R.string.tab_mute_list)),
                 badgedMuteNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 1, 1),
+                badgedMuteNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
 
             val badgedTransactionsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.TRANSACTIONS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(
-                    app.getString(R.string.tab_transactions),
-                    app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5),
-                ),
+                listOf(app.getString(R.string.tab_transactions)),
                 badgedTransactionsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5),
+                badgedTransactionsNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
 
             val badgedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)),
-                badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+                listOf(app.getString(R.string.tab_friends).uppercase()),
+                badgedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+            )
+            assertNull(badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2),
+                badgedFriendsNode.config.getOrNull(SemanticsProperties.StateDescription),
             )
         }
     }

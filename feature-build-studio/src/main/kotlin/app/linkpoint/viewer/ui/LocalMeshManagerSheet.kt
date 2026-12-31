@@ -918,7 +918,7 @@ fun LocalMeshManagerSheet(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                                 Text(
                                     text = stringResource(BuildStudioR.string.world_local_mesh_add_action),
                                     maxLines = 1,

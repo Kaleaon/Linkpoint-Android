@@ -71,6 +71,7 @@ data class LocalScenePrim(
     val particles: ParticleParams? = null,
     val isAnimesh: Boolean = false,
     val pcode: Int = PCode.PRIM,
+    val treeSpecies: Int? = null,
     val physicalMaterial: Int = PhysicalMaterial.WOOD,
     val clickAction: Int = ClickAction.TOUCH,
     val updateFlags: Long = 0L,

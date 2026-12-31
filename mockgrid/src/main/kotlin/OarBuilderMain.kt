@@ -67,6 +67,10 @@ internal enum class OarWorkloadProfile(
         CanonicalWorkloads.HEAVY_COMBINED_ID,
         CanonicalWorkloads.tierById(CanonicalWorkloads.HEAVY_COMBINED_ID).description,
     ),
+    REGION_CROSSING(
+        CanonicalWorkloads.REGION_CROSSING_ID,
+        CanonicalWorkloads.tierById(CanonicalWorkloads.REGION_CROSSING_ID).description,
+    ),
     ;
 
     companion object {
@@ -1334,8 +1338,36 @@ private fun buildCrowdedAvatarsSpec(
 private fun buildTeleportChurnSpec(
     seed: Long,
     regionIndex: Int,
+): WorkloadSpec = buildMultiRegionChurnSpec(
+    tierId = CanonicalWorkloads.TELEPORT_CHURN_ID,
+    namePrefix = "Churn",
+    beaconTextPrefix = "Teleport Churn Region",
+    parcelNamePrefix = "Teleport Churn Parcel",
+    seed = seed,
+    regionIndex = regionIndex,
+)
+
+private fun buildRegionCrossingSpec(
+    seed: Long,
+    regionIndex: Int,
+): WorkloadSpec = buildMultiRegionChurnSpec(
+    tierId = CanonicalWorkloads.REGION_CROSSING_ID,
+    namePrefix = "Crossing",
+    beaconTextPrefix = "Region Crossing Region",
+    parcelNamePrefix = "Region Crossing Parcel",
+    seed = seed,
+    regionIndex = regionIndex,
+)
+
+private fun buildMultiRegionChurnSpec(
+    tierId: String,
+    namePrefix: String,
+    beaconTextPrefix: String,
+    parcelNamePrefix: String,
+    seed: Long,
+    regionIndex: Int,
 ): WorkloadSpec {
-    val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+    val tier = CanonicalWorkloads.tierById(tierId)
     val ns = "${tier.id}-$seed-r$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
 
@@ -1360,7 +1392,7 @@ private fun buildTeleportChurnSpec(
     val cx = 128f
     val cy = 128f
     val z = 28f
-    val galleryCount = (tier.rootPrimCount - 1).coerceAtLeast(0)
+    val galleryCount = (tier.rootPrimCount - 1 - tier.linksetCount).coerceAtLeast(0)
     val meshStride = if (tier.rootMeshCount > 0) (galleryCount / tier.rootMeshCount).coerceAtLeast(1) else Int.MAX_VALUE
     var emittedMeshes = 0
 
@@ -1386,7 +1418,7 @@ private fun buildTeleportChurnSpec(
                 val meshAsset = meshIds[emittedMeshes % meshIds.size]
                 emittedMeshes++
                 Prim(
-                    name = "ChurnMesh_R${regionIndex}_$i",
+                    name = "${namePrefix}Mesh_R${regionIndex}_$i",
                     x = px,
                     y = py,
                     z = pz,
@@ -1399,7 +1431,7 @@ private fun buildTeleportChurnSpec(
                 )
             } else {
                 Prim(
-                    name = "ChurnPanel_R${regionIndex}_$i",
+                    name = "${namePrefix}Panel_R${regionIndex}_$i",
                     x = px,
                     y = py,
                     z = pz,
@@ -1411,16 +1443,48 @@ private fun buildTeleportChurnSpec(
             }
     }
 
+    for (linkIdx in 0 until tier.linksetCount) {
+        val childCount = (tier.primsPerLinkset - 1).coerceAtLeast(0)
+        val linkTex = texIds[(galleryCount + linkIdx) % texIds.size]
+        val faceEntry = Wire.textureEntry(FaceSpec(linkTex))
+        val rootX = cx - 8f + linkIdx * 4f
+        val rootY = cy - 8f
+        val children = List(childCount) { childIdx ->
+            Prim(
+                name = "${namePrefix}LinkChild_R${regionIndex}_${linkIdx}_$childIdx",
+                x = rootX + (childIdx + 1) * 1.1f,
+                y = rootY,
+                z = z + 0.8f * (childIdx + 1),
+                sx = 1.2f,
+                sy = 1.2f,
+                sz = 1.0f,
+                faces = faceEntry,
+            )
+        }
+        prims +=
+            Prim(
+                name = "${namePrefix}Linkset_R${regionIndex}_$linkIdx",
+                x = rootX,
+                y = rootY,
+                z = z,
+                sx = 2.5f,
+                sy = 1.5f,
+                sz = 1.0f,
+                faces = faceEntry,
+                children = children,
+            )
+    }
+
     prims +=
         Prim(
-            name = "ChurnLandingBeacon_R$regionIndex",
+            name = "${namePrefix}LandingBeacon_R$regionIndex",
             x = cx,
             y = cy,
             z = z + 4f,
             sx = 1.5f,
             sy = 1.5f,
             sz = 1.5f,
-            text = "Teleport Churn Region #$regionIndex",
+            text = "$beaconTextPrefix #$regionIndex",
             faces = Wire.textureEntry(FaceSpec(texIds[0], fullbright = true, glow = 0.3f)),
         )
 
@@ -1428,7 +1492,7 @@ private fun buildTeleportChurnSpec(
         prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
-        parcelName = "Teleport Churn Parcel R$regionIndex",
+        parcelName = "$parcelNamePrefix R$regionIndex",
         parcelMediaTextureId = texIds[0],
         uuidNamespace = ns,
     )
@@ -1792,6 +1856,7 @@ internal fun buildWorkloadOar(config: OarBuildConfig): OarBuildResult {
             OarWorkloadProfile.CROWDED_AVATARS -> buildCrowdedAvatarsSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.TELEPORT_CHURN -> buildTeleportChurnSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.HEAVY_COMBINED -> buildHeavyCombinedSpec(config.seed, config.regionIndex)
+            OarWorkloadProfile.REGION_CROSSING -> buildRegionCrossingSpec(config.seed, config.regionIndex)
         }
     val archiveId = deterministicUuid("archive-${config.profile.cliName}-${config.seed}-${config.regionIndex}")
     val tar = Tar()

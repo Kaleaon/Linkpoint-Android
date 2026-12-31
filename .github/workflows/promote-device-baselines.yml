@@ -74,7 +74,7 @@ on:
         default: ''
         type: string
       app_unit_tests_run_id:
-        description: 'Optional GitHub Actions run ID for CI main run with 4-shard app unit test timings (defaults to latest successful main CI run with all 4 shard timing artifacts)'
+        description: 'Optional GitHub Actions run ID for CI main run (4-shard timings) or App Test Shard Timings Refresh run (defaults to latest completed main CI run with all 4 verified shard artifacts, falling back to App Test Shard Timings Refresh)'
         required: false
         default: ''
         type: string
@@ -108,6 +108,15 @@ jobs:
       scopes: ${{ steps.resolve-scopes.outputs.scopes }}
       has_scopes: ${{ steps.resolve-scopes.outputs.has_scopes }}
     steps:
+      - name: Check out candidate provenance inspection helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          sparse-checkout: |
+            tools/ci
+          persist-credentials: false
+
       - name: Resolve promotion scopes
         id: resolve-scopes
         env:
@@ -118,10 +127,28 @@ jobs:
         run: |
           set -euo pipefail
 
+          CANDIDATE_SKIP_REASON=""
+          CANDIDATE_SKIP_SUMMARY=""
+
+          record_skipped_scope() {
+            local scope_name="$1"
+            local reason="${CANDIDATE_SKIP_REASON:-no verified main candidate artifact found}"
+            echo "::notice::Skipping ${MODE_LABEL} '${scope_name}' promotion: ${reason}."
+            if [ -n "${CANDIDATE_SKIP_SUMMARY:-}" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '%s\n' "${CANDIDATE_SKIP_SUMMARY}" >> "${GITHUB_STEP_SUMMARY}"
+            fi
+          }
+
           has_verified_candidate() {
             local workflow_file="$1"
             local artifact_prefix="$2"
-            local run_id run_json workflow_json workflow_id attempt head_sha
+            local suite="$3"
+            local run_id run_json workflow_json workflow_id attempt head_sha workflow_name
+            local artifact_json artifact_id artifact_digest archive inspect_json inspect_rc
+            local inspect_reason legacy_flag missing_fields mismatched_fields
+
+            CANDIDATE_SKIP_REASON="no verified main candidate artifact found"
+            CANDIDATE_SKIP_SUMMARY=""
 
             run_id="$(gh run list \
               --repo "${REPO}" \
@@ -135,9 +162,9 @@ jobs:
               return 1
             fi
 
-            run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")"
-            workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")"
-            workflow_id="$(jq -er '.id' <<< "${workflow_json}")"
+            run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || return 1
+            workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")" || return 1
+            workflow_id="$(jq -er '.id' <<< "${workflow_json}")" || return 1
             if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
               --argjson workflow_id "${workflow_id}" \
               --arg run_id "${run_id}" '
@@ -152,73 +179,215 @@ jobs:
               return 1
             fi
 
-            attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
-            head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
+            attempt="$(jq -er '.run_attempt' <<< "${run_json}")" || return 1
+            head_sha="$(jq -er '.head_sha' <<< "${run_json}")" || return 1
+            workflow_name="$(jq -er '.name' <<< "${run_json}")" || return 1
             if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
               return 1
             fi
 
-            gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100" | jq -es \
+            if ! artifact_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100" | jq -es \
               --arg name "${artifact_prefix}${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
                 [.[].artifacts[] | select(.name == $name)] |
-                length == 1 and
-                .[0].expired == false and
-                (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
-                (.[0].workflow_run.id|tostring) == $run_id and
-                .[0].workflow_run.head_sha == $sha
-              ' >/dev/null
+                if length == 1 and
+                   .[0].expired == false and
+                   (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                   (.[0].workflow_run.id|tostring) == $run_id and
+                   .[0].workflow_run.head_sha == $sha
+                then .[0] else empty end')" || [ -z "${artifact_json}" ]; then
+              return 1
+            fi
+
+            artifact_id="$(jq -er '.id' <<< "${artifact_json}")" || return 1
+            artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${artifact_json}")" || return 1
+            archive="$(mktemp)"
+            if ! gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"; then
+              rm -f "${archive}"
+              CANDIDATE_SKIP_REASON="failed to download candidate artifact ${artifact_id} from run ${run_id}"
+              return 1
+            fi
+            if ! printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c - >/dev/null 2>&1; then
+              rm -f "${archive}"
+              CANDIDATE_SKIP_REASON="candidate artifact ${artifact_id} from run ${run_id} failed SHA-256 verification"
+              return 1
+            fi
+
+            inspect_rc=0
+            inspect_json="$(python3 tools/ci/inspect_promotion_candidate.py \
+              --archive "${archive}" \
+              --suite "${suite}" \
+              --run-id "${run_id}" \
+              --sha "${head_sha}" \
+              --workflow "${workflow_name}" \
+              --json-result)" || inspect_rc=$?
+            rm -f "${archive}"
+
+            if [ "${inspect_rc}" -eq 0 ]; then
+              CANDIDATE_SKIP_REASON=""
+              CANDIDATE_SKIP_SUMMARY=""
+              return 0
+            fi
+
+            inspect_reason="$(jq -r '.reason // "candidate provenance check failed"' <<< "${inspect_json}" 2>/dev/null || echo "candidate provenance check failed")"
+            legacy_flag="$(jq -r '.legacyPreProvenance // false' <<< "${inspect_json}" 2>/dev/null || echo "false")"
+            missing_fields="$(jq -r '(.missingFields // []) | join(", ")' <<< "${inspect_json}" 2>/dev/null || echo "")"
+            mismatched_fields="$(jq -r '(.mismatchedFields // []) | join(", ")' <<< "${inspect_json}" 2>/dev/null || echo "")"
+
+            if [ "${legacy_flag}" = "true" ]; then
+              CANDIDATE_SKIP_REASON="legacy pre-provenance metadata in run ${run_id} (${workflow_file}; missing ${missing_fields:-provenance fields})"
+              CANDIDATE_SKIP_SUMMARY="- Skipped \`${suite}\` (\`${workflow_file}\`, run \`${run_id}\`): legacy pre-provenance metadata (missing \`${missing_fields:-provenance fields}\`). Re-run \`${workflow_file}\` on \`main\` to publish a provenance-stamped candidate."
+            else
+              CANDIDATE_SKIP_REASON="run ${run_id} (${workflow_file}) failed candidate provenance validation: ${inspect_reason}"
+              CANDIDATE_SKIP_SUMMARY="- Skipped \`${suite}\` (\`${workflow_file}\`, run \`${run_id}\`): ${inspect_reason}${mismatched_fields:+ (mismatched: \`${mismatched_fields}\`)}."
+            fi
+            return 1
           }
 
           has_verified_shard_timings_candidate() {
             local workflow_file="ci.yml"
-            local workflow_json workflow_id run_id run_json attempt head_sha artifacts_json
-            workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")" || return 1
-            workflow_id="$(jq -er '.id' <<< "${workflow_json}")" || return 1
-            while IFS= read -r run_id; do
-              [ -n "${run_id}" ] || continue
-              run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
-              if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
-                --argjson workflow_id "${workflow_id}" \
-                --arg run_id "${run_id}" '
-                  (.id|tostring) == $run_id and
-                  .workflow_id == $workflow_id and
-                  (.path|split("@")[0]) == (".github/workflows/" + $file) and
-                  .repository.full_name == $repo and .head_repository.full_name == $repo and
-                  .head_branch == "main" and .status == "completed" and .conclusion == "success" and
-                  (.event == "push" or .event == "workflow_dispatch") and
-                  (.head_sha|test("^[0-9a-f]{40}$"))
-                ' <<< "${run_json}" >/dev/null; then
-                continue
-              fi
-              attempt="$(jq -er '.run_attempt' <<< "${run_json}")" || continue
-              head_sha="$(jq -er '.head_sha' <<< "${run_json}")" || continue
-              if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
-                continue
-              fi
-              artifacts_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100")" || continue
-              if jq -es --arg attempt "${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
-                [.[].artifacts[]] as $all |
-                ["0","1","2","3"] | all(
-                  . as $idx |
-                  ("app-unit-tests-shard-timings-" + $idx + "-of-4-" + $attempt) as $name |
-                  [$all[] | select(.name == $name)] |
-                  length == 1 and
-                  .[0].expired == false and
-                  (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
-                  (.[0].workflow_run.id|tostring) == $run_id and
-                  .[0].workflow_run.head_sha == $sha
-                )
-              ' <<< "${artifacts_json}" >/dev/null; then
-                return 0
-              fi
-            done < <(gh run list \
-              --repo "${REPO}" \
-              --workflow "${workflow_file}" \
-              --branch main \
-              --status success \
-              --limit 10 \
-              --json databaseId \
-              --jq '.[].databaseId // empty')
+            local refresh_workflow_file="app-test-shard-timings-refresh.yml"
+            local workflow_json workflow_id run_id run_json attempt head_sha workflow_name artifacts_json
+            local artifact_json artifact_id artifact_digest archive inspect_json inspect_rc
+            local inspect_reason legacy_flag missing_fields mismatched_fields
+
+            CANDIDATE_SKIP_REASON="no verified main candidate artifact found"
+            CANDIDATE_SKIP_SUMMARY=""
+
+            if workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}" 2>/dev/null)" &&
+               workflow_id="$(jq -er '.id' <<< "${workflow_json}" 2>/dev/null)"; then
+              while IFS= read -r run_id; do
+                [ -n "${run_id}" ] || continue
+                run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
+                if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
+                  --argjson workflow_id "${workflow_id}" \
+                  --arg run_id "${run_id}" '
+                    (.id|tostring) == $run_id and
+                    .workflow_id == $workflow_id and
+                    (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                    .repository.full_name == $repo and .head_repository.full_name == $repo and
+                    .head_branch == "main" and .status == "completed" and
+                    (.conclusion == "success" or .conclusion == "failure") and
+                    (.event == "push" or .event == "workflow_dispatch") and
+                    (.head_sha|test("^[0-9a-f]{40}$"))
+                  ' <<< "${run_json}" >/dev/null; then
+                  continue
+                fi
+                attempt="$(jq -er '.run_attempt' <<< "${run_json}")" || continue
+                head_sha="$(jq -er '.head_sha' <<< "${run_json}")" || continue
+                if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+                  continue
+                fi
+                artifacts_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100")" || continue
+                if jq -es --arg attempt "${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                  [.[].artifacts[]] as $all |
+                  ["0","1","2","3"] | all(
+                    . as $idx |
+                    ("app-unit-tests-shard-timings-" + $idx + "-of-4-" + $attempt) as $name |
+                    [$all[] | select(.name == $name)] |
+                    length == 1 and
+                    .[0].expired == false and
+                    (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                    (.[0].workflow_run.id|tostring) == $run_id and
+                    .[0].workflow_run.head_sha == $sha
+                  )
+                ' <<< "${artifacts_json}" >/dev/null; then
+                  CANDIDATE_SKIP_REASON=""
+                  CANDIDATE_SKIP_SUMMARY=""
+                  return 0
+                fi
+              done < <(gh run list \
+                --repo "${REPO}" \
+                --workflow "${workflow_file}" \
+                --branch main \
+                --status completed \
+                --limit 10 \
+                --json databaseId \
+                --jq '.[].databaseId // empty')
+            fi
+
+            if workflow_json="$(gh api "repos/${REPO}/actions/workflows/${refresh_workflow_file}" 2>/dev/null)" &&
+               workflow_id="$(jq -er '.id' <<< "${workflow_json}" 2>/dev/null)"; then
+              while IFS= read -r run_id; do
+                [ -n "${run_id}" ] || continue
+                run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
+                if ! jq -e --arg repo "${REPO}" --arg file "${refresh_workflow_file}" \
+                  --argjson workflow_id "${workflow_id}" \
+                  --arg run_id "${run_id}" '
+                    (.id|tostring) == $run_id and
+                    .workflow_id == $workflow_id and
+                    (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                    .repository.full_name == $repo and .head_repository.full_name == $repo and
+                    .head_branch == "main" and .status == "completed" and
+                    (.conclusion == "success" or .conclusion == "failure") and
+                    (.event == "schedule" or .event == "workflow_dispatch") and
+                    (.head_sha|test("^[0-9a-f]{40}$"))
+                  ' <<< "${run_json}" >/dev/null; then
+                  continue
+                fi
+                attempt="$(jq -er '.run_attempt' <<< "${run_json}")" || continue
+                head_sha="$(jq -er '.head_sha' <<< "${run_json}")" || continue
+                workflow_name="$(jq -er '.name' <<< "${run_json}")" || continue
+                if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+                  continue
+                fi
+                if ! artifact_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100" | jq -es \
+                  --arg name "app-test-shard-timings-candidate-${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                    [.[].artifacts[] | select(.name == $name)] |
+                    if length == 1 and
+                       .[0].expired == false and
+                       (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                       (.[0].workflow_run.id|tostring) == $run_id and
+                       .[0].workflow_run.head_sha == $sha
+                    then .[0] else empty end')" || [ -z "${artifact_json}" ]; then
+                  continue
+                fi
+                artifact_id="$(jq -er '.id' <<< "${artifact_json}")" || continue
+                artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${artifact_json}")" || continue
+                archive="$(mktemp)"
+                if ! gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"; then
+                  rm -f "${archive}"
+                  CANDIDATE_SKIP_REASON="failed to download candidate artifact ${artifact_id} from run ${run_id}"
+                  continue
+                fi
+                if ! printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c - >/dev/null 2>&1; then
+                  rm -f "${archive}"
+                  CANDIDATE_SKIP_REASON="candidate artifact ${artifact_id} from run ${run_id} failed SHA-256 verification"
+                  continue
+                fi
+                inspect_rc=0
+                inspect_json="$(python3 tools/ci/inspect_promotion_candidate.py \
+                  --archive "${archive}" \
+                  --suite "app-test-shard-timings" \
+                  --run-id "${run_id}" \
+                  --sha "${head_sha}" \
+                  --workflow "${workflow_name}" \
+                  --json-result)" || inspect_rc=$?
+                rm -f "${archive}"
+                if [ "${inspect_rc}" -eq 0 ]; then
+                  CANDIDATE_SKIP_REASON=""
+                  CANDIDATE_SKIP_SUMMARY=""
+                  return 0
+                fi
+                inspect_reason="$(jq -r '.reason // "candidate provenance check failed"' <<< "${inspect_json}" 2>/dev/null || echo "candidate provenance check failed")"
+                legacy_flag="$(jq -r '.legacyPreProvenance // false' <<< "${inspect_json}" 2>/dev/null || echo "false")"
+                missing_fields="$(jq -r '(.missingFields // []) | join(", ")' <<< "${inspect_json}" 2>/dev/null || echo "")"
+                mismatched_fields="$(jq -r '(.mismatchedFields // []) | join(", ")' <<< "${inspect_json}" 2>/dev/null || echo "")"
+                if [ "${legacy_flag}" = "true" ]; then
+                  CANDIDATE_SKIP_REASON="legacy pre-provenance metadata in run ${run_id} (${refresh_workflow_file}; missing ${missing_fields:-provenance fields})"
+                  CANDIDATE_SKIP_SUMMARY="- Skipped \`app-test-shard-timings\` (\`${refresh_workflow_file}\`, run \`${run_id}\`): legacy pre-provenance metadata (missing \`${missing_fields:-provenance fields}\`). Re-run \`${refresh_workflow_file}\` on \`main\` to publish a provenance-stamped candidate."
+                else
+                  CANDIDATE_SKIP_REASON="run ${run_id} (${refresh_workflow_file}) failed candidate provenance validation: ${inspect_reason}"
+                  CANDIDATE_SKIP_SUMMARY="- Skipped \`app-test-shard-timings\` (\`${refresh_workflow_file}\`, run \`${run_id}\`): ${inspect_reason}${mismatched_fields:+ (mismatched: \`${mismatched_fields}\`)}."
+                fi
+              done < <(gh run list \
+                --repo "${REPO}" \
+                --workflow "${refresh_workflow_file}" \
+                --branch main \
+                --status completed \
+                --limit 10 \
+                --json databaseId \
+                --jq '.[].databaseId // empty')
+            fi
             return 1
           }
 
@@ -228,70 +397,70 @@ jobs:
               MODE_LABEL="scheduled"
             fi
             SCOPES=()
-            if has_verified_candidate "benchmark-baseline-refresh.yml" "benchmark-baseline-candidate-"; then
+            if has_verified_candidate "benchmark-baseline-refresh.yml" "benchmark-baseline-candidate-" "jvm"; then
               SCOPES+=("jvm")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'jvm' promotion: no verified main candidate artifact found."
+              record_skipped_scope "jvm"
             fi
 
-            if has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-"; then
+            if has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-" "macrobenchmark"; then
               SCOPES+=("emulator-macrobenchmark")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'emulator-macrobenchmark' promotion: no verified main candidate artifact found."
+              record_skipped_scope "emulator-macrobenchmark"
             fi
 
-            if has_verified_candidate "pss-soak-baseline-refresh.yml" "pss-soak-baseline-candidate-"; then
+            if has_verified_candidate "pss-soak-baseline-refresh.yml" "pss-soak-baseline-candidate-" "pss-soak"; then
               SCOPES+=("pss-soak")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'pss-soak' promotion: no verified main candidate artifact found."
+              record_skipped_scope "pss-soak"
             fi
 
-            if has_verified_candidate "thermal-stability-baseline-refresh.yml" "thermal-stability-baseline-candidate-"; then
+            if has_verified_candidate "thermal-stability-baseline-refresh.yml" "thermal-stability-baseline-candidate-" "thermal-stability"; then
               SCOPES+=("thermal-stability")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'thermal-stability' promotion: no verified main candidate artifact found."
+              record_skipped_scope "thermal-stability"
             fi
 
-            if has_verified_candidate "baseline-profile-refresh.yml" "baseline-profile-candidate-"; then
+            if has_verified_candidate "baseline-profile-refresh.yml" "baseline-profile-candidate-" "baseline-profile"; then
               SCOPES+=("profile")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'profile' promotion: no verified main candidate artifact found."
+              record_skipped_scope "profile"
             fi
 
-            if has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"; then
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-" "physical-macrobenchmark"; then
               SCOPES+=("physical-macrobenchmark")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'physical-macrobenchmark' promotion: no verified main candidate artifact found."
+              record_skipped_scope "physical-macrobenchmark"
             fi
 
-            if has_verified_candidate "physical-device-lab.yml" "physical-lab-instrumentation-reports-"; then
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-instrumentation-reports-" "physical-instrumentation"; then
               SCOPES+=("physical-instrumentation")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'physical-instrumentation' promotion: no verified main candidate artifact found."
+              record_skipped_scope "physical-instrumentation"
             fi
 
-            if has_verified_candidate "physical-device-lab.yml" "physical-lab-baseline-profile-candidate-"; then
+            if has_verified_candidate "physical-device-lab.yml" "physical-lab-baseline-profile-candidate-" "physical-baseline-profile"; then
               SCOPES+=("physical-profile")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'physical-profile' promotion: no verified main candidate artifact found."
+              record_skipped_scope "physical-profile"
             fi
 
-            if has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-"; then
+            if has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-" "opensim-live-latency"; then
               SCOPES+=("opensim-live-latency")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'opensim-live-latency' promotion: no verified main candidate artifact found."
+              record_skipped_scope "opensim-live-latency"
             fi
 
-            if has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"; then
+            if has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-" "opensim-workload"; then
               SCOPES+=("opensim-workload")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'opensim-workload' promotion: no verified main candidate artifact found."
+              record_skipped_scope "opensim-workload"
             fi
 
             if has_verified_shard_timings_candidate; then
               SCOPES+=("app-test-shard-timings")
             else
-              echo "::notice::Skipping ${MODE_LABEL} 'app-test-shard-timings' promotion: no verified 4-shard main CI timing artifacts found."
+              echo "::notice::Skipping ${MODE_LABEL} 'app-test-shard-timings' promotion: no verified 4-shard main CI or refresh timing artifacts found."
             fi
 
             if [ "${#SCOPES[@]}" -eq 0 ]; then
@@ -424,70 +593,14 @@ jobs:
             gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"
             printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c -
             # Do not unzip arbitrary archive paths or transfer raw reports to the write job.
-            python3 - "${archive}" "${CANDIDATES_DIR}/${dest_subdir}" "${dest_subdir}" "${run_id}" "${head_sha}" "${workflow_name}" <<'PY'
-          import json
-          from pathlib import Path, PurePosixPath
-          import stat
-          import sys
-          import zipfile
-
-          archive, dest, suite, run_id, sha, workflow = sys.argv[1:]
-          names = {
-              "jvm": ["benchmark_baseline_candidate.json"],
-              "macrobenchmark": ["macrobenchmark_baseline_candidate.json"],
-              "pss-soak": ["pss_soak_baseline_candidate.json"],
-              "thermal-stability": ["thermal_stability_baseline_candidate.json"],
-              "baseline-profile": ["baseline-prof.txt", "startup-prof.txt"],
-              "physical-macrobenchmark": ["macrobenchmark_baseline_physical_candidate.json"],
-              "physical-instrumentation": [
-                  "pss_soak_baseline_physical_candidate.json",
-                  "thermal_stability_baseline_physical_candidate.json",
-              ],
-              "physical-baseline-profile": ["baseline-prof.txt", "startup-prof.txt"],
-              "opensim-live-latency": ["opensim_live_latency_baseline_candidate.json"],
-              "opensim-workload": ["opensim_workload_baseline_candidate.json"],
-          }[suite]
-          dest = Path(dest)
-          dest.mkdir(parents=True, exist_ok=True)
-          with zipfile.ZipFile(archive) as bundle:
-              for name in names:
-                  matches = [i for i in bundle.infolist() if PurePosixPath(i.filename).name == name]
-                  if len(matches) != 1:
-                      raise ValueError(f"Missing or ambiguous candidate: {name}")
-                  info = matches[0]
-                  path = PurePosixPath(info.filename)
-                  if (path.is_absolute() or ".." in path.parts or "\\" in info.filename
-                          or stat.S_ISLNK(info.external_attr >> 16) or info.is_dir()
-                          or info.file_size > 32 * 1024 * 1024):
-                      raise ValueError(f"Unsafe candidate archive entry: {name}")
-                  content = bundle.read(info)
-                  if name.endswith(".json"):
-                      document = json.loads(content)
-                      uses_commit = suite in {
-                          "jvm",
-                          "macrobenchmark",
-                          "physical-macrobenchmark",
-                          "opensim-live-latency",
-                          "opensim-workload",
-                      }
-                      provenance = document["commit" if uses_commit else "provenance"]
-                      if (str(provenance.get("runId")) != run_id
-                              or provenance.get("sha" if uses_commit else "commitSha") != sha
-                              or provenance.get("workflow") != workflow):
-                          raise ValueError(f"Candidate provenance does not match verified run: {name}")
-                      if suite == "opensim-live-latency":
-                          ci_dir = str(Path("tools/ci").resolve())
-                          if ci_dir not in sys.path:
-                              sys.path.insert(0, ci_dir)
-                          import report_junit
-                          expected_instrumentation_sha256 = report_junit.compute_live_instrumentation_digest(Path.cwd())
-                          if provenance.get("instrumentationSha256") != expected_instrumentation_sha256:
-                              raise ValueError(
-                                  f"Candidate instrumentationSha256 ({provenance.get('instrumentationSha256')!r}) "
-                                  f"does not match current main ({expected_instrumentation_sha256}): {name}"
-                              )
-                  (dest / name).write_bytes(content)
-          PY
+            python3 tools/ci/inspect_promotion_candidate.py \
+              --archive "${archive}" \
+              --dest "${CANDIDATES_DIR}/${dest_subdir}" \
+              --suite "${dest_subdir}" \
+              --run-id "${run_id}" \
+              --sha "${head_sha}" \
+              --workflow "${workflow_name}" \
+              --check-instrumentation-digest
             printf "%s | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
               "${workflow_file}" "${run_id}" "${attempt}" "${head_sha}" "${artifact_id}" "${artifact_digest}" \
               >> "${CANDIDATES_DIR}/verified-artifact-identities.txt"
@@ -548,96 +661,97 @@ jobs:
           if [ "${SCOPE}" = "app-test-shard-timings" ]; then
             download_latest_shard_timings_artifacts() {
               local workflow_file="ci.yml"
-              local explicit_run_id="${APP_UNIT_TESTS_RUN_ID}"
+              local refresh_workflow_file="app-test-shard-timings-refresh.yml"
+              local explicit_run_id="${APP_UNIT_TESTS_RUN_ID:-}"
               local workflow_json workflow_id selected_run_id="" selected_run_json="" selected_artifacts_json=""
               local run_id run_json attempt head_sha workflow_name artifacts_json
 
-              workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}")"
-              workflow_id="$(jq -er '.id' <<< "${workflow_json}")"
-
-              local candidate_runs=()
               if [ -n "${explicit_run_id}" ]; then
                 if [[ ! "${explicit_run_id}" =~ ^[1-9][0-9]*$ ]]; then
-                  echo "::error::Invalid run ID '${explicit_run_id}' for ${workflow_file}; expected a positive integer."
+                  echo "::error::Invalid run ID '${explicit_run_id}' for ${workflow_file}/${refresh_workflow_file}; expected a positive integer."
                   exit 1
                 fi
-                candidate_runs=("${explicit_run_id}")
-              else
-                while IFS= read -r run_id; do
-                  [ -n "${run_id}" ] && candidate_runs+=("${run_id}")
-                done < <(gh run list \
-                  --repo "${REPO}" \
-                  --workflow "${workflow_file}" \
-                  --branch main \
-                  --status success \
-                  --limit 10 \
-                  --json databaseId \
-                  --jq '.[].databaseId // empty')
               fi
 
-              for run_id in "${candidate_runs[@]}"; do
-                run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
-                if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
-                  --argjson workflow_id "${workflow_id}" \
-                  --arg run_id "${run_id}" '
-                    (.id|tostring) == $run_id and
-                    .workflow_id == $workflow_id and
-                    (.path|split("@")[0]) == (".github/workflows/" + $file) and
-                    .repository.full_name == $repo and .head_repository.full_name == $repo and
-                    .head_branch == "main" and .status == "completed" and .conclusion == "success" and
-                    (.event == "push" or .event == "workflow_dispatch") and
-                    (.head_sha|test("^[0-9a-f]{40}$"))
-                  ' <<< "${run_json}" >/dev/null; then
-                  continue
+              if workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}" 2>/dev/null)" &&
+                 workflow_id="$(jq -er '.id' <<< "${workflow_json}" 2>/dev/null)"; then
+                local candidate_runs=()
+                if [ -n "${explicit_run_id}" ]; then
+                  candidate_runs=("${explicit_run_id}")
+                else
+                  while IFS= read -r run_id; do
+                    [ -n "${run_id}" ] && candidate_runs+=("${run_id}")
+                  done < <(gh run list \
+                    --repo "${REPO}" \
+                    --workflow "${workflow_file}" \
+                    --branch main \
+                    --status completed \
+                    --limit 10 \
+                    --json databaseId \
+                    --jq '.[].databaseId // empty')
                 fi
-                attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
-                head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
-                if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
-                  continue
-                fi
-                artifacts_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100")" || continue
-                if jq -es --arg attempt "${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
-                  [.[].artifacts[]] as $all |
-                  ["0","1","2","3"] | all(
-                    . as $idx |
-                    ("app-unit-tests-shard-timings-" + $idx + "-of-4-" + $attempt) as $name |
-                    [$all[] | select(.name == $name)] |
-                    length == 1 and
-                    .[0].expired == false and
-                    (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
-                    (.[0].workflow_run.id|tostring) == $run_id and
-                    .[0].workflow_run.head_sha == $sha
-                  )
-                ' <<< "${artifacts_json}" >/dev/null; then
-                  selected_run_id="${run_id}"
-                  selected_run_json="${run_json}"
-                  selected_artifacts_json="${artifacts_json}"
-                  break
-                fi
-              done
 
-              if [ -z "${selected_run_id}" ]; then
-                echo "::error::No successful main CI run with all 4 verified app-unit-tests-shard-timings artifacts found."
-                exit 1
+                for run_id in "${candidate_runs[@]}"; do
+                  run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
+                  if ! jq -e --arg repo "${REPO}" --arg file "${workflow_file}" \
+                    --argjson workflow_id "${workflow_id}" \
+                    --arg run_id "${run_id}" '
+                      (.id|tostring) == $run_id and
+                      .workflow_id == $workflow_id and
+                      (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                      .repository.full_name == $repo and .head_repository.full_name == $repo and
+                      .head_branch == "main" and .status == "completed" and
+                      (.conclusion == "success" or .conclusion == "failure") and
+                      (.event == "push" or .event == "workflow_dispatch") and
+                      (.head_sha|test("^[0-9a-f]{40}$"))
+                    ' <<< "${run_json}" >/dev/null; then
+                    continue
+                  fi
+                  attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
+                  head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
+                  if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+                    continue
+                  fi
+                  artifacts_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100")" || continue
+                  if jq -es --arg attempt "${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                    [.[].artifacts[]] as $all |
+                    ["0","1","2","3"] | all(
+                      . as $idx |
+                      ("app-unit-tests-shard-timings-" + $idx + "-of-4-" + $attempt) as $name |
+                      [$all[] | select(.name == $name)] |
+                      length == 1 and
+                      .[0].expired == false and
+                      (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                      (.[0].workflow_run.id|tostring) == $run_id and
+                      .[0].workflow_run.head_sha == $sha
+                    )
+                  ' <<< "${artifacts_json}" >/dev/null; then
+                    selected_run_id="${run_id}"
+                    selected_run_json="${run_json}"
+                    selected_artifacts_json="${artifacts_json}"
+                    break
+                  fi
+                done
               fi
 
-              attempt="$(jq -er '.run_attempt' <<< "${selected_run_json}")"
-              head_sha="$(jq -er '.head_sha' <<< "${selected_run_json}")"
-              workflow_name="$(jq -er '.name' <<< "${selected_run_json}")"
+              if [ -n "${selected_run_id}" ]; then
+                attempt="$(jq -er '.run_attempt' <<< "${selected_run_json}")"
+                head_sha="$(jq -er '.head_sha' <<< "${selected_run_json}")"
+                workflow_name="$(jq -er '.name' <<< "${selected_run_json}")"
 
-              local shard_dir="${CANDIDATES_DIR}/app-test-shard-timings-shards"
-              mkdir -p "${shard_dir}" "${CANDIDATES_DIR}/app-test-shard-timings"
-              for shard_idx in 0 1 2 3; do
-                local artifact_name="app-unit-tests-shard-timings-${shard_idx}-of-4-${attempt}"
-                local artifact_json artifact_id artifact_digest archive expected_file
-                artifact_json="$(jq -es --arg name "${artifact_name}" '[.[].artifacts[] | select(.name == $name)] | .[0]' <<< "${selected_artifacts_json}")"
-                artifact_id="$(jq -er '.id' <<< "${artifact_json}")"
-                artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${artifact_json}")"
-                archive="$(mktemp)"
-                gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"
-                printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c -
-                expected_file="app-test-shard-timings-shard-${shard_idx}.json"
-                python3 - "${archive}" "${shard_dir}" "${expected_file}" "${selected_run_id}" "${head_sha}" "${workflow_name}" "${shard_idx}" <<'PY'
+                local shard_dir="${CANDIDATES_DIR}/app-test-shard-timings-shards"
+                mkdir -p "${shard_dir}" "${CANDIDATES_DIR}/app-test-shard-timings"
+                for shard_idx in 0 1 2 3; do
+                  local artifact_name="app-unit-tests-shard-timings-${shard_idx}-of-4-${attempt}"
+                  local artifact_json artifact_id artifact_digest archive expected_file
+                  artifact_json="$(jq -es --arg name "${artifact_name}" '[.[].artifacts[] | select(.name == $name)] | .[0]' <<< "${selected_artifacts_json}")"
+                  artifact_id="$(jq -er '.id' <<< "${artifact_json}")"
+                  artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${artifact_json}")"
+                  archive="$(mktemp)"
+                  gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"
+                  printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c -
+                  expected_file="app-test-shard-timings-shard-${shard_idx}.json"
+                  python3 - "${archive}" "${shard_dir}" "${expected_file}" "${selected_run_id}" "${head_sha}" "${workflow_name}" "${shard_idx}" <<'PY'
           import json
           from pathlib import Path, PurePosixPath
           import stat
@@ -667,21 +781,139 @@ jobs:
                   raise ValueError(f"Shard timing provenance does not match verified run: {expected_name}")
               (dest_path / expected_name).write_bytes(content)
           PY
-                printf "%s | shard %s/4 | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
-                  "${workflow_file}" "${shard_idx}" "${selected_run_id}" "${attempt}" "${head_sha}" "${artifact_id}" "${artifact_digest}" \
-                  >> "${CANDIDATES_DIR}/verified-artifact-identities.txt"
-                rm -f "${archive}"
-              done
+                  printf "%s | shard %s/4 | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
+                    "${workflow_file}" "${shard_idx}" "${selected_run_id}" "${attempt}" "${head_sha}" "${artifact_id}" "${artifact_digest}" \
+                    >> "${CANDIDATES_DIR}/verified-artifact-identities.txt"
+                  rm -f "${archive}"
+                done
 
-              python3 tools/ci/report_junit.py \
-                --shard-timings-input "${shard_dir}" \
-                --write-shard-timings "${CANDIDATES_DIR}/app-test-shard-timings/app_test_shard_timings_candidate.json" \
-                --test-src-dir app/src/test/kotlin \
-                --commit-sha "${head_sha}" \
-                --provenance-workflow "${workflow_name}" \
-                --provenance-run-id "${selected_run_id}" \
-                --shard-count 4
-              rm -rf "${shard_dir}"
+                python3 tools/ci/report_junit.py \
+                  --shard-timings-input "${shard_dir}" \
+                  --write-shard-timings "${CANDIDATES_DIR}/app-test-shard-timings/app_test_shard_timings_candidate.json" \
+                  --test-src-dir app/src/test/kotlin \
+                  --commit-sha "${head_sha}" \
+                  --provenance-workflow "${workflow_name}" \
+                  --provenance-run-id "${selected_run_id}" \
+                  --shard-count 4
+                rm -rf "${shard_dir}"
+                return 0
+              fi
+
+              # Fallback: accept a verified app-test-shard-timings-candidate-* artifact from
+              # app-test-shard-timings-refresh.yml when no completed 4-shard ci.yml run exists.
+              local refresh_workflow_json refresh_workflow_id
+              local refresh_run_id="" refresh_run_json="" refresh_artifact_json=""
+              if refresh_workflow_json="$(gh api "repos/${REPO}/actions/workflows/${refresh_workflow_file}" 2>/dev/null)" &&
+                 refresh_workflow_id="$(jq -er '.id' <<< "${refresh_workflow_json}" 2>/dev/null)"; then
+                local refresh_candidate_runs=()
+                if [ -n "${explicit_run_id}" ]; then
+                  refresh_candidate_runs=("${explicit_run_id}")
+                else
+                  while IFS= read -r run_id; do
+                    [ -n "${run_id}" ] && refresh_candidate_runs+=("${run_id}")
+                  done < <(gh run list \
+                    --repo "${REPO}" \
+                    --workflow "${refresh_workflow_file}" \
+                    --branch main \
+                    --status completed \
+                    --limit 10 \
+                    --json databaseId \
+                    --jq '.[].databaseId // empty')
+                fi
+
+                for run_id in "${refresh_candidate_runs[@]}"; do
+                  run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
+                  if ! jq -e --arg repo "${REPO}" --arg file "${refresh_workflow_file}" \
+                    --argjson workflow_id "${refresh_workflow_id}" \
+                    --arg run_id "${run_id}" '
+                      (.id|tostring) == $run_id and
+                      .workflow_id == $workflow_id and
+                      (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                      .repository.full_name == $repo and .head_repository.full_name == $repo and
+                      .head_branch == "main" and .status == "completed" and
+                      (.conclusion == "success" or .conclusion == "failure") and
+                      (.event == "schedule" or .event == "workflow_dispatch") and
+                      (.head_sha|test("^[0-9a-f]{40}$"))
+                    ' <<< "${run_json}" >/dev/null; then
+                    continue
+                  fi
+                  attempt="$(jq -er '.run_attempt' <<< "${run_json}")"
+                  head_sha="$(jq -er '.head_sha' <<< "${run_json}")"
+                  if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+                    continue
+                  fi
+                  artifacts_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100")" || continue
+                  if refresh_artifact_json="$(jq -es \
+                    --arg name "app-test-shard-timings-candidate-${attempt}" \
+                    --arg run_id "${run_id}" \
+                    --arg sha "${head_sha}" '
+                      [.[].artifacts[] | select(.name == $name)] |
+                      if length != 1 then error("Expected exactly one current-attempt refresh candidate artifact")
+                      else .[0] |
+                        if .expired == false and (.digest|test("^sha256:[0-9a-f]{64}$")) and
+                           (.workflow_run.id|tostring) == $run_id and .workflow_run.head_sha == $sha
+                        then . else error("Artifact identity, expiry, or digest invalid") end
+                      end
+                    ' <<< "${artifacts_json}" 2>/dev/null)"; then
+                    refresh_run_id="${run_id}"
+                    refresh_run_json="${run_json}"
+                    break
+                  fi
+                done
+              fi
+
+              if [ -z "${refresh_run_id}" ]; then
+                echo "::error::No completed main CI run with all 4 verified app-unit-tests-shard-timings artifacts or verified app-test-shard-timings-refresh.yml candidate artifact found."
+                exit 1
+              fi
+
+              attempt="$(jq -er '.run_attempt' <<< "${refresh_run_json}")"
+              head_sha="$(jq -er '.head_sha' <<< "${refresh_run_json}")"
+              workflow_name="$(jq -er '.name' <<< "${refresh_run_json}")"
+              local artifact_id artifact_digest archive
+              artifact_id="$(jq -er '.id' <<< "${refresh_artifact_json}")"
+              artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${refresh_artifact_json}")"
+              archive="$(mktemp)"
+              gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"
+              printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c -
+              mkdir -p "${CANDIDATES_DIR}/app-test-shard-timings"
+              python3 - "${archive}" "${CANDIDATES_DIR}/app-test-shard-timings/app_test_shard_timings_candidate.json" "${refresh_run_id}" "${head_sha}" "${workflow_name}" <<'PY'
+          import json
+          from pathlib import Path, PurePosixPath
+          import stat
+          import sys
+          import zipfile
+
+          archive, dest_file, run_id, sha, workflow = sys.argv[1:]
+          expected_name = "app_test_shard_timings.json"
+          dest_path = Path(dest_file)
+          dest_path.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as bundle:
+              matches = [i for i in bundle.infolist() if PurePosixPath(i.filename).name == expected_name]
+              if len(matches) != 1:
+                  raise ValueError(f"Missing or ambiguous refresh shard timing candidate: {expected_name}")
+              info = matches[0]
+              path = PurePosixPath(info.filename)
+              if (path.is_absolute() or ".." in path.parts or "\\" in info.filename
+                      or stat.S_ISLNK(info.external_attr >> 16) or info.is_dir()
+                      or info.file_size > 16 * 1024 * 1024):
+                  raise ValueError(f"Unsafe refresh shard timing archive entry: {expected_name}")
+              content = bundle.read(info)
+              document = json.loads(content)
+              provenance = document.get("provenance") or {}
+              shard_count = provenance.get("shardCount")
+              if (str(provenance.get("runId")) != run_id
+                      or provenance.get("commitSha") != sha
+                      or provenance.get("workflow") != workflow
+                      or isinstance(shard_count, bool)
+                      or shard_count != 4):
+                  raise ValueError(f"Refresh shard timing provenance does not match verified run: {expected_name}")
+              dest_path.write_bytes(content)
+          PY
+              printf "%s | run %s attempt %s | commit %s | artifact %s | sha256:%s\n" \
+                "${refresh_workflow_file}" "${refresh_run_id}" "${attempt}" "${head_sha}" "${artifact_id}" "${artifact_digest}" \
+                >> "${CANDIDATES_DIR}/verified-artifact-identities.txt"
+              rm -f "${archive}"
             }
             download_latest_shard_timings_artifacts
           fi
@@ -736,6 +968,7 @@ jobs:
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
           app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          branch-update-token: ${{ secrets.BRANCH_UPDATE_TOKEN }}
           pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
           default-github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -748,6 +981,8 @@ jobs:
           HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
           TOKEN_SOURCE: ${{ steps.pr-token.outputs.token-source }}
           APP_CREDENTIAL_STATUS: ${{ steps.pr-token.outputs.app-credential-status }}
+          BRANCH_UPDATE_TOKEN_SLOT_STATUS: ${{ steps.pr-token.outputs.branch-update-token-status }}
+          PR_AUTOMATION_TOKEN_SLOT_STATUS: ${{ steps.pr-token.outputs.pr-automation-token-status }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -759,23 +994,34 @@ jobs:
                 echo ""
                 echo "- Repository: \`${REPO}\`"
                 echo "- Active credential source: \`${TOKEN_SOURCE}\`"
-                echo "- GitHub App slot status: \`${APP_CREDENTIAL_STATUS:-unset}\`"
                 echo "- Verification: passed \`tools/ci/audit_open_prs.py --verify-refresh-token\` (no branches or pull requests modified)."
+                echo ""
+                echo "| Credential Slot | Precedence | Status |"
+                echo "| --- | --- | --- |"
+                echo "| \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` | 1 (Shared GitHub App, recommended) | \`${APP_CREDENTIAL_STATUS:-unset}\` |"
+                echo "| \`BRANCH_UPDATE_TOKEN\` | 2 (Fine-grained PAT fallback) | \`${BRANCH_UPDATE_TOKEN_SLOT_STATUS:-unset}\` |"
+                echo "| \`PR_AUTOMATION_TOKEN\` | 3 (Legacy PAT fallback) | \`${PR_AUTOMATION_TOKEN_SLOT_STATUS:-unset}\` |"
               } >> "${GITHUB_STEP_SUMMARY}"
             fi
             exit 0
           fi
 
-          echo "::error::Dry-run credential readiness preflight failed for ${REPO}: no dedicated PR automation credential is configured. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
+          echo "::error::Dry-run credential readiness preflight failed for ${REPO}: no dedicated PR automation credential is configured. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment, BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             {
               echo "### Device baseline promotion credential readiness blocked (dry-run)"
               echo ""
               echo "- Repository: \`${REPO}\`"
               echo "- Active credential source: \`${TOKEN_SOURCE:-unset}\`"
-              echo "- GitHub App slot status: \`${APP_CREDENTIAL_STATUS:-unset}\`"
               echo "- No dedicated PR automation credential is active; refusing fallback to \`GITHUB_TOKEN\`."
-              echo "- Remediation: configure \`PR_AUDIT_APP_ID\` (variable) + \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+              echo ""
+              echo "| Credential Slot | Precedence | Status |"
+              echo "| --- | --- | --- |"
+              echo "| \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` | 1 (Shared GitHub App, recommended) | \`${APP_CREDENTIAL_STATUS:-unset}\` |"
+              echo "| \`BRANCH_UPDATE_TOKEN\` | 2 (Fine-grained PAT fallback) | \`${BRANCH_UPDATE_TOKEN_SLOT_STATUS:-unset}\` |"
+              echo "| \`PR_AUTOMATION_TOKEN\` | 3 (Legacy PAT fallback) | \`${PR_AUTOMATION_TOKEN_SLOT_STATUS:-unset}\` |"
+              echo ""
+              echo "- Remediation: configure \`PR_AUDIT_APP_ID\` (variable) + \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`), \`BRANCH_UPDATE_TOKEN\`, or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
           exit 1
@@ -843,6 +1089,7 @@ jobs:
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
           app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          branch-update-token: ${{ secrets.BRANCH_UPDATE_TOKEN }}
           pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
           default-github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -856,15 +1103,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
           TOKEN_SOURCE: ${{ steps.pr-token.outputs.token-source }}
+          APP_CREDENTIAL_STATUS: ${{ steps.pr-token.outputs.app-credential-status }}
+          BRANCH_UPDATE_TOKEN_SLOT_STATUS: ${{ steps.pr-token.outputs.branch-update-token-status }}
+          PR_AUTOMATION_TOKEN_SLOT_STATUS: ${{ steps.pr-token.outputs.pr-automation-token-status }}
           REPO: ${{ github.repository }}
           SCOPE: ${{ matrix.scope }}
         run: |
           set -euo pipefail
           BRANCH="chore/promote-device-baselines-${SCOPE}"
 
+          write_credential_readiness_table() {
+            echo "| Credential Slot | Precedence | Status |"
+            echo "| --- | --- | --- |"
+            echo "| \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` | 1 (Shared GitHub App, recommended) | \`${APP_CREDENTIAL_STATUS:-unset}\` |"
+            echo "| \`BRANCH_UPDATE_TOKEN\` | 2 (Fine-grained PAT fallback) | \`${BRANCH_UPDATE_TOKEN_SLOT_STATUS:-unset}\` |"
+            echo "| \`PR_AUTOMATION_TOKEN\` | 3 (Legacy PAT fallback) | \`${PR_AUTOMATION_TOKEN_SLOT_STATUS:-unset}\` |"
+          }
+
           if [ "${HAS_CUSTOM_TOKEN:-false}" = "true" ]; then
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-              echo "- **Promotion credential (\`${SCOPE}\`):** verified (\`${TOKEN_SOURCE}\`)" >> "${GITHUB_STEP_SUMMARY}"
+              {
+                echo "### Promotion Credential Readiness Preflight (\`${SCOPE}\`)"
+                echo ""
+                echo "- **Promotion credential (\`${SCOPE}\`):** verified (\`${TOKEN_SOURCE}\`)"
+                echo "- Target branch: \`${BRANCH}\`"
+                echo ""
+                write_credential_readiness_table
+              } >> "${GITHUB_STEP_SUMMARY}"
             fi
             exit 0
           fi
@@ -878,17 +1143,33 @@ jobs:
             --jq '.[0].number // ""')"
 
           if [ -z "${EXISTING_PR}" ]; then
-            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; failing preflight before full checkout and baseline staging. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
+            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; failing preflight before full checkout and baseline staging. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment, BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "### Device baseline promotion blocked in preflight (\`${SCOPE}\`)"
                 echo ""
                 echo "- No open pull request exists for \`${BRANCH}\` and no dedicated PR automation credential is active."
+                echo "- Active credential source: \`${TOKEN_SOURCE:-unset}\`"
                 echo "- Failed fast before checking out full history or staging baseline files."
-                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` (variable) + \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+                echo ""
+                write_credential_readiness_table
+                echo ""
+                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` (variable) + \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`), \`BRANCH_UPDATE_TOKEN\`, or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
               } >> "${GITHUB_STEP_SUMMARY}"
             fi
             exit 1
+          fi
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Promotion Credential Readiness Preflight (\`${SCOPE}\`)"
+              echo ""
+              echo "- Active credential source: \`${TOKEN_SOURCE:-unset}\` (updating existing open PR #${EXISTING_PR} on \`${BRANCH}\`; new promotion PRs remain blocked without a dedicated credential)."
+              echo ""
+              write_credential_readiness_table
+              echo ""
+              echo "- Remediation: configure \`PR_AUDIT_APP_ID\` (variable) + \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment, \`BRANCH_UPDATE_TOKEN\`, or \`PR_AUTOMATION_TOKEN\` so pushes trigger required \`pull_request\` checks automatically; see \`docs/AUTO-PUBLISH.md\`."
+            } >> "${GITHUB_STEP_SUMMARY}"
           fi
 
       - name: Check out main
@@ -953,14 +1234,14 @@ jobs:
             --jq '.[0].number // ""')"
 
           if [ -z "${EXISTING_PR}" ] && [ "${HAS_CUSTOM_TOKEN}" != "true" ]; then
-            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; refusing git push to avoid leaving an orphaned remote branch. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
+            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; refusing git push to avoid leaving an orphaned remote branch. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment, BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "### Device baseline promotion blocked before push (\`${SCOPE}\`)"
                 echo ""
                 echo "- No open pull request exists for \`${BRANCH}\` and no dedicated PR automation credential is active."
                 echo "- Refused \`git push\` so an orphaned remote branch is not left behind."
-                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` in the \`pr-automation\` environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+                echo "- Remediation: configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` in the \`pr-automation\` environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`), \`BRANCH_UPDATE_TOKEN\`, or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
               } >> "${GITHUB_STEP_SUMMARY}"
             fi
             exit 1
@@ -1045,7 +1326,7 @@ jobs:
             echo "All candidate artifacts passed strict provenance, renderer trace coverage, and zero-wildcard ART profile validation."
             if [ "${HAS_CUSTOM_TOKEN}" != "true" ]; then
               echo ""
-              echo "_Note: pushed with \`GITHUB_TOKEN\`; if GitHub Actions did not auto-trigger required \`pull_request\` CI checks, close and reopen this PR or configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\` or \`PR_AUTOMATION_TOKEN\`._"
+              echo "_Note: pushed with \`GITHUB_TOKEN\`; if GitHub Actions did not auto-trigger required \`pull_request\` CI checks, close and reopen this PR or configure \`PR_AUDIT_APP_ID\` + \`PR_AUDIT_APP_PRIVATE_KEY\`, \`BRANCH_UPDATE_TOKEN\`, or \`PR_AUTOMATION_TOKEN\`._"
             fi
           } > "${PR_BODY_FILE}"
 

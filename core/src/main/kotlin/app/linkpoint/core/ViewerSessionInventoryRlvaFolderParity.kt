@@ -91,7 +91,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedFolderThisLock(
             emptyList()
         }
         if (isRelease || paths.isNotEmpty()) {
-            val changed = rlva.applyResolvedThisFolderLock(
+            val result = rlva.applyResolvedThisFolderLockWithEffects(
                 objectId = eff.sourceObjectId,
                 sourceBehaviour = eff.behaviour,
                 sourceOption = eff.option,
@@ -102,8 +102,11 @@ internal suspend fun ViewerSession.dispatchRlvaSharedFolderThisLock(
                 objectEpoch = eff.objectEpoch,
                 commandSeq = eff.commandSeq,
             )
-            if (changed) {
+            if (result.changed) {
                 publishRlvaRestrictionsState()
+            }
+            if (result.effects.isNotEmpty()) {
+                dispatchRlvaEffects(result.effects)
             }
         }
     }

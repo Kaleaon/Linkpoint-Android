@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -46,14 +47,14 @@ import app.linkpoint.feature.inventory.R as FeatureInventoryR
 fun inventoryDetailPrimaryActionLabelRes(
     decision: InventoryPrimaryTapDecision,
 ): Int? = when (decision) {
-    InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> ViewerResourceBridge.stringResByName("notecard_action_teleport", "Teleport")
-    InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> ViewerResourceBridge.stringResByName("social_info_read", "Read")
-    InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> ViewerResourceBridge.stringResByName("notecard_action_preview", "Preview")
-    InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> ViewerResourceBridge.stringResByName("social_info_edit", "Edit")
-    InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> ViewerResourceBridge.stringResByName("social_info_edit", "Edit")
-    InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW -> ViewerResourceBridge.stringResByName("media_action_play", "Play")
-    InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW -> ViewerResourceBridge.stringResByName("notecard_action_preview", "Preview")
-    InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> ViewerResourceBridge.stringResByName("notecard_action_open", "Open")
+    InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> ViewerResourceBridge.stringResByName("notecard_action_teleport")
+    InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> ViewerResourceBridge.stringResByName("social_info_read")
+    InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> ViewerResourceBridge.stringResByName("notecard_action_preview")
+    InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> ViewerResourceBridge.stringResByName("social_info_edit")
+    InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> ViewerResourceBridge.stringResByName("social_info_edit")
+    InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW -> ViewerResourceBridge.stringResByName("media_action_play")
+    InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW -> ViewerResourceBridge.stringResByName("notecard_action_preview")
+    InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> ViewerResourceBridge.stringResByName("notecard_action_open")
     InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> null
 }
 
@@ -63,6 +64,15 @@ fun InventoryDetailInspector(
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
     actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
+    attachConflictCoordinator: AttachmentConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { status ->
+            actionCoordinator.showOutcome(
+                message = status.text,
+                isError = status.isError,
+            )
+        },
+    ),
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -113,11 +123,13 @@ fun InventoryDetailInspector(
     var isUndoBusy by remember { mutableStateOf(false) }
     val isActionBusy = isRenameBusy || isTrashBusy || isUndoBusy
 
-    LaunchedEffect(inventoryLocked) {
+    LaunchedEffect(inventoryLocked, attachConflictCoordinator) {
         if (inventoryLocked) {
             isRenaming = false
             renameDraft = ""
             actionCoordinator.dismissConfirmation()
+            attachConflictCoordinator.dismissPendingAttachConflict()
+            attachConflictCoordinator.dismissAttachPicker()
         }
     }
 
@@ -139,10 +151,10 @@ fun InventoryDetailInspector(
                             selectionState.selectInventoryItemId(reselectItemId)
                         }
                         val actionLabel = when (outcome.command) {
-                            is InventoryUndoCommand.Rename -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_rename", "rename"))
-                            is InventoryUndoCommand.Move -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_move", "move"))
-                            is InventoryUndoCommand.Trash -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_trash", "move to Trash"))
-                            is InventoryUndoCommand.Batch -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_triage", "triage"))
+                            is InventoryUndoCommand.Rename -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_rename"))
+                            is InventoryUndoCommand.Move -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_move"))
+                            is InventoryUndoCommand.Trash -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_trash"))
+                            is InventoryUndoCommand.Batch -> ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_action_triage"))
                         }
                         val message = if (
                             restoredSuccessMessage != null &&
@@ -163,7 +175,7 @@ fun InventoryDetailInspector(
 
                     is InventoryUndoOutcome.StaleTarget -> {
                         actionCoordinator.showStatus(
-                            message = ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_target_missing", "Cannot undo: item or folder no longer exists.")),
+                            message = ctx.getString(ViewerResourceBridge.stringResByName("inventory_undo_target_missing")),
                             tone = DetailInspectorStatusTone.INFO,
                             clearOnNullSelection = false,
                         )
@@ -185,7 +197,7 @@ fun InventoryDetailInspector(
                 actionCoordinator.showError(
                     e.toUserFacingError(
                         ctx,
-                        fallbackMessage = ctx.getString(ViewerResourceBridge.stringResByName("social_inventory_action_failed", "Could not %1\$s"), "undo"),
+                        fallbackMessage = ctx.getString(ViewerResourceBridge.stringResByName("social_inventory_action_failed"), "undo"),
                     ),
                     clearOnNullSelection = false,
                 )
@@ -202,8 +214,8 @@ fun InventoryDetailInspector(
     ) {
         if (inventoryLocked) {
             RlvaLockedScreenPlaceholder(
-                title = stringResource(ViewerResourceBridge.stringResByName("more_inventory_label", "Inventory")),
-                message = stringResource(ViewerResourceBridge.stringResByName("world_rlva_inventory_locked_message", "Inventory access is currently restricted by an active RLVa session.")),
+                title = stringResource(ViewerResourceBridge.stringResByName("more_inventory_label")),
+                message = stringResource(ViewerResourceBridge.stringResByName("world_rlva_inventory_locked_message")),
                 onEmergencyClear = { host.session.clearRlvaRestrictions() },
                 onDisableRlva = { host.setRlvaEnabled(false) },
                 modifier = Modifier.testTag("detail_inventory_rlva_locked"),
@@ -223,7 +235,7 @@ fun InventoryDetailInspector(
                 message = stringResource(FeatureInventoryR.string.split_detail_empty_inventory),
                 metrics = listOf(
                     stringResource(FeatureInventoryR.string.split_detail_label_folders) to LocaleFormatters.formatInteger(inv.folders.size),
-                    stringResource(ViewerResourceBridge.stringResByName("split_detail_label_items", "Items")) to LocaleFormatters.formatInteger(totalItems),
+                    stringResource(ViewerResourceBridge.stringResByName("split_detail_label_items")) to LocaleFormatters.formatInteger(totalItems),
                     stringResource(FeatureInventoryR.string.split_detail_label_worn) to LocaleFormatters.formatInteger(wornCount),
                 ),
             )
@@ -266,6 +278,25 @@ fun InventoryDetailInspector(
         val primaryOpenActionLabelRes = remember(primaryTapDecision) {
             inventoryDetailPrimaryActionLabelRes(primaryTapDecision)
         }
+        val isAttachable = remember(resolved.assetType) {
+            InventoryState.isAttachableAssetType(resolved.assetType)
+        }
+        val wornWearable = remember(inv, selectedItem, wornWearables) {
+            InventoryActionLogic.findWornWearable(inv, selectedItem, wornWearables)
+        }
+        val isAttached = remember(selectedItem, inv, wornAttachmentIds) {
+            InventoryActionLogic.isItemAttached(selectedItem, inv, wornAttachmentIds)
+        }
+        val wearableType = remember(inv, selectedItem, wornWearable) {
+            wornWearable?.wearableType ?: inv.resolveWearableType(selectedItem)
+        }
+        val isStackableClothing = resolved.assetType == InventoryActionLogic.ASSET_CLOTHING &&
+            (wearableType == null || wearableType.isStackable)
+        val showAddAction = isAttachable || isStackableClothing
+        val canMutateOutfit = InventoryActionLogic.canMutateOutfit(
+            isConnected = isConnected,
+            isOutfitMutationBusy = isOutfitMutationBusy,
+        ) && !isActionBusy && !inventoryLocked
         val knownNames = rememberResolvedAgentNames(host, resolved.creatorId)
         val creatorName = knownNames.resolveAgentName(resolved.creatorId, uuidFallback = true)
         val acquiredText = remember(resolved.creationDate) {
@@ -276,9 +307,9 @@ fun InventoryDetailInspector(
             }
         }
         val permLabels = buildList {
-            if (resolved.canModify) add(stringResource(ViewerResourceBridge.stringResByName("inventory_properties_perm_modify", "Modify")))
-            if (resolved.canCopy) add(stringResource(ViewerResourceBridge.stringResByName("inventory_properties_perm_copy", "Copy")))
-            if (resolved.canTransfer) add(stringResource(ViewerResourceBridge.stringResByName("inventory_properties_perm_transfer", "Transfer")))
+            if (resolved.canModify) add(stringResource(ViewerResourceBridge.stringResByName("inventory_properties_perm_modify")))
+            if (resolved.canCopy) add(stringResource(ViewerResourceBridge.stringResByName("inventory_properties_perm_copy")))
+            if (resolved.canTransfer) add(stringResource(ViewerResourceBridge.stringResByName("inventory_properties_perm_transfer")))
         }
 
         Column(
@@ -301,23 +332,23 @@ fun InventoryDetailInspector(
                         modifier = Modifier.testTag("detail_inventory_item_name"),
                     )
                     DetailMetadataRow(
-                        label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type", "Type")),
+                        label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type")),
                         value = InventoryActionLogic.assetTypeLabel(resolved.assetType, ctx),
                     )
                     DetailMetadataRow(
-                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_creator", "Creator")),
+                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_creator")),
                         value = creatorName,
                     )
                     DetailMetadataRow(
-                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_acquired", "Acquired")),
+                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_acquired")),
                         value = acquiredText,
                     )
                     DetailMetadataRow(
-                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_owner_perms", "Your Permissions")),
+                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_owner_perms")),
                         value = permLabels.joinToString(", ").ifBlank { "—" },
                     )
                     DetailMetadataRow(
-                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_description", "Description")),
+                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_properties_description")),
                         value = resolved.description.ifBlank { "—" },
                     )
                 }
@@ -363,7 +394,7 @@ fun InventoryDetailInspector(
                                                         if (undoCommand != null) {
                                                             actionCoordinator.showUndo(
                                                                 message = noticeMessage,
-                                                                undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo")),
+                                                                undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action")),
                                                                 clearOnNullSelection = false,
                                                             ) {
                                                                 dispatchUndo(expectedCommand = undoCommand)
@@ -404,7 +435,7 @@ fun InventoryDetailInspector(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("detail_inventory_rename_save"),
                             ) {
-                                Text(stringResource(ViewerResourceBridge.stringResByName("outfits_save_in_place", "Save")))
+                                Text(stringResource(ViewerResourceBridge.stringResByName("outfits_save_in_place")))
                             }
                             ThemedButton(
                                 onClick = { isRenaming = false },
@@ -412,7 +443,7 @@ fun InventoryDetailInspector(
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel")))
+                                Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel")))
                             }
                         }
                     }
@@ -442,23 +473,12 @@ fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (eligibility.canWear) {
+                        if (eligibility.canWear && itemActionController.evaluate(item = selectedItem, isBusy = isActionBusy).canWear) {
                             val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
-                            val result = itemActionController.wearItem(selectedItem, replace = false, isBusy = isActionBusy)
-                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(
-                                context = ctx,
-                                result = result,
-                                fallbackErrorMessage = ctx.getString(
-                                    FeatureInventoryR.string.split_detail_inventory_wear_failed,
-                                    itemName,
-                                ),
-                            ) { ok ->
-                                ok.detail?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_wearing", "Wearing %1\$s"), itemName)
-                            }
-                            actionCoordinator.showOutcome(
-                                message = outcome.message,
-                                isError = outcome.isError,
+                            attachConflictCoordinator.wearOrAttachItem(
+                                item = selectedItem,
+                                replace = true,
+                                displayName = itemName,
                             )
                         }
                     },
@@ -469,6 +489,107 @@ fun InventoryDetailInspector(
                         .testTag("detail_inventory_action_wear"),
                 ) {
                     Text(stringResource(FeatureInventoryR.string.bom_wardrobe_action_wear))
+                }
+                if (showAddAction) {
+                    ThemedButton(
+                        onClick = {
+                            if (eligibility.canWear && itemActionController.evaluate(item = selectedItem, isBusy = isActionBusy).canWear) {
+                                val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                                attachConflictCoordinator.wearOrAttachItem(
+                                    item = selectedItem,
+                                    replace = false,
+                                    displayName = itemName,
+                                )
+                            }
+                        },
+                        enabled = eligibility.canWear,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_add"),
+                    ) {
+                        Text(stringResource(FeatureInventoryR.string.outfits_favorites_action_add))
+                    }
+                }
+                if (isAttachable) {
+                    ThemedButton(
+                        onClick = {
+                            if (eligibility.canWear && itemActionController.evaluate(item = selectedItem, isBusy = isActionBusy).canWear) {
+                                attachConflictCoordinator.showAttachPicker(selectedItem)
+                            }
+                        },
+                        enabled = eligibility.canWear,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_attach_to"),
+                    ) {
+                        Text(stringResource(FeatureInventoryR.string.outfits_worn_attachment_attach_to))
+                    }
+                }
+                if (isAttached) {
+                    ThemedButton(
+                        onClick = {
+                            if (canMutateOutfit) {
+                                val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                                val pointName = host.session.resolveAttachmentPointName(resolved.id).orEmpty()
+                                val result = host.session.detachInventoryItemResult(resolved.id, pointName)
+                                val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                    context = ctx,
+                                    result = result,
+                                ) {
+                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), itemName)
+                                }
+                                actionCoordinator.showOutcome(
+                                    message = outcome.message,
+                                    isError = outcome.isError,
+                                )
+                            }
+                        },
+                        enabled = canMutateOutfit,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_detach"),
+                    ) {
+                        Text(stringResource(FeatureInventoryR.string.outfits_favorites_action_detach))
+                    }
+                }
+                if (wornWearable != null) {
+                    val canTakeOff = InventoryActionLogic.canTakeOffWearable(
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        isMandatory = wornWearable.isMandatoryBodyPart,
+                    ) && !isActionBusy && !inventoryLocked
+                    ThemedButton(
+                        onClick = {
+                            if (canTakeOff) {
+                                val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
+                                val result = host.session.takeOffWearableItemResult(wornWearable.itemId)
+                                val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                    context = ctx,
+                                    result = result,
+                                    fallbackErrorMessage = ctx.getString(
+                                        ViewerResourceBridge.stringResByName("inventory_takeoff_failed"),
+                                        itemName,
+                                    ),
+                                ) {
+                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off"), itemName)
+                                }
+                                actionCoordinator.showOutcome(
+                                    message = outcome.message,
+                                    isError = outcome.isError,
+                                )
+                            }
+                        },
+                        enabled = canTakeOff,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_take_off"),
+                    ) {
+                        Text(stringResource(FeatureInventoryR.string.outfits_favorites_action_take_off))
+                    }
                 }
                 ThemedButton(
                     onClick = {
@@ -513,7 +634,7 @@ fun InventoryDetailInspector(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_inventory_action_rename"),
                 ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("outfits_action_rename", "Rename")))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("outfits_action_rename")))
                 }
                 ThemedButton(
                     onClick = {
@@ -524,12 +645,12 @@ fun InventoryDetailInspector(
                             )
                             actionCoordinator.requestConfirmation(
                                 DetailInspectorConfirmation(
-                                    title = ctx.getString(ViewerResourceBridge.stringResByName("inventory_bulk_delete_title", "Move to Trash?")),
+                                    title = ctx.getString(ViewerResourceBridge.stringResByName("inventory_bulk_delete_title")),
                                     message = ctx.getString(
                                         FeatureInventoryR.string.split_detail_inventory_trash_confirm_body,
                                         itemName,
                                     ),
-                                    confirmLabel = ctx.getString(ViewerResourceBridge.stringResByName("inventory_bulk_delete_confirm", "Move to Trash")),
+                                    confirmLabel = ctx.getString(ViewerResourceBridge.stringResByName("inventory_bulk_delete_confirm")),
                                     onConfirm = {
                                         if (isTrashBusy) return@DetailInspectorConfirmation
                                         isTrashBusy = true
@@ -543,14 +664,14 @@ fun InventoryDetailInspector(
                                                                 FeatureInventoryR.string.split_detail_inventory_trashed_notice,
                                                                 itemName,
                                                             ),
-                                                            undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo")),
+                                                            undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action")),
                                                             clearOnNullSelection = false,
                                                         ) {
                                                             dispatchUndo(
                                                                 expectedCommand = trashResult.undoCommand,
                                                                 reselectItemId = trashResult.itemId,
                                                                 restoredSuccessMessage = ctx.getString(
-                                                                    ViewerResourceBridge.stringResByName("split_detail_inventory_restored_notice", "Restored \\\"%1\$s\\\""),
+                                                                    ViewerResourceBridge.stringResByName("split_detail_inventory_restored_notice"),
                                                                     itemName,
                                                                 ),
                                                             )
@@ -568,7 +689,7 @@ fun InventoryDetailInspector(
                                                     e.toUserFacingError(
                                                         ctx,
                                                         fallbackMessage = ctx.getString(
-                                                            ViewerResourceBridge.stringResByName("split_detail_inventory_trash_failed", "Could not move \\\"%1\$s\\\" to Trash"),
+                                                            ViewerResourceBridge.stringResByName("split_detail_inventory_trash_failed"),
                                                             itemName,
                                                         ),
                                                     ),
@@ -588,7 +709,7 @@ fun InventoryDetailInspector(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_inventory_action_trash"),
                 ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("inventory_bulk_delete_confirm", "Move to Trash")), color = cs.error)
+                    Text(stringResource(ViewerResourceBridge.stringResByName("inventory_bulk_delete_confirm")), color = cs.error)
                 }
             }
         }

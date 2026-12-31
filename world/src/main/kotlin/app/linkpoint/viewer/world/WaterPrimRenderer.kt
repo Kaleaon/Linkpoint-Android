@@ -128,6 +128,8 @@ class WaterPrimRenderer(
         var waterLevel: Float,
         /** Whether `U` underwater effect is enabled for this prim (`underwaterEffect != false`). */
         var underwaterEffectEnabled: Boolean,
+        /** Raw authored and last-applied caustic/volumetric uniform state for policy transitions. */
+        val effectsState: WaterPrimEffectsUniformState = WaterPrimEffectsUniformState(),
     )
 
     /**
@@ -219,6 +221,25 @@ class WaterPrimRenderer(
     private var appliedRefractionMap: Texture? = null
     private var appliedRefractionDepthMap: Texture? = null
     private var waterReceiveShadows: Boolean = false
+    private var waterPrimEffectsEnabled: Boolean = true
+
+    /**
+     * Propagate live water-prim effects policy transitions (device tier, graphics preset, Battery
+     * Saver, thermal throttling, or `BudgetTier.CONSERVE`) to all live [WaterMaterialDriver]
+     * instances immediately, even when geometry reconciliation in `SharedWaterPrimSyncCache` is
+     * throttled. Allocates nothing on the heap.
+     */
+    fun setEffectsEnabled(enabled: Boolean) {
+        if (waterPrimEffectsEnabled == enabled) return
+        waterPrimEffectsEnabled = enabled
+        val count = activePrims.size
+        for (i in 0 until count) {
+            val pw = activePrims[i]
+            pw.effectsState.applyPolicy(enabled) { caustics, volumetricLighting ->
+                pw.water.setWaterPrimEffects(caustics, volumetricLighting)
+            }
+        }
+    }
 
     /** Enable or disable directional CSM shadow reception across all live and future water prim surfaces. */
     fun setWaterReceiveShadows(enabled: Boolean) {
@@ -322,7 +343,9 @@ class WaterPrimRenderer(
         timeSeconds: Float,
         pixelAngle: Float,
         light: Lighting,
+        effectsEnabled: Boolean = waterPrimEffectsEnabled,
     ) {
+        waterPrimEffectsEnabled = effectsEnabled
         val keep = HashSet<UUID>()
         for (entry in entries) {
             val id = entry.plan.objectId ?: continue
@@ -723,6 +746,11 @@ class WaterPrimRenderer(
             p.timeScale,
         )
         val ns = p.waveletNormalScale
+        pw.effectsState.recordSync(
+            rawCaustics = p.caustics,
+            rawVolumetricLighting = p.volumetricLighting,
+            effectsEnabled = waterPrimEffectsEnabled,
+        )
         pw.water.update(
             entity = pw.entity,
             sample = sample,
@@ -754,8 +782,8 @@ class WaterPrimRenderer(
                 dispersion = p.dispersion,
                 turbulence = p.turbulence ?: 0f,
                 dynamicWaves = p.dynamicWaves != false,
-                caustics = p.caustics ?: 0f,
-                volumetricLighting = p.volumetricLighting == true,
+                caustics = pw.effectsState.appliedCaustics,
+                volumetricLighting = pw.effectsState.appliedVolumetricLighting,
                 displacers = displacers,
                 displacerTarget = DisplacerCut.PRIMS,
             ),

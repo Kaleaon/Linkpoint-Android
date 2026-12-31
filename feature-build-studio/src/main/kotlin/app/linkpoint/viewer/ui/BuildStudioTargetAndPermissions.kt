@@ -43,13 +43,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -80,27 +81,25 @@ fun BuildStudioTargetFaceSelector(
             modifier = Modifier.testTag("build_target_face_summary"),
         )
     }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    ThemedRadioChipGroup(
+        horizontalSpacing = listSpacing,
+        verticalSpacing = listSpacing,
     ) {
-        ThemedChip(
+        RadioChip(
             selected = faceIdx < 0,
             onClick = { onFaceSelect(-1) },
             label = { Text(viewerStringResource(ViewerHostStringKey.WORLD_BUILD_STUDIO_ALL_FACES)) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
+            modifier = Modifier.testTag("build_face_all"),
         )
         for (f in 0 until faceCount) {
-            ThemedChip(
+            RadioChip(
                 selected = faceIdx == f,
                 onClick = { onFaceSelect(f) },
                 label = { Text(viewerStringResource("world_build_studio_f", "F%1\$s", f)) },
-                modifier =
-                Modifier
-                    .defaultMinSize(
-                        minWidth = 48.dp,
-                        minHeight = 48.dp,
-                    ).testTag("build_face_$f"),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp)
+                    .testTag("build_face_$f"),
             )
         }
     }
@@ -359,26 +358,26 @@ fun BuildStudioQuickPermissionsSection(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedChip(
-            selected = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
+        ThemedToggleChip(
+            checked = (curNextMask and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
             enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_MODIFY) != 0L,
             onClick = { quickToggle(ObjectPermissionsLogic.PERM_MODIFY) },
             label = { Text(viewerStringResource("world_build_studio_perm_modify", "Modify")) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_mod"),
+            modifier = Modifier.testTag("build_quick_perm_mod"),
         )
-        ThemedChip(
-            selected = (curNextMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
+        ThemedToggleChip(
+            checked = (curNextMask and ObjectPermissionsLogic.PERM_COPY) != 0L,
             enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_COPY) != 0L,
             onClick = { quickToggle(ObjectPermissionsLogic.PERM_COPY) },
             label = { Text(viewerStringResource("world_build_studio_perm_copy", "Copy")) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_copy"),
+            modifier = Modifier.testTag("build_quick_perm_copy"),
         )
-        ThemedChip(
-            selected = (curNextMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
+        ThemedToggleChip(
+            checked = (curNextMask and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
             enabled = isConnected && (effectiveOwner and ObjectPermissionsLogic.PERM_TRANSFER) != 0L,
             onClick = { quickToggle(ObjectPermissionsLogic.PERM_TRANSFER) },
             label = { Text(viewerStringResource("world_build_studio_perm_transfer", "Transfer")) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_quick_perm_trans"),
+            modifier = Modifier.testTag("build_quick_perm_trans"),
         )
         ThemedButton(
             onClick = {

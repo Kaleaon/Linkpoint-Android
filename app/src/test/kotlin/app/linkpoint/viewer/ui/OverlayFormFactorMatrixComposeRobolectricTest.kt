@@ -41,6 +41,8 @@ import java.util.TimeZone
 object OverlayFormFactorMatrixSpec {
     const val CONFIG_PHONE_320DP = "overlay_matrix_phone_320dp"
     const val CONFIG_FLIP_PHONE_320DP = "overlay_matrix_flip_phone_sc3218_320dp"
+    const val CONFIG_FLIP_PHONE_320DP_FONT_SCALE_1_5X = "overlay_matrix_flip_phone_sc3218_320dp_font_scale_1.5x"
+    const val CONFIG_FLIP_PHONE_320DP_FONT_SCALE_2_0X = "overlay_matrix_flip_phone_sc3218_320dp_font_scale_2.0x"
     const val CONFIG_FONT_SCALE_1_5X_320DP_IME_OPEN = "overlay_matrix_font_scale_1.5x_320dp_ime_open"
     const val CONFIG_FONT_SCALE_2_0X_320DP_IME_OPEN = "overlay_matrix_font_scale_2.0x_320dp_ime_open"
     const val CONFIG_PHONE_360DP = "overlay_matrix_phone_360dp"
@@ -80,6 +82,8 @@ object OverlayFormFactorMatrixSpec {
     val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
         CONFIG_PHONE_320DP,
         CONFIG_FLIP_PHONE_320DP,
+        CONFIG_FLIP_PHONE_320DP_FONT_SCALE_1_5X,
+        CONFIG_FLIP_PHONE_320DP_FONT_SCALE_2_0X,
         CONFIG_FONT_SCALE_1_5X_320DP_IME_OPEN,
         CONFIG_FONT_SCALE_2_0X_320DP_IME_OPEN,
         CONFIG_PHONE_360DP,
@@ -289,6 +293,34 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 name = OverlayFormFactorMatrixSpec.CONFIG_FLIP_PHONE_320DP,
                 viewportWidthDp = 320f,
                 viewportHeightDp = 533f,
+                keypadActive = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFlipPhone320dpAtFontScale1_5x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FLIP_PHONE_320DP_FONT_SCALE_1_5X,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                fontScale = 1.5f,
+                keypadActive = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFlipPhone320dpAtFontScale2_0x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FLIP_PHONE_320DP_FONT_SCALE_2_0X,
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                fontScale = 2.0f,
                 keypadActive = true,
             ),
         )

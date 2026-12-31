@@ -6,16 +6,20 @@ import android.provider.OpenableColumns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,7 +38,8 @@ import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -124,24 +129,46 @@ fun RlvaLockedModalPlaceholder(
                 modifier = Modifier.linkpointAssertiveAlert(announcement = message),
             )
         }
-        ThemedChip(
-            label = stringResource(UiComponentsR.string.social_rlva_emergency_clear_all),
-            icon = LinkpointIcons.System.Unlocked,
-            active = true,
-            accent = cs.error,
+        ThemedButton(
             onClick = onEmergencyClear,
+            variant = ThemedButtonVariant.PRIMARY,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = cs.error,
+                contentColor = cs.onError,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
                 .testTag("rlva_locked_emergency_clear"),
-        )
-        ThemedChip(
-            label = stringResource(UiComponentsR.string.social_rlva_disable),
-            icon = LinkpointIcons.System.PermissionsShield,
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.Unlocked,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+            Text(
+                text = stringResource(UiComponentsR.string.social_rlva_emergency_clear_all),
+            )
+        }
+        ThemedButton(
             onClick = onDisableRlva,
+            variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
                 .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
                 .testTag("rlva_locked_disable"),
-        )
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.PermissionsShield,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+            Text(
+                text = stringResource(UiComponentsR.string.social_rlva_disable),
+            )
+        }
     }
 }
 

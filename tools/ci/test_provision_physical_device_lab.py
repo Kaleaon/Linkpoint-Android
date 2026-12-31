@@ -234,7 +234,11 @@ from pathlib import Path
 state_path = Path({str(state_file)!r})
 log_path = Path({str(state_dir / "gh_calls.jsonl")!r})
 args = sys.argv[1:]
-stdin_data = "" if sys.stdin.isatty() else sys.stdin.read()
+stdin_data = (
+    sys.stdin.read()
+    if args[:2] == ["secret", "set"] and not sys.stdin.isatty()
+    else ""
+)
 with log_path.open("a", encoding="utf-8") as fh:
     fh.write(json.dumps({{"args": args, "stdin_len": len(stdin_data)}}) + "\\n")
 
@@ -352,6 +356,7 @@ sys.exit(1)
         return subprocess.run(
             [str(PROVISION_SCRIPT), *args],
             env=env,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,

@@ -26,6 +26,7 @@ import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.model.AppearanceUploadStage
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.CapabilityResourceResult
+import app.linkpoint.core.model.CharacterTestGender
 import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
 import app.linkpoint.core.model.DisconnectReason
@@ -863,6 +864,20 @@ class LocalizedCoreMessagesTest {
             AvatarHealthOutcome.RefreshedAttachments(4),
             AvatarHealthOutcome.RequestedAppearanceUpdate,
             AvatarHealthOutcome.FullAvatarResetComplete,
+            AvatarHealthOutcome.CharacterTestInProgress(CharacterTestGender.MALE),
+            AvatarHealthOutcome.CharacterTestInProgress(CharacterTestGender.FEMALE),
+            AvatarHealthOutcome.CharacterTestComplete(CharacterTestGender.MALE, "Male Shape & Outfit"),
+            AvatarHealthOutcome.CharacterTestCompleteWithBackup(
+                CharacterTestGender.FEMALE,
+                "Female Shape & Outfit",
+                "Character Test Backup 2026-12-30 14:00",
+            ),
+            AvatarHealthOutcome.CharacterTestBlockedByRlva(),
+            AvatarHealthOutcome.CharacterTestBlockedByRlva("@remoutfit=n"),
+            AvatarHealthOutcome.CharacterTestStarterFolderMissing(CharacterTestGender.MALE),
+            AvatarHealthOutcome.CharacterTestStarterFolderMissing(CharacterTestGender.FEMALE),
+            AvatarHealthOutcome.CharacterTestFailed(),
+            AvatarHealthOutcome.CharacterTestFailed("Backup failed"),
         )
 
         for (outcome in outcomes) {

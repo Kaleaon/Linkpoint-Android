@@ -8,10 +8,6 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "action_cancel" -> R.string.action_cancel
     "action_retry" -> R.string.action_retry
     "action_undo" -> R.string.action_undo
-    else -> 0
-}
-
-internal fun resolveStringResChunk1(name: String): Int = when (name) {
     "appearance_wearable_shape_hover_label" -> R.string.appearance_wearable_shape_hover_label
     "async_state_empty_default" -> R.string.async_state_empty_default
     "async_state_error_default" -> R.string.async_state_error_default
@@ -61,10 +57,6 @@ internal fun resolveStringResChunk1(name: String): Int = when (name) {
     "chat_link_open_specific_link" -> R.string.chat_link_open_specific_link
     "cmd_palette_shortcut_open_groups_title" -> R.string.cmd_palette_shortcut_open_groups_title
     "cmd_palette_slot_apply_avatar_pose_preset_label" -> R.string.cmd_palette_slot_apply_avatar_pose_preset_label
-    else -> 0
-}
-
-internal fun resolveStringResChunk2(name: String): Int = when (name) {
     "cmd_palette_slot_control_movement_action_label" -> R.string.cmd_palette_slot_control_movement_action_label
     "cmd_palette_slot_send_local_chat_message_label" -> R.string.cmd_palette_slot_send_local_chat_message_label
     "cmd_palette_slot_sit_or_stand_action_label" -> R.string.cmd_palette_slot_sit_or_stand_action_label
@@ -79,10 +71,6 @@ internal fun resolveStringResChunk2(name: String): Int = when (name) {
     "commerce_ledger_projected_balance" -> R.string.commerce_ledger_projected_balance
     "commerce_linden_payment_modal_current_balance" -> R.string.commerce_linden_payment_modal_current_balance
     "commerce_notecard_discard_body" -> R.string.commerce_notecard_discard_body
-    else -> 0
-}
-
-internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "commerce_notecard_discard_title" -> R.string.commerce_notecard_discard_title
     "commerce_notecard_edit_title" -> R.string.commerce_notecard_edit_title
     "commerce_notecard_save_action" -> R.string.commerce_notecard_save_action
@@ -128,6 +116,16 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_appearance_success_synced_to_grid" -> R.string.core_appearance_success_synced_to_grid
     "core_appearance_upload_shape" -> R.string.core_appearance_upload_shape
     "core_appearance_upload_wearable" -> R.string.core_appearance_upload_wearable
+    "core_avatar_health_character_test_blocked_rlva" -> R.string.core_avatar_health_character_test_blocked_rlva
+    "core_avatar_health_character_test_blocked_rlva_detail" -> R.string.core_avatar_health_character_test_blocked_rlva_detail
+    "core_avatar_health_character_test_complete" -> R.string.core_avatar_health_character_test_complete
+    "core_avatar_health_character_test_complete_with_backup" -> R.string.core_avatar_health_character_test_complete_with_backup
+    "core_avatar_health_character_test_failed" -> R.string.core_avatar_health_character_test_failed
+    "core_avatar_health_character_test_failed_detail" -> R.string.core_avatar_health_character_test_failed_detail
+    "core_avatar_health_character_test_in_progress_female" -> R.string.core_avatar_health_character_test_in_progress_female
+    "core_avatar_health_character_test_in_progress_male" -> R.string.core_avatar_health_character_test_in_progress_male
+    "core_avatar_health_character_test_missing_female" -> R.string.core_avatar_health_character_test_missing_female
+    "core_avatar_health_character_test_missing_male" -> R.string.core_avatar_health_character_test_missing_male
     "core_avatar_health_full_reset_complete" -> R.string.core_avatar_health_full_reset_complete
     "core_avatar_health_no_animation_selected" -> R.string.core_avatar_health_no_animation_selected
     "core_avatar_health_offline" -> R.string.core_avatar_health_offline
@@ -152,10 +150,6 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_notice_cannot_remove_required_body_part_named" -> R.string.core_notice_cannot_remove_required_body_part_named
     "core_notice_inv_create_folder_failed" -> R.string.core_notice_inv_create_folder_failed
     "core_notice_inv_move_folder_failed" -> R.string.core_notice_inv_move_folder_failed
-    else -> 0
-}
-
-internal fun resolveStringResChunk4(name: String): Int = when (name) {
     "core_notice_item_in_trash_attach" -> R.string.core_notice_item_in_trash_attach
     "core_notice_no_modify_object" -> R.string.core_notice_no_modify_object
     "core_notice_outfit_op_in_progress" -> R.string.core_notice_outfit_op_in_progress
@@ -186,10 +180,6 @@ internal fun resolveStringResChunk4(name: String): Int = when (name) {
     "desktop_floater_resize_shorter_cd" -> R.string.desktop_floater_resize_shorter_cd
     "desktop_floater_resize_taller_cd" -> R.string.desktop_floater_resize_taller_cd
     "desktop_floater_resize_wider_cd" -> R.string.desktop_floater_resize_wider_cd
-    else -> 0
-}
-
-internal fun resolveStringResChunk5(name: String): Int = when (name) {
     "dest_grid_console_info_count" -> R.string.dest_grid_console_info_count
     "dest_grid_console_pause" -> R.string.dest_grid_console_pause
     "dest_grid_console_severity_error" -> R.string.dest_grid_console_severity_error
@@ -204,15 +194,12 @@ internal fun resolveStringResChunk5(name: String): Int = when (name) {
     "enum_attachment_point_pelvis" -> R.string.enum_attachment_point_pelvis
     "enum_attachment_point_right_hand" -> R.string.enum_attachment_point_right_hand
     "enum_attachment_point_skull" -> R.string.enum_attachment_point_skull
-    else -> 0
-}
-
-internal fun resolveStringResChunk6(name: String): Int = when (name) {
     "enum_bom_channel_short_aux1" -> R.string.enum_bom_channel_short_aux1
     "enum_bom_channel_short_aux2" -> R.string.enum_bom_channel_short_aux2
     "enum_bom_channel_short_aux3" -> R.string.enum_bom_channel_short_aux3
     "enum_bom_channel_short_left_arm" -> R.string.enum_bom_channel_short_left_arm
     "enum_bug_report_severity_renderer_error" -> R.string.enum_bug_report_severity_renderer_error
+    "enum_camera_mode_flycam" -> R.string.enum_camera_mode_flycam
     "enum_graphics_settings_tab_general" -> R.string.enum_graphics_settings_tab_general
     "enum_graphics_settings_tab_hardware" -> R.string.enum_graphics_settings_tab_hardware
     "enum_grid_search_place_category_shopping" -> R.string.enum_grid_search_place_category_shopping

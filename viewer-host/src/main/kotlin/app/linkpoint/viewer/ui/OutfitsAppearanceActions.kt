@@ -18,6 +18,8 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
+private fun defaultAttachmentPointLabel(pt: Int): String = AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second.orEmpty().ifBlank { "Point $pt" }
+
 /**
  * Resolve the worn attachment point label (e.g. `"Chest"` or `"HUD Top Right"`) for a COF
  * attachment item by correlating its inventory UUID against live scene objects via `AttachItemID`,
@@ -30,7 +32,7 @@ fun resolveWornAttachmentLabel(
     fallback: String,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
     ownerLocalId: Long? = null,
-    pointLabelResolver: (Int) -> String = { pt -> AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second ?: "Point $pt" },
+    pointLabelResolver: (Int) -> String = ::defaultAttachmentPointLabel,
 ): String {
     val targetId = item.assetId ?: item.id
     val liveObj =
@@ -136,7 +138,7 @@ fun mergeWornAttachments(
     attachmentFallbackLabel: String = "Attachment",
     isWearableItem: (InventoryItem, InventoryState) -> Boolean = { _, _ -> false },
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
-    pointLabelResolver: (Int) -> String = { pt -> AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second ?: "Point $pt" },
+    pointLabelResolver: (Int) -> String = ::defaultAttachmentPointLabel,
     pointFallbackNameFormatter: (String) -> String = { ptLabel -> "$ptLabel $attachmentFallbackLabel" },
 ): List<MergedWornAttachment> {
     val sceneRoots =
@@ -348,7 +350,7 @@ fun resolveMergedWornAttachmentLabel(
     fallback: String,
     resolveTrackedPointId: ((UUID) -> Int?)? = null,
     ownerLocalId: Long? = null,
-    pointLabelResolver: (Int) -> String = { pt -> AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second ?: "Point $pt" },
+    pointLabelResolver: (Int) -> String = ::defaultAttachmentPointLabel,
 ): String {
     if (entry.inventoryItem != null) {
         return resolveWornAttachmentLabel(

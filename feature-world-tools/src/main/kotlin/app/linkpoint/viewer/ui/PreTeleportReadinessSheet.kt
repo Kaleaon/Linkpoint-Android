@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -42,29 +41,31 @@ import app.linkpoint.viewer.PreTeleportReadinessPrompt
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @StringRes
 private fun readinessRatingLabelRes(rating: RegionRatingKind): Int = when (rating) {
-    RegionRatingKind.GENERAL -> ViewerResourceBridge.stringResByName("settings_maturity_option_general", "General")
-    RegionRatingKind.MODERATE -> ViewerResourceBridge.stringResByName("settings_maturity_option_moderate", "Moderate")
-    RegionRatingKind.ADULT -> ViewerResourceBridge.stringResByName("settings_maturity_option_adult", "Adult")
-    else -> ViewerResourceBridge.stringResByName("settings_maturity_option_general", "General")
+    RegionRatingKind.GENERAL -> ViewerResourceBridge.stringResByName("settings_maturity_option_general")
+    RegionRatingKind.MODERATE -> ViewerResourceBridge.stringResByName("settings_maturity_option_moderate")
+    RegionRatingKind.ADULT -> ViewerResourceBridge.stringResByName("settings_maturity_option_adult")
+    else -> ViewerResourceBridge.stringResByName("settings_maturity_option_general")
 }
 
 /**
@@ -287,7 +288,7 @@ fun PreTeleportReadinessSheetContent(
                     ThemedHorizontalDivider()
                     val shedCount = eligibleCrowdDietPlan.candidatesToShed.size
                     val toggleSummary = if (isTryOnSessionActive) {
-                        stringResource(ViewerResourceBridge.stringResByName("crowd_diet_notice_try_on_active", "Keep or revert your active Try-On demo before starting Crowd Diet."))
+                        stringResource(ViewerResourceBridge.stringResByName("crowd_diet_notice_try_on_active"))
                     } else {
                         pluralStringResource(
                             FeatureWorldToolsR.plurals.teleport_readiness_crowd_diet_toggle_summary,
@@ -406,6 +407,7 @@ fun SafeArrivalHudBanner(
     onRestoreNormalVisuals: () -> Unit,
     modifier: Modifier = Modifier,
     crowdDietState: CrowdDietSessionState = CrowdDietSessionState(),
+    isTryOnActive: Boolean = false,
     onRestoreCrowdDietOutfit: () -> Unit = {},
 ) {
     if (!safeArrivalState.active) return
@@ -425,12 +427,22 @@ fun SafeArrivalHudBanner(
         stringResource(FeatureWorldToolsR.string.teleport_safe_arrival_banner_body)
     }
 
+    val bannerContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        containerColor = cs.secondaryContainer,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
         contentPadding = PaddingValues(
-            horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.cardPadding,
+                containerColor = bannerContainerColor,
+            ),
             vertical = density.listSpacing,
         ),
         modifier = modifier
@@ -479,7 +491,7 @@ fun SafeArrivalHudBanner(
                 if (crowdDietActive) {
                     ThemedButton(
                         onClick = onRestoreCrowdDietOutfit,
-                        enabled = !crowdDietState.isBusy,
+                        enabled = !crowdDietState.isBusy && !isTryOnActive,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -519,24 +531,28 @@ fun CrowdDietHudBanner(
     crowdDietState: CrowdDietSessionState,
     onRestoreOutfit: () -> Unit,
     modifier: Modifier = Modifier,
+    isTryOnActive: Boolean = false,
 ) {
     if (!crowdDietState.active) return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
 
-    val containerColor = cs.surfaceContainer
-    val isTransparentBanner = containerColor == Color.Transparent || containerColor.alpha == 0f
-    ThemedCard(
-        containerColor = containerColor,
+    val bannerContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        containerColor = cs.hudOverlaySurface(look),
+    )
+    ThemedViewportOverlay(
+        containerColor = bannerContainerColor,
         contentColor = cs.onSurface,
-        accentBarColor = cs.primary,
         contentPadding = PaddingValues(
-            horizontal = when (look.look.card) {
-                CardStyle.RULE -> 2.dp
-                CardStyle.QUIET -> if (isTransparentBanner) 0.dp else density.cardPadding
-                else -> density.cardPadding
-            },
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.cardPadding,
+                containerColor = bannerContainerColor,
+            ),
             vertical = density.listSpacing,
         ),
         modifier = modifier
@@ -583,7 +599,7 @@ fun CrowdDietHudBanner(
             }
             ThemedButton(
                 onClick = onRestoreOutfit,
-                enabled = !crowdDietState.isBusy,
+                enabled = !crowdDietState.isBusy && !isTryOnActive,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

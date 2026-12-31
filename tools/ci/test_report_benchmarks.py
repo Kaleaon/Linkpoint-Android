@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -2811,14 +2812,22 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertIn("meshDecodeTotalMs", teleport_metrics)
         self.assertNotIn("sculptDecodeTotalMs", teleport_metrics)
 
-        # Count guard drops meshDecodeTotalMs when meshesRequested <= 0 even on a profile that allows it.
+        # Count guard drops meshDecodeTotalMs when meshesRequested <= 0 on a non-canonical profile,
+        # while rejecting zero-count guards for metrics required by canonical_workloads.json.
         zero_mesh_samples = report_benchmarks._extract_opensim_workload_samples({
-            "profile": "crowded-avatars",
+            "profile": "custom-unlisted-profile",
             "loginDurationMs": 2800,
             "meshesRequested": 0,
             "meshDecodeTotalMs": 1.0,
         })
         self.assertNotIn("meshDecodeTotalMs", {metric for _, metric, _, _, _, _ in zero_mesh_samples})
+        with self.assertRaisesRegex(ValueError, "crowded-avatars::meshDecodeTotalMs.*meshesRequested=0"):
+            report_benchmarks._extract_opensim_workload_samples({
+                "profile": "crowded-avatars",
+                "loginDurationMs": 2800,
+                "meshesRequested": 0,
+                "meshDecodeTotalMs": 1.0,
+            })
 
         # dense-pbr extracts both meshDecodeTotalMs and sculptDecodeTotalMs plus materialDecodeTotalMs
         # while omitting bomBakeDurationMs and teleportAvgDurationMs.
@@ -4820,6 +4829,63 @@ jobs:
                     "--require-run-provenance",
                 ])
             self.assertEqual(rc_val, 1)
+            self.assertIn("benchmarksSha256", stderr_buf.getvalue())
+
+    def test_validate_baseline_rejects_mismatched_digest_without_require_run_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            benchmarks = {
+                "SampleSuite::op_ms": {
+                    "suite": "SampleSuite",
+                    "metric": "op_ms",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 10.0,
+                    "p95": 11.0,
+                },
+            }
+            baseline = {
+                "schemaVersion": 1,
+                "commit": {
+                    "sha": "0123456789abcdef0123456789abcdef01234567",
+                    "ref": "main",
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(benchmarks),
+                },
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "p95SoftThresholdPct": 50.0,
+                    "p95HardThresholdPct": 75.0,
+                    "minDeltaAbs": 0.05,
+                    "minSamples": 30,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": benchmarks,
+            }
+            # Matching digest passes without --require-run-provenance even when workflow/runId are absent.
+            valid_path = os.path.join(tmp, "valid.json")
+            _write_json(valid_path, baseline)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_valid = report_benchmarks.main(["--validate-baseline", valid_path])
+            self.assertEqual(rc_valid, 0)
+
+            # Hand-edit a benchmark median without updating commit.benchmarksSha256.
+            tampered = json.loads(json.dumps(baseline))
+            tampered["benchmarks"]["SampleSuite::op_ms"]["median"] = 12.5
+            tampered_path = os.path.join(tmp, "tampered.json")
+            _write_json(tampered_path, tampered)
+
+            with self.assertRaisesRegex(ValueError, "benchmarksSha256"):
+                report_benchmarks.validate_baseline_document(
+                    tampered,
+                    source=tampered_path,
+                    require_run_provenance=False,
+                )
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_tampered = report_benchmarks.main(["--validate-baseline", tampered_path])
+            self.assertEqual(rc_tampered, 1)
             self.assertIn("benchmarksSha256", stderr_buf.getvalue())
 
     def test_extract_spread_rerun_suites_respects_threshold_overrides_and_opt_out(self) -> None:
@@ -7476,6 +7542,243 @@ jobs:
             self.assertEqual(rc, 1)
             self.assertIn("targetManifestSha256", val_err.getvalue())
             self.assertIn("is stale", val_err.getvalue())
+
+    def test_region_crossing_opensim_and_macrobenchmark_reporting(self) -> None:
+        self.assertEqual(
+            report_benchmarks._infer_macrobenchmark_tier_id("viewportFilamentRegionCrossingFrameTiming"),
+            "region-crossing",
+        )
+        self.assertIn("region-crossing", report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE)
+        self.assertIn(
+            "borderCrossingAvgDurationMs",
+            report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["region-crossing"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "region-crossing.json")
+            _write_json(
+                report_path,
+                {
+                    "manifestVersion": 1,
+                    "manifestSha256": report_benchmarks.compute_canonical_manifest_sha256(),
+                    "tierId": "region-crossing",
+                    "executionMode": report_benchmarks.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+                    "profile": "region-crossing",
+                    "seed": 1337,
+                    "regions": ["Test Isle", "Neighbour Isle", "Churn Isle"],
+                    "accountsProvisioned": 2,
+                    "accountsConnected": 1,
+                    "loginDurationMs": 900.0,
+                    "streamSettleDurationMs": 450.0,
+                    "primGeometryBuildMs": 18.0,
+                    "textureDecodeTotalMs": 620.0,
+                    "meshesRequested": 4,
+                    "meshDecodeTotalMs": 11.0,
+                    "borderCrossingCyclesCompleted": 2,
+                    "borderCrossingCount": 8,
+                    "borderCrossingTotalDurationMs": 9600.0,
+                    "borderCrossingAvgDurationMs": 1200.0,
+                    "borderCrossingTextureFetches": 84,
+                    "borderCrossingDistinctTexturesSeen": 84,
+                    "borderCrossingCacheEvictions": 32,
+                    "totalAsset404Count": 0,
+                    "heapDeltaMb": 3.5,
+                },
+            )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(file_count, 1)
+            self.assertEqual(errors, [])
+            key = "region-crossing::borderCrossingAvgDurationMs"
+            self.assertIn(key, records)
+            self.assertEqual(records[key]["median"], 1200.0)
+            self.assertEqual(records[key]["unit"], "ms")
+
+    def test_opensim_workload_strict_canonical_tier_metric_validation(self) -> None:
+        canonical_metrics = report_benchmarks._canonical_opensim_metrics_by_profile()
+        self.assertEqual(
+            set(canonical_metrics.keys()),
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE.keys()),
+        )
+        for tier_id, expected_metrics in canonical_metrics.items():
+            self.assertEqual(
+                expected_metrics,
+                report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE[tier_id],
+                f"Expected canonical derived metrics to match OPENSIM_WORKLOAD_METRICS_BY_PROFILE for {tier_id}",
+            )
+
+        # Valid heavy-combined report extracts bomBakeDurationMs and all other required metrics.
+        valid_heavy_payload: dict[str, object] = {
+            "profile": "heavy-combined",
+            "loginDurationMs": 4200.0,
+            "streamSettleDurationMs": 3100.0,
+            "primGeometryBuildMs": 85.0,
+            "textureDecodeTotalMs": 2900.0,
+            "meshesRequested": 8,
+            "meshDecodeTotalMs": 640.0,
+            "sculptsRequested": 12,
+            "sculptDecodeTotalMs": 190.0,
+            "materialsRequested": 8,
+            "materialDecodeTotalMs": 210.0,
+            "bomWearablesBakedCount": 44,
+            "bomBakeDurationMs": 72.5,
+            "heapDeltaMb": 19.2,
+        }
+        heavy_samples = report_benchmarks._extract_opensim_workload_samples(valid_heavy_payload)
+        heavy_metrics = {metric: val for _, metric, _, _, val, _ in heavy_samples}
+        self.assertEqual(set(heavy_metrics.keys()), set(canonical_metrics["heavy-combined"]))
+        self.assertEqual(heavy_metrics["bomBakeDurationMs"], 72.5)
+
+        # Broken heavy-combined report with bomWearablesBakedCount=0 must fail whether
+        # bomBakeDurationMs is 0, None, or omitted.
+        for variant_name, bad_payload in (
+            ("zero_duration", {**valid_heavy_payload, "bomWearablesBakedCount": 0, "bomBakeDurationMs": 0.0}),
+            ("null_duration", {**valid_heavy_payload, "bomWearablesBakedCount": 0, "bomBakeDurationMs": None}),
+            (
+                "omitted_duration",
+                {
+                    k: v
+                    for k, v in valid_heavy_payload.items()
+                    if k != "bomBakeDurationMs"
+                }
+                | {"bomWearablesBakedCount": 0},
+            ),
+        ):
+            with self.subTest(variant=variant_name):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    r"heavy-combined::bomBakeDurationMs.*bomWearablesBakedCount=0",
+                ):
+                    report_benchmarks._extract_opensim_workload_samples(bad_payload)
+
+        # parse_benchmark_reports surfaces the violation as a parse error so CI fails.
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "heavy-combined.json")
+            _write_json(
+                bad_path,
+                {
+                    **valid_heavy_payload,
+                    "bomWearablesBakedCount": 0,
+                    "bomBakeDurationMs": None,
+                },
+            )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(file_count, 1)
+            self.assertEqual(records, {})
+            self.assertEqual(len(errors), 1)
+            self.assertIn("heavy-combined::bomBakeDurationMs", errors[0]["message"])
+            self.assertIn("bomWearablesBakedCount=0", errors[0]["message"])
+
+        # Strict zero-count rejection applies to every count-guarded metric required by a canonical tier.
+        required_count_cases = (
+            ("dense-pbr", "meshesRequested", "meshDecodeTotalMs"),
+            ("dense-pbr", "sculptsRequested", "sculptDecodeTotalMs"),
+            ("dense-pbr", "materialsRequested", "materialDecodeTotalMs"),
+            ("crowded-avatars", "meshesRequested", "meshDecodeTotalMs"),
+            ("crowded-avatars", "bomWearablesBakedCount", "bomBakeDurationMs"),
+            ("teleport-churn", "meshesRequested", "meshDecodeTotalMs"),
+            ("teleport-churn", "teleportCount", "teleportAvgDurationMs"),
+            ("heavy-combined", "meshesRequested", "meshDecodeTotalMs"),
+            ("heavy-combined", "sculptsRequested", "sculptDecodeTotalMs"),
+            ("heavy-combined", "materialsRequested", "materialDecodeTotalMs"),
+            ("heavy-combined", "bomWearablesBakedCount", "bomBakeDurationMs"),
+            ("region-crossing", "meshesRequested", "meshDecodeTotalMs"),
+            ("region-crossing", "borderCrossingCount", "borderCrossingAvgDurationMs"),
+        )
+        for profile_id, count_field, metric_name in required_count_cases:
+            with self.subTest(profile=profile_id, count_field=count_field):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    rf"{re.escape(profile_id)}::{re.escape(metric_name)}.*{re.escape(count_field)}=0",
+                ):
+                    report_benchmarks._extract_opensim_workload_samples({
+                        "profile": profile_id,
+                        "loginDurationMs": 1000.0,
+                        count_field: 0,
+                        metric_name: 0.0,
+                    })
+
+    def test_require_scene_rez_baselines_validates_complete_and_rejects_missing(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        emulator_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json")
+        with open(emulator_baseline, encoding="utf-8") as fh:
+            base_doc = json.load(fh)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Existing committed baseline without SceneRezBenchmark entries fails when required.
+            no_rez_path = os.path.join(tmp, "no_scene_rez.json")
+            _write_json(no_rez_path, base_doc)
+            stderr_no_rez = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_no_rez):
+                rc_no_rez = report_benchmarks.main([
+                    "--validate-baseline", no_rez_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--require-scene-rez-baselines",
+                ])
+            self.assertEqual(rc_no_rez, 1)
+            self.assertIn("--require-scene-rez-baselines", stderr_no_rez.getvalue())
+
+            # 2. Candidate with all three SceneRezBenchmark timing metrics passes.
+            valid_benchmarks = dict(base_doc["benchmarks"])
+            for metric_name, med, p95 in (
+                ("timeToFirst3DFrameMs", 240.0, 310.0),
+                ("sceneRez90Ms", 950.0, 1180.0),
+                ("sceneRez100Ms", 1320.0, 1620.0),
+            ):
+                metric = f"sceneRezFilamentDensePbrLogin.{metric_name}"
+                valid_benchmarks[f"SceneRezBenchmark::{metric}"] = {
+                    "suite": "SceneRezBenchmark",
+                    "metric": metric,
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": med,
+                    "p95": p95,
+                    "tier": "pr",
+                }
+            valid_doc = {
+                **base_doc,
+                "benchmarks": valid_benchmarks,
+                "commit": {
+                    **base_doc["commit"],
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(valid_benchmarks),
+                },
+            }
+            valid_path = os.path.join(tmp, "valid_scene_rez.json")
+            _write_json(valid_path, valid_doc)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_valid = report_benchmarks.main([
+                    "--validate-baseline", valid_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--require-scene-rez-baselines",
+                ])
+            self.assertEqual(rc_valid, 0)
+
+            # 3. Missing any single required SceneRezBenchmark metric is rejected.
+            for omitted_metric in report_benchmarks.SCENE_REZ_REQUIRED_METRICS:
+                dropped_benchmarks = dict(valid_benchmarks)
+                missing_key = f"SceneRezBenchmark::sceneRezFilamentDensePbrLogin.{omitted_metric}"
+                del dropped_benchmarks[missing_key]
+                dropped_doc = {
+                    **base_doc,
+                    "benchmarks": dropped_benchmarks,
+                    "commit": {
+                        **base_doc["commit"],
+                        "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(dropped_benchmarks),
+                    },
+                }
+                dropped_path = os.path.join(tmp, f"missing_{omitted_metric}.json")
+                _write_json(dropped_path, dropped_doc)
+                stderr_missing = io.StringIO()
+                with mock.patch.object(sys, "stderr", stderr_missing):
+                    rc_missing = report_benchmarks.main([
+                        "--validate-baseline", dropped_path,
+                        "--require-commit",
+                        "--require-max-spread",
+                        "--require-scene-rez-baselines",
+                    ])
+                self.assertEqual(rc_missing, 1)
+                self.assertIn(missing_key, stderr_missing.getvalue())
 
 
 if __name__ == "__main__":

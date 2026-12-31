@@ -91,13 +91,14 @@ fun PostGroupNoticeDialogContent(
     val schedulePastErrorMsg = stringResource(FeatureSocialR.string.group_notice_schedule_must_be_future)
     val ctx = LocalContext.current
 
-    LaunchedEffect(subject, body, selectedItemId, selectedItem?.name, persistedAttachmentName, autoPersistDrafts) {
+    val selectedItemName = selectedItem?.name
+    LaunchedEffect(subject, body, selectedItemId, selectedItemName, persistedAttachmentName, autoPersistDrafts) {
         if (autoPersistDrafts) {
             onSaveDraft.invoke(
                 subject,
                 body,
                 selectedItemId,
-                selectedItem?.name ?: persistedAttachmentName,
+                selectedItemName ?: persistedAttachmentName,
             )
         }
     }

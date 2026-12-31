@@ -18,6 +18,7 @@ import app.linkpoint.viewer.data.mediaOn
 import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.muteWhenMinimized
 import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
@@ -64,6 +65,7 @@ fun ViewerHost.notifySystemAudioPolicyChanged() {
 internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
     prefs.masterMuted = n.masterMuted
     prefs.masterVolume = n.masterVolume
+    prefs.muteWhenMinimized = n.muteWhenMinimized
     prefs.soundOn = n.soundOn
     prefs.soundVolume = n.soundVolume
     prefs.musicOn = n.musicOn

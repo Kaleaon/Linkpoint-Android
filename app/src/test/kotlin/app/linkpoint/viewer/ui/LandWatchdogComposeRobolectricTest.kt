@@ -1,12 +1,29 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.DetectedRentalSignal
 import app.linkpoint.core.model.RentalDetectionSource
@@ -16,6 +33,7 @@ import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -195,5 +213,220 @@ class LandWatchdogComposeRobolectricTest {
         assertEquals("CasperLet #9", savedLease?.rentBoxName)
         assertEquals(14, savedLease?.cycleDurationDays)
         assertEquals(1_800_604_800_000L, savedLease?.expiryTimeUtcMs)
+    }
+
+    @Test
+    fun quotaHudChipExposesAssertiveLiveRegionWithoutMergingActionsAndReflowsAtNarrowLargeText() {
+        var opened = false
+        var dismissed = false
+        val alert = LandQuotaAlert.ParcelPrimQuota(
+            throttleKey = "parcel:coral bay:4",
+            parcelName = "Sunset Studio Gallery & Sandbox",
+            totalPrims = 920,
+            maxPrims = 1000,
+            usagePercent = 92,
+            otherCleanTimeMinutes = 10,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        LandQuotaHudChip(
+                            alert = alert,
+                            onOpenTarget = { opened = true },
+                            onDismiss = { dismissed = true },
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("land_quota_hud_alert_message")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        val openButton = composeRule.onNodeWithTag("land_quota_hud_open_button").assertIsDisplayed()
+        val dismissButton = composeRule.onNodeWithTag("land_quota_hud_dismiss_button").assertIsDisplayed()
+
+        assertNull(openButton.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        assertNull(dismissButton.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        assertTrue(openButton.getUnclippedBoundsInRoot().height >= 48.dp)
+        assertTrue(dismissButton.getUnclippedBoundsInRoot().width >= 48.dp)
+        assertTrue(dismissButton.getUnclippedBoundsInRoot().height >= 48.dp)
+
+        val _ = openButton.performClick()
+        val _ = dismissButton.performClick()
+        assertTrue(opened)
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun rentLeaseConfirmDialogBindsExpiryErrorAnnouncesBannerAndStacksAtNarrowLargeText() {
+        val signal = DetectedRentalSignal(
+            source = RentalDetectionSource.OBJECT_IM,
+            kind = RentalNoticeKind.RECEIPT_OR_RENEWAL,
+            rentBoxName = "CasperLet Box #3",
+            slurl = "https://maps.secondlife.com/secondlife/Harbor/120/60/25",
+            amountLinden = 500,
+            estimatedCycleDays = 7,
+            estimatedExpiryUtcMs = 1_800_604_800_000L,
+            detectedAtUtcMs = 1_800_000_000_000L,
+            rawMessage = "Thank you for your payment",
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        RentLeaseConfirmDialog(
+                            signal = signal,
+                            onConfirm = { _, _, _, _ -> },
+                            onDismiss = {},
+                            zoneId = ZoneOffset.UTC,
+                        )
+                    }
+                }
+            }
+        }
+
+        val expiryField = composeRule.onNodeWithTag("rent_lease_confirm_expiry_field")
+        val cycleField = composeRule.onNodeWithTag("rent_lease_confirm_cycle_field")
+        val expiryBounds = expiryField.getUnclippedBoundsInRoot()
+        val cycleBounds = cycleField.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected cycle field (${cycleBounds.top}) to stack below expiry field (${expiryBounds.bottom}) at 2.0x fontScale",
+            cycleBounds.top >= expiryBounds.bottom,
+        )
+
+        val _ = expiryField.performScrollTo()
+        expiryField.performTextClearance()
+        expiryField.performTextInput("invalid-date")
+        val _ = composeRule.onNodeWithTag("rent_lease_confirm_track").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Use YYYY-MM-DD HH:MM for the expiry time.",
+            expiryField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error),
+        )
+        val _ = composeRule.onNodeWithTag("rent_lease_confirm_error_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        val _ = expiryField.performScrollTo()
+        expiryField.performTextClearance()
+        expiryField.performTextInput("2027-01-25 00:00")
+        composeRule.waitForIdle()
+
+        assertNull(expiryField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        composeRule.onNodeWithTag("rent_lease_confirm_error_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun rentLeaseEditorDialogBindsBlankNameErrorAndAnnouncesAssertiveBanner() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RentLeaseEditorDialog(
+                    initial = null,
+                    defaultSlurl = "",
+                    defaultParcelName = "",
+                    onSave = {},
+                    onDismiss = {},
+                    zoneId = ZoneOffset.UTC,
+                )
+            }
+        }
+
+        val nameField = composeRule.onNodeWithTag("rent_lease_editor_name")
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_save").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Enter a rent box or parcel name.",
+            nameField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error),
+        )
+        val _ = composeRule.onNodeWithTag("rent_lease_editor_error_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+
+        val _ = nameField.performScrollTo()
+        nameField.performTextInput("Harbor Box #1")
+        composeRule.waitForIdle()
+
+        assertNull(nameField.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        composeRule.onNodeWithTag("rent_lease_editor_error_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun rentLeaseCardShowsUrgentBadgeLeaseScopedChipLabelsAndReflowsAtNarrowLargeText() {
+        val nowMs = 1_800_000_000_000L
+        val urgentLease = RentLeaseRecord(
+            id = "lease-urgent",
+            rentBoxName = "Harbor Penthouse Rent Box",
+            parcelName = "Harbor Penthouse",
+            slurl = "https://maps.secondlife.com/secondlife/Harbor/100/100/50",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = nowMs + 6L * 60L * 60_000L,
+            cycleDurationDays = 7,
+        )
+        val fallbackLease = RentLeaseRecord(
+            id = "lease-fallback",
+            rentBoxName = "",
+            parcelName = "Coral Bay Loft",
+            slurl = "",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = nowMs + 72L * 60L * 60_000L,
+            cycleDurationDays = 14,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        LandWatchdogPanelContent(
+                            leases = listOf(urgentLease, fallbackLease),
+                            nowMs = nowMs,
+                            onAddLeaseClick = {},
+                            onEditLeaseClick = {},
+                            onDeleteLeaseClick = {},
+                            onTeleportLeaseClick = {},
+                            onExportCalendarClick = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rent_lease_title_lease-urgent").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rent_lease_urgent_badge_lease-urgent")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Urgent")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Urgent"))
+        composeRule.onNodeWithTag("rent_lease_urgent_badge_lease-fallback").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("rent_lease_teleport_lease-urgent")
+            .assertContentDescriptionEquals("Teleport to Harbor Penthouse Rent Box")
+        val _ = composeRule.onNodeWithTag("rent_lease_calendar_lease-urgent")
+            .assertContentDescriptionEquals("Export Harbor Penthouse Rent Box to calendar")
+        val _ = composeRule.onNodeWithTag("rent_lease_edit_lease-urgent")
+            .assertContentDescriptionEquals("Edit Harbor Penthouse Rent Box")
+        val _ = composeRule.onNodeWithTag("rent_lease_delete_lease-urgent")
+            .assertContentDescriptionEquals("Delete Harbor Penthouse Rent Box")
+
+        val _ = composeRule.onNodeWithTag("rent_lease_edit_lease-fallback")
+            .assertContentDescriptionEquals("Edit Coral Bay Loft")
+        val _ = composeRule.onNodeWithTag("rent_lease_delete_lease-fallback")
+            .assertContentDescriptionEquals("Delete Coral Bay Loft")
     }
 }

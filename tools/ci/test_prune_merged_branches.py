@@ -2431,7 +2431,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         )
         self.assertEqual(d_stale.action, "delete_orphan_follow_up_stale")
 
-        d_stale_young = prune_merged_branches.classify_reconciliation_branch(
+        # Clean PR-less follow-up below 7d standard TTL (and below 1000-commit severe drift) -> preserved
+        d_stale_young_clean = prune_merged_branches.classify_reconciliation_branch(
             branch="follow-up/pr-2288",
             current_sha="b" * 40,
             is_git_merged=False,
@@ -2440,9 +2441,23 @@ class PruneMergedBranchesTest(unittest.TestCase):
             commits_behind=500,
             min_commits_behind=500,
             age_days=2.0,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_stale_young_clean.action, "skip_unmerged_no_pr")
+
+        # Conflicting PR-less follow-up below 1d orphan_min_age_days floor -> preserved
+        d_stale_young_conflict = prune_merged_branches.classify_reconciliation_branch(
+            branch="follow-up/pr-2288",
+            current_sha="b" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=False,
+            commits_behind=500,
+            min_commits_behind=500,
+            age_days=0.5,
             tree_eval=conflict_eval,
         )
-        self.assertEqual(d_stale_young.action, "skip_unmerged_no_pr")
+        self.assertEqual(d_stale_young_conflict.action, "skip_unmerged_no_pr")
 
         # 3. PR-less follow-up/pr-* with unlanded conflicting/clean commits below threshold -> preserved
         d_preserve_conflict = prune_merged_branches.classify_reconciliation_branch(
@@ -6008,6 +6023,285 @@ class PruneMergedBranchesTest(unittest.TestCase):
             self.assertEqual(stale_payload["eligible_by_reason"].get("delete_stale_prless"), 1)
             preserved_names = {item["branch"] for item in stale_payload["preserved_prless"]}
             self.assertIn("stitch/prless-fresh", preserved_names)
+        finally:
+            os.chdir(orig_cwd)
+
+    def test_prless_conflict_drift_expiry_boundaries_and_non_automated_preservation(self) -> None:
+        conflict_eval = prune_merged_branches.TreeMergeEvaluation(status="conflict")
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(status="clean", merged_tree_oid="c" * 40)
+        error_eval = prune_merged_branches.TreeMergeEvaluation(status="error", detail="merge-tree failed")
+
+        # 1. Conflicting automated PR-less branches at exact boundary (250 behind, 1.0d old) -> delete_stale_prless
+        for branch_name in ("stitch/orphan-conflict", "dot/orphan-conflict", "codex/orphan-conflict"):
+            with self.subTest(branch=branch_name):
+                decision = prune_merged_branches.classify_reconciliation_branch(
+                    branch=branch_name,
+                    current_sha="a" * 40,
+                    is_git_merged=False,
+                    open_pr_branches=frozenset(),
+                    stale_mode=True,
+                    commits_behind=250,
+                    age_days=1.0,
+                    tree_eval=conflict_eval,
+                )
+                self.assertEqual(decision.action, "delete_stale_prless")
+                self.assertIn("conflicts with 'main'", decision.reason)
+                self.assertIn("250 commits behind (>= 250)", decision.reason)
+                self.assertIn("1.0d old (>= 1d)", decision.reason)
+                self.assertIn(decision.action, prune_merged_branches.ARCHIVE_BACKED_EXPIRY_REASONS)
+
+        # 2. Conflicting follow-up/pr-* at exact boundary (250 behind, 1.0d old) -> delete_orphan_follow_up_stale
+        d_followup_conflict = prune_merged_branches.classify_reconciliation_branch(
+            branch="follow-up/pr-5100",
+            current_sha="b" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=False,
+            commits_behind=250,
+            age_days=1.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_followup_conflict.action, "delete_orphan_follow_up_stale")
+        self.assertIn("conflicts with 'main'", d_followup_conflict.reason)
+        self.assertIn(d_followup_conflict.action, prune_merged_branches.ARCHIVE_BACKED_EXPIRY_REASONS)
+
+        # Deferred in stale_mode for follow-up/pr-*
+        d_followup_conflict_stale = prune_merged_branches.classify_reconciliation_branch(
+            branch="follow-up/pr-5100",
+            current_sha="b" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=250,
+            age_days=1.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_followup_conflict_stale.action, "skip_handled_by_pr_reconciliation")
+
+        # 3. Conflicting automated PR-less branch below 1.0d old -> preserved (skip_unmerged_no_pr)
+        d_young = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/orphan-conflict-young",
+            current_sha="a" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=250,
+            age_days=0.99,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_young.action, "skip_unmerged_no_pr")
+
+        # 4. Conflicting automated PR-less branch below 250 behind -> skip_below_threshold
+        d_low_drift = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/orphan-conflict-low-drift",
+            current_sha="a" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=249,
+            age_days=3.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_low_drift.action, "skip_below_threshold")
+
+        # 5. Merge-tree error fails closed -> skip_unmerged_no_pr
+        d_tree_error = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/orphan-tree-err",
+            current_sha="a" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=500,
+            age_days=3.0,
+            tree_eval=error_eval,
+        )
+        self.assertEqual(d_tree_error.action, "skip_unmerged_no_pr")
+
+        d_followup_error = prune_merged_branches.classify_reconciliation_branch(
+            branch="follow-up/pr-5101",
+            current_sha="b" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=False,
+            commits_behind=500,
+            age_days=3.0,
+            tree_eval=error_eval,
+        )
+        self.assertEqual(d_followup_error.action, "skip_unmerged_no_pr")
+
+        # 6. Clean automated PR-less branch below 1000 behind and below 7d old -> preserved
+        d_clean = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/orphan-clean",
+            current_sha="a" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=500,
+            age_days=3.0,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_clean.action, "skip_unmerged_no_pr")
+
+        # 7. Conflicting non-automated human branch (feature/wip) skips 1-day conflict-drift fast track
+        d_human_conflict = prune_merged_branches.classify_reconciliation_branch(
+            branch="feature/wip",
+            current_sha="c" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=500,
+            age_days=3.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_human_conflict.action, "skip_unmerged_no_pr")
+
+        # Human branch still expires once it hits the 7-day standard gate or 1000-commit severe-drift gate
+        d_human_aged = prune_merged_branches.classify_reconciliation_branch(
+            branch="feature/wip",
+            current_sha="c" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=500,
+            age_days=7.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_human_aged.action, "delete_stale_prless")
+        self.assertNotIn("conflicts with", d_human_aged.reason)
+
+        d_human_severe = prune_merged_branches.classify_reconciliation_branch(
+            branch="feature/wip",
+            current_sha="c" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=1000,
+            age_days=1.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_human_severe.action, "delete_stale_prless")
+        self.assertIn("severely drifted", d_human_severe.reason)
+
+        # 8. Workflow documentation parity checks
+        pr_cleanup_wf = (REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml").read_text(encoding="utf-8")
+        self.assertIn("every 3 hours in `branch-hygiene.yml`", pr_cleanup_wf)
+        self.assertNotIn("every 12 hours", pr_cleanup_wf)
+        hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
+        self.assertIn("conflict_drift={min_behind} behind + {orphan_min_age_days}d", hygiene_wf)
+
+    def test_stale_mode_prless_conflict_drift_integration_archives_and_deletes(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        self._git(work, "push", "origin", "--delete", "stitch/merged-feature")
+        self._git(work, "fetch", "--prune", "origin")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        two_days_ago = int(time.time()) - 2 * 86400
+        old_env = dict(os.environ)
+        old_env["GIT_AUTHOR_DATE"] = f"{two_days_ago} +0000"
+        old_env["GIT_COMMITTER_DATE"] = f"{two_days_ago} +0000"
+
+        # 1. Conflicting automated PR-less branch (2d old, 3 commits behind) -> eligible & archived
+        self._git(work, "checkout", "-b", "stitch/prless-conflict", base_sha)
+        (work / "conflict.txt").write_text("stitch side\n", encoding="utf-8")
+        self._git(work, "add", "conflict.txt")
+        subprocess.run(["git", "commit", "-m", "stitch conflict"], cwd=work, env=old_env, check=True, capture_output=True)
+        stitch_conflict_sha = self._git(work, "rev-parse", "HEAD")
+        self._git(work, "push", "-u", "origin", "stitch/prless-conflict")
+
+        # 2. Clean automated PR-less branch (2d old, 3 commits behind) -> preserved (below 7d & 1000-commit severe drift)
+        self._git(work, "checkout", "-b", "stitch/prless-clean", base_sha)
+        (work / "clean_only.txt").write_text("clean side\n", encoding="utf-8")
+        self._git(work, "add", "clean_only.txt")
+        subprocess.run(["git", "commit", "-m", "stitch clean"], cwd=work, env=old_env, check=True, capture_output=True)
+        self._git(work, "push", "-u", "origin", "stitch/prless-clean")
+
+        # 3. Conflicting non-automated human branch (2d old, 3 commits behind) -> skipped merge-tree & preserved
+        self._git(work, "checkout", "-b", "feature/wip-conflict", base_sha)
+        (work / "conflict.txt").write_text("human side\n", encoding="utf-8")
+        self._git(work, "add", "conflict.txt")
+        subprocess.run(["git", "commit", "-m", "human conflict"], cwd=work, env=old_env, check=True, capture_output=True)
+        self._git(work, "push", "-u", "origin", "feature/wip-conflict")
+
+        # 4. Fresh conflicting automated branch (0d old, 3 commits behind) -> skipped merge-tree & preserved
+        self._git(work, "checkout", "-b", "stitch/prless-conflict-fresh", base_sha)
+        self._commit_file(work, "conflict.txt", "fresh stitch side\n", "fresh stitch conflict")
+        self._git(work, "push", "-u", "origin", "stitch/prless-conflict-fresh")
+
+        # Advance main by 3 commits including conflicting conflict.txt
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "conflict.txt", "main side\n", "main conflict")
+        self._commit_file(work, "main_2.txt", "2\n", "main 2")
+        self._commit_file(work, "main_3.txt", "3\n", "main 3")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        # Verify bounded merge-tree evaluation in collect_reconciliation_candidates(stale_mode=True)
+        evaluated_refs: list[str] = []
+
+        def tracking_evaluator(base_ref: str, branch_ref: str) -> prune_merged_branches.TreeMergeEvaluation:
+            evaluated_refs.append(branch_ref)
+            return prune_merged_branches.evaluate_tree_equivalence(base_ref, branch_ref, cwd=work)
+
+        report = prune_merged_branches.collect_reconciliation_candidates(
+            remote="origin",
+            base_branch="main",
+            prefixes=("",),
+            open_pr_branches=frozenset({"stitch/open-feature"}),
+            closed_prs_by_branch={},
+            stale_mode=True,
+            min_commits_behind=2,
+            max_age_days=7,
+            orphan_severe_drift_commits=1000,
+            orphan_min_age_days=1.0,
+            tree_evaluator=tracking_evaluator,
+            cwd=work,
+        )
+        self.assertEqual([c.branch for c in report.eligible], ["stitch/prless-conflict"])
+        self.assertEqual(report.eligible[0].reason, "delete_stale_prless")
+        self.assertIn("origin/stitch/prless-conflict", evaluated_refs)
+        self.assertIn("origin/stitch/prless-clean", evaluated_refs)
+        self.assertNotIn("origin/feature/wip-conflict", evaluated_refs)
+        self.assertNotIn("origin/stitch/prless-conflict-fresh", evaluated_refs)
+
+        # Verify live execution archives stitch/prless-conflict under refs/archives/orphan-prless/ before deleting
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text(json.dumps(["stitch/open-feature"]), encoding="utf-8")
+        closed_prs_file = work / "closed_prs.json"
+        closed_prs_file.write_text(json.dumps([]), encoding="utf-8")
+
+        orig_cwd = Path.cwd()
+        os.chdir(work)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out_live:
+                rc = prune_merged_branches.main(
+                    [
+                        "--prune-stale-without-pr",
+                        "--prefix", "",
+                        "--min-commits-behind", "2",
+                        "--max-age-days", "7",
+                        "--orphan-severe-drift-commits", "1000",
+                        "--orphan-min-age-days", "1",
+                        "--open-pr-branches-file", str(open_prs_file),
+                        "--closed-prs-file", str(closed_prs_file),
+                        "--archive-ref-prefix", "refs/archives/post-merge/",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            live_stdout = out_live.getvalue()
+            self.assertIn("refs/archives/orphan-prless/stitch/prless-conflict", live_stdout)
+            self.assertIn(stitch_conflict_sha, live_stdout)
+            self.assertEqual(
+                self._git(work, "ls-remote", "origin", "refs/archives/orphan-prless/stitch/prless-conflict").split()[0],
+                stitch_conflict_sha,
+            )
+            self.assertEqual(
+                self._git(work, "ls-remote", "--heads", "origin", "stitch/prless-conflict"),
+                "",
+            )
+            # Preserved branches remain on remote
+            self.assertTrue(self._git(work, "ls-remote", "--heads", "origin", "stitch/prless-clean"))
+            self.assertTrue(self._git(work, "ls-remote", "--heads", "origin", "feature/wip-conflict"))
+            self.assertTrue(self._git(work, "ls-remote", "--heads", "origin", "stitch/prless-conflict-fresh"))
         finally:
             os.chdir(orig_cwd)
 

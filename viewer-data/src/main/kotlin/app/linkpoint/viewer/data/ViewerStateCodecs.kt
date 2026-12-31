@@ -65,6 +65,7 @@ object CameraBookmarkCodec {
         val rollDegrees: Double,
         val focusTarget: Vec3Dto? = null,
         val dofFocusDistanceMeters: Double? = null,
+        val flycamEyePosition: Vec3Dto? = null,
     )
 
     @Serializable
@@ -87,6 +88,7 @@ object CameraBookmarkCodec {
         val freeOffset: JsonObject? = null,
         val rollDegrees: JsonPrimitive? = null,
         val dofFocusDistanceMeters: JsonPrimitive? = null,
+        val flycamEyePosition: JsonObject? = null,
     )
 
     fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_NAME_LENGTH)
@@ -164,6 +166,7 @@ object CameraBookmarkCodec {
                         CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
                         CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
                     )?.toDouble(),
+                flycamEyePosition = b.flycamEyePosition?.let(::encodeVec3),
             )
         }
         return viewerStateJson.encodeToString(
@@ -223,6 +226,7 @@ object CameraBookmarkCodec {
                         CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
                         CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
                     )
+                val flycamEyePosition = decodeVec3(dto.flycamEyePosition)
                 val _ = out.removeAll { it.name == name }
                 out += CameraBookmark(
                     id = id,
@@ -236,6 +240,7 @@ object CameraBookmarkCodec {
                     freeOffset = freeOffset,
                     rollDegrees = rollDegrees,
                     dofFocusDistanceMeters = dofFocusDistanceMeters,
+                    flycamEyePosition = flycamEyePosition,
                 )
             }
             out.takeLast(MAX_CAMERA_BOOKMARKS)

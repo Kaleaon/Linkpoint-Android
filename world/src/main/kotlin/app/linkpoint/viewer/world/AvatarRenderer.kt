@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -276,6 +277,7 @@ internal class AvatarRenderer(
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -309,6 +311,7 @@ internal class AvatarRenderer(
         secondaryVisibility = secondaryVisibility,
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
+        avatarVisibilityFilter = avatarVisibilityFilter,
     )
 
     fun updatePoses(
@@ -345,6 +348,7 @@ internal class AvatarRenderer(
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -379,6 +383,7 @@ internal class AvatarRenderer(
         secondaryVisibility = secondaryVisibility,
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
+        avatarVisibilityFilter = avatarVisibilityFilter,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
@@ -392,6 +397,7 @@ internal class AvatarRenderer(
     fun isJellyDolled(avatarLocalId: Long): Boolean = coordinator.isJellyDolled(avatarLocalId)
     fun jellyDollCount(): Int = coordinator.jellyDollCount()
     val jellyDollStateVersion: Long get() = coordinator.jellyDollStateVersion
+    val avatarOverridesVersion: Long get() = coordinator.avatarOverridesVersion
     fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = coordinator.complexityReportFor(avatarFullId)
     fun complexityReportForLocalId(avatarLocalId: Long): AvatarComplexityReport? = coordinator.complexityReportForLocalId(avatarLocalId)
     fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = coordinator.nearbyComplexityReports()

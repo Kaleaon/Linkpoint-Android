@@ -326,7 +326,7 @@ fun CrashDetectedDialog(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Share, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(FeatureSettingsR.string.shell_bug_report_share))
         }
         ThemedFlowActionRow(
@@ -437,7 +437,7 @@ fun PostCrashLoginBanner(
                     .testTag("login_banner_send_bug_report_button"),
             ) {
                 Icon(LinkpointIcons.System.BugReport, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(FeatureSettingsR.string.shell_bug_report_send_bug_report))
             }
             ThemedButton(
@@ -455,7 +455,7 @@ fun PostCrashLoginBanner(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(viewerStringResource("shell_bug_report_save", "Save"))
             }
             ThemedButton(
@@ -783,7 +783,7 @@ fun MobileFilamatStatusPanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(FeatureSettingsR.string.shell_bug_report_clear_mobile_filamat_shader_cache))
         }
     }
@@ -872,7 +872,16 @@ fun BugReportCard(
         }
         if (expanded) {
             Text(
-                text = stringResource(FeatureSettingsR.string.shell_bug_report_device_summary, report.deviceModel, report.androidVersion, report.abi, report.regionName, report.layoutPack, report.palette, report.materialStatuses.size),
+                text = stringResource(
+                    FeatureSettingsR.string.shell_bug_report_device_summary,
+                    report.deviceModel,
+                    report.androidVersion,
+                    report.abi,
+                    report.regionName,
+                    report.layoutPack,
+                    report.palette,
+                    report.materialStatuses.size,
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
@@ -939,7 +948,7 @@ fun BugReportCard(
                                         minCapFloor = 120.dp,
                                         fallbackMaxHeight = 200.dp,
                                     )
-                                    .padding(6.dp)
+                                    .padding(LocalLinkpointDensity.current.compactSpacing)
                                     .clip(LocalLinkpointLook.current.tileShape),
                             )
                         } else {
@@ -947,7 +956,7 @@ fun BugReportCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 120.dp)
-                                    .padding(6.dp)
+                                    .padding(LocalLinkpointDensity.current.compactSpacing)
                                     .clip(LocalLinkpointLook.current.tileShape),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1189,12 +1198,24 @@ fun LiveSimulatorTelemetryPanel(
     val ageMs = simTelemetry.ageMs(nowMs)
     val ageLabel = localizedTelemetryAgeLabel(ageMs)
     val freshnessSubtitle = when (freshness) {
-        SimStatsFreshness.LIVE -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_subtitle_live, ageLabel, regionLabel)
+        SimStatsFreshness.LIVE -> stringResource(
+            FeatureSettingsR.string.diagnostics_telemetry_subtitle_live,
+            ageLabel,
+            regionLabel,
+        )
 
         SimStatsFreshness.STALE -> if (ageMs != null && simTelemetry.updatedAtMs > 0L) {
-            stringResource(FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale, LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs, locale = activeLocale), regionLabel)
+            stringResource(
+                FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale,
+                LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs, locale = activeLocale),
+                regionLabel,
+            )
         } else {
-            stringResource(FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale_unknown_age, ageLabel, regionLabel)
+            stringResource(
+                FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale_unknown_age,
+                ageLabel,
+                regionLabel,
+            )
         }
 
         SimStatsFreshness.NO_SAMPLE -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_subtitle_no_sample)
@@ -1210,7 +1231,11 @@ fun LiveSimulatorTelemetryPanel(
             LinkpointStateBlock(
                 kind = StateBlockKind.STALE,
                 title = stringResource(FeatureSettingsR.string.diagnostics_telemetry_stale_title),
-                message = stringResource(FeatureSettingsR.string.diagnostics_telemetry_stale_message, regionLabel, ageLabel),
+                message = stringResource(
+                    FeatureSettingsR.string.diagnostics_telemetry_stale_message,
+                    regionLabel,
+                    ageLabel,
+                ),
                 scrollable = false,
                 modifier = Modifier.testTag("diagnostics_telemetry_stale_state"),
             )
@@ -1246,7 +1271,11 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 35f,
                 meterCriticalThreshold = 20f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = stringResource(FeatureSettingsR.string.diagnostics_sim_fps_meter_cd, fpsText, fpsTargetValue),
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_sim_fps_meter_cd,
+                    fpsText,
+                    fpsTargetValue,
+                ),
                 meterTestTag = "diagnostics_metric_fps_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_fps"),
             )
@@ -1268,7 +1297,11 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 0.85f,
                 meterCriticalThreshold = 0.50f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = stringResource(FeatureSettingsR.string.diagnostics_time_dilation_meter_cd, dilationText, dilationTargetValue),
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_time_dilation_meter_cd,
+                    dilationText,
+                    dilationTargetValue,
+                ),
                 meterTestTag = "diagnostics_metric_dilation_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_dilation"),
             )
@@ -1295,7 +1328,11 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 250f,
                 meterCriticalThreshold = 400f,
                 meterNominalColor = cs.primary,
-                meterContentDescription = stringResource(FeatureSettingsR.string.diagnostics_ping_rtt_meter_cd, pingText, pingTargetValue),
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_ping_rtt_meter_cd,
+                    pingText,
+                    pingTargetValue,
+                ),
                 meterTestTag = "diagnostics_metric_ping_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_ping"),
             )
@@ -1316,7 +1353,11 @@ fun LiveSimulatorTelemetryPanel(
                 meterWarnThreshold = 2f,
                 meterCriticalThreshold = 5f,
                 meterNominalColor = extra.ok,
-                meterContentDescription = stringResource(FeatureSettingsR.string.diagnostics_packet_loss_meter_cd, lossText, lossTargetValue),
+                meterContentDescription = stringResource(
+                    FeatureSettingsR.string.diagnostics_packet_loss_meter_cd,
+                    lossText,
+                    lossTargetValue,
+                ),
                 meterTestTag = "diagnostics_metric_loss_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_loss"),
             )

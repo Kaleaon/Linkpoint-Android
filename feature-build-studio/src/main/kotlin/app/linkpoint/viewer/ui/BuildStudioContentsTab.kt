@@ -333,7 +333,7 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Action.Refresh,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
                         Text(viewerStringResource("world_build_studio_scripts_reset_all", "Reset All"))
                     }
@@ -378,7 +378,7 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Media.Play,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
                         Text(stringResource(BuildStudioR.string.world_build_studio_scripts_run_all))
                     }
@@ -391,7 +391,7 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Media.Stop,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
                         Text(stringResource(BuildStudioR.string.world_build_studio_scripts_stop_all))
                     }
@@ -414,7 +414,7 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Inventory.LslScript,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
                         Text(stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_all))
                     }
@@ -1522,7 +1522,7 @@ private fun PermissionBitBadge(
             .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(bg)
-            .padding(horizontal = 5.dp, vertical = 2.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1548,7 +1548,7 @@ private fun PreflightInlineTag(
         modifier = Modifier
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(containerColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {

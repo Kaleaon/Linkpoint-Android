@@ -1973,7 +1973,6 @@
     <string name="world_script_debug_command_input_cd">LSL 频道命令输入</string>
     <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令…</string>
     <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
-    <string name="world_script_debug_copy_line_cd">复制错误行</string>
     <string name="world_script_debug_empty_body">LSL 运行时错误和 DEBUG_CHANNEL 警告将显示在此处，而不是本地聊天中。</string>
     <string name="world_script_debug_empty_filtered_body">没有符合当前筛选条件的消息。</string>
     <string name="world_script_debug_empty_title">无脚本错误</string>

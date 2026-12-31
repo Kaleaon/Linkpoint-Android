@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,8 +36,11 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -130,7 +135,7 @@ class AvatarQualityAndQuickPrefsGovernorComposeRobolectricTest {
                 userAvatarLodFactor = userAvatarLod,
                 worldPbrMaterialsEnabled = true,
                 userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
-                worldDrawDistanceMeters = effectiveWorldDraw,
+                worldDrawDistanceMeters = userWorldDraw,
                 userAvatarDrawDistanceMeters = userAvatarDraw,
                 userMaxAttachmentsPerAvatar = userAttachments,
             )
@@ -387,5 +392,280 @@ class AvatarQualityAndQuickPrefsGovernorComposeRobolectricTest {
         assertEquals(25, host.maxNonImpostorAvatars.value)
         assertEquals(2.0f, host.lodFactor.value, 1e-3f)
         assertEquals(800, host.maxDrawnObjects.value)
+    }
+
+    @Test
+    fun pinnedAvatarQualityControlsShowGovernorSafetyCeilingAndVulkanStates() {
+        val host = createHost("quick_prefs_pinned_avatar_quality_states", DeviceTier.STANDARD)
+        host.resetQuickPrefsLayoutSettings()
+        host.setGovernorDegradationPriority(GovernorDegradationPriority.BALANCED)
+        host.setDrawDistanceMeters(160f)
+        host.setLodFactor(1.5f)
+        host.setAvatarLodFactor(2.0f)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+        host.setAvatarDrawDistanceMeters(256f)
+        host.setMaxAttachmentsPerAvatar(32)
+        host.updateQuickPrefsLayoutSettings {
+            QuickPrefsLayoutSettings(
+                pinnedControls = listOf(
+                    QuickPrefsPinnedControl(id = "pin_avatar_lod", prefKey = "avatar_lod_factor"),
+                    QuickPrefsPinnedControl(id = "pin_avatar_pbr", prefKey = "avatar_pbr_materials_mode"),
+                    QuickPrefsPinnedControl(id = "pin_avatar_draw", prefKey = "avatar_draw_distance_meters"),
+                    QuickPrefsPinnedControl(id = "pin_max_attach", prefKey = "max_attachments_per_avatar"),
+                ),
+            )
+        }
+        host.latestWorldStats.value = statsWithTier("FULL")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Under FULL: no governor badges, but avatar draw distance still reflects world draw distance cap.
+        composeRule.onNodeWithTag("quick_prefs_pinned_avatar_lod_factor_governor_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_governor_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("quick_prefs_pinned_avatar_draw_distance_meters_governor_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("quick_prefs_pinned_max_attachments_per_avatar_governor_badge").assertDoesNotExist()
+        val _ = composeRule.onNodeWithText("256 m (active 160 m)", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithText("capping the active remote avatar distance", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_full")
+            .performScrollTo()
+            .assertIsEnabled()
+
+        // Under BALANCED: avatar LOD and avatar draw distance show Governor: Balanced badges.
+        composeRule.runOnUiThread {
+            host.latestWorldStats.value = statsWithTier("BALANCED")
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_lod_factor_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("2.00x (active 1.68x)", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_draw_distance_meters_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("256 m (active 128 m)", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        // Under CONSERVE: all four pinned avatar controls show Governor: Conserve badges and effective summaries.
+        composeRule.runOnUiThread {
+            host.latestWorldStats.value = statsWithTier("CONSERVE")
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_lod_factor_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithText("Full PBR (active Base Color)", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithText("disabling secondary PBR maps on avatars", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_draw_distance_meters_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_max_attachments_per_avatar_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithText("clamping the per-avatar attachment cap", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        // Under FULL + Battery Saver safety ceiling: caps show Battery Saver badges and summaries.
+        composeRule.runOnUiThread {
+            host.latestWorldStats.value = statsWithTier("FULL")
+            host.setBatterySaverEnabled(true)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_lod_factor_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Battery Saver", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Battery Saver", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_max_attachments_per_avatar_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Battery Saver", substring = true)
+        val _ = composeRule.onNodeWithText("disabling secondary PBR maps on avatars", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithText("clamping the per-avatar attachment cap", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        // Under Vulkan < 1.2: avatar PBR choice is disabled with Vulkan badge and summary.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(false)
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeFilamentApi = FilamentBackendApi.VULKAN,
+                vulkanCapability = VulkanCapabilityInfo(
+                    supported = true,
+                    major = 1,
+                    minor = 1,
+                    patch = 2,
+                    hardwareLevel = 1,
+                    sdkInt = 33,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Vulkan < 1.2", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_full")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText("Auto-disabled on Vulkan drivers below 1.2", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        // Stored preferences remain untouched across all runtime policy transitions.
+        assertEquals(2.0f, host.avatarLodFactor.value, 1e-3f)
+        assertEquals(AvatarPbrMaterialsMode.FULL, host.avatarPbrMaterialsMode.value)
+        assertEquals(256f, host.avatarDrawDistanceMeters.value, 1e-3f)
+        assertEquals(32, host.maxAttachmentsPerAvatar.value)
+    }
+
+    @Test
+    fun pinnedAvatarSentinelPreferencesStayUntouchedUnderConserveCaps() {
+        val host = createHost("quick_prefs_pinned_avatar_sentinels", DeviceTier.STANDARD)
+        host.resetQuickPrefsLayoutSettings()
+        host.setDrawDistanceMeters(160f)
+        host.setLodFactor(2.0f)
+        host.setMaxNonImpostorAvatars(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO)
+        host.setAvatarLodFactor(RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD)
+        host.setAvatarDrawDistanceMeters(RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD)
+        host.setMaxAttachmentsPerAvatar(RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED)
+        host.updateQuickPrefsLayoutSettings {
+            QuickPrefsLayoutSettings(
+                pinnedControls = listOf(
+                    QuickPrefsPinnedControl(id = "pin_max_non_imp", prefKey = "max_non_impostor_avatars"),
+                    QuickPrefsPinnedControl(id = "pin_avatar_lod", prefKey = "avatar_lod_factor"),
+                    QuickPrefsPinnedControl(id = "pin_avatar_draw", prefKey = "avatar_draw_distance_meters"),
+                    QuickPrefsPinnedControl(id = "pin_max_attach", prefKey = "max_attachments_per_avatar"),
+                ),
+            )
+        }
+        host.latestWorldStats.value = statsWithTier("CONSERVE")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_max_non_impostor_avatars_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_lod_factor_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_draw_distance_meters_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_max_attachments_per_avatar_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+
+        assertEquals(RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO, host.maxNonImpostorAvatars.value)
+        assertEquals(RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD, host.avatarLodFactor.value, 1e-3f)
+        assertEquals(
+            RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+            host.avatarDrawDistanceMeters.value,
+            1e-3f,
+        )
+        assertEquals(RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED, host.maxAttachmentsPerAvatar.value)
+    }
+
+    @Test
+    fun quickPrefsPinnedAvatarControlsShowConstrainedSafetyCeilingAndVulkanPbrAutoDisable() {
+        val host = createHost("quick_prefs_avatar_ceiling_vulkan", DeviceTier.CONSTRAINED)
+        host.resetQuickPrefsLayoutSettings()
+        host.setAvatarLodFactor(2.0f)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+        host.setMaxAttachmentsPerAvatar(32)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            activeFilamentApi = FilamentBackendApi.VULKAN,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+            vulkanCapability = VulkanCapabilityInfo(
+                supported = true,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = 33,
+            ),
+        )
+        host.updateQuickPrefsLayoutSettings {
+            QuickPrefsLayoutSettings(
+                pinnedControls = listOf(
+                    QuickPrefsPinnedControl(id = "pin_avatar_lod", prefKey = "avatar_lod_factor"),
+                    QuickPrefsPinnedControl(id = "pin_avatar_pbr", prefKey = "avatar_pbr_materials_mode"),
+                    QuickPrefsPinnedControl(id = "pin_avatar_attach", prefKey = "max_attachments_per_avatar"),
+                ),
+            )
+        }
+        host.latestWorldStats.value = statsWithTier("FULL")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Constrained tier clamps LOD and attachments with Constrained tier badge.
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_lod_factor_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Constrained tier", substring = true)
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_max_attachments_per_avatar_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Constrained tier", substring = true)
+
+        // Vulkan < 1.2 disables avatar_pbr_materials_mode and displays the Vulkan < 1.2 badge & summary.
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Vulkan < 1.2", substring = true)
+        val _ = composeRule.onNodeWithText("Auto-disabled on Vulkan drivers below 1.2", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_full")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        // Stored preferences remain untouched.
+        assertEquals(2.0f, host.avatarLodFactor.value, 1e-3f)
+        assertEquals(AvatarPbrMaterialsMode.FULL, host.avatarPbrMaterialsMode.value)
+        assertEquals(32, host.maxAttachmentsPerAvatar.value)
     }
 }

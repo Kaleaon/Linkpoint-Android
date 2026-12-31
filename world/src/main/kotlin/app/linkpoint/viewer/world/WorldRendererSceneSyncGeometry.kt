@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_EYES_FALLBACK
@@ -48,8 +49,20 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
             batterySaver = effectiveBatterySaver,
             resolveAssetFaces = ::cpuFacesForPick,
         )
+        val powerPolicy = currentPowerLoadPolicy()
+        val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            conserveMode = powerPolicy.conserveMode,
+            effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+        )
         when (result) {
-            SharedWaterPrimSyncCache.ReconcileResult.Throttled -> return
+            SharedWaterPrimSyncCache.ReconcileResult.Throttled -> {
+                waterPrimRenderer.setEffectsEnabled(waterPrimEffectsEnabled)
+                return
+            }
 
             is SharedWaterPrimSyncCache.ReconcileResult.Updated -> {
                 val entries = ArrayList<WaterPrimRenderer.Entry>(result.waterEntries.size)
@@ -65,7 +78,16 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
                 waterHiddenLocalIds = result.hiddenLocalIds
                 environmentRenderer.setRegionWaterDisplacers(result.displacers)
                 val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-                waterPrimRenderer.sync(entries, result.displacers, sample, camPos, elapsedSeconds, pixelAngle, lighting)
+                waterPrimRenderer.sync(
+                    entries = entries,
+                    displacers = result.displacers,
+                    sample = sample,
+                    camera = camPos,
+                    timeSeconds = elapsedSeconds,
+                    pixelAngle = pixelAngle,
+                    light = lighting,
+                    effectsEnabled = waterPrimEffectsEnabled,
+                )
             }
         }
     }
@@ -78,6 +100,7 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
     attachmentPoint: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
     isJellyDolled: Boolean = false,
+    sceneStore: SceneStore = host.session.scene,
 ): Int = with(host) {
     computeWorldObjectSignature(
         o = o,
@@ -85,8 +108,8 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
         ownerKey = ownerKey,
         attachmentPoint = attachmentPoint,
         gpuSkinningEnabled = effectiveGpuSkinningEnabled,
-        cpuSkinRequired = o.localId in cpuSkinRequiredIds,
-        pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
+        cpuSkinRequired = sceneStore === session.scene && o.localId in cpuSkinRequiredIds,
+        pbrOverridesHash = sceneStore.overridesFor(o.localId)?.hashCode() ?: 0,
         animeshRootLocalId = animeshRootLocalId,
         foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
         isJellyDolled = isJellyDolled,

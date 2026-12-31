@@ -84,6 +84,7 @@
         "viewer-theme/build.gradle.kts",
         "viewer-ui-state/build.gradle.kts",
         "viewer-ui-components/build.gradle.kts",
+        "viewer-host-ui/build.gradle.kts",
         "feature-build-studio/build.gradle.kts",
         "feature-settings/build.gradle.kts",
         "feature-inventory/build.gradle.kts",
@@ -124,7 +125,8 @@
       ],
       "exclude_paths": [
         "tools/ci/test_*.py",
-        "**/src/test/**"
+        "**/src/test/**",
+        "tools/opensim/test_*.py"
       ]
     }
   }

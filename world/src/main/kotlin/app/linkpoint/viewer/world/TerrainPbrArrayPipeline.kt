@@ -3,8 +3,11 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.GltfMaterial
@@ -30,8 +33,6 @@ import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.log2
 import kotlin.math.sin
 
 internal val TERRAIN_DETAIL_COLOR_SPACE: TextureColorSpace = TextureColorSpace.SRGB
@@ -132,38 +133,6 @@ internal fun createTerrainPbrStagingPool(
     )
 }
 
-internal fun resolveTerrainPbrArrayMipPlan(
-    dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
-    supportsRgba8Mipmaps: Boolean,
-): GpuTextures.Companion.UncompressedMipPlan {
-    val requestedLevels = (floor(log2(dim.coerceAtLeast(1).toDouble())).toInt() + 1).coerceAtLeast(1)
-    return GpuTextures.resolveUncompressedMipPlan(
-        requestedLevels = requestedLevels,
-        formatMipmappable = supportsRgba8Mipmaps,
-    )
-}
-
-internal fun resolveTerrainSrgbArrayMipmappable(
-    supportsSrgb8A8: Boolean,
-    supportsSrgb8A8Mipmaps: Boolean,
-    supportsRgba8Mipmaps: Boolean,
-): Boolean = if (supportsSrgb8A8) supportsSrgb8A8Mipmaps else supportsRgba8Mipmaps
-
-/**
- * Resolve the per-layer `uDetailUse` / `uEmissiveUse` uniform value for `terrain.mat`:
- * - `0f` when no texture is bound to the layer
- * - `1f` when the GPU supports hardware `SRGB8_A8` decoding
- * - `2f` when the array fell back to linear `RGBA8` and `terrain.mat` must run `srgbToLinear`.
- */
-fun resolveTerrainSrgbUseFlag(
-    applied: Boolean,
-    supportsSrgb8A8: Boolean,
-): Float = when {
-    !applied -> 0f
-    supportsSrgb8A8 -> 1f
-    else -> 2f
-}
-
 internal const val TERRAIN_SECONDARY_TRIM_COOLDOWN_NS: Long = 30L * 1_000_000_000L
 
 /**
@@ -205,28 +174,6 @@ internal class TerrainSecondaryTrimCooldown(
     }
 }
 
-/**
- * Pure-Kotlin, zero-allocation GPU byte estimate for one square 4-layer RGBA8 / SRGB8_A8
- * mipmapped terrain PBR texture array.
- */
-internal fun computeTerrainPbrArrayTextureBytes(
-    dim: Int,
-    levels: Int,
-    layers: Int = 4,
-    bytesPerPixel: Int = 4,
-): Long {
-    if (dim <= 0 || levels <= 0 || layers <= 0 || bytesPerPixel <= 0) return 0L
-    var total = 0L
-    var size = dim
-    var level = 0
-    while (level < levels) {
-        total += size.toLong() * size.toLong() * bytesPerPixel.toLong() * layers.toLong()
-        size = (size shr 1).coerceAtLeast(1)
-        level++
-    }
-    return total
-}
-
 internal data class DetachedTerrainArrays<T : Any>(
     val detail: T?,
     val normal: T?,
@@ -236,16 +183,27 @@ internal data class DetachedTerrainArrays<T : Any>(
 
 /**
  * Coordinates lazy creation, callback-released [NativeBufferPool] staging uploads, batched
- * `generateMipmaps` calls, and teardown for Filament's 2D-array terrain detail (sRGB),
- * normal (linear), metallic-roughness + occlusion (linear), and emissive (sRGB) textures.
+ * `generateMipmaps` calls (for uncompressed arrays), per-mip compressed uploads (for ASTC/ETC2
+ * arrays), and teardown for Filament's 2D-array terrain detail (sRGB), normal (linear),
+ * metallic-roughness + occlusion (linear), and emissive (sRGB) textures.
  */
 internal class TerrainPbrArrayUploader<T : Any>(
     dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
     private val supportsRgba8Mipmaps: Boolean,
     private val supportsSrgb8A8Mipmaps: Boolean = supportsRgba8Mipmaps,
     internal val stagingPool: NativeBufferPool = createTerrainPbrStagingPool(),
+    val formatProfile: TerrainPbrArrayFormatProfile = TerrainPbrArrayFormatProfile.uncompressed(),
     private val createTexture: (dim: Int, mipPlan: GpuTextures.Companion.UncompressedMipPlan) -> T,
     private val createSrgbTexture: (dim: Int, mipPlan: GpuTextures.Companion.UncompressedMipPlan) -> T = createTexture,
+    private val createCompressedTexture: (
+        (
+            dim: Int,
+            levels: Int,
+            format: TexturePixelFormat,
+            srgb: Boolean,
+            srgbHardwareDecode: Boolean,
+        ) -> T
+    )? = null,
     private val bindTexture: (paramName: String, texture: T) -> Unit,
     private val uploadSlice: (
         texture: T,
@@ -255,6 +213,22 @@ internal class TerrainPbrArrayUploader<T : Any>(
         callbackExecutor: Executor,
         callback: Runnable,
     ) -> Unit,
+    private val uploadCompressedSlice: (
+        (
+            texture: T,
+            layer: Int,
+            level: Int,
+            width: Int,
+            height: Int,
+            buffer: ByteBuffer,
+            format: TexturePixelFormat,
+            srgb: Boolean,
+            srgbHardwareDecode: Boolean,
+            sizeInBytes: Int,
+            callbackExecutor: Executor,
+            callback: Runnable,
+        ) -> Unit
+    )? = null,
     private val generateMipmaps: (texture: T) -> Unit,
     private val destroyTexture: (texture: T) -> Unit,
 ) {
@@ -269,8 +243,18 @@ internal class TerrainPbrArrayUploader<T : Any>(
         resolveTerrainPbrArrayMipPlan(dim = dim, supportsRgba8Mipmaps = supportsSrgb8A8Mipmaps)
         private set
 
-    private var linearArrayBytes: Long = computeTerrainPbrArrayTextureBytes(dim = dim, levels = mipPlan.levels)
-    private var srgbArrayBytes: Long = computeTerrainPbrArrayTextureBytes(dim = dim, levels = srgbMipPlan.levels)
+    private var srgbArrayBytes: Long = computeChannelArrayBytes(dim, formatProfile.srgbFormat, srgbMipPlan)
+    private var normalArrayBytes: Long = computeChannelArrayBytes(dim, formatProfile.normalFormat, mipPlan)
+    private var mrArrayBytes: Long = computeChannelArrayBytes(dim, formatProfile.mrFormat, mipPlan)
+
+    private fun computeChannelArrayBytes(
+        dimension: Int,
+        format: TexturePixelFormat,
+        uncompressedPlan: GpuTextures.Companion.UncompressedMipPlan,
+    ): Long {
+        val levels = if (format.isCompressed) resolveTerrainPbrArrayMipLevels(dimension) else uncompressedPlan.levels
+        return computeTerrainPbrArrayTextureBytes(dim = dimension, levels = levels, format = format)
+    }
 
     var detailArrayTex: T? = null
         private set
@@ -283,16 +267,15 @@ internal class TerrainPbrArrayUploader<T : Any>(
 
     /**
      * Exact GPU byte total for all currently allocated 4-layer terrain PBR texture arrays
-     * (`detailArrayTex` and `emissiveArrayTex` using `srgbMipPlan.levels`; `normalArrayTex` and
-     * `mrArrayTex` using `mipPlan.levels`). Zero-allocation; returns `0L` for detached/destroyed
-     * arrays.
+     * accounting for each channel's active format (ASTC 4x4, ETC2 EAC RGBA8, or RGBA8/SRGB8_A8)
+     * and mip count. Zero-allocation; returns `0L` for detached/destroyed arrays.
      */
     val estimatedGpuBytes: Long
         get() {
             var total = 0L
             if (isAllocated(detailArrayTex)) total += srgbArrayBytes
-            if (isAllocated(normalArrayTex)) total += linearArrayBytes
-            if (isAllocated(mrArrayTex)) total += linearArrayBytes
+            if (isAllocated(normalArrayTex)) total += normalArrayBytes
+            if (isAllocated(mrArrayTex)) total += mrArrayBytes
             if (isAllocated(emissiveArrayTex)) total += srgbArrayBytes
             return total
         }
@@ -309,17 +292,18 @@ internal class TerrainPbrArrayUploader<T : Any>(
     val mrRgbSliceCount: Int get() = mrRgbSlices.count { it != null }
     val occAlphaSliceCount: Int get() = occAlphaSlices.count { it != null }
 
-    fun hasMrRgbSlice(slot: Int): Boolean = slot in 0..3 && mrRgbSlices[slot]?.size == dim * dim * 4
+    fun hasMrRgbSlice(slot: Int): Boolean = formatProfile.mrFormat.isCompressed || (slot in 0..3 && mrRgbSlices[slot]?.size == dim * dim * 4)
 
-    fun hasOccAlphaSlice(slot: Int): Boolean = slot in 0..3 && occAlphaSlices[slot]?.size == dim * dim * 4
+    fun hasOccAlphaSlice(slot: Int): Boolean = !formatProfile.mrFormat.isCompressed && slot in 0..3 && occAlphaSlices[slot]?.size == dim * dim * 4
 
     fun updateDimension(newDim: Int) {
         if (newDim == dim) return
         dim = newDim
         mipPlan = resolveTerrainPbrArrayMipPlan(dim = newDim, supportsRgba8Mipmaps = supportsRgba8Mipmaps)
         srgbMipPlan = resolveTerrainPbrArrayMipPlan(dim = newDim, supportsRgba8Mipmaps = supportsSrgb8A8Mipmaps)
-        linearArrayBytes = computeTerrainPbrArrayTextureBytes(dim = newDim, levels = mipPlan.levels)
-        srgbArrayBytes = computeTerrainPbrArrayTextureBytes(dim = newDim, levels = srgbMipPlan.levels)
+        srgbArrayBytes = computeChannelArrayBytes(newDim, formatProfile.srgbFormat, srgbMipPlan)
+        normalArrayBytes = computeChannelArrayBytes(newDim, formatProfile.normalFormat, mipPlan)
+        mrArrayBytes = computeChannelArrayBytes(newDim, formatProfile.mrFormat, mipPlan)
         mrRgbSlices.fill(null)
         occAlphaSlices.fill(null)
     }
@@ -446,6 +430,126 @@ internal class TerrainPbrArrayUploader<T : Any>(
         emissiveArrayDirty = true
     }
 
+    fun uploadDetailPreparedSlice(slot: Int, prepared: TerrainPreparedSlice) {
+        when (prepared) {
+            is TerrainPreparedSlice.Uncompressed -> uploadDetailSlice(slot, prepared.rgba)
+
+            is TerrainPreparedSlice.Compressed -> {
+                if (!formatProfile.srgbFormat.isCompressed || prepared.dim != dim) return
+                val tex = ensureCompressedArrayTexture(detailArrayTex, "uDetailArray", prepared.format, srgb = true)
+                detailArrayTex = tex
+                uploadCompressedMipChain(tex, slot, prepared.slice, srgb = true)
+            }
+        }
+    }
+
+    fun uploadNormalPreparedSlice(slot: Int, prepared: TerrainPreparedSlice) {
+        when (prepared) {
+            is TerrainPreparedSlice.Uncompressed -> uploadNormalSlice(slot, prepared.rgba)
+
+            is TerrainPreparedSlice.Compressed -> {
+                if (!formatProfile.normalFormat.isCompressed || prepared.dim != dim) return
+                val tex = ensureCompressedArrayTexture(normalArrayTex, "uNormalArray", prepared.format, srgb = false)
+                normalArrayTex = tex
+                uploadCompressedMipChain(tex, slot, prepared.slice, srgb = false)
+            }
+        }
+    }
+
+    fun uploadMrPreparedSlice(slot: Int, prepared: TerrainPreparedSlice) {
+        when (prepared) {
+            is TerrainPreparedSlice.Uncompressed -> uploadMrSlice(slot, prepared.rgba)
+
+            is TerrainPreparedSlice.Compressed -> {
+                if (!formatProfile.mrFormat.isCompressed || prepared.dim != dim) return
+                val tex = ensureCompressedArrayTexture(mrArrayTex, "uMrArray", prepared.format, srgb = false)
+                mrArrayTex = tex
+                uploadCompressedMipChain(tex, slot, prepared.slice, srgb = false)
+            }
+        }
+    }
+
+    fun uploadOcclusionPreparedSlice(slot: Int, prepared: TerrainPreparedSlice) {
+        when (prepared) {
+            is TerrainPreparedSlice.Uncompressed -> uploadOcclusionSlice(slot, prepared.rgba)
+
+            is TerrainPreparedSlice.Compressed -> {
+                if (!formatProfile.mrFormat.isCompressed || prepared.dim != dim) return
+                val tex = ensureCompressedArrayTexture(mrArrayTex, "uMrArray", prepared.format, srgb = false)
+                mrArrayTex = tex
+                uploadCompressedMipChain(tex, slot, prepared.slice, srgb = false)
+            }
+        }
+    }
+
+    fun uploadEmissivePreparedSlice(slot: Int, prepared: TerrainPreparedSlice) {
+        when (prepared) {
+            is TerrainPreparedSlice.Uncompressed -> uploadEmissiveSlice(slot, prepared.rgba)
+
+            is TerrainPreparedSlice.Compressed -> {
+                if (!formatProfile.srgbFormat.isCompressed || prepared.dim != dim) return
+                val tex = ensureCompressedArrayTexture(emissiveArrayTex, "uEmissiveArray", prepared.format, srgb = true)
+                emissiveArrayTex = tex
+                uploadCompressedMipChain(tex, slot, prepared.slice, srgb = true)
+            }
+        }
+    }
+
+    private fun ensureCompressedArrayTexture(
+        existing: T?,
+        paramName: String,
+        format: TexturePixelFormat,
+        srgb: Boolean,
+    ): T {
+        if (existing != null) return existing
+        val creator = requireNotNull(createCompressedTexture) {
+            "createCompressedTexture must be provided when uploading compressed terrain arrays"
+        }
+        val levels = resolveTerrainPbrArrayMipLevels(dim)
+        val created = creator(dim, levels, format, srgb, formatProfile.srgbHardwareDecode)
+        bindTexture(paramName, created)
+        return created
+    }
+
+    private fun uploadCompressedMipChain(
+        tex: T,
+        layer: Int,
+        compressed: CompressedTerrainSlice,
+        srgb: Boolean,
+    ) {
+        val uploader = requireNotNull(uploadCompressedSlice) {
+            "uploadCompressedSlice must be provided when uploading compressed terrain arrays"
+        }
+        for (mip in compressed.mipLevels) {
+            val dup = mip.retainDuplicate() ?: continue
+            val released = AtomicBoolean(false)
+            val releaseOnce = Runnable {
+                if (released.compareAndSet(false, true)) {
+                    mip.release()
+                }
+            }
+            try {
+                uploader(
+                    tex,
+                    layer,
+                    mip.level,
+                    mip.width,
+                    mip.height,
+                    dup,
+                    compressed.format,
+                    srgb,
+                    formatProfile.srgbHardwareDecode,
+                    mip.sizeInBytes,
+                    TERRAIN_DIRECT_CALLBACK_EXECUTOR,
+                    releaseOnce,
+                )
+            } catch (err: Throwable) {
+                releaseOnce.run()
+                throw err
+            }
+        }
+    }
+
     private fun uploadCompositedMrSlice(slot: Int) {
         val expectedBytes = dim * dim * 4
         val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray", srgb = false)
@@ -471,7 +575,7 @@ internal class TerrainPbrArrayUploader<T : Any>(
     }
 
     fun flushDirtyMipmaps() {
-        if (srgbMipPlan.generateGpuMipmaps) {
+        if (srgbMipPlan.generateGpuMipmaps && !formatProfile.srgbFormat.isCompressed) {
             if (detailArrayDirty) {
                 detailArrayTex?.let(generateMipmaps)
             }
@@ -480,10 +584,10 @@ internal class TerrainPbrArrayUploader<T : Any>(
             }
         }
         if (mipPlan.generateGpuMipmaps) {
-            if (normalArrayDirty) {
+            if (normalArrayDirty && !formatProfile.normalFormat.isCompressed) {
                 normalArrayTex?.let(generateMipmaps)
             }
-            if (mrArrayDirty) {
+            if (mrArrayDirty && !formatProfile.mrFormat.isCompressed) {
                 mrArrayTex?.let(generateMipmaps)
             }
         }
@@ -493,14 +597,14 @@ internal class TerrainPbrArrayUploader<T : Any>(
         emissiveArrayDirty = false
     }
 
-    fun destroy() {
-        detailArrayTex?.let(destroyTexture)
+    fun destroy(onDestroyTexture: (texture: T) -> Unit = destroyTexture) {
+        detailArrayTex?.let(onDestroyTexture)
         detailArrayTex = null
-        normalArrayTex?.let(destroyTexture)
+        normalArrayTex?.let(onDestroyTexture)
         normalArrayTex = null
-        mrArrayTex?.let(destroyTexture)
+        mrArrayTex?.let(onDestroyTexture)
         mrArrayTex = null
-        emissiveArrayTex?.let(destroyTexture)
+        emissiveArrayTex?.let(onDestroyTexture)
         emissiveArrayTex = null
         detailArrayDirty = false
         normalArrayDirty = false
@@ -692,6 +796,8 @@ class TerrainPbrSliceCache(
         dstDim: Int,
         flipVertical: Boolean,
     ) -> ByteArray = ::resampleRgba8Slice,
+    private val blockCompressor: TextureBlockCompressor? = null,
+    private val stagingPool: NativeBufferPool? = null,
 ) {
     private data class FailureBackoff(
         val attempts: Int,
@@ -710,10 +816,14 @@ class TerrainPbrSliceCache(
     private val ready = ConcurrentHashMap<UUID, ByteArray>()
     private val inFlight = ConcurrentHashMap<UUID, Long>()
     private val retryAfter = ConcurrentHashMap<UUID, FailureBackoff>()
+    private val readyPrepared = ConcurrentHashMap<PreparedTerrainSliceKey, CompressedTerrainSlice>()
+    private val inFlightPrepared = ConcurrentHashMap<PreparedTerrainSliceKey, Long>()
+    private val retryAfterPrepared = ConcurrentHashMap<PreparedTerrainSliceKey, FailureBackoff>()
 
     val currentDim: Int get() = dim
     val currentMaxEntries: Int get() = maxEntries
     val readyCount: Int get() = ready.size
+    val readyPreparedCount: Int get() = readyPrepared.size
     val failedCount: Int get() = retryAfter.size
     val inFlightCount: Int get() = inFlight.size
 
@@ -774,6 +884,244 @@ class TerrainPbrSliceCache(
         return null
     }
 
+    internal fun requestOrGetPrepared(
+        id: UUID,
+        format: TexturePixelFormat,
+        usage: TextureUsage,
+        fetcher: TextureFetcher?,
+    ): TerrainPreparedSlice? {
+        if (!format.isCompressed || blockCompressor == null || stagingPool == null) {
+            val targetDim = dim
+            return requestOrGet(id, fetcher)
+                ?.takeIf { it.size == targetDim * targetDim * 4 }
+                ?.let { TerrainPreparedSlice.Uncompressed(targetDim, it) }
+        }
+        val key = PreparedTerrainSliceKey(id = id, companionOccId = null, format = format, usage = usage)
+        if (fetcher == null) {
+            return readyPrepared[key]?.let { TerrainPreparedSlice.Compressed(it) }
+        }
+        val targetDim = dim
+        return requestOrGetPreparedKey(key) { fetchTexture(fetcher, it, targetDim) }
+    }
+
+    internal fun requestOrGetPrepared(
+        id: UUID,
+        format: TexturePixelFormat,
+        usage: TextureUsage,
+        fetch: suspend (UUID) -> TextureData?,
+    ): TerrainPreparedSlice? {
+        if (!format.isCompressed || blockCompressor == null || stagingPool == null) {
+            val targetDim = dim
+            return requestOrGet(id, fetch)
+                ?.takeIf { it.size == targetDim * targetDim * 4 }
+                ?.let { TerrainPreparedSlice.Uncompressed(targetDim, it) }
+        }
+        val key = PreparedTerrainSliceKey(id = id, companionOccId = null, format = format, usage = usage)
+        return requestOrGetPreparedKey(key, fetch)
+    }
+
+    internal fun requestOrGetCompositedMr(
+        mrId: UUID?,
+        occId: UUID,
+        format: TexturePixelFormat,
+        fetcher: TextureFetcher?,
+    ): TerrainPreparedSlice? {
+        if (!format.isCompressed || blockCompressor == null || stagingPool == null) {
+            val targetDim = dim
+            return requestOrGet(occId, fetcher)
+                ?.takeIf { it.size == targetDim * targetDim * 4 }
+                ?.let { TerrainPreparedSlice.Uncompressed(targetDim, it) }
+        }
+        val key = PreparedTerrainSliceKey(
+            id = mrId,
+            companionOccId = occId,
+            format = format,
+            usage = TextureUsage.LINEAR_DATA,
+        )
+        if (fetcher == null) {
+            return readyPrepared[key]?.let { TerrainPreparedSlice.Compressed(it) }
+        }
+        val targetDim = dim
+        return requestOrGetPreparedKey(key) { fetchTexture(fetcher, it, targetDim) }
+    }
+
+    internal fun requestOrGetCompositedMr(
+        mrId: UUID?,
+        occId: UUID,
+        format: TexturePixelFormat,
+        fetch: suspend (UUID) -> TextureData?,
+    ): TerrainPreparedSlice? {
+        if (!format.isCompressed || blockCompressor == null || stagingPool == null) {
+            val targetDim = dim
+            return requestOrGet(occId, fetch)
+                ?.takeIf { it.size == targetDim * targetDim * 4 }
+                ?.let { TerrainPreparedSlice.Uncompressed(targetDim, it) }
+        }
+        val key = PreparedTerrainSliceKey(
+            id = mrId,
+            companionOccId = occId,
+            format = format,
+            usage = TextureUsage.LINEAR_DATA,
+        )
+        return requestOrGetPreparedKey(key, fetch)
+    }
+
+    private fun requestOrGetPreparedKey(
+        key: PreparedTerrainSliceKey,
+        fetch: suspend (UUID) -> TextureData?,
+    ): TerrainPreparedSlice? {
+        val compressor = blockCompressor ?: return null
+        val pool = stagingPool ?: return null
+        readyPrepared[key]?.let { return TerrainPreparedSlice.Compressed(it) }
+        val backoff = retryAfterPrepared[key]
+        if (backoff != null && (clockNanos() - backoff.retryAtNanos) < 0L) return null
+        val requestGen = generation.get()
+        val targetDim = dim
+        if (inFlightPrepared.putIfAbsent(key, requestGen) != null) return null
+        if (generation.get() != requestGen) {
+            val _ = inFlightPrepared.remove(key, requestGen)
+            return null
+        }
+        val settleId = key.companionOccId ?: key.id
+        val _ = scope.launch {
+            var builtSlice: CompressedTerrainSlice? = null
+            try {
+                val resampledRgba = if (key.companionOccId != null) {
+                    val mrRgba = key.id?.let { mrId ->
+                        val mrData = fetch(mrId)
+                        val mrLevel0 = mrData?.levels?.firstOrNull()
+                        if (mrData != null && mrLevel0 != null && !mrData.pixelFormat.isCompressed) {
+                            resample(mrLevel0, mrData.width, mrData.height, targetDim, !mrData.isTopDown)
+                        } else {
+                            null
+                        }
+                    }
+                    if (key.id != null && mrRgba == null) {
+                        null
+                    } else {
+                        val occData = fetch(key.companionOccId)
+                        val occLevel0 = occData?.levels?.firstOrNull()
+                        if (occData != null && occLevel0 != null && !occData.pixelFormat.isCompressed) {
+                            val occRgba = resample(occLevel0, occData.width, occData.height, targetDim, !occData.isTopDown)
+                            compositeMrOcclusionRgba(mrRgba, occRgba, targetDim)
+                        } else {
+                            null
+                        }
+                    }
+                } else {
+                    val primaryId = key.id
+                    val data = primaryId?.let { fetch(it) }
+                    val level0 = data?.levels?.firstOrNull()
+                    if (data != null && level0 != null && !data.pixelFormat.isCompressed) {
+                        resample(level0, data.width, data.height, targetDim, !data.isTopDown)
+                    } else {
+                        null
+                    }
+                }
+                if (generation.get() != requestGen) return@launch
+                if (resampledRgba != null) {
+                    val compressedLevels = compressor.compressMipChain(
+                        rgbaTopDown = resampledRgba,
+                        width = targetDim,
+                        height = targetDim,
+                        format = key.format,
+                        usage = key.usage,
+                    )
+                    if (generation.get() != requestGen) return@launch
+                    val expectedLevels = resolveTerrainPbrArrayMipLevels(targetDim)
+                    if (compressedLevels != null && compressedLevels.size == expectedLevels) {
+                        builtSlice = stageCompressedMipLevels(targetDim, key.format, compressedLevels, pool)
+                        var published = false
+                        synchronized(stateLock) {
+                            if (generation.get() == requestGen) {
+                                val cap = maxEntries.coerceAtLeast(1)
+                                while (readyPrepared.size >= cap) {
+                                    val oldest = readyPrepared.keys.firstOrNull { it != key } ?: break
+                                    readyPrepared.remove(oldest)?.releaseAll()
+                                }
+                                readyPrepared.put(key, builtSlice)?.releaseAll()
+                                val _ = retryAfterPrepared.remove(key)
+                                published = true
+                            }
+                        }
+                        if (!published) {
+                            builtSlice.releaseAll()
+                        }
+                        builtSlice = null
+                    } else {
+                        synchronized(stateLock) {
+                            if (generation.get() == requestGen) {
+                                recordPreparedFailure(key)
+                            }
+                        }
+                    }
+                } else {
+                    synchronized(stateLock) {
+                        if (generation.get() == requestGen) {
+                            recordPreparedFailure(key)
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                builtSlice?.releaseAll()
+                throw ce
+            } catch (_: Throwable) {
+                builtSlice?.releaseAll()
+                synchronized(stateLock) {
+                    if (generation.get() == requestGen) {
+                        recordPreparedFailure(key)
+                    }
+                }
+            } finally {
+                val _ = inFlightPrepared.remove(key, requestGen)
+                if (settleId != null) {
+                    onJobSettled(settleId)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun stageCompressedMipLevels(
+        targetDim: Int,
+        format: TexturePixelFormat,
+        levels: List<ByteArray>,
+        pool: NativeBufferPool,
+    ): CompressedTerrainSlice {
+        val staged = ArrayList<PooledMipBuffer>(levels.size)
+        var size = targetDim
+        try {
+            for (levelIdx in levels.indices) {
+                val bytes = levels[levelIdx]
+                val buf = pool.acquire(bytes.size)
+                try {
+                    val _ = buf.put(bytes)
+                    val _ = buf.flip()
+                } catch (err: Throwable) {
+                    pool.release(buf)
+                    throw err
+                }
+                val _ = staged.add(
+                    PooledMipBuffer(
+                        level = levelIdx,
+                        width = size,
+                        height = size,
+                        sizeInBytes = bytes.size,
+                        buffer = buf,
+                        pool = pool,
+                    ),
+                )
+                size = (size shr 1).coerceAtLeast(1)
+            }
+            return CompressedTerrainSlice(dim = targetDim, format = format, mipLevels = staged)
+        } catch (err: Throwable) {
+            for (mip in staged) {
+                mip.release()
+            }
+            throw err
+        }
+    }
+
     internal suspend fun awaitIdle() {
         scope.coroutineContext.job.children.toList().forEach { it.join() }
     }
@@ -788,6 +1136,7 @@ class TerrainPbrSliceCache(
             ready.clear()
             inFlight.clear()
             retryAfter.clear()
+            releaseAndClearPreparedLocked()
         }
         scope.coroutineContext.cancelChildren()
     }
@@ -802,6 +1151,16 @@ class TerrainPbrSliceCache(
         synchronized(stateLock) {
             for (id in ids) {
                 val _ = ready.remove(id)
+            }
+        }
+    }
+
+    /** Evict specific cached compressed slices and release their cache-held staging buffer references. */
+    internal fun evictPrepared(keys: Collection<PreparedTerrainSliceKey>) {
+        if (keys.isEmpty()) return
+        synchronized(stateLock) {
+            for (key in keys) {
+                readyPrepared.remove(key)?.releaseAll()
             }
         }
     }
@@ -824,16 +1183,28 @@ class TerrainPbrSliceCache(
                     val oldest = ready.keys.firstOrNull() ?: break
                     val _ = ready.remove(oldest)
                 }
+                while (readyPrepared.size > cap) {
+                    val oldest = readyPrepared.keys.firstOrNull() ?: break
+                    readyPrepared.remove(oldest)?.releaseAll()
+                }
             }
         }
         return dimChanged
     }
 
     private fun recordFailure(id: UUID) {
+        recordBackoff(retryAfter, id)
+    }
+
+    private fun recordPreparedFailure(key: PreparedTerrainSliceKey) {
+        recordBackoff(retryAfterPrepared, key)
+    }
+
+    private fun <K : Any> recordBackoff(map: ConcurrentHashMap<K, FailureBackoff>, key: K) {
         val safeInitial = initialBackoffNanos.coerceAtLeast(1L)
         val safeMax = maxBackoffNanos.coerceAtLeast(safeInitial)
         val now = clockNanos()
-        val _ = retryAfter.compute(id) { _, prev ->
+        val _ = map.compute(key) { _, prev ->
             val attempts = (prev?.attempts ?: 0) + 1
             val shift = (attempts - 1).coerceAtMost(30)
             val delay = try {
@@ -845,9 +1216,19 @@ class TerrainPbrSliceCache(
         }
     }
 
+    private fun releaseAndClearPreparedLocked() {
+        for (slice in readyPrepared.values) {
+            slice.releaseAll()
+        }
+        readyPrepared.clear()
+        inFlightPrepared.clear()
+        retryAfterPrepared.clear()
+    }
+
     /** Clear pending retry cooldowns (e.g. when texture capability becomes ready or changes). */
     fun clearRetryBackoffs() {
         retryAfter.clear()
+        retryAfterPrepared.clear()
     }
 
     /** Permanently cancel the coroutine scope and drop all cached and in-flight state. */
@@ -857,6 +1238,7 @@ class TerrainPbrSliceCache(
             ready.clear()
             inFlight.clear()
             retryAfter.clear()
+            releaseAndClearPreparedLocked()
         }
         scope.cancel()
     }
@@ -1142,13 +1524,13 @@ internal fun resolveTerrainEmissiveFactor(
     )
 }
 
-internal inline fun reconcileTerrainSlice(
+internal inline fun <S : Any> reconcileTerrainSlice(
     slot: Int,
     desiredId: UUID?,
     applied: BooleanArray,
     ids: Array<UUID?>,
-    resolveSlice: (UUID) -> ByteArray?,
-    uploadSlice: (slot: Int, rgba: ByteArray) -> Unit,
+    resolveSlice: (UUID) -> S?,
+    uploadSlice: (slot: Int, slice: S) -> Unit,
     onUnbindTexture: (UUID) -> Unit,
 ): Boolean {
     var changed = false
@@ -1193,17 +1575,17 @@ internal inline fun applyTerrainTransform(
     return prev.offsetU != desired.offsetU || prev.offsetV != desired.offsetV
 }
 
-internal inline fun reconcileTerrainPbrLayers(
+internal inline fun <S : Any> reconcileTerrainPbrLayers(
     info: TerrainInfo,
     state: TerrainPbrLayerState,
     requestMaterial: (UUID) -> Unit,
     peekMaterial: (UUID) -> GltfMaterial?,
-    resolveDetailSlice: (UUID) -> ByteArray?,
-    resolveNormalSlice: (UUID) -> ByteArray?,
-    resolveMrSlice: (UUID) -> ByteArray?,
-    uploadDetailSlice: (slot: Int, rgba: ByteArray) -> Unit,
-    uploadNormalSlice: (slot: Int, rgba: ByteArray) -> Unit,
-    uploadMrSlice: (slot: Int, rgba: ByteArray) -> Unit,
+    resolveDetailSlice: (UUID) -> S?,
+    resolveNormalSlice: (UUID) -> S?,
+    resolveMrSlice: (UUID) -> S?,
+    uploadDetailSlice: (slot: Int, slice: S) -> Unit,
+    uploadNormalSlice: (slot: Int, slice: S) -> Unit,
+    uploadMrSlice: (slot: Int, slice: S) -> Unit,
     updateDetailUse: (BooleanArray) -> Unit,
     updateNormalUse: (BooleanArray) -> Unit,
     updateMrUse: (BooleanArray) -> Unit,
@@ -1220,13 +1602,13 @@ internal inline fun reconcileTerrainPbrLayers(
     updateMrTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit,
     updateMrOffsets: (Array<TerrainAffineTransform>) -> Unit,
     onUnbindTexture: (UUID) -> Unit = {},
-    resolveOcclusionSlice: (UUID) -> ByteArray? = { null },
-    uploadOcclusionSlice: (slot: Int, rgba: ByteArray) -> Unit = { _, _ -> },
+    resolveOcclusionSlice: (UUID) -> S? = { null },
+    uploadOcclusionSlice: (slot: Int, slice: S) -> Unit = { _, _ -> },
     updateOcclusionUse: (FloatArray) -> Unit = {},
     updateOcclusionTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
     updateOcclusionOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
-    resolveEmissiveSlice: (UUID) -> ByteArray? = { null },
-    uploadEmissiveSlice: (slot: Int, rgba: ByteArray) -> Unit = { _, _ -> },
+    resolveEmissiveSlice: (UUID) -> S? = { null },
+    uploadEmissiveSlice: (slot: Int, slice: S) -> Unit = { _, _ -> },
     updateEmissiveUse: (BooleanArray) -> Unit = {},
     updateEmissiveFactor: (slot: Int, r: Float, g: Float, b: Float) -> Unit = { _, _, _, _ -> },
     updateEmissiveTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
@@ -1236,6 +1618,7 @@ internal inline fun reconcileTerrainPbrLayers(
     rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
     hasMrCompanionSlice: (slot: Int) -> Boolean = { true },
     hasOcclusionCompanionSlice: (slot: Int) -> Boolean = { true },
+    noinline resolveCompositedOcclusionSlice: ((slot: Int, mrId: UUID?, occId: UUID) -> S?)? = null,
 ) {
     val effectiveAllowSecondaryMaps =
         allowSecondaryMaps && !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false)
@@ -1472,7 +1855,21 @@ internal inline fun reconcileTerrainPbrLayers(
             desiredOccId == desiredMrId &&
             desiredOccXform == desiredMrXform
         val separateOccId = if (desiredOccId != null && !isPackedOrm) desiredOccId else null
-        val occChanged = reconcileTerrainSlice(i, separateOccId, state.occlusionApplied, state.occlusionIds, resolveOcclusionSlice, uploadOcclusionSlice, onUnbindTexture)
+        val occChanged = reconcileTerrainSlice(
+            slot = i,
+            desiredId = separateOccId,
+            applied = state.occlusionApplied,
+            ids = state.occlusionIds,
+            resolveSlice = { occId ->
+                if (resolveCompositedOcclusionSlice != null) {
+                    resolveCompositedOcclusionSlice(i, desiredMrId, occId)
+                } else {
+                    resolveOcclusionSlice(occId)
+                }
+            },
+            uploadSlice = uploadOcclusionSlice,
+            onUnbindTexture = onUnbindTexture,
+        )
         if (occChanged && state.occlusionApplied[i] && state.mrApplied[i] && !hasMrCompanionSlice(i)) {
             // Separate occlusion just uploaded after a moderate trim cleared mrRgbSlices; re-fetch
             // the companion MR channel so RGB is not left overwritten with white.

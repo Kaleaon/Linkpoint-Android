@@ -801,7 +801,10 @@ private fun performCustomGridDeletion(
     CustomGridDeletionResult.Rejected(
         message = e.toUserFacingError(
             context,
-            fallbackMessage = "Disconnect or cancel reconnect before deleting an active custom grid.",
+            fallbackMessage = ViewerResourceBridge.getStringByName(
+                context,
+                "shell_login_delete_active_custom_grid_error",
+            ),
         ),
     )
 }

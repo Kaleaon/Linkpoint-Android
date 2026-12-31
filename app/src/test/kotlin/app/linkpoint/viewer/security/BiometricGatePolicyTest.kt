@@ -271,7 +271,7 @@ class BiometricGatePolicyTest {
             paymentModalSrc.contains("BiometricGate.authenticate("),
         )
 
-        val loginSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val loginSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue(
             "LoginScreen must evaluate BiometricGatePolicy.evaluateSavedAccountGate",
             loginSrc.contains("BiometricGatePolicy.evaluateSavedAccountGate("),
@@ -288,7 +288,7 @@ class BiometricGatePolicyTest {
                 presenceSrc.contains("BiometricGate.authenticate("),
         )
 
-        val settingsSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val settingsSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue(
             "SettingsScreen must mount SecurityBiometricSettingsPanel",
             settingsSrc.contains("SecurityBiometricSettingsPanel("),

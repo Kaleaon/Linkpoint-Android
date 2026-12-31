@@ -9,6 +9,34 @@
     <string name="alpha_body_map_view_back">Hinten</string>
     <string name="alpha_body_map_view_front">Vorne</string>
     <string name="alpha_body_map_zone_head">Kopf</string>
+    <string name="automation_banner_fallback_parcel">Parzelle</string>
+    <string name="automation_banner_fallback_region">der Region</string>
+    <string name="automation_banner_trigger_app_background">%1$s wurde beim Wechsel in den Hintergrund ausgeführt</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s wurde beim Aktivieren des Energiesparmodus ausgeführt</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s wurde beim Verbinden von Bluetooth-Audio ausgeführt</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s wurde beim Verbinden von Bluetooth-Audio (%2$s) ausgeführt</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s wurde beim Trennen von Bluetooth-Audio ausgeführt</string>
+    <string name="automation_banner_trigger_car_connected">%1$s wurde beim Verbinden mit Android Auto ausgeführt</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s wurde beim Trennen von Android Auto ausgeführt</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s wurde ausgeführt, als die Menge in der Nähe %2$d Avatar erreichte</item>
+        <item quantity="other">%1$s wurde ausgeführt, als die Menge in der Nähe %2$d Avatare erreichte</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s wurde ausgeführt, als die Menge in der Nähe auf %2$d Avatar sank</item>
+        <item quantity="other">%1$s wurde ausgeführt, als die Menge in der Nähe auf %2$d Avatare sank</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s wurde ausgeführt, als ein passender Freund in der Nähe ankam</string>
+    <string name="automation_banner_trigger_friend_online">%1$s wurde ausgeführt, als ein passender Freund online ging</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s wurde beim Wechsel zu mobilen Daten ausgeführt</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s wurde beim Verbinden mit WLAN ausgeführt</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s wurde beim Betreten von %2$s ausgeführt</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s wurde wegen des Energiesparmodus ausgeführt</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s wurde wegen thermischer Drosselung ausgeführt</string>
+    <string name="automation_banner_trigger_region_enter">%1$s wurde bei Ankunft in %2$s ausgeführt</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s wurde beim Betreten einer %2$s-Region ausgeführt</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s wurde im geplanten Zeitfenster %2$s ausgeführt</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s wurde wegen thermischer Drosselung ausgeführt</string>
     <string name="automation_camera_preset_reset">Zurücksetzen</string>
     <string name="automation_cancel_button">Abbrechen</string>
     <string name="automation_cond_type_wifi">WLAN</string>
@@ -17,6 +45,9 @@
     <string name="automation_guard_desc_region">Region · %1$s</string>
     <string name="automation_landmark_home_chip">Zuhause</string>
     <string name="automation_maturity_general">Allgemein</string>
+    <string name="automation_maturity_offline">Nicht erreichbar</string>
+    <string name="automation_maturity_unknown">Unbekannt</string>
+    <string name="automation_maturity_water">Wasser</string>
     <string name="automation_nfc_write_dialog_title">NFC-Routinen-Tag schreiben</string>
     <string name="automation_save_button">Speichern</string>
     <string name="automation_schedule_start_label">Start (HH:MM)</string>
@@ -35,6 +66,7 @@
     <string name="enum_build_studio_tab_object">Gegenstand</string>
     <string name="enum_build_studio_tab_permissions">Dauerbremsen</string>
     <string name="enum_build_studio_tab_texture">Textur</string>
+    <string name="enum_camera_mode_flycam">Freie Kamera</string>
     <string name="enum_composition_guide_crosshair">Fadenkreuz</string>
     <string name="enum_composition_guide_golden">Goldener Schnitt</string>
     <string name="enum_composition_guide_off">Aus</string>
@@ -93,13 +125,21 @@
     <string name="hud_visibility_inline_cam_gfx_summary">Schnellleiste für Kameravoreinstellungen und Grafikwerte</string>
     <string name="hud_visibility_inline_cam_gfx_title">Inline-Kamera-/Grafikleiste</string>
     <string name="hud_visibility_show_all_button">Primäres HUD einblenden</string>
+    <string name="land_watchdog_action_calendar_cd">%1$s in Kalender exportieren</string>
+    <string name="land_watchdog_action_delete_cd">%1$s löschen</string>
+    <string name="land_watchdog_action_edit_cd">%1$s bearbeiten</string>
+    <string name="land_watchdog_action_teleport_cd">Zu %1$s teleportieren</string>
     <string name="land_watchdog_empty_state">Noch keine Mietverträge erfasst. Bezahle eine Mietbox, empfange eine Ablauf-IM oder tippe auf „Miete hinzufügen“.</string>
     <string name="land_watchdog_error_expiry_format">Verwende YYYY-MM-DD HH:MM für die Ablaufzeit.</string>
     <string name="land_watchdog_field_expiry">Ablauf (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_urgent_badge">Dringend</string>
     <string name="my_land_parcels_empty">Du besitzt keine persönlichen Parzellen.</string>
     <string name="my_land_parcels_timeout_error">Zeitüberschreitung beim Warten auf Landbesitzdaten vom Simulator.</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="offline_build_asset_picker_textures_only">Offline-Durchsuchen unterstützt nur lokale Texturen.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Pflanzenobjekte können nicht in bearbeitbare Meshes umgewandelt werden.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Nicht unterstützte Mesh-Geometrie</string>
+    <string name="offline_build_sub_object_unsupported_loading">Mesh- oder Sculpt-Geometrie muss fertig geladen sein, bevor sie in ein bearbeitbares Mesh umgewandelt wird.</string>
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_remove_folder_failed_fallback">%1$s konnte nicht entfernt werden</string>
     <string name="outfits_remove_folder_success_fallback">%1$s entfernt</string>
@@ -143,6 +183,11 @@
     <string name="phototools_pin_reference_a">A anheften</string>
     <string name="phototools_pin_reference_a_cd">Aktuellen Look als Referenz A für den A/B-Vergleich anheften</string>
     <string name="phototools_scene_preset_active_subtitle">Aktiv: %1$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s angewendet · Begrenzt: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s angewendet · Begrenzt: %2$s · Übersprungen: %3$s</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Eingeschränktes Gerät</string>
+    <string name="phototools_scene_preset_skip_gles">GLES-Limit</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Thermische Vorbegrenzung</string>
     <string name="phototools_split_compare">Teilen</string>
     <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
     <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
@@ -309,6 +354,7 @@
         <item quantity="one">Zeige die obersten %1$d von %2$d Textur</item>
         <item quantity="other">Zeige die obersten %1$d von %2$d Texturen</item>
     </plurals>
+    <string name="try_on_notice_crowd_diet_active">Stelle dein Outfit aus der Crowd-Diät wieder her, bevor du eine Anprobe startest.</string>
     <string name="unpack_banner_done_title">%1$s entpackt</string>
     <string name="unpack_banner_error_title">%1$s konnte nicht entpackt werden</string>
     <string name="unpack_banner_unconfirmed_title">Kopie unbestätigt — Box blieb in der Welt</string>
@@ -379,7 +425,9 @@
     </plurals>
     <string name="unpack_verifying_inventory">Kopierte Objekte werden im Inventar überprüft…</string>
     <string name="unpack_verifying_progress">Kopierte Objekte werden überprüft (%1$d/%2$d)…</string>
+    <string name="venue_profile_banner_applied">Ortsprofil für %1$s angewendet</string>
     <string name="venue_profile_banner_keep">Behalten</string>
+    <string name="venue_profile_banner_reverted">Einstellungen nach dem Verlassen von %1$s wiederhergestellt</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
     <string name="venue_profile_pause_button">Pausieren</string>
     <string name="venue_profile_save_button">Profil speichern</string>
@@ -622,12 +670,15 @@
     <string name="world_area_search_empty_selection">Noch kein Objekt ausgewählt. Wähle ein Objekt aus „In der Nähe“ oder prüfe das nächste Objekt.</string>
     <string name="world_area_search_filter_all">Alle</string>
     <string name="world_area_search_filter_click_action_any">Beliebig</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s hat %2$s aufgehoben.</string>
     <string name="world_area_search_filter_creator_placeholder">Erstellername oder UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Enthält Beschreibungstext…</string>
     <string name="world_area_search_filter_display_header">Anzeige &amp; Reichweite</string>
     <string name="world_area_search_filter_distance_header">Entfernung (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">%1$s ausschließen</string>
     <string name="world_area_search_filter_exclude_header">Ausschließen</string>
     <string name="world_area_search_filter_group_placeholder">Gruppenname oder UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">%1$s einschließen</string>
     <string name="world_area_search_filter_max_distance">Höchstens (m)</string>
     <string name="world_area_search_filter_min_distance">Mindestens (m)</string>
     <string name="world_area_search_filter_mine">Eigene</string>
@@ -635,7 +686,9 @@
     <string name="world_area_search_filter_object_flags_header">Objekt-Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Eigentümername oder UUID…</string>
     <string name="world_area_search_filter_permissions_header">Berechtigungen</string>
+    <string name="world_area_search_filter_range_header">Reichweite</string>
     <string name="world_area_search_filter_reset">Filter zurücksetzen</string>
+    <string name="world_area_search_filter_sort_header">Sortierreihenfolge</string>
     <string name="world_area_search_filter_temp">Temporär</string>
     <string name="world_area_search_filters_subtitle">Nach Flags, Klickaktion, Entfernung, Metadaten und Verkauf filtern</string>
     <string name="world_area_search_filters_title">Bereichssuche-Filter</string>
@@ -684,6 +737,20 @@
     <string name="world_area_search_teleport_disconnected">Vor dem Teleportieren mit einer Region verbinden</string>
     <string name="world_area_search_teleport_failed">Teleport zu diesem Ort nicht möglich</string>
     <string name="world_attachment_point_fallback">%1$s-Anhang</string>
+    <string name="world_avatar_health_character_test_backup_summary">Speichert vor dem Zurücksetzen unter Meine Outfits</string>
+    <string name="world_avatar_health_character_test_backup_title">Aktuelles Outfit zuerst sichern</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Crowd-Diet vor dem Charaktertest wiederherstellen.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Anprobe vor dem Charaktertest beenden oder verwerfen.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Abbrechen</string>
+    <string name="world_avatar_health_character_test_confirm_button">Avatar zurücksetzen</string>
+    <string name="world_avatar_health_character_test_description">Ersetze dein aktuelles Outfit durch einen sauberen Starter-Avatar aus der Bibliothek, um Wolken-Zustände zu beheben.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Dadurch werden dein aktueller Outfit-Ordner und getragene Anhänge durch den sauberen weiblichen Starter-Avatar aus der Bibliothek ersetzt.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Dadurch werden dein aktueller Outfit-Ordner und getragene Anhänge durch den sauberen männlichen Starter-Avatar aus der Bibliothek ersetzt.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Auf weiblichen Standard-Avatar zurücksetzen?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Auf männlichen Standard-Avatar zurücksetzen?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Weiblich</string>
+    <string name="world_avatar_health_character_test_male_button">Test Männlich</string>
+    <string name="world_avatar_health_character_test_title">Charaktertest (Standard-Avatar)</string>
     <string name="world_avatar_health_complexity_empty">Keine getragenen Körperanhänge erkannt.</string>
     <string name="world_avatar_health_title">Avatar-Status</string>
     <string name="world_beacon_chip_clear_cd">Signalmarkierung entfernen: %1$s</string>
@@ -778,6 +845,7 @@
         <item quantity="one">%1$d unvollständiges Prim gelöscht.</item>
         <item quantity="other">%1$d unvollständige Prims gelöscht.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Erzeugtes Array konnte nicht übernommen werden.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">%1$d Prim erzeugt.</item>
         <item quantity="other">%1$d Prims erzeugt.</item>
@@ -799,8 +867,36 @@
     <string name="world_build_edit_kind_object_sale">Verkaufseinstellungen</string>
     <string name="world_build_edit_kind_texture">Textur</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
+    <string name="world_build_foliage_grass_species_0">Gras 0</string>
+    <string name="world_build_foliage_grass_species_1">Gras 1</string>
+    <string name="world_build_foliage_grass_species_2">Gras 2</string>
+    <string name="world_build_foliage_grass_species_3">Gras 3</string>
+    <string name="world_build_foliage_grass_species_4">Gras 4</string>
+    <string name="world_build_foliage_grass_species_5">Unterholz 1</string>
+    <string name="world_build_foliage_tree_species_0">Kiefer 1</string>
+    <string name="world_build_foliage_tree_species_1">Eiche</string>
+    <string name="world_build_foliage_tree_species_10">Frangipani</string>
+    <string name="world_build_foliage_tree_species_11">Winterkiefer 1</string>
+    <string name="world_build_foliage_tree_species_12">Winterespe</string>
+    <string name="world_build_foliage_tree_species_13">Winterkiefer 2</string>
+    <string name="world_build_foliage_tree_species_14">Eukalyptus</string>
+    <string name="world_build_foliage_tree_species_15">Farn</string>
+    <string name="world_build_foliage_tree_species_16">Seegras</string>
+    <string name="world_build_foliage_tree_species_17">Meerschwert</string>
+    <string name="world_build_foliage_tree_species_18">Seetang 1</string>
+    <string name="world_build_foliage_tree_species_19">Strandhafer 1</string>
+    <string name="world_build_foliage_tree_species_2">Tropischer Busch 1</string>
+    <string name="world_build_foliage_tree_species_20">Seetang 2</string>
+    <string name="world_build_foliage_tree_species_3">Palme 1</string>
+    <string name="world_build_foliage_tree_species_4">Hartriegel</string>
+    <string name="world_build_foliage_tree_species_5">Tropischer Busch 2</string>
+    <string name="world_build_foliage_tree_species_6">Palme 2</string>
+    <string name="world_build_foliage_tree_species_7">Zypresse 1</string>
+    <string name="world_build_foliage_tree_species_8">Zypresse 2</string>
+    <string name="world_build_foliage_tree_species_9">Kiefer 2</string>
     <string name="world_build_move_to_inventory_cd">Objekt ins Inventar verschieben</string>
     <string name="world_build_redo_kind_cd">Wiederherstellen: %1$s</string>
+    <string name="world_build_rez_platform_chip">Plattform rezzen (%1$sm)</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Bestätige die Aktualisierung von %1$d Live-Prim in der Welt, bevor du fortfährst.</item>
         <item quantity="other">Bestätige die Aktualisierung von %1$d Live-Prims in der Welt, bevor du fortfährst.</item>
@@ -809,6 +905,10 @@
     <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
         <item quantity="one">Upload-Gebühren für %1$d lokales Asset vor dem Rezzen berechnen.</item>
         <item quantity="other">Upload-Gebühren für %1$d lokale Assets vor dem Rezzen berechnen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rezzen abgebrochen. %1$d Prim gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+        <item quantity="other">Rezzen abgebrochen. %1$d Prims gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzen abgebrochen. %1$d Prim wurde bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
@@ -845,6 +945,10 @@
         <item quantity="other">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Datensätze fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+        <item quantity="other">Rezzen fehlgeschlagen (%2$s). %1$d Prims gespeichert. Tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
         <item quantity="other">Rezzen fehlgeschlagen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt.</item>
@@ -862,6 +966,10 @@
     </plurals>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Verbindung vor Textur-Upload %1$d von %2$d getrennt.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Verbindung während des Rezzens verloren.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Verbindung verloren (%2$s). %1$d Prim gespeichert. Verbinde dich neu und tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+        <item quantity="other">Verbindung verloren (%2$s). %1$d Prims gespeichert. Verbinde dich neu und tippe auf „Rezzen fortsetzen“, um ohne doppelte Prims oder Upload-Gebühren fortzufahren.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Verbindung unterbrochen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
         <item quantity="other">Verbindung unterbrochen (%2$s). %1$d Prims wurden bereits in der Welt gerezzt. Lösche teilweise gerezzte Prims vor einem neuen Versuch.</item>
@@ -896,6 +1004,7 @@
         <item quantity="one">%1$d Prim wurde seit der letzten Synchronisation aus diesem Plan entfernt.</item>
         <item quantity="other">%1$d Prims wurden seit der letzten Synchronisation aus diesem Plan entfernt.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Rezzen fortsetzen</string>
     <plurals name="world_build_rez_studio_plan_update_in_place_count">
         <item quantity="one">%1$d Live-Prim in der Welt wird direkt aktualisiert.</item>
         <item quantity="other">%1$d Live-Prims in der Welt werden direkt aktualisiert.</item>
@@ -907,6 +1016,10 @@
     <plurals name="world_build_rez_studio_plan_warning_failed_media">
         <item quantity="one">Medienaktualisierungen sind bei %1$d Prim fehlgeschlagen.</item>
         <item quantity="other">Medienaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physik-/Temporär-Flags wurden bei %1$d Prim übersprungen.</item>
+        <item quantity="other">Physik-/Temporär-Flags wurden bei %1$d Prims übersprungen.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
@@ -981,6 +1094,10 @@
     <string name="world_build_studio_flag_phantom">Phantom</string>
     <string name="world_build_studio_flag_physical">Physisch</string>
     <string name="world_build_studio_flag_temporary">Temporär</string>
+    <string name="world_build_studio_flip_h">Spiegeln H</string>
+    <string name="world_build_studio_flip_h_cd">Textur horizontal spiegeln</string>
+    <string name="world_build_studio_flip_v">Spiegeln V</string>
+    <string name="world_build_studio_flip_v_cd">Textur vertikal spiegeln</string>
     <string name="world_build_studio_hollow_shape_triangle">Dreieck</string>
     <string name="world_build_studio_inspect">Inspizieren</string>
     <plurals name="world_build_studio_linked_prims">
@@ -1046,6 +1163,11 @@
     </plurals>
     <string name="world_build_studio_price_l">Preis (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_repeats_per_meter">Wiederholungen pro Meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Alle Flächen · Maße je Fläche</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Anwenden</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Fläche %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Gib einen Wert zwischen 0,01 und 100 ein</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
     <string name="world_build_studio_rot_y">Dreh. Y</string>
     <string name="world_build_studio_rot_z">Dreh. Z</string>
@@ -1094,6 +1216,7 @@
     <string name="world_build_studio_status_copied_to_inventory">%1$s ins Inventar kopiert</string>
     <string name="world_build_studio_status_moved_to_inventory">%1$s ins Inventar verschoben</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
+    <string name="world_build_studio_status_rezzed_platform">%1$sm-Plattform unter Avatar gerezzt</string>
     <plurals name="world_build_studio_swatch_clear_confirm_message">
         <item quantity="one">%1$d nicht angeheftetes Farbfeld aus der Ablage entfernen? Angeheftete Farbfelder bleiben gespeichert.</item>
         <item quantity="other">%1$d nicht angeheftete Farbfelder aus der Ablage entfernen? Angeheftete Farbfelder bleiben gespeichert.</item>
@@ -1109,14 +1232,19 @@
     <string name="world_build_studio_tab_contents">Inhalt</string>
     <string name="world_build_studio_tab_texture">Textur</string>
     <string name="world_build_undo_kind_cd">Rückgängig: %1$s</string>
+    <string name="world_cam_reset_pill_flycam">Freie Kamera · Zurücksetzen</string>
     <string name="world_cam_section_hover">Schwebeflughöhe</string>
     <string name="world_cam_sheet_close_cd">Schließen der Kamerasteuerung</string>
     <string name="world_cam_sheet_title">Kamera &amp; Hover</string>
+    <string name="world_cam_state_flycam">Freie Kamera aktiv</string>
     <string name="world_chat_channel_label">Kanal %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Division durch null</string>
     <string name="world_chat_error_invalid_expression">Ungültiger Ausdruck: %1$s</string>
+    <string name="world_chat_error_rez_platform_failed">Plattform konnte nicht gerezzt werden</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Verwendung: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Verwendung: /roll [private] &lt;NdS[+/-M]&gt; (z. B. /roll 1d20+4)</string>
     <string name="world_chat_status_autopilot_stopped">Autopilot gestoppt</string>
+    <string name="world_chat_status_rez_platform">%1$sm-Plattform unter Avatar gerezzt</string>
     <string name="world_clear_overlays_cd">Alle aktiven Kategorie-Leuchtfeuer und Transparenz-Hervorhebungen deaktivieren</string>
     <string name="world_clear_overlays_chip">Overlays aus</string>
     <string name="world_command_palette_approve_once">Einmal genehmigen</string>
@@ -1345,12 +1473,16 @@
     <string name="world_inline_cam_front">VORNE</string>
     <string name="world_inline_cam_mouselook">EGO</string>
     <string name="world_inline_cam_orbit">UMKREIS</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Akkumodus: %1$s. Verwaltet von %2$s.</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Derzeit nicht verfügbar.</string>
     <string name="world_inline_gfx_draw_label">SICHT</string>
     <string name="world_inline_gfx_draw_label_simple">SICHTWEITE</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">BILDRATE</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Begrenzt durch %2$s.</string>
     <string name="world_inline_gfx_quality_label">QUALITÄT</string>
     <string name="world_inline_gfx_quality_label_simple">GRAFIK</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Schatten: %1$s. Nicht verfügbar wegen %2$s.</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
     <string name="world_inspector_card_geometry">Transformation &amp; Geometrie</string>
@@ -1850,6 +1982,15 @@
     <string name="world_parcel_flag_restrict_pushobject">Schieben einschränken</string>
     <string name="world_parcel_flag_use_access_list">Zugriff auf Erlaubnisliste beschränken</string>
     <string name="world_parcel_flag_use_ban_list">Bannliste durchsetzen</string>
+    <string name="world_parcel_highlight_banner_clear">Löschen</string>
+    <string name="world_parcel_highlight_banner_clear_cd">3D-Parzellenobjekt-Hervorhebung löschen</string>
+    <string name="world_parcel_highlight_banner_default">%1$d Parzellenobjekte hervorgehoben</string>
+    <string name="world_parcel_highlight_banner_label_objects">Hervorgehoben: %1$s · %2$d Objekte</string>
+    <string name="world_parcel_highlight_banner_label_only">Hervorgehoben: %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Hervorgehoben: %1$s · %2$d Prim</item>
+        <item quantity="other">Hervorgehoben: %1$s · %2$d Prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Erlaubte &amp; gebannte Bewohner</string>
     <string name="world_parcel_section_rights_flags">Parzellenrechte &amp; Optionen</string>
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>
@@ -1899,6 +2040,10 @@
     <string name="world_phototools_dof_track_subject">Verfolgung</string>
     <string name="world_phototools_dof_track_subject_cd">Fokusmotiv verfolgen</string>
     <string name="world_phototools_exposure_label">Belichtung</string>
+    <string name="world_phototools_flycam_auto_level_summary">Richtet die Kameraneigung beim Fliegen sanft aus</string>
+    <string name="world_phototools_flycam_auto_level_title">Horizont automatisch ausrichten</string>
+    <string name="world_phototools_flycam_feathering">Freie-Kamera-Dämpfung</string>
+    <string name="world_phototools_flycam_speed">Freie-Kamera-Geschwindigkeit</string>
     <string name="world_phototools_fog_density">Nebeldichte</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Vorschau</string>
     <string name="world_phototools_fov">Sichtfeld (FOV)</string>
@@ -2196,7 +2341,9 @@
     <string name="world_poser_reset_all_avatars_undo">Alle aufgestellten Avatar-Posen und Versätze gelöscht</string>
     <string name="world_poser_reset_all_undo">Zurücksetzen aller posierten Avatarknochen</string>
     <string name="world_poser_reset_joint_chip">Gelenk zurücksetzen</string>
+    <string name="world_poser_reset_joint_undo">Gelenk %1$s zurückgesetzt</string>
     <string name="world_poser_reset_target">Ziel zurücksetzen</string>
+    <string name="world_poser_reset_target_undo">Pose und Versatz des Ziel-Avatars zurückgesetzt</string>
     <string name="world_poser_save">Speichern</string>
     <string name="world_poser_save_group_preset_name">Name der Gruppen-Vorlage</string>
     <string name="world_poser_save_pose_name">Posennamen speichern</string>
@@ -2218,6 +2365,7 @@
     <string name="world_poser_target_self">Ich (Selbst)</string>
     <string name="world_poser_timeline_add_keyframe">Keyframe hinzufügen</string>
     <string name="world_poser_timeline_delete_keyframe">Löschen</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Schlüsselbild gelöscht</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplizieren</string>
     <string name="world_poser_timeline_empty_hint">Füge Keyframes hinzu oder nimm einen Kameraclip auf, um eine mehrstufige Second-Life-Animation (bis 60 s) zu erstellen.</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
@@ -2271,6 +2419,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_summary">Bis zu 496 m zoomen und Simulatorbarrieren umgehen. RLVa-Sperren gelten weiterhin.</string>
     <string name="world_quick_prefs_disable_camera_constraints_title">Kamerabeschränkungen deaktivieren</string>
     <string name="world_quick_prefs_double_tap_land_section">Doppeltippen auf Gelände</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Freie-Kamera-Modus</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Freie-Kamera-Dämpfung</string>
+    <string name="world_quick_prefs_flycam_speed_title">Freie-Kamera-Geschwindigkeit</string>
     <string name="world_quick_prefs_graphics_advanced_section">Qualität, Komplexität &amp; Energie</string>
     <string name="world_quick_prefs_graphics_perf">Grafik &amp; Leistung</string>
     <string name="world_quick_prefs_gyro_look_summary">Telefon im Handheld-Modus neigen, um sich umzusehen</string>
@@ -2365,10 +2516,14 @@
     <string name="world_screen_parcel_media_stopped">Parcel-Medien gestoppt</string>
     <string name="world_screen_parcel_media_unable_open">Parcel-Medien konnten nicht geöffnet werden</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copy_entry_cd">%1$s von %2$s um %3$s kopieren</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">%1$s um %2$s kopieren</string>
+    <string name="world_script_debug_copy_outbound_cd">Ausgehenden Befehl auf Kanal %1$d um %2$s kopieren</string>
     <plurals name="world_script_debug_line_count">
         <item quantity="one">%1$d Zeile</item>
         <item quantity="other">%1$d Zeilen</item>
     </plurals>
+    <string name="world_script_debug_tag_runtime_error">[Laufzeitfehler]</string>
     <string name="world_shared_media_action_details">Einzelheiten</string>
     <string name="world_shared_media_action_focus">Schwerpunkt</string>
     <string name="world_shared_media_action_open_external">Offene Außenstelle</string>

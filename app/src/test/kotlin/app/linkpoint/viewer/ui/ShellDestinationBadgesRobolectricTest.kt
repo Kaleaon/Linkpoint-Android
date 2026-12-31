@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,10 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -239,16 +245,18 @@ class ShellDestinationBadgesRobolectricTest {
         val expectedChatSemantics = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 10, 10)
         val badgedChatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
         assertEquals(listOf(chatLabel), badgedChatNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertNull(badgedChatNode.config.getOrNull(SemanticsProperties.ContentDescription))
         assertEquals(
-            listOf(expectedChatSemantics),
-            badgedChatNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            expectedChatSemantics,
+            badgedChatNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
         val expectedFriendsSemantics = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)
         val badgedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
         assertEquals(listOf(friendsLabel), badgedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertNull(badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
         assertEquals(
-            listOf(expectedFriendsSemantics),
-            badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            expectedFriendsSemantics,
+            badgedFriendsNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
 
         // Updating chatUnreadState updates badge semantics and clearing it removes the badge.
@@ -264,9 +272,10 @@ class ShellDestinationBadgesRobolectricTest {
         val expectedOverflowSemantics = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 120, 120)
         val overflowChatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
         assertEquals(listOf(chatLabel), overflowChatNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertNull(overflowChatNode.config.getOrNull(SemanticsProperties.ContentDescription))
         assertEquals(
-            listOf(expectedOverflowSemantics),
-            overflowChatNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            expectedOverflowSemantics,
+            overflowChatNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
 
         composeRule.runOnUiThread {
@@ -279,9 +288,11 @@ class ShellDestinationBadgesRobolectricTest {
         val clearedChatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
         assertEquals(listOf(chatLabel), clearedChatNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(clearedChatNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(clearedChatNode.config.getOrNull(SemanticsProperties.StateDescription))
         val clearedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
         assertEquals(listOf(friendsLabel), clearedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(clearedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(clearedFriendsNode.config.getOrNull(SemanticsProperties.StateDescription))
         sessionScope.cancel()
     }
 
@@ -425,32 +436,42 @@ class ShellDestinationBadgesRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Classic shell at 0: no badge and no extra ContentDescription.
+        val startLabel = app.getString(R.string.shell_classic_start)
+
+        // Classic shell at 0: no badge and no extra ContentDescription or StateDescription.
         composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
         val zeroClassicNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
+        assertEquals(listOf(startLabel), zeroClassicNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(zeroClassicNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(zeroClassicNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // Classic shell at 6: badge rendered and localized TalkBack unread semantics exposed.
+        // Classic shell at 6: badge rendered and localized TalkBack unread semantics exposed via StateDescription.
         composeRule.runOnUiThread { moreBadge = 6 }
         composeRule.waitForIdle()
         val expectedUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 6, 6)
         val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
         val badgedClassicNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
-        assertEquals(listOf(expectedUnread), badgedClassicNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(listOf(startLabel), badgedClassicNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertNull(badgedClassicNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(expectedUnread, badgedClassicNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // Desktop taskbar at 6: badge rendered and localized TalkBack unread semantics exposed.
+        // Desktop taskbar at 6: badge rendered and localized TalkBack unread semantics exposed via StateDescription.
         composeRule.runOnUiThread { renderDesktopTaskbar = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
         val badgedDesktopNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
-        assertEquals(listOf(expectedUnread), badgedDesktopNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(listOf(startLabel), badgedDesktopNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertNull(badgedDesktopNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(expectedUnread, badgedDesktopNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // Desktop taskbar at 0: badge omitted and no extra ContentDescription.
+        // Desktop taskbar at 0: badge omitted and no extra ContentDescription or StateDescription.
         composeRule.runOnUiThread { moreBadge = 0 }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
         val zeroDesktopNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
+        assertEquals(listOf(startLabel), zeroDesktopNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(zeroDesktopNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(zeroDesktopNode.config.getOrNull(SemanticsProperties.StateDescription))
     }
 
     @Test
@@ -510,14 +531,14 @@ class ShellDestinationBadgesRobolectricTest {
             composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
             val zeroNode = composeRule.onNodeWithTag("aero_start_orb_button").fetchSemanticsNode()
             assertEquals(listOf(startMenuLabel), zeroNode.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertNull(zeroNode.config.getOrNull(SemanticsProperties.StateDescription))
 
             composeRule.runOnUiThread { moreBadge = 4 }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
             val badgedNode = composeRule.onNodeWithTag("aero_start_orb_button").fetchSemanticsNode()
-            val descriptions = badgedNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-            assertTrue("Expected start menu label in $descriptions", startMenuLabel in descriptions)
-            assertTrue("Expected localized unread semantics in $descriptions", expectedUnread in descriptions)
+            assertEquals(listOf(startMenuLabel), badgedNode.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertEquals(expectedUnread, badgedNode.config.getOrNull(SemanticsProperties.StateDescription))
         }
     }
 
@@ -587,6 +608,7 @@ class ShellDestinationBadgesRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
         val moreBadgeNode = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).fetchSemanticsNode()
         assertNull(moreBadgeNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(moreBadgeNode.config.getOrNull(SemanticsProperties.StateDescription))
         assertNull(moreBadgeNode.config.getOrNull(SemanticsProperties.Text))
 
         // metro_appbar_more_button announces unread count via stateDescription and preserves 48.dp touch target.
@@ -595,11 +617,12 @@ class ShellDestinationBadgesRobolectricTest {
         val unreadOnlyNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
         assertEquals(expectedMoreUnread, unreadOnlyNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // MetroCompactPivotTab uses ShellTabBadge so TalkBack speaks unread count once (no raw number in Text).
+        // MetroCompactPivotTab uses ShellTabBadge so TalkBack speaks destination label + unread count via StateDescription.
         val _ = composeRule.onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("nav_badge_chat", useUnmergedTree = true).assertDoesNotExist()
         val chatTabNode = composeRule.onNodeWithTag("nav_tab_chat").fetchSemanticsNode()
-        assertEquals(listOf(expectedChatUnread), chatTabNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertNull(chatTabNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(expectedChatUnread, chatTabNode.config.getOrNull(SemanticsProperties.StateDescription))
         val chatTabTexts = chatTabNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
         assertTrue("Expected chat tab label in $chatTabTexts", chatTabTexts.isNotEmpty())
         assertTrue("Expected no raw badge count '4' in merged tab text $chatTabTexts", "4" !in chatTabTexts)
@@ -621,8 +644,13 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.onNodeWithTag("metro_appbar_dest_map_badge", useUnmergedTree = true).assertDoesNotExist()
         val groupsMenuItemNode = composeRule.onNodeWithTag("metro_appbar_dest_groups").fetchSemanticsNode()
         assertEquals(
-            listOf(expectedMoreUnread),
-            groupsMenuItemNode.config.getOrNull(SemanticsProperties.ContentDescription),
+            listOf(groupsLabel.lowercase()),
+            groupsMenuItemNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        assertNull(groupsMenuItemNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(
+            expectedMoreUnread,
+            groupsMenuItemNode.config.getOrNull(SemanticsProperties.StateDescription),
         )
 
         // 5. Clearing unread while overflow destination remains active keeps destination-only stateDescription.
@@ -631,6 +659,179 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
         val activeOnlyNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
         assertEquals(groupsLabel, activeOnlyNode.config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    fun metroPivotOnly_overflowMenuOmitsMoreBadgeWhenAllBadgedTabsVisibleInOverflow() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pivotItems = listOf(
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+        )
+        val navLayout = NavigationLayoutProjection(
+            pivotItems = pivotItems,
+            overflowItems = NavDestination.ALL_ITEMS.filterNot { it in pivotItems },
+        )
+        val rolledBadges = resolveShellDestinationBadgesWithMoreRollup(
+            baseBadges = mapOf(
+                NavDestination.CHAT to 4,
+                NavDestination.FRIENDS to 5,
+                NavDestination.GROUPS to 3,
+            ),
+            visibleNavDestinations = pivotItems,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                val chromeState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Region",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    destinationBadges = rolledBadges,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    navLayout = navLayout,
+                )
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(navChrome = NavChrome.TOP_PIVOT, state = chromeState) {
+                        Text("Metro body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedClosedRollup = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 9, 9)
+        val expectedChatUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 4, 4)
+        val expectedFriendsUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5)
+        val expectedGroupsUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3)
+
+        // Closed ellipsis button keeps the full rolled-up overflow total (4 chat + 2 offers + 3 notices = 9).
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+        val closedMoreButton = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(expectedClosedRollup, closedMoreButton.config.getOrNull(SemanticsProperties.StateDescription))
+
+        // Open overflow menu: CHAT, FRIENDS, and GROUPS keep their own badges while More omits its badge.
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        val friendsTag = "metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}"
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_chat_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("${friendsTag}_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_groups_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_more").assertExists()
+        composeRule.onNodeWithTag("metro_appbar_dest_more_badge", useUnmergedTree = true).assertDoesNotExist()
+
+        assertEquals(
+            listOf(expectedChatUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_chat").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            listOf(expectedFriendsUnread),
+            composeRule.onNodeWithTag(friendsTag).fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            listOf(expectedGroupsUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_groups").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertNull(
+            composeRule.onNodeWithTag("metro_appbar_dest_more").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
+    fun metroPivotOnly_overflowMenuScopesMoreBadgeToHiddenTabsWithoutDoubleCountingNotices() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pivotItems = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.INVENTORY,
+        )
+        // GROUPS is shown in the overflow dropdown while FRIENDS is hidden behind More.
+        val navLayout = NavigationLayoutProjection(
+            pivotItems = pivotItems,
+            overflowItems = listOf(
+                NavDestination.GROUPS,
+                NavDestination.MAP,
+                NavDestination.MORE,
+            ),
+        )
+        val rolledBadges = resolveShellDestinationBadgesWithMoreRollup(
+            baseBadges = mapOf(
+                NavDestination.CHAT to 4,
+                NavDestination.FRIENDS to 5,
+                NavDestination.GROUPS to 3,
+            ),
+            visibleNavDestinations = pivotItems,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                val chromeState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Region",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    destinationBadges = rolledBadges,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    navLayout = navLayout,
+                )
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(navChrome = NavChrome.TOP_PIVOT, state = chromeState) {
+                        Text("Metro body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedClosedRollup = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5)
+        val expectedGroupsUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3)
+        val expectedHiddenOffersUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)
+
+        // Closed ellipsis button keeps the full overflow rollup (2 pending offers + 3 group notices = 5).
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+        val closedMoreButton = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(expectedClosedRollup, closedMoreButton.config.getOrNull(SemanticsProperties.StateDescription))
+
+        // Open overflow menu: GROUPS shows 3 notices and More shows only the 2 hidden friend offers.
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_groups_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_more_badge", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("metro_appbar_dest_map_badge", useUnmergedTree = true).assertDoesNotExist()
+
+        assertEquals(
+            listOf(expectedGroupsUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_groups").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            listOf(expectedHiddenOffersUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_more").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
     }
 
     @Test
@@ -702,16 +903,23 @@ class ShellDestinationBadgesRobolectricTest {
                 bounds.height >= 48.dp,
             )
 
-            val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
-            val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true)
-                .assertContentDescriptionEquals(expectedUnread)
+            val badgeNode = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true)
+                .assertExists()
+                .fetchSemanticsNode()
+            assertNull(badgeNode.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertEquals(expectedUnread, badgeNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-            val descriptions = triggerNode.fetchSemanticsNode()
-                .config
-                .getOrNull(SemanticsProperties.ContentDescription)
-                .orEmpty()
-            assertTrue("${pack.navChrome}: expected More label in $descriptions", moreLabel in descriptions)
-            assertTrue("${pack.navChrome}: expected localized unread semantics in $descriptions", expectedUnread in descriptions)
+            val triggerSemantics = triggerNode.fetchSemanticsNode().config
+            assertEquals(
+                "${pack.navChrome}: expected More label in ContentDescription",
+                listOf(moreLabel),
+                triggerSemantics.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(
+                "${pack.navChrome}: expected localized unread semantics in StateDescription",
+                expectedUnread,
+                triggerSemantics.getOrNull(SemanticsProperties.StateDescription),
+            )
 
             val _ = triggerNode.performClick()
             composeRule.waitForIdle()
@@ -834,8 +1042,11 @@ class ShellDestinationBadgesRobolectricTest {
                 "width=$width scale=$scale: unread trigger right (${triggerBounds.right}) clipped outside menu bar (${barBounds.right})",
                 triggerBounds.right <= barBounds.right + 1.dp,
             )
-            val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true)
-                .assertContentDescriptionEquals(expectedUnread)
+            val moreBadgeSemantics = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config
+            assertNull(moreBadgeSemantics.getOrNull(SemanticsProperties.ContentDescription))
+            assertEquals(expectedUnread, moreBadgeSemantics.getOrNull(SemanticsProperties.StateDescription))
         }
     }
 
@@ -874,5 +1085,99 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.runOnUiThread { badges = emptyMap() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun shellTabSelectable_exposesStateDescriptionWithoutSilencingFullOrAbbreviatedTabLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(
+                    LocalCompactNavBarAvailableWidth provides 360.dp,
+                    LocalCompactNavBarScrollable provides false,
+                ) {
+                    Column {
+                        Column(
+                            modifier = Modifier
+                                .compactTabFullLabelSemantics(NavDestination.CHAT)
+                                .shellTabSelectable(
+                                    selected = true,
+                                    shape = RectangleShape,
+                                    onClick = {},
+                                )
+                                .testTag("test_full_label_badged_tab"),
+                        ) {
+                            ShellBadgedTabIcon(
+                                destination = NavDestination.CHAT,
+                                badgeCount = 4,
+                                tint = MaterialTheme.colorScheme.primary,
+                                active = true,
+                            )
+                            Text(localizedTabLabel(NavDestination.CHAT))
+                        }
+                        val fullInventoryLabel = app.getString(R.string.tab_inventory)
+                        Column(
+                            modifier = Modifier
+                                .semantics { contentDescription = fullInventoryLabel }
+                                .shellTabSelectable(
+                                    selected = false,
+                                    shape = RectangleShape,
+                                    onClick = {},
+                                )
+                                .testTag("test_abbreviated_badged_tab"),
+                        ) {
+                            ShellBadgedTabIcon(
+                                destination = NavDestination.INVENTORY,
+                                badgeCount = 2,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                active = false,
+                            )
+                            Text("Inv")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedChatUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 4, 4)
+        val expectedInventoryUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)
+
+        // Non-abbreviated badged tab keeps destination label in Text, null ContentDescription, and unread count in StateDescription.
+        val fullLabelTabNode = composeRule.onNodeWithTag("test_full_label_badged_tab").fetchSemanticsNode()
+        assertEquals(Role.Tab, fullLabelTabNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, fullLabelTabNode.config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(
+            listOf(app.getString(R.string.tab_chat)),
+            fullLabelTabNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        assertNull(fullLabelTabNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(
+            expectedChatUnread,
+            fullLabelTabNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        // Abbreviated badged tab exposes only the full destination name in ContentDescription and unread count in StateDescription.
+        val abbreviatedTabNode = composeRule.onNodeWithTag("test_abbreviated_badged_tab").fetchSemanticsNode()
+        assertEquals(Role.Tab, abbreviatedTabNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, abbreviatedTabNode.config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(
+            listOf("Inv"),
+            abbreviatedTabNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        assertEquals(
+            listOf(app.getString(R.string.tab_inventory)),
+            abbreviatedTabNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            expectedInventoryUnread,
+            abbreviatedTabNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        // Unmerged ShellTabBadge clears raw pill text and exposes unread count only via StateDescription.
+        val badgeNode = composeRule.onNodeWithTag("nav_tab_badge_chat", useUnmergedTree = true).fetchSemanticsNode()
+        assertNull(badgeNode.config.getOrNull(SemanticsProperties.Text))
+        assertNull(badgeNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(expectedChatUnread, badgeNode.config.getOrNull(SemanticsProperties.StateDescription))
     }
 }

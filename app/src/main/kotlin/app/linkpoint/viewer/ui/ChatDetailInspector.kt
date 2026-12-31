@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,11 +12,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,17 +40,22 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @Composable
 internal fun ChatDetailInspector(
     host: ViewerHost,
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val moderationFallbackError = stringResource(FeatureSocialR.string.social_chat_group_roster_moderation_failed)
     val chat by host.session.chat.collectAsStateWithLifecycle()
     val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
@@ -61,6 +69,32 @@ internal fun ChatDetailInspector(
     val isConnected = connState == ConnectionState.CONNECTED
     val selfId = host.session.selfId
     val thread = selectionState.selectedChatThread
+    var pendingMuteTargetIds by remember(thread) { mutableStateOf<Set<UUID>>(emptySet()) }
+    val togglePersonalMute: (UUID, String, Boolean) -> Unit = { targetId, targetName, currentlyMuted ->
+        if (isConnected && targetId !in pendingMuteTargetIds) {
+            pendingMuteTargetIds = pendingMuteTargetIds + targetId
+            scope.launch {
+                try {
+                    if (currentlyMuted) {
+                        host.session.unmuteEntity(targetId, targetName)
+                    } else {
+                        host.session.muteEntity(targetId, targetName, isObject = false)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    actionCoordinator.showError(
+                        e.toUserFacingError(
+                            context,
+                            fallbackResId = R.string.social_profile_error_update_block_status,
+                        ),
+                    )
+                } finally {
+                    pendingMuteTargetIds = pendingMuteTargetIds - targetId
+                }
+            }
+        }
+    }
 
     val threadTitle = when (thread) {
         ChatDetailSelection.Local -> stringResource(R.string.inbound_share_dest_local_chat)
@@ -255,15 +289,9 @@ internal fun ChatDetailInspector(
                             }
                             ThemedButton(
                                 onClick = {
-                                    scope.launch {
-                                        if (peerMuted) {
-                                            host.session.unmuteEntity(thread.peerId, peerDisplayName)
-                                        } else {
-                                            host.session.muteEntity(thread.peerId, peerDisplayName, isObject = false)
-                                        }
-                                    }
+                                    togglePersonalMute(thread.peerId, peerDisplayName, peerMuted)
                                 },
-                                enabled = isConnected,
+                                enabled = isConnected && thread.peerId !in pendingMuteTargetIds,
                                 variant = ThemedButtonVariant.TONAL,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -281,6 +309,7 @@ internal fun ChatDetailInspector(
             }
 
             is ChatDetailSelection.Group -> {
+                var pendingModerationIds by remember(thread.groupId) { mutableStateOf<Set<UUID>>(emptySet()) }
                 val groupLines = remember(groupChat, thread.groupId) {
                     groupChat[thread.groupId].orEmpty()
                 }
@@ -392,18 +421,46 @@ internal fun ChatDetailInspector(
                                                     Text(stringResource(R.string.social_people_profile))
                                                 }
                                                 if (canModerate) {
+                                                    val isModerationPending = participant.id in pendingModerationIds
                                                     ThemedButton(
                                                         onClick = {
+                                                            if (!isConnected || isModerationPending) return@ThemedButton
+                                                            pendingModerationIds = pendingModerationIds + participant.id
                                                             scope.launch {
-                                                                val _ = host.session.setGroupParticipantMute(
-                                                                    groupId = thread.groupId,
-                                                                    targetAgentId = participant.id,
-                                                                    muteText = !participant.isTextMuted,
-                                                                    muteVoice = participant.isVoiceMuted,
-                                                                )
+                                                                try {
+                                                                    val result = host.session.setGroupParticipantMute(
+                                                                        groupId = thread.groupId,
+                                                                        targetAgentId = participant.id,
+                                                                        muteText = !participant.isTextMuted,
+                                                                        muteVoice = participant.isVoiceMuted,
+                                                                    )
+                                                                    if (!result.ok) {
+                                                                        result.diagnosticDetail?.let { detail ->
+                                                                            val _ = Log.w(
+                                                                                "GroupModeration",
+                                                                                "Group mute rejected by simulator: $detail",
+                                                                            )
+                                                                        }
+                                                                        actionCoordinator.showError(
+                                                                            result.failureReason?.formatLocalized(context)
+                                                                                ?: moderationFallbackError,
+                                                                        )
+                                                                    }
+                                                                } catch (e: CancellationException) {
+                                                                    throw e
+                                                                } catch (e: Exception) {
+                                                                    actionCoordinator.showError(
+                                                                        e.toUserFacingError(
+                                                                            context,
+                                                                            fallbackResId = FeatureSocialR.string.social_chat_group_roster_moderation_failed,
+                                                                        ),
+                                                                    )
+                                                                } finally {
+                                                                    pendingModerationIds = pendingModerationIds - participant.id
+                                                                }
                                                             }
                                                         },
-                                                        enabled = isConnected,
+                                                        enabled = isConnected && !isModerationPending,
                                                         variant = ThemedButtonVariant.TONAL,
                                                         modifier = Modifier
                                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -422,19 +479,13 @@ internal fun ChatDetailInspector(
                                                 } else {
                                                     ThemedButton(
                                                         onClick = {
-                                                            scope.launch {
-                                                                if (participant.isBlocked) {
-                                                                    host.session.unmuteEntity(participant.id, participant.name)
-                                                                } else {
-                                                                    host.session.muteEntity(
-                                                                        participant.id,
-                                                                        participant.name,
-                                                                        isObject = false,
-                                                                    )
-                                                                }
-                                                            }
+                                                            togglePersonalMute(
+                                                                participant.id,
+                                                                participant.name,
+                                                                participant.isBlocked,
+                                                            )
                                                         },
-                                                        enabled = isConnected,
+                                                        enabled = isConnected && participant.id !in pendingMuteTargetIds,
                                                         variant = ThemedButtonVariant.TONAL,
                                                         modifier = Modifier
                                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -519,19 +570,9 @@ internal fun ChatDetailInspector(
                                             }
                                             ThemedButton(
                                                 onClick = {
-                                                    scope.launch {
-                                                        if (isMuted) {
-                                                            host.session.unmuteEntity(participantId, participantName)
-                                                        } else {
-                                                            host.session.muteEntity(
-                                                                participantId,
-                                                                participantName,
-                                                                isObject = false,
-                                                            )
-                                                        }
-                                                    }
+                                                    togglePersonalMute(participantId, participantName, isMuted)
                                                 },
-                                                enabled = isConnected,
+                                                enabled = isConnected && participantId !in pendingMuteTargetIds,
                                                 variant = ThemedButtonVariant.TONAL,
                                                 modifier = Modifier
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

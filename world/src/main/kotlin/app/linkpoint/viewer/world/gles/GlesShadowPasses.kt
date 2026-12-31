@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.blurHappySize
 import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -50,6 +51,12 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
     structuralVersion: Long = 0L,
     hasDynamicSceneMotion: Boolean = false,
     counters: GlesFrameCounters? = null,
+    cameraPosX: Float = Float.NaN,
+    cameraPosY: Float = Float.NaN,
+    cameraPosZ: Float = Float.NaN,
+    textureAnimFrameIndex: Long = 0L,
+    textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
 ) {
     shadowActiveThisFrame = false
     shadowRedrawnThisFrame = false
@@ -254,6 +261,12 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
         initialActiveProg = activeProg,
         initialCullEnabled = cullEnabled,
         counters = counters,
+        cameraPosX = cameraPosX,
+        cameraPosY = cameraPosY,
+        cameraPosZ = cameraPosZ,
+        textureAnimFrameIndex = textureAnimFrameIndex,
+        textureAnimStepDivisor = textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
     )
     shadowCacheValid = true
     shadowLastSnapX = snapX
@@ -297,6 +310,12 @@ internal fun GlesEnvironmentPasses.renderProjectorShadowMapImpl(
     structuralVersion: Long = 0L,
     hasDynamicSceneMotion: Boolean = false,
     counters: GlesFrameCounters? = null,
+    cameraPosX: Float = Float.NaN,
+    cameraPosY: Float = Float.NaN,
+    cameraPosZ: Float = Float.NaN,
+    textureAnimFrameIndex: Long = 0L,
+    textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
 ) {
     projectorShadowPass.render(
         depthProgram = depthProgram,
@@ -332,6 +351,12 @@ internal fun GlesEnvironmentPasses.renderProjectorShadowMapImpl(
         structuralVersion = structuralVersion,
         hasDynamicSceneMotion = hasDynamicSceneMotion,
         counters = counters,
+        cameraPosX = cameraPosX,
+        cameraPosY = cameraPosY,
+        cameraPosZ = cameraPosZ,
+        textureAnimFrameIndex = textureAnimFrameIndex,
+        textureAnimStepDivisor = textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
     )
 }
 

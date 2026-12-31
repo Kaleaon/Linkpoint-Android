@@ -343,7 +343,7 @@ private fun OutfitsAndWornTab(
             outfitsSnapshot = outfitsSnapshot,
             isConnected = isConnected,
             isOutfitMutationBusy = isOutfitMutationBusy,
-            canSaveInPlace = activeBaseOutfitId != null && isConnected && !savingInPlace && !isOutfitMutationBusy,
+            canSaveInPlace = activeBaseOutfitId != null && !outfitsSnapshot.activeBaseOutfitProtected && isConnected && !savingInPlace && !isOutfitMutationBusy,
             searchQuery = searchQuery,
             onSearchQueryChange = { searchQuery = it },
             loading = loading,

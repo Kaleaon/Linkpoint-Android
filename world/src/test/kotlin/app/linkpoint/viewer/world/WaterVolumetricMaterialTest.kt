@@ -109,7 +109,7 @@ class WaterVolumetricMaterialTest {
 
     @Test fun primRendererSetsVolumetricFromResolvedParams() {
         // WaterMaterialDriver sets uVolumetric and uLightDir on underwaterMi
-        // every sync, and WaterPrimRenderer forwards p.volumetricLighting == true.
+        // every sync, and WaterPrimRenderer forwards the policy-gated flag via effectsState.
         val driver = File(
             materialsDir().parentFile,
             "world/src/main/kotlin/app/linkpoint/viewer/world/WaterMaterialDriver.kt",
@@ -117,8 +117,12 @@ class WaterVolumetricMaterialTest {
         assertTrue("WaterMaterialDriver.kt found under ${materialsDir().parentFile}", driver.isFile)
         val driverText = driver.readText()
         assertTrue(
-            "shared driver sets uVolumetric from params.volumetricLighting",
-            driverText.contains("underwaterMi.setParameter(\"uVolumetric\", if (params.volumetricLighting) 1f else 0f)"),
+            "shared driver computes volumetricFlag from params.volumetricLighting",
+            driverText.contains("val volumetricFlag = if (params.volumetricLighting) 1f else 0f"),
+        )
+        assertTrue(
+            "shared driver sets uVolumetric from volumetricFlag",
+            driverText.contains("underwaterMi.setParameter(\"uVolumetric\", volumetricFlag)"),
         )
         assertTrue(
             "shared driver sets uLightDir on the underwater instance",
@@ -129,9 +133,14 @@ class WaterVolumetricMaterialTest {
             "world/src/main/kotlin/app/linkpoint/viewer/world/WaterPrimRenderer.kt",
         )
         assertTrue("WaterPrimRenderer.kt found under ${materialsDir().parentFile}", renderer.isFile)
+        val rendererText = renderer.readText()
         assertTrue(
-            "prim renderer forwards p.volumetricLighting to WaterMaterialDriver",
-            renderer.readText().contains("volumetricLighting = p.volumetricLighting == true"),
+            "prim renderer records raw p.volumetricLighting into policy-gated effectsState",
+            rendererText.contains("rawVolumetricLighting = p.volumetricLighting"),
+        )
+        assertTrue(
+            "prim renderer forwards policy-gated appliedVolumetricLighting to WaterMaterialDriver",
+            rendererText.contains("volumetricLighting = pw.effectsState.appliedVolumetricLighting"),
         )
     }
 }

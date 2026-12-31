@@ -1,13 +1,19 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
+import app.linkpoint.viewer.world.gles.GlesLocalProbeCrossFade
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesWaterRippleField
+import app.linkpoint.viewer.world.gles.GlesWaterRippleGlOps
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.gles.releaseOffscreenPostTargets
 import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
 import app.linkpoint.viewer.world.gles.runGlesRegionChangeCacheEviction
 import app.linkpoint.viewer.world.gles.runGlesStoppedTrimDrain
@@ -20,6 +26,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sun.misc.Unsafe
+import java.nio.ByteBuffer
 
 /**
  * Pure-JVM behavioral unit tests covering the GLES `onLowMemory` / stopped-trim reclamation path:
@@ -403,5 +411,78 @@ class GlesLowMemoryTrimReclamationTest {
             "clearSplitSpecularCache must run immediately after evictInactiveTextures",
             regionEvents.indexOf("evictInactiveTextures") + 1 == regionEvents.indexOf("clearSplitSpecularCache"),
         )
+    }
+
+    @Test(timeout = 15_000L)
+    fun releaseOffscreenPostTargetsDestroysWaterRippleFieldAndClearsAllocatedState() {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe")
+        unsafeField.isAccessible = true
+        val unsafe = unsafeField.get(null) as Unsafe
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fetcher = TextureFetcher(
+            http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            },
+            scope = scope,
+            capability = { null },
+        )
+        val cache = GlesTextureCache(fetcher = fetcher, isEs3 = true, sharedPool = null)
+        try {
+            val deletedIds = mutableListOf<Int>()
+            val fakeGlOps = object : GlesWaterRippleGlOps {
+                private var nextId = 77
+                override fun createTexture(dim: Int, initialRgba: ByteBuffer): Int = nextId++
+                override fun uploadSubImage(textureId: Int, dim: Int, rgba: ByteBuffer) = Unit
+                override fun deleteTexture(textureId: Int) {
+                    deletedIds += textureId
+                }
+            }
+            val rippleField = GlesWaterRippleField(fakeGlOps)
+            val _ = rippleField.update(128f, 128f, 19.5f, 20f, 0.05f, WaterRippleTierConfig.STANDARD)
+            assertEquals(32L * 32L * 4L, rippleField.allocatedBytes)
+
+            val envPasses = GlesEnvironmentPasses(textures = cache, isEs3 = true)
+            val baselineBytes = envPasses.estimatedGpuTextureBytes
+            val waterRippleFieldProp = GlesEnvironmentPasses::class.java.getDeclaredField("waterRippleField")
+            waterRippleFieldProp.isAccessible = true
+            waterRippleFieldProp.set(envPasses, rippleField)
+
+            val renderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+            val envPassesField = GlesWorldRenderer::class.java.getDeclaredField("envPasses")
+            envPassesField.isAccessible = true
+            envPassesField.set(renderer, envPasses)
+            val crossFadeField = GlesWorldRenderer::class.java.getDeclaredField("localProbeCrossFade")
+            crossFadeField.isAccessible = true
+            crossFadeField.set(renderer, GlesLocalProbeCrossFade())
+
+            assertTrue(envPasses.hasAllocatedWaterRippleField)
+            assertTrue(renderer.hasAllocatedOffscreenPostTargets())
+            assertEquals(baselineBytes + 32L * 32L * 4L, envPasses.estimatedGpuTextureBytes)
+
+            renderer.releaseOffscreenPostTargets()
+
+            assertFalse(envPasses.hasAllocatedWaterRippleField)
+            assertFalse(renderer.hasAllocatedOffscreenPostTargets())
+            assertEquals(baselineBytes, envPasses.estimatedGpuTextureBytes)
+            assertEquals(listOf(77), deletedIds)
+        } finally {
+            cache.destroy()
+            scope.cancel()
+        }
     }
 }

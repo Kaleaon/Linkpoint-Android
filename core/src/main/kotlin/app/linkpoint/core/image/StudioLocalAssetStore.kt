@@ -531,7 +531,7 @@ class StudioLocalAssetStore(
         val finalHeight = capped?.height ?: height
         val finalRgba = capped?.data ?: rgbaBottomUp
         val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
-        val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight)
+        val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight, usage)
         val isFullyTransparent = LocalTextureRegistry.isRgbaFullyTransparent(finalRgba, hasAlpha)
         val textureData = TextureData(
             width = finalWidth,
@@ -854,7 +854,7 @@ class StudioLocalAssetStore(
         val finalW = capped?.width ?: decoded.width
         val finalH = capped?.height ?: decoded.height
         val finalRgba = capped?.data ?: decoded.rgbaBottomUp
-        val levels = TextureOps.mipChain(finalRgba, finalW, finalH)
+        val levels = TextureOps.mipChain(finalRgba, finalW, finalH, TextureUsage.SRGB_COLOR)
         val resolvedHasAlpha = meta.hasAlpha || decoded.hasAlpha
         val isFullyTransparent = LocalTextureRegistry.isRgbaFullyTransparent(finalRgba, resolvedHasAlpha)
         val hydrated = TextureData(

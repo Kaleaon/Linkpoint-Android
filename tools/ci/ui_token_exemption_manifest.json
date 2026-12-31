@@ -3,6 +3,7 @@
   "ui_kotlin_source_roots": [
     "app/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui",
@@ -14,6 +15,15 @@
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui"
+  ],
+  "non_ui_root_composable_allowlist": [
+    "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+    "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+    "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt"
   ],
   "inline_exemption_markers": {
     "hardcoded_color": "guardrail-allow-hardcoded-color",
@@ -61,8 +71,14 @@
     "ClassicWin95Shell.kt",
     "ClassicWinampShell.kt",
     "DesktopChrome.kt",
+    "DesktopMenuBar.kt",
+    "DesktopMenuTelemetryStrip.kt",
+    "DesktopTaskbar.kt",
     "components/DesktopChromeControls.kt",
     "components/ParcelAudioBar.kt",
+    "components/SkinCheckboxControl.kt",
+    "components/SkinSliderControl.kt",
+    "components/ThemedSelectionControls.kt",
     "components/ThemedToolChrome.kt"
   ],
   "raw_black_white_exempt_files": [
@@ -136,7 +152,10 @@
   "desktop_chrome_adaptive_height_files": [
     "DesktopCameraHud.kt",
     "DesktopChrome.kt",
+    "DesktopMenuBar.kt",
+    "DesktopMenuTelemetryStrip.kt",
     "DesktopOverflowStrip.kt",
+    "DesktopTaskbar.kt",
     "LcarsSplitFrameSections.kt",
     "RootLcarsShell.kt",
     "ShellBookBottomDockChrome.kt",
@@ -247,8 +266,8 @@
     "MoreScreens.kt",
     "MyLandScreen.kt",
     "ObjectInspectorCards.kt",
-    "OfflineCompanionHubScreen.kt",
     "OfflineGridIarPanel.kt",
+    "OfflineOutfitsTab.kt",
     "OutfitColorMatcherUi.kt",
     "OutfitLookbookSheet.kt",
     "ParcelAdminStateUi.kt",

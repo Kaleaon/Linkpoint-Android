@@ -800,7 +800,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
     <string name="venue_profile_delete_cd">删除场地配置</string>
-    <string name="venue_profile_device_caps_note">设备当前的数据、电量或温控限制仍将作为上限强制生效。</string>
+    <string name="venue_profile_device_caps_note">设备当前的硬件等级、数据、电量或温控限制仍将作为上限强制生效。</string>
     <string name="venue_profile_graphics_custom">自定义</string>
     <string name="venue_profile_graphics_value">%1$s · 绘制 %2$d 米</string>
     <string name="venue_profile_media_voice_value">%1$s · 语音：%2$s</string>

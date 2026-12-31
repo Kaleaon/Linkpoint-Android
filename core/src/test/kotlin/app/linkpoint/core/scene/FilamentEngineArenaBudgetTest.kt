@@ -246,4 +246,66 @@ class FilamentEngineArenaBudgetTest {
             }
         }
     }
+
+    @Test
+    fun `isSoftwareOpenGlEs routes all tiers to constrained arena budgets and bounded single-worker NONE async tuning`() {
+        val expectedByWorkload = mapOf(
+            FilamentEngineWorkload.WORLD to FilamentEngineArenaBudget.CONSTRAINED_WORLD,
+            FilamentEngineWorkload.PLANET to FilamentEngineArenaBudget.CONSTRAINED_PLANET,
+            FilamentEngineWorkload.DRESSING_ROOM to FilamentEngineArenaBudget.CONSTRAINED_DRESSING_ROOM,
+            FilamentEngineWorkload.BUILD_STUDIO to FilamentEngineArenaBudget.CONSTRAINED_BUILD_STUDIO,
+        )
+
+        for (tier in DeviceTier.entries) {
+            for ((workload, expectedBudget) in expectedByWorkload) {
+                val swBudget = FilamentEngineArenaBudget.resolve(
+                    deviceTier = tier,
+                    workload = workload,
+                    isLowRamDevice = false,
+                    totalDeviceRamBytes = 12L * gib,
+                    maxHeapBytes = 1024L * mib,
+                    isSoftwareOpenGlEs = true,
+                )
+                assertEquals(
+                    "Software OpenGL ES must select compact arena budget for $tier/$workload",
+                    expectedBudget,
+                    swBudget,
+                )
+                assertFalse(swBudget.useFilamentDefaults)
+
+                val swAsync = FilamentEngineAsyncTuning.resolve(
+                    deviceTier = tier,
+                    workload = workload,
+                    isLowRamDevice = false,
+                    totalDeviceRamBytes = 12L * gib,
+                    maxHeapBytes = 1024L * mib,
+                    isSoftwareOpenGlEs = true,
+                )
+                assertEquals(FilamentEngineAsyncTuning.SOFTWARE_GLES, swAsync)
+                assertEquals(FilamentAsynchronousMode.NONE, swAsync.asynchronousMode)
+                assertEquals(FilamentEngineAsyncTuning.BUDGET_CONSTRAINED_OR_PLANET_NS, swAsync.asynchronousFrameBudgetNanos)
+                assertEquals(FilamentEngineAsyncTuning.JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD, swAsync.jobSystemThreadCount)
+            }
+        }
+
+        // Hardware path (isSoftwareOpenGlEs = false) stays unaffected for high-RAM STANDARD/HIGH_END.
+        val hwWorldBudget = FilamentEngineArenaBudget.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            workload = FilamentEngineWorkload.WORLD,
+            isLowRamDevice = false,
+            totalDeviceRamBytes = 12L * gib,
+            maxHeapBytes = 1024L * mib,
+            isSoftwareOpenGlEs = false,
+        )
+        val hwWorldAsync = FilamentEngineAsyncTuning.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            workload = FilamentEngineWorkload.WORLD,
+            isLowRamDevice = false,
+            totalDeviceRamBytes = 12L * gib,
+            maxHeapBytes = 1024L * mib,
+            isSoftwareOpenGlEs = false,
+        )
+        assertEquals(FilamentEngineArenaBudget.DEFAULT, hwWorldBudget)
+        assertEquals(FilamentEngineAsyncTuning.HIGH_END_WORLD, hwWorldAsync)
+    }
 }

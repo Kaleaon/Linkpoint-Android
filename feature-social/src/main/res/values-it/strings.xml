@@ -864,7 +864,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
     <string name="venue_profile_delete_cd">Elimina profilo luogo</string>
-    <string name="venue_profile_device_caps_note">I limiti attivi di dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
+    <string name="venue_profile_device_caps_note">I limiti attivi di fascia hardware, dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
     <string name="venue_profile_graphics_custom">Personalizzato</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m disegno</string>
     <string name="venue_profile_media_voice_value">%1$s · Voce: %2$s</string>

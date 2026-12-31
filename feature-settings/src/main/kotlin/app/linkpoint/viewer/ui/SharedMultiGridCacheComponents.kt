@@ -91,7 +91,7 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                 Text(stringResource(FeatureSettingsR.string.settings_cache_settings_clear_current_grid))
             }
         },
@@ -105,7 +105,7 @@ fun SharedCachePurgeActionRow(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                 Text(stringResource(FeatureSettingsR.string.settings_cache_settings_clear_all_grids))
             }
         },
@@ -185,7 +185,10 @@ fun SharedCachedGridRow(
             }
             if (entry.preservedBytes > 0L) {
                 Text(
-                    text = stringResource(FeatureSettingsR.string.settings_cache_cached_grids_preserved_label, AssetCacheManager.formatBytes(entry.preservedBytes)),
+                    text = stringResource(
+                        FeatureSettingsR.string.settings_cache_cached_grids_preserved_label,
+                        AssetCacheManager.formatBytes(entry.preservedBytes),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag(preservedTestTag),
@@ -256,6 +259,7 @@ private fun SharedSessionAwareCacheClearDialog(
         ),
         softKeyRight = SoftKeyAction(
             label = dismissLabel,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
     ) {

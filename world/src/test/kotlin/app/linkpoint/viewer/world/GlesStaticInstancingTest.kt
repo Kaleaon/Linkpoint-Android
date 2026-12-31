@@ -404,6 +404,7 @@ class GlesStaticInstancingTest {
     fun shaderCatalogProvidesAllFourInstancedEs3VariantsWithCanonicalAttributesAndUbo() {
         val expectedInstancedIds = setOf(
             GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.PRIM_LIT_EXT,
             GlesShaderProgramId.PRIM_UNLIT,
             GlesShaderProgramId.SHADOW_DEPTH,
             GlesShaderProgramId.SHADOW_DEPTH_MASKED,
@@ -558,8 +559,18 @@ class GlesStaticInstancingTest {
         assertNotNull(shadowFrame3.maskedDepthInstanced)
         assertTrue(shadowFrame3.depthInstanced!!.usesInstanceUbo)
         assertTrue(shadowFrame3.maskedDepthInstanced!!.usesInstanceUbo)
-        assertEquals(GlesShaderCatalog.INSTANCED_PROGRAM_IDS, es3Compiled)
+        assertEquals(
+            GlesShaderCatalog.INSTANCED_PROGRAM_IDS.filter { it != GlesShaderProgramId.PRIM_LIT_EXT },
+            es3Compiled,
+        )
         assertFalse(es3Lib.hasPendingInstancedPrograms)
+
+        // Extended PBR instanced variant compiles lazily on demand when requested.
+        es3Lib.beginFrame(maxCompilesPerFrame = 1)
+        val extInst = es3Lib.getInstanced(GlesShaderProgramId.PRIM_LIT_EXT)
+        assertNotNull(extInst)
+        assertTrue(extInst!!.usesInstanceUbo)
+        assertEquals(GlesShaderCatalog.INSTANCED_PROGRAM_IDS.toSet(), es3Compiled.toSet())
     }
 
     @Test

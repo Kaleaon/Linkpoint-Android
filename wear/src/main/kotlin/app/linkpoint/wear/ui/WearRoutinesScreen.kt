@@ -7,17 +7,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
@@ -57,7 +56,7 @@ internal fun WearRoutinesScreen(
                 Text(
                     text = stringResource(R.string.wear_routines_title),
                     color = palette.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -100,20 +99,27 @@ internal fun WearRoutinesScreen(
 
                     WearRoutineRunState.IDLE -> palette.textSecondary
                 }
-                TitleCard(
-                    onClick = {},
-                    enabled = false,
-                    colors = CardDefaults.cardColors(
-                        containerColor = palette.cardSurface,
-                        contentColor = palette.textSecondary,
-                        titleColor = palette.textPrimary,
-                        timeColor = statusColor,
-                    ),
+                val statusLiveRegion = when (norm.runState) {
+                    WearRoutineRunState.RUNNING,
+                    WearRoutineRunState.COMPLETED,
+                    WearRoutineRunState.CANCELLED,
+                    -> LiveRegionMode.Polite
+
+                    WearRoutineRunState.FAILED -> LiveRegionMode.Assertive
+
+                    WearRoutineRunState.IDLE -> null
+                }
+                WearInfoCard(
+                    containerColor = palette.cardSurface,
+                    contentColor = palette.textSecondary,
+                    titleColor = palette.textPrimary,
+                    timeColor = statusColor,
                     transformation = SurfaceTransformation(transformationSpec),
+                    liveRegionMode = statusLiveRegion,
                     title = {
                         Text(
                             text = norm.activeRoutineName ?: stringResource(R.string.wear_routines_title),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -121,7 +127,8 @@ internal fun WearRoutinesScreen(
                         Text(
                             text = statusHeader,
                             color = statusColor,
-                            maxLines = 1,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
@@ -153,7 +160,7 @@ internal fun WearRoutinesScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_stop_routine),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -186,7 +193,7 @@ internal fun WearRoutinesScreen(
                     label = {
                         Text(
                             text = routine.name,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -194,7 +201,7 @@ internal fun WearRoutinesScreen(
                         {
                             Text(
                                 text = summary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -216,7 +223,7 @@ internal fun WearRoutinesScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },

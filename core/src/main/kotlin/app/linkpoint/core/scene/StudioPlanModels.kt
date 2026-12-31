@@ -299,8 +299,25 @@ sealed interface StudioPlanRezFailureReason {
     data object UnexpectedError : StudioPlanRezFailureReason
 }
 
+/**
+ * Identity and provenance token of a [StudioBuildSyncManifest] persisted during a rez run,
+ * allowing the originating caller to resume the same session with
+ * [StudioBuildManifestProvenance.VerifiedToken] without weakening untrusted external import
+ * isolation.
+ */
+data class StudioPlanPersistedManifestRef(
+    val projectId: String,
+    val provenanceToken: String,
+) {
+    override fun toString(): String = "StudioPlanPersistedManifestRef(projectId=$projectId, provenanceToken=<redacted>)"
+}
+
 /** Terminal outcome of running [StudioPlanRezCoordinator.rezOrReconcileProject] or [StudioPlanRezCoordinator.rezPlan]. */
 sealed interface StudioPlanRezOutcome {
+    /** Persisted manifest identity and provenance token when a manifest snapshot exists on disk. */
+    val persistedManifest: StudioPlanPersistedManifestRef?
+        get() = null
+
     data class Completed(
         val rezzedCount: Int,
         val linked: Boolean,
@@ -316,6 +333,8 @@ sealed interface StudioPlanRezOutcome {
         val skippedLinksetCount: Int = 0,
         val failedMaterialPrimCount: Int = 0,
         val failedMediaPrimCount: Int = 0,
+        val skippedFlagFinalizationCount: Int = 0,
+        override val persistedManifest: StudioPlanPersistedManifestRef? = null,
     ) : StudioPlanRezOutcome {
         val hasLinksetWarnings: Boolean
             get() = unconfirmedDelinkCount > 0 || unconfirmedLinksetCount > 0 || skippedLinksetCount > 0
@@ -323,8 +342,11 @@ sealed interface StudioPlanRezOutcome {
         val hasMaterialOrMediaWarnings: Boolean
             get() = failedMaterialPrimCount > 0 || failedMediaPrimCount > 0
 
+        val hasFlagFinalizationWarnings: Boolean
+            get() = skippedFlagFinalizationCount > 0
+
         val hasWarnings: Boolean
-            get() = hasLinksetWarnings || hasMaterialOrMediaWarnings
+            get() = hasLinksetWarnings || hasMaterialOrMediaWarnings || hasFlagFinalizationWarnings
     }
 
     data class ConflictDetected(
@@ -337,6 +359,7 @@ sealed interface StudioPlanRezOutcome {
     data class Cancelled(
         val rezzedCount: Int,
         val localIds: List<Long>,
+        override val persistedManifest: StudioPlanPersistedManifestRef? = null,
     ) : StudioPlanRezOutcome
 
     data class Interrupted(
@@ -344,6 +367,7 @@ sealed interface StudioPlanRezOutcome {
         val localIds: List<Long>,
         val interruptionReason: StudioPlanRezInterruptionReason,
         val cause: Throwable? = null,
+        override val persistedManifest: StudioPlanPersistedManifestRef? = null,
     ) : StudioPlanRezOutcome
 
     data class Blocked(
@@ -355,5 +379,6 @@ sealed interface StudioPlanRezOutcome {
         val localIds: List<Long>,
         val failureReason: StudioPlanRezFailureReason,
         val cause: Throwable? = null,
+        override val persistedManifest: StudioPlanPersistedManifestRef? = null,
     ) : StudioPlanRezOutcome
 }

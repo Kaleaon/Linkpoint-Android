@@ -36,6 +36,7 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
@@ -378,6 +379,7 @@ class AdaptiveSheetHeightAndFlexListsRobolectricTest {
                     recentShortcodes = emptyList(),
                     onSelectEmoji = {},
                     onDismiss = {},
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                 )
             }
         }
@@ -480,13 +482,18 @@ class AdaptiveSheetHeightAndFlexListsRobolectricTest {
             .onNodeWithTag("adaptive_trailing_side_sheet")
             .assertIsDisplayed()
             .getBoundsInRoot()
+        val sideHeaderBounds = composeRule
+            .onNodeWithTag("tool_panel_chrome_header")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
         val sideBodyBounds = composeRule
             .onNodeWithTag("appearance_sheet_body")
             .assertIsDisplayed()
             .getBoundsInRoot()
+        val sideExpectedBodyHeight = sideSheetBounds.height - sideHeaderBounds.height
         assertTrue(
-            "Expected AppearancePicker body (${sideBodyBounds.height}) to fill TRAILING_SIDE_SHEET (${sideSheetBounds.height})",
-            sideBodyBounds.height >= sideSheetBounds.height - 64.dp,
+            "Expected AppearancePicker body (${sideBodyBounds.height}) to fill TRAILING_SIDE_SHEET below header ($sideExpectedBodyHeight, total=${sideSheetBounds.height})",
+            sideBodyBounds.height >= sideExpectedBodyHeight - 48.dp,
         )
     }
 
@@ -506,13 +513,18 @@ class AdaptiveSheetHeightAndFlexListsRobolectricTest {
             .onNodeWithTag("adaptive_centered_modal")
             .assertIsDisplayed()
             .getBoundsInRoot()
+        val modalHeaderBounds = composeRule
+            .onNodeWithTag("tool_panel_chrome_header")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
         val modalBodyBounds = composeRule
             .onNodeWithTag("appearance_sheet_body")
             .assertIsDisplayed()
             .getBoundsInRoot()
+        val modalExpectedBodyHeight = modalBounds.height - modalHeaderBounds.height
         assertTrue(
-            "Expected AppearancePicker body (${modalBodyBounds.height}) to fill CENTERED_MODAL (${modalBounds.height})",
-            modalBodyBounds.height >= modalBounds.height - 48.dp,
+            "Expected AppearancePicker body (${modalBodyBounds.height}) to fill CENTERED_MODAL below header ($modalExpectedBodyHeight, total=${modalBounds.height})",
+            modalBodyBounds.height >= modalExpectedBodyHeight - 48.dp,
         )
     }
 

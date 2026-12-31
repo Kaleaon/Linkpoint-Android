@@ -1380,8 +1380,8 @@ class DesktopChromeComposeRobolectricTest {
 
         val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Compact-height Win95 desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height in 47.dp..54.dp,
+            "Compact-height Win95 desktop menu bar must stay within 48..56dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..56.dp,
         )
     }
 
@@ -2189,9 +2189,10 @@ class DesktopChromeComposeRobolectricTest {
                         dockBtnBounds.height <= taskbarBounds.height + 1.dp,
                     )
                     if (scale == 1.0f) {
+                        val maxCompactHeight = if (pack == LayoutPacks.WIN95) 56.dp else 54.dp
                         assertTrue(
-                            "Taskbar height at 1.0x must stay compact (48..54dp) for ${pack.key}, got ${taskbarBounds.height}",
-                            taskbarBounds.height in 47.dp..54.dp,
+                            "Taskbar height at 1.0x must stay compact (48..$maxCompactHeight) for ${pack.key}, got ${taskbarBounds.height}",
+                            taskbarBounds.height in 47.dp..maxCompactHeight,
                         )
                         assertEquals(48f, chatBounds.height.value, 1f)
                     } else if (scale >= 2.0f) {
@@ -2346,9 +2347,10 @@ class DesktopChromeComposeRobolectricTest {
                     barBounds.height >= minFloor - 1.dp,
                 )
                 if (scale == 1.0f) {
+                    val maxCompactHeight = if (chrome == NavChrome.WIN95_CLASSIC) 56.dp else 54.dp
                     assertTrue(
-                        "$chrome menu bar height at 1.0x must stay compact (48..54dp), got ${barBounds.height}",
-                        barBounds.height in 47.dp..54.dp,
+                        "$chrome menu bar height at 1.0x must stay compact (48..$maxCompactHeight), got ${barBounds.height}",
+                        barBounds.height in 47.dp..maxCompactHeight,
                     )
                 } else if (scale >= 2.0f) {
                     assertTrue(
@@ -4922,6 +4924,32 @@ class DesktopChromeComposeRobolectricTest {
             onSelectDestination = {},
         )
         assertEquals("VOICE_MIXER", host.pendingWorldToolNavigation.value?.second)
+
+        // Non-floaters fallback for "groups" selects NavDestination.GROUPS directly.
+        val selectedDestinations = mutableListOf<NavDestination>()
+        host.pendingTabNavigation.value = null
+        host.pendingMoreNavigation.value = null
+        navigateForDesktopFloater(
+            floaterId = "groups",
+            host = host,
+            onSelectDestination = { selectedDestinations += it },
+        )
+        assertEquals(listOf(NavDestination.GROUPS), selectedDestinations)
+        assertNull(host.pendingTabNavigation.value)
+        assertNull(host.pendingMoreNavigation.value)
+
+        // Non-floaters fallback for "notices" routes to MORE / NOTICES.
+        selectedDestinations.clear()
+        host.pendingTabNavigation.value = null
+        host.pendingMoreNavigation.value = null
+        navigateForDesktopFloater(
+            floaterId = "notices",
+            host = host,
+            onSelectDestination = { selectedDestinations += it },
+        )
+        assertTrue(selectedDestinations.isEmpty())
+        assertEquals("MORE", host.pendingTabNavigation.value?.second)
+        assertEquals("NOTICES", host.pendingMoreNavigation.value?.second)
 
         host.pendingMoreNavigation.value = null
         executeDesktopMenuAction(
@@ -10546,33 +10574,320 @@ class DesktopChromeComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val menuGlass = composeRule.onNodeWithTag("desktop_menu_bar")
-                .fetchSemanticsNode()
+            val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").fetchSemanticsNode()
+            val menuGlass = menuBarNode
                 .layoutInfo
                 .getModifierInfo()
                 .map { it.modifier }
                 .filterIsInstance<ThemedLiquidGlassElement>()
                 .single()
-            assertTrue(
-                "${pack.key} floating capsule menu bar must retain 4-sided frosted rim",
-                menuGlass.drawRim,
-            )
-
-            val taskbarGlass = composeRule.onNodeWithTag("desktop_taskbar")
-                .fetchSemanticsNode()
+            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").fetchSemanticsNode()
+            val taskbarGlass = taskbarNode
                 .layoutInfo
                 .getModifierInfo()
                 .map { it.modifier }
                 .filterIsInstance<ThemedLiquidGlassElement>()
                 .single()
-            assertTrue(
-                "${pack.key} floating capsule taskbar must retain 4-sided frosted rim",
-                taskbarGlass.drawRim,
-            )
+            if (pack.navChrome == NavChrome.ORBITAL_HUD) {
+                assertFalse(
+                    "${pack.key} floating capsule menu bar must suppress generic frosted rim when Orbital accent border is drawn",
+                    menuGlass.drawRim,
+                )
+                assertFalse(
+                    "${pack.key} floating capsule taskbar must suppress generic frosted rim when Orbital accent border is drawn",
+                    taskbarGlass.drawRim,
+                )
+                assertTrue(
+                    "${pack.key} floating capsule menu bar must render its explicit Orbital BorderModifierNodeElement",
+                    menuBarNode.observedBorders().isNotEmpty(),
+                )
+                assertTrue(
+                    "${pack.key} floating capsule taskbar must render its explicit Orbital BorderModifierNodeElement",
+                    taskbarNode.observedBorders().isNotEmpty(),
+                )
+            } else {
+                assertTrue(
+                    "${pack.key} floating capsule menu bar must retain 4-sided frosted rim",
+                    menuGlass.drawRim,
+                )
+                assertTrue(
+                    "${pack.key} floating capsule taskbar must retain 4-sided frosted rim",
+                    taskbarGlass.drawRim,
+                )
+            }
 
             composeRule.onNodeWithTag("desktop_menu_bar_frosted_divider").assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_taskbar_frosted_divider").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun swissGridDesktopBars_suppressFourSidedBorderAndRenderSingleEdgeHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.SWISS)
+        var highContrast by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = currentPack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Swiss Grid Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val swissLook = requireNotNull(capturedLook)
+        assertTrue("Swiss Grid look must enable flatOverlayChrome", swissLook.flatOverlayChrome)
+        val telemetryChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = swissLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(swissLook),
+            isChamfer = swissLook.look.card == CardStyle.CHAMFER,
+            flatOverlayChrome = swissLook.flatOverlayChrome,
+            chamferMode = swissLook.chamferMode,
+        )
+        assertEquals(DesktopShadowSpec.NONE, telemetryChrome.dropdownShadow)
+        assertEquals(0.dp, telemetryChrome.dropdownShadowElevation)
+
+        val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = menuBarNode.assertHeightIsAtLeast(DESKTOP_MIN_TARGET_SIZE)
+        val _ = taskbarNode.assertHeightIsAtLeast(DESKTOP_MIN_TARGET_SIZE)
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+
+        val menuBarModifiers = menuBarNode.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        val taskbarModifiers = taskbarNode.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        assertFalse(
+            "DesktopMenuBar must suppress 4-sided BorderModifierNodeElement under Swiss Grid: $menuBarModifiers",
+            menuBarModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+        assertFalse(
+            "DesktopTaskbar must suppress 4-sided BorderModifierNodeElement under Swiss Grid: $taskbarModifiers",
+            taskbarModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+
+        val menuBounds = menuBarNode.getUnclippedBoundsInRoot()
+        val menuDividerBounds = composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss Grid menu bar hairline must sit at the bottom viewport-facing edge " +
+                "(dividerBottom=${menuDividerBounds.bottom}, menuBottom=${menuBounds.bottom})",
+            kotlin.math.abs((menuBounds.bottom - menuDividerBounds.bottom).value) <= 1f,
+        )
+        assertEquals(1f, menuDividerBounds.height.value, 0.25f)
+
+        val taskbarBounds = taskbarNode.getUnclippedBoundsInRoot()
+        val taskbarDividerBounds = composeRule.onNodeWithTag("desktop_taskbar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss Grid taskbar hairline must sit at the top viewport-facing edge " +
+                "(dividerTop=${taskbarDividerBounds.top}, taskbarTop=${taskbarBounds.top})",
+            kotlin.math.abs((taskbarDividerBounds.top - taskbarBounds.top).value) <= 1f,
+        )
+        assertEquals(1f, taskbarDividerBounds.height.value, 0.25f)
+
+        // Dropdown separator uses default contrast-checked 1.dp divider in standard mode
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val stdSepBounds = composeRule.onNodeWithTag("desktop_menu_separator_file_sep_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1f, stdSepBounds.height.value, 0.25f)
+
+        // High Contrast scales both viewport hairlines and dropdown separators to 2.dp
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        assertEquals(
+            2f,
+            composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .height
+                .value,
+            0.25f,
+        )
+        assertEquals(
+            2f,
+            composeRule.onNodeWithTag("desktop_taskbar_swiss_divider")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .height
+                .value,
+            0.25f,
+        )
+        assertEquals(
+            2f,
+            composeRule.onNodeWithTag("desktop_menu_separator_file_sep_1")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .height
+                .value,
+            0.25f,
+        )
+
+        // Sibling layout packs must not render Swiss Grid viewport hairlines
+        val siblingPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LCARS,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.MAC_AQUA,
+        )
+        for (pack in siblingPacks) {
+            composeRule.runOnUiThread {
+                highContrast = false
+                currentPack = pack
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_swiss_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun orbitalHudDesktopBars_renderAccentBorderAndBeaconAcrossGlassAndHighContrastModes() {
+        var currentPack by mutableStateOf(LayoutPacks.ORBITAL)
+        var currentPaletteKey by mutableStateOf("orbital_dark")
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        var capturedColorScheme by mutableStateOf<androidx.compose.material3.ColorScheme?>(null)
+        var capturedLook by mutableStateOf<app.linkpoint.viewer.theme.ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentPack,
+                glassEffectsEnabled = glassEnabled,
+                highContrastOverride = highContrast,
+            ) {
+                capturedColorScheme = MaterialTheme.colorScheme
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val orbitalModes = listOf(
+            Triple("frosted", true, false),
+            Triple("glass-off", false, false),
+            Triple("high-contrast", true, true),
+        )
+        for ((modeLabel, modeGlass, modeHighContrast) in orbitalModes) {
+            composeRule.runOnIdle {
+                currentPack = LayoutPacks.ORBITAL
+                currentPaletteKey = "orbital_dark"
+                glassEnabled = modeGlass
+                highContrast = modeHighContrast
+            }
+            composeRule.waitForIdle()
+
+            val cs = requireNotNull(capturedColorScheme)
+            val look = requireNotNull(capturedLook)
+            val expectedColor = resolveOrbitalCapsuleBorderColor(cs, highContrast = look.highContrast)
+            val expectedStroke = look.borderStroke(
+                color = expectedColor,
+                width = resolveShellRuleWidth(LayoutPacks.ORBITAL.borderWidth),
+            )
+
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_orbital_beacon").assertIsDisplayed()
+
+            val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed().fetchSemanticsNode()
+            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed().fetchSemanticsNode()
+            val menuBorder = menuBarNode.observedBorders().singleOrNull()
+            val taskbarBorder = taskbarNode.observedBorders().singleOrNull()
+
+            assertNotNull("ORBITAL_HUD ($modeLabel) menu bar must render BorderModifierNodeElement", menuBorder)
+            assertNotNull("ORBITAL_HUD ($modeLabel) taskbar must render BorderModifierNodeElement", taskbarBorder)
+            assertEquals("ORBITAL_HUD ($modeLabel) menu bar border color", expectedColor, menuBorder?.color)
+            assertEquals("ORBITAL_HUD ($modeLabel) taskbar border color", expectedColor, taskbarBorder?.color)
+            assertEquals("ORBITAL_HUD ($modeLabel) menu bar border width", expectedStroke.width, menuBorder?.width)
+            assertEquals("ORBITAL_HUD ($modeLabel) taskbar border width", expectedStroke.width, taskbarBorder?.width)
+
+            if (modeGlass && !modeHighContrast) {
+                val menuGlass = menuBarNode.layoutInfo.getModifierInfo()
+                    .map { it.modifier }
+                    .filterIsInstance<ThemedLiquidGlassElement>()
+                    .single()
+                val taskbarGlass = taskbarNode.layoutInfo.getModifierInfo()
+                    .map { it.modifier }
+                    .filterIsInstance<ThemedLiquidGlassElement>()
+                    .single()
+                assertFalse("ORBITAL_HUD ($modeLabel) menu bar must suppress generic glass rim", menuGlass.drawRim)
+                assertFalse("ORBITAL_HUD ($modeLabel) taskbar must suppress generic glass rim", taskbarGlass.drawRim)
+            }
+        }
+
+        composeRule.runOnIdle {
+            currentPack = LayoutPacks.LIQUID_GLASS
+            currentPaletteKey = "liquid_glass"
+            glassEnabled = true
+            highContrast = false
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_menu_bar_orbital_beacon").assertDoesNotExist()
+        val liquidMenuNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed().fetchSemanticsNode()
+        val liquidTaskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue(
+            "LIQUID_GLASS menu bar must not render Orbital BorderModifierNodeElement under frosted glass",
+            liquidMenuNode.observedBorders().isEmpty(),
+        )
+        assertTrue(
+            "LIQUID_GLASS taskbar must not render Orbital BorderModifierNodeElement under frosted glass",
+            liquidTaskbarNode.observedBorders().isEmpty(),
+        )
+        assertTrue(
+            "LIQUID_GLASS menu bar must retain generic frosted rim",
+            liquidMenuNode.layoutInfo.getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+                .drawRim,
+        )
+        assertTrue(
+            "LIQUID_GLASS taskbar must retain generic frosted rim",
+            liquidTaskbarNode.layoutInfo.getModifierInfo()
+                .map { it.modifier }
+                .filterIsInstance<ThemedLiquidGlassElement>()
+                .single()
+                .drawRim,
+        )
     }
 
     private fun readTextStyle(

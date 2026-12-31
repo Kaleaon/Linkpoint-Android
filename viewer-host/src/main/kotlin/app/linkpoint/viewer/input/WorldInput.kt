@@ -85,7 +85,7 @@ enum class GamepadPreset(
     ),
     SL_CAMERA_ORBIT(
         label = "SL Camera & Flycam",
-        summary = "Left stick Move & Turn, D-Pad Camera Orbit, LT/RT Zoom, LB Sit/Stand, RB Mouselook, R3 Reset Camera",
+        summary = "Left stick Move & Turn / Flycam dolly & truck, Right stick look, D-Pad Orbit, LT/RT Zoom, LB Sit/Stand, RB Mouselook, L3 Toggle Flycam, R3 Reset Camera",
         bindings = mapOf(
             WorldAction.JUMP_FLY_UP to KeyEvent.KEYCODE_BUTTON_A,
             WorldAction.CROUCH_FLY_DOWN to KeyEvent.KEYCODE_BUTTON_B,
@@ -95,7 +95,7 @@ enum class GamepadPreset(
             WorldAction.TOGGLE_MOUSELOOK to KeyEvent.KEYCODE_BUTTON_R1,
             WorldAction.ZOOM_OUT to KeyEvent.KEYCODE_BUTTON_L2,
             WorldAction.ZOOM_IN to KeyEvent.KEYCODE_BUTTON_R2,
-            WorldAction.TOGGLE_RUN to KeyEvent.KEYCODE_BUTTON_THUMBL,
+            WorldAction.TOGGLE_FLYCAM to KeyEvent.KEYCODE_BUTTON_THUMBL,
             WorldAction.RESET_CAMERA to KeyEvent.KEYCODE_BUTTON_THUMBR,
             WorldAction.ORBIT_UP to KeyEvent.KEYCODE_DPAD_UP,
             WorldAction.ORBIT_DOWN to KeyEvent.KEYCODE_DPAD_DOWN,
@@ -280,13 +280,16 @@ class WorldInputController(
     private val expiryScope: CoroutineScope? = null,
     private val connectedGamepadsProvider: () -> List<String> = ::querySystemConnectedGamepads,
     private val connectedGamepadIdsProvider: () -> List<Int> = ::querySystemConnectedGamepadIds,
-) {
+) : TextInputFocusController {
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
         private const val FALLBACK_GAMEPAD_DEVICE_KEY: Int = 0
 
         /** Camera zoom distance change in meters per vertical mouse scroll tick (`AXIS_VSCROLL = 1.0`). */
         const val MOUSE_SCROLL_ZOOM_METERS_PER_TICK: Float = 0.8f
+
+        /** Maximum interval between consecutive non-repeat forward presses to engage tap-tap-hold sprint. */
+        const val TAP_TAP_HOLD_RUN_WINDOW_MS: Long = 400L
 
         private fun querySystemConnectedGamepads(): List<String> {
             val names = ArrayList<String>()
@@ -369,7 +372,7 @@ class WorldInputController(
     private val _textInputFocusedState = MutableStateFlow(false)
 
     /** Observable state mirror of [textInputFocused] for Compose effects such as pointer-capture gating. */
-    val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
+    override val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
 
     private val _overlayOpenState = MutableStateFlow(false)
 
@@ -411,13 +414,13 @@ class WorldInputController(
     class TextInputFocusLease internal constructor(
         private val controller: WorldInputController,
         private val token: Any,
-    ) : AutoCloseable {
+    ) : app.linkpoint.viewer.input.TextInputFocusLease {
         private val released = AtomicBoolean(false)
 
         val isActive: Boolean
             get() = !released.get()
 
-        fun release() {
+        override fun release() {
             if (released.compareAndSet(false, true)) {
                 controller.releaseTextInputFocus(token)
             }
@@ -433,11 +436,11 @@ class WorldInputController(
 
     /** True while any TextField / IME editor holds an active focus lease; prevents WASD from moving while typing. */
     @Volatile private var _textInputFocused: Boolean = false
-    val textInputFocused: Boolean
+    override val textInputFocused: Boolean
         get() = _textInputFocused
 
     /** Number of currently active text-input focus leases held on this controller. */
-    val activeTextInputFocusCount: Int
+    override val activeTextInputFocusCount: Int
         get() = synchronized(textInputFocusLock) { activeTextInputFocusTokens.size }
 
     /**
@@ -445,7 +448,7 @@ class WorldInputController(
      * [textInputFocused] and [textInputFocusedState] remain `true`. Transitioning from 0 to 1
      * active leases clears any held 3D movement inputs via [clearHeld].
      */
-    fun acquireTextInputFocus(): TextInputFocusLease {
+    override fun acquireTextInputFocus(): TextInputFocusLease {
         val token = Any()
         var transitionedToFocused = false
         synchronized(textInputFocusLock) {
@@ -542,6 +545,8 @@ class WorldInputController(
     private val digitalPadButtonsSeen = HashMap<Int, MutableSet<Int>>()
     private val gamepadStates = HashMap<Int, PerDeviceGamepadState>()
     private val analogTriggerCapabilities = HashMap<Int, AnalogTriggerCapability>()
+    private var lastForwardTapDownMs: Long? = null
+    private var forwardTapSprintLatched: Boolean = false
 
     private val hardwareActiveLock = Any()
     private val expiryJobLock = Any()
@@ -1401,6 +1406,23 @@ class WorldInputController(
                     }
                     val newlyPressed = addHeldSource(matchedAction, heldSource)
                     if (newlyPressed && repeatCount == 0) {
+                        if (matchedAction == WorldAction.MOVE_FORWARD) {
+                            if (cfg.tapTapHoldRun) {
+                                val prevTapMs = lastForwardTapDownMs
+                                if (prevTapMs != null && (nowMs - prevTapMs) in 0L..TAP_TAP_HOLD_RUN_WINDOW_MS) {
+                                    forwardTapSprintLatched = true
+                                    lastForwardTapDownMs = null
+                                } else {
+                                    forwardTapSprintLatched = false
+                                    lastForwardTapDownMs = nowMs
+                                }
+                            } else {
+                                forwardTapSprintLatched = false
+                                lastForwardTapDownMs = null
+                            }
+                        } else if (matchedAction == WorldAction.MOVE_BACKWARD) {
+                            lastForwardTapDownMs = null
+                        }
                         _movementPulses.tryEmit(matchedAction)
                     }
                     recomputeAxes()
@@ -1438,6 +1460,8 @@ class WorldInputController(
         activeGestureHotkeyCodes.clear()
         digitalPadButtonsSeen.clear()
         gamepadStates.clear()
+        lastForwardTapDownMs = null
+        forwardTapSprintLatched = false
         recomputeAxes()
     }
 
@@ -1648,6 +1672,11 @@ class WorldInputController(
         if (hasDigitalZoomFallback(WorldAction.ZOOM_OUT, l2Action, r2Action, suppressR2 = suppressRightTrigger)) zoomWithoutRightTrigger -= 1f
 
         val primaryFire = isActionHeld(WorldAction.PRIMARY_FIRE)
+        val forwardHeld = isActionHeld(WorldAction.MOVE_FORWARD)
+        if (!cfg.tapTapHoldRun || !forwardHeld) {
+            forwardTapSprintLatched = false
+        }
+        val transientSprint = forwardTapSprintLatched && cfg.tapTapHoldRun && forwardHeld && fwd > 0.01f
         val rightTriggerPressed = cfg.gamepadEnabled &&
             r2Action == WorldAction.ZOOM_IN &&
             (aggregated.anyR2AxisHeld || aggregated.anyDigitalR2Held || aggregated.rightTrigger >= 0.55f)
@@ -1666,6 +1695,7 @@ class WorldInputController(
                 primaryFire = primaryFire,
                 rightTriggerPressed = rightTriggerPressed,
                 hardwareActive = isHardwareActive,
+                transientSprint = transientSprint,
             )
         }
     }

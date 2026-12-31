@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.FoliageCanopyStyle
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -89,6 +90,24 @@ fun FoliageCanopyStyle.labelRes(): Int = when (this) {
     FoliageCanopyStyle.AQUATIC -> BuildStudioR.string.world_build_studio_shape_foliage_canopy_aquatic
 }
 
+@StringRes
+fun foliageTreeSpeciesLabelRes(speciesId: Int): Int {
+    val spec = FoliageMeshGenerator.treeSpecies(speciesId)
+    return ViewerResourceBridge.stringResByName(
+        name = "world_build_foliage_tree_species_${spec.speciesId}",
+        fallbackText = spec.name,
+    )
+}
+
+@StringRes
+fun foliageGrassSpeciesLabelRes(speciesId: Int): Int {
+    val spec = FoliageMeshGenerator.grassSpecies(speciesId)
+    return ViewerResourceBridge.stringResByName(
+        name = "world_build_foliage_grass_species_${spec.speciesId}",
+        fallbackText = spec.name,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioFoliageSection(
@@ -106,8 +125,8 @@ fun BuildStudioFoliageSection(
     val randomLabel = stringResource(BuildStudioR.string.world_build_foliage_species_random)
     val selectedSpeciesLabel = when {
         activeSpeciesId == null -> randomLabel
-        isGrass -> FoliageMeshGenerator.grassSpecies(activeSpeciesId).name
-        else -> FoliageMeshGenerator.treeSpecies(activeSpeciesId).name
+        isGrass -> stringResource(foliageGrassSpeciesLabelRes(activeSpeciesId))
+        else -> stringResource(foliageTreeSpeciesLabelRes(activeSpeciesId))
     }
     val treeSpeciesList = remember {
         FoliageMeshGenerator.TREE_SPECIES_CATALOG.values.sortedBy { it.speciesId }
@@ -124,12 +143,12 @@ fun BuildStudioFoliageSection(
 
             isGrassTarget -> resources.getString(
                 BuildStudioR.string.world_build_studio_status_rezzed_foliage,
-                FoliageMeshGenerator.grassSpecies(speciesId).name,
+                resources.getString(foliageGrassSpeciesLabelRes(speciesId)),
             )
 
             else -> resources.getString(
                 BuildStudioR.string.world_build_studio_status_rezzed_foliage,
-                FoliageMeshGenerator.treeSpecies(speciesId).name,
+                resources.getString(foliageTreeSpeciesLabelRes(speciesId)),
             )
         }
         onStatus(message, false)
@@ -216,7 +235,7 @@ fun BuildStudioFoliageSection(
                         if (isGrass) {
                             for (spec in grassSpeciesList) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(spec.name) },
+                                    text = { Text(stringResource(foliageGrassSpeciesLabelRes(spec.speciesId))) },
                                     onClick = {
                                         selection.selectSpecies(spec.speciesId)
                                         speciesMenuExpanded = false
@@ -229,7 +248,7 @@ fun BuildStudioFoliageSection(
                         } else {
                             for (spec in treeSpeciesList) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(spec.name) },
+                                    text = { Text(stringResource(foliageTreeSpeciesLabelRes(spec.speciesId))) },
                                     onClick = {
                                         selection.selectSpecies(spec.speciesId)
                                         speciesMenuExpanded = false

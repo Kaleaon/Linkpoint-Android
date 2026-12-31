@@ -651,7 +651,10 @@ class ForegroundAlertRouter(
         notice: GroupNotice,
     ) {
         if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId)) return
-        val classification = AlertEventClassifier.classifyGroupNotice(notice) ?: return
+        val classification = AlertEventClassifier.classifyGroupNotice(
+            notice = notice,
+            keywordMatcher = keywordMatcherProvider(),
+        ) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
         val senderId = classification.senderId
         if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return

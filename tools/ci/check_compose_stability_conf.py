@@ -58,6 +58,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     skip_fun_declaration,
     split_top_level_commas,
     strip_class_body_noise,
+    strip_kotlin_comments_preserving_strings,
     strip_top_level_default_value,
 )
 from kotlin_source_roots import parse_settings_gradle_modules  # noqa: E402
@@ -80,6 +81,7 @@ COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
     (":app", Path("app/src/main/kotlin")),
     (":wear", Path("wear/src/main/kotlin")),
     (":viewer-ui-components", Path("viewer-ui-components/src/main/kotlin")),
+    (":viewer-host-ui", Path("viewer-host-ui/src/main/kotlin")),
     (":feature-settings", Path("feature-settings/src/main/kotlin")),
     (":feature-inventory", Path("feature-inventory/src/main/kotlin")),
     (":feature-social", Path("feature-social/src/main/kotlin")),
@@ -90,6 +92,13 @@ COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
 _COMPOSE_ENABLED_RE = re.compile(
     r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
     r"|\bcompose\s*=\s*true\b"
+)
+
+# The convention plugin applies org.jetbrains.kotlin.plugin.compose itself;
+# its id is a string literal, so it must be matched on comment-stripped
+# (string-preserving) text, not on the string-masked text above.
+_COMPOSE_LIBRARY_CONVENTION_RE = re.compile(
+    r'(?<![A-Za-z0-9_])id\s*\(\s*"linkpoint\.android-compose-library"\s*\)'
 )
 
 
@@ -109,10 +118,12 @@ def discover_compose_consumer_modules(repo_root: Path) -> tuple[tuple[str, Path]
             kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
             if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
                 continue
-            build_masked = mask_kotlin_strings_and_comments(
-                build_file.read_text(encoding="utf-8")
-            )
-            if _COMPOSE_ENABLED_RE.search(build_masked):
+            build_text = build_file.read_text(encoding="utf-8")
+            build_masked = mask_kotlin_strings_and_comments(build_text)
+            build_stripped = strip_kotlin_comments_preserving_strings(build_text)
+            if _COMPOSE_ENABLED_RE.search(build_masked) or (
+                _COMPOSE_LIBRARY_CONVENTION_RE.search(build_stripped)
+            ):
                 gradle_path = ":" + module_dir_name.replace("/", ":")
                 modules.setdefault(gradle_path, kotlin_src_rel)
     return tuple(modules.items())

@@ -351,7 +351,7 @@ class NotificationPermissionAndMissedVoiceCallTest {
         assertTrue(voiceTrampoline.contains("VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL"))
         assertTrue(voiceTrampoline.contains("host.callBackMissedVoiceCall("))
 
-        val settingsPanel = loadPackage("app", "app.linkpoint.viewer.ui")
+        val settingsPanel = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue(settingsPanel.contains("Lifecycle.Event.ON_RESUME"))
         assertTrue(settingsPanel.contains("areNotificationsEnabled()"))
         assertTrue(settingsPanel.contains("settings_notifications_panel_subtitle_blocked"))

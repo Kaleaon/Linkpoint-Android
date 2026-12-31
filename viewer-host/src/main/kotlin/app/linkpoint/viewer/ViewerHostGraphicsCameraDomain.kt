@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.FlycamState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaTrustPolicy
@@ -80,6 +81,14 @@ interface ViewerHostGraphicsCameraDomain {
     val handheldGyroEnabled: StateFlow<Boolean>
     val _disableCameraConstraints: MutableStateFlow<Boolean>
     val disableCameraConstraints: StateFlow<Boolean>
+    val _flycamEnabled: MutableStateFlow<Boolean>
+    val flycamEnabled: StateFlow<Boolean>
+    val _flycamSpeedMetersPerSec: MutableStateFlow<Float>
+    val flycamSpeedMetersPerSec: StateFlow<Float>
+    val _flycamFeathering: MutableStateFlow<Float>
+    val flycamFeathering: StateFlow<Float>
+    val _flycamAutoLeveling: MutableStateFlow<Boolean>
+    val flycamAutoLeveling: StateFlow<Boolean>
     val cameraBookmarks: MutableStateFlow<List<CameraBookmark>>
     val cameraRails: MutableStateFlow<List<app.linkpoint.core.scene.CameraRail>>
     val focusCameraTarget: MutableStateFlow<CameraFocusTarget?>
@@ -162,6 +171,11 @@ interface ViewerHostGraphicsCameraDomain {
     fun setXrHeadTrackingEnabled(on: Boolean)
     fun setHandheldGyroEnabled(on: Boolean)
     fun setDisableCameraConstraints(on: Boolean)
+    fun setFlycamEnabled(on: Boolean)
+    fun syncFlycamActive(active: Boolean)
+    fun setFlycamSpeedMetersPerSec(speedMetersPerSec: Float)
+    fun setFlycamFeathering(feathering: Float)
+    fun setFlycamAutoLeveling(enabled: Boolean)
     fun setMouselookSelfVisibility(mode: MouselookSelfVisibility)
     fun setShowHudsInMouselook(enabled: Boolean)
     fun addCameraBookmark(bookmark: CameraBookmark)
@@ -406,6 +420,26 @@ internal class ViewerHostGraphicsCameraDomainImpl(
 
     /** Expand camera zoom limit to 496m and bypass simulator constraint planes while preserving RLVa limits (default off). */
     override val disableCameraConstraints: StateFlow<Boolean> = _disableCameraConstraints.asStateFlow()
+
+    override val _flycamEnabled = MutableStateFlow(false)
+
+    /** Live 6DoF Flycam active toggle synchronized with the active [app.linkpoint.core.scene.CameraRig]. */
+    override val flycamEnabled: StateFlow<Boolean> = _flycamEnabled.asStateFlow()
+
+    override val _flycamSpeedMetersPerSec = MutableStateFlow(prefs.flycamSpeedMetersPerSec)
+
+    /** Persisted Flycam linear flight speed in meters per second. */
+    override val flycamSpeedMetersPerSec: StateFlow<Float> = _flycamSpeedMetersPerSec.asStateFlow()
+
+    override val _flycamFeathering = MutableStateFlow(prefs.flycamFeathering)
+
+    /** Persisted Flycam velocity damping / feathering in `[0.0, 1.0]`. */
+    override val flycamFeathering: StateFlow<Float> = _flycamFeathering.asStateFlow()
+
+    override val _flycamAutoLeveling = MutableStateFlow(prefs.flycamAutoLeveling)
+
+    /** Persisted Flycam roll auto-leveling toggle. */
+    override val flycamAutoLeveling: StateFlow<Boolean> = _flycamAutoLeveling.asStateFlow()
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     override val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
@@ -829,6 +863,57 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         with(host) {
             prefs.disableCameraConstraints = on
             _disableCameraConstraints.value = on
+        }
+    }
+
+    override fun setFlycamEnabled(on: Boolean) {
+        with(host) {
+            _flycamEnabled.value = on
+        }
+    }
+
+    override fun syncFlycamActive(active: Boolean) {
+        with(host) {
+            if (_flycamEnabled.value != active) {
+                _flycamEnabled.value = active
+            }
+        }
+    }
+
+    override fun setFlycamSpeedMetersPerSec(speedMetersPerSec: Float) {
+        with(host) {
+            val clamped = if (speedMetersPerSec.isFinite()) {
+                speedMetersPerSec.coerceIn(
+                    FlycamState.MIN_SPEED_METERS_PER_SEC,
+                    FlycamState.MAX_SPEED_METERS_PER_SEC,
+                )
+            } else {
+                FlycamState.DEFAULT_SPEED_METERS_PER_SEC
+            }
+            prefs.flycamSpeedMetersPerSec = clamped
+            _flycamSpeedMetersPerSec.value = clamped
+        }
+    }
+
+    override fun setFlycamFeathering(feathering: Float) {
+        with(host) {
+            val clamped = if (feathering.isFinite()) {
+                feathering.coerceIn(
+                    FlycamState.MIN_FEATHERING,
+                    FlycamState.MAX_FEATHERING,
+                )
+            } else {
+                FlycamState.DEFAULT_FEATHERING
+            }
+            prefs.flycamFeathering = clamped
+            _flycamFeathering.value = clamped
+        }
+    }
+
+    override fun setFlycamAutoLeveling(enabled: Boolean) {
+        with(host) {
+            prefs.flycamAutoLeveling = enabled
+            _flycamAutoLeveling.value = enabled
         }
     }
 

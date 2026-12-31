@@ -10,6 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Pure-JVM HSL representation matching `linkpoint-design/tools/layout-validator/color-math.mjs`.
@@ -29,6 +30,16 @@ data class Hsl(
 data class XmbSilkWaveRibbonColors(
     val fillColor: Color,
     val crestColor: Color,
+)
+
+/**
+ * Resolved semantic status triad (`ok`, `warn`, `error`) produced by [ColorContrast.solveCvdStatusTriad].
+ */
+@Immutable
+data class CvdStatusTriad(
+    val ok: Color,
+    val warn: Color,
+    val error: Color,
 )
 
 /**
@@ -73,6 +84,7 @@ object ColorContrast {
     const val STATUS_OK_ERR_MIN_HUE_DEG = 15
     const val STATUS_WARN_PAIR_MIN_HUE_DEG = 12
     const val STATUS_LUMINANCE_FALLBACK_RATIO = 1.5
+    const val CVD_STATUS_MIN_SIM_RGB_DISTANCE = 0.20
     const val AERO_GLOSS_DARK_PEAK: Float = 0.14f
     const val AERO_GLOSS_MID_PEAK: Float = 0.02f
     const val AERO_GLOSS_LIGHT_PEAK: Float = 0.22f
@@ -470,6 +482,376 @@ object ColorContrast {
         }
         val diff = abs(hueA - hueB).let { if (it > 180.0) 360.0 - it else it }
         return diff >= minHueDeg.toDouble()
+    }
+
+    /**
+     * Euclidean RGB distance in `[0.0, sqrt(3)]` between [a] and [b] after projecting both
+     * through [ColorVisionPalette.simulateCvd] for [mode].
+     */
+    fun simulatedRgbDistance(
+        a: Color,
+        b: Color,
+        mode: ColorVisionMode,
+    ): Double {
+        val simA = ColorVisionPalette.simulateCvd(a.copy(alpha = 1f), mode)
+        val simB = ColorVisionPalette.simulateCvd(b.copy(alpha = 1f), mode)
+        return srgbDistance(simA, simB)
+    }
+
+    private fun srgbDistance(a: Color, b: Color): Double {
+        val dr = (a.red - b.red).toDouble()
+        val dg = (a.green - b.green).toDouble()
+        val db = (a.blue - b.blue).toDouble()
+        return sqrt(dr * dr + dg * dg + db * db)
+    }
+
+    private fun isPureNeutral(color: Color): Boolean {
+        val isWhite = color.red >= 0.996f && color.green >= 0.996f && color.blue >= 0.996f
+        val isBlack = color.red <= 0.004f && color.green <= 0.004f && color.blue <= 0.004f
+        return isWhite || isBlack
+    }
+
+    /**
+     * Verifies that [a] and [b] remain visually distinct under simulated [mode]:
+     * - Distinct non-equal RGB colors
+     * - Simulated sRGB Euclidean distance >= [minSimRgbDist]
+     * - Simulated exact hue distance >= [minHueDeg] or simulated luminance contrast >= [minLumRatio]
+     */
+    fun isCvdStatusPairDistinct(
+        a: Color,
+        b: Color,
+        mode: ColorVisionMode,
+        minHueDeg: Int = STATUS_WARN_PAIR_MIN_HUE_DEG,
+        minLumRatio: Double = STATUS_LUMINANCE_FALLBACK_RATIO,
+        minSimRgbDist: Double = CVD_STATUS_MIN_SIM_RGB_DISTANCE,
+    ): Boolean {
+        val opaqueA = a.copy(alpha = 1f)
+        val opaqueB = b.copy(alpha = 1f)
+        if (opaqueA == opaqueB) return false
+        val simA = ColorVisionPalette.simulateCvd(opaqueA, mode)
+        val simB = ColorVisionPalette.simulateCvd(opaqueB, mode)
+        return srgbDistance(simA, simB) >= minSimRgbDist &&
+            isDistinctByExactHueOrLuminance(simA, simB, minHueDeg, minLumRatio)
+    }
+
+    /**
+     * Chroma-preserving HSL lightness clamp for active CVD modes: searches lightness at preserved
+     * or boosted saturation before reducing saturation, and never collapses to pure `#FFFFFF` or
+     * `#000000`. Returns `null` if no non-neutral candidate at [fg]'s hue meets [minRatio] against
+     * every background in [backgrounds].
+     */
+    private fun clampCvdColor(
+        fg: Color,
+        backgrounds: List<Color>,
+        minRatio: Double,
+    ): Color? {
+        val opaqueFg = fg.copy(alpha = 1f)
+        if (backgrounds.isEmpty()) return opaqueFg
+        if (!isPureNeutral(opaqueFg) && backgrounds.all { contrastRatio(opaqueFg, it) >= minRatio }) {
+            return opaqueFg
+        }
+        val hsl = toHsl(opaqueFg)
+        val avgLum = backgrounds.sumOf { relativeLuminance(it) } / backgrounds.size.toDouble()
+        val preferLight = avgLum < 0.35
+        val saturations = doubleArrayOf(1.0, max(hsl.s, 0.85), hsl.s, max(0.45, hsl.s * 0.7))
+        for (sat in saturations) {
+            var best: Color? = null
+            if (preferLight) {
+                val hiColor = fromHsl(hsl.h.toDouble(), sat, 0.97)
+                if (!isPureNeutral(hiColor) && backgrounds.all { contrastRatio(hiColor, it) >= minRatio }) {
+                    var lo = hsl.l.coerceIn(0.02, 0.97)
+                    var hi = 0.97
+                    best = hiColor
+                    repeat(14) {
+                        val mid = (lo + hi) * 0.5
+                        val candidate = fromHsl(hsl.h.toDouble(), sat, mid)
+                        if (!isPureNeutral(candidate) && backgrounds.all { contrastRatio(candidate, it) >= minRatio }) {
+                            best = candidate
+                            hi = mid
+                        } else {
+                            lo = mid
+                        }
+                    }
+                }
+            } else {
+                val loColor = fromHsl(hsl.h.toDouble(), sat, 0.02)
+                if (!isPureNeutral(loColor) && backgrounds.all { contrastRatio(loColor, it) >= minRatio }) {
+                    var lo = 0.02
+                    var hi = hsl.l.coerceIn(0.02, 0.97)
+                    best = loColor
+                    repeat(14) {
+                        val mid = (lo + hi) * 0.5
+                        val candidate = fromHsl(hsl.h.toDouble(), sat, mid)
+                        if (!isPureNeutral(candidate) && backgrounds.all { contrastRatio(candidate, it) >= minRatio }) {
+                            best = candidate
+                            lo = mid
+                        } else {
+                            hi = mid
+                        }
+                    }
+                }
+            }
+            if (best != null) return best
+        }
+        return null
+    }
+
+    private fun buildCvdRoleCandidates(
+        anchor: Color,
+        roleHues: IntArray,
+        backgrounds: List<Color>,
+        primaryBackgrounds: List<Color>,
+        floor: Double,
+        primaryFloor: Double,
+        mode: ColorVisionMode,
+        includeTintedBridge: Boolean,
+    ): List<Pair<Color, Color>> {
+        val rawCandidates = ArrayList<Pair<Color, Color>>(32)
+        val seen = HashSet<Color>()
+        fun addCandidate(candidate: Color?) {
+            if (candidate == null || isPureNeutral(candidate) || !seen.add(candidate)) return
+            if (
+                backgrounds.all { contrastRatio(candidate, it) >= floor } &&
+                primaryBackgrounds.all { contrastRatio(candidate, it) >= primaryFloor }
+            ) {
+                rawCandidates.add(candidate to ColorVisionPalette.simulateCvd(candidate, mode))
+            }
+        }
+
+        addCandidate(clampCvdColor(anchor, backgrounds, floor))
+        val avgLum = backgrounds.sumOf { relativeLuminance(it) } / backgrounds.size.toDouble()
+        val preferLight = avgLum < 0.35
+        val lightnessLevels = if (preferLight) {
+            doubleArrayOf(0.52, 0.64, 0.76, 0.85, 0.91, 0.95)
+        } else {
+            doubleArrayOf(0.32, 0.24, 0.16, 0.10, 0.05)
+        }
+        val seedL = if (preferLight) 0.50 else 0.28
+        for (h in roleHues) {
+            addCandidate(clampCvdColor(fromHsl(h.toDouble(), 1.0, seedL), backgrounds, floor))
+            for (l in lightnessLevels) {
+                addCandidate(fromHsl(h.toDouble(), 1.0, l))
+                addCandidate(fromHsl(h.toDouble(), 0.75, l))
+            }
+        }
+        if (includeTintedBridge) {
+            val anchorHue = toHsl(anchor).h.toDouble()
+            val bridgeLevels = if (preferLight) {
+                doubleArrayOf(0.95, 0.93, 0.90)
+            } else {
+                doubleArrayOf(0.12, 0.08, 0.05)
+            }
+            for (l in bridgeLevels) {
+                addCandidate(fromHsl(anchorHue, 0.12, l))
+                addCandidate(fromHsl(anchorHue, 0.04, l))
+                addCandidate(fromHsl(350.0, 0.08, l))
+            }
+        }
+
+        val diverse = ArrayList<Pair<Color, Color>>(24)
+        for (item in rawCandidates) {
+            if (diverse.all { srgbDistance(item.second, it.second) >= 0.05 }) {
+                diverse.add(item)
+                if (diverse.size >= 24) break
+            }
+        }
+        return diverse
+    }
+
+    /**
+     * Bounded, deterministic CVD-aware status triad solver.
+     *
+     * Solves `(ok, warn, error)` jointly in simulated [mode] space so all three pairs
+     * (`ok` vs `error`, `warn` vs `error`, and `ok` vs `warn`) satisfy simulated
+     * `rgbDistance >= [minSimRgbDist]` and simulated hue/luminance distinctness, while
+     * maintaining WCAG contrast against [backgrounds] without collapsing multiple status tokens
+     * to pure `#FFFFFF` or `#000000` under high-contrast `7.0:1` clamping.
+     *
+     * When [fixedError] is non-null, `error` is held fixed to [fixedError] while solving `ok`
+     * and `warn` against both each other and [fixedError].
+     */
+    fun solveCvdStatusTriad(
+        rawOk: Color,
+        rawWarn: Color,
+        rawError: Color,
+        backgrounds: List<Color>,
+        minRatio: Double = WCAG_AA_TEXT,
+        mode: ColorVisionMode,
+        primary: Color? = null,
+        fixedError: Color? = null,
+        minSimRgbDist: Double = CVD_STATUS_MIN_SIM_RGB_DISTANCE,
+    ): CvdStatusTriad {
+        val opaqueOk = rawOk.copy(alpha = 1f)
+        val opaqueWarn = rawWarn.copy(alpha = 1f)
+        val opaqueErr = (fixedError ?: rawError).copy(alpha = 1f)
+        if (!mode.isActive || backgrounds.isEmpty()) {
+            val bgs = backgrounds.map { it.copy(alpha = 1f) }
+            return CvdStatusTriad(
+                ok = ensureMinContrastAgainstAll(opaqueOk, bgs, minRatio),
+                warn = ensureMinContrastAgainstAll(opaqueWarn, bgs, minRatio),
+                error = fixedError?.copy(alpha = 1f) ?: ensureMinContrastAgainstAll(opaqueErr, bgs, minRatio),
+            )
+        }
+
+        val bgs = backgrounds.map { it.copy(alpha = 1f) }
+        val primaryBgs = bgs.take(4)
+        val simPrimary = primary?.let { ColorVisionPalette.simulateCvd(it.copy(alpha = 1f), mode) }
+
+        fun pairDistinct(simA: Color, simB: Color, minHueDeg: Int): Boolean = srgbDistance(simA, simB) >= minSimRgbDist &&
+            isDistinctByExactHueOrLuminance(simA, simB, minHueDeg, STATUS_LUMINANCE_FALLBACK_RATIO)
+
+        // Fast path: chroma-preserving clamp at full minRatio without shifting hues.
+        val fastOk = clampCvdColor(opaqueOk, bgs, minRatio)
+        val fastWarn = clampCvdColor(opaqueWarn, bgs, minRatio)
+        val fastErr = fixedError?.copy(alpha = 1f) ?: clampCvdColor(opaqueErr, bgs, minRatio)
+        if (fastOk != null && fastWarn != null && fastErr != null) {
+            val simOk = ColorVisionPalette.simulateCvd(fastOk, mode)
+            val simWarn = ColorVisionPalette.simulateCvd(fastWarn, mode)
+            val simErr = ColorVisionPalette.simulateCvd(fastErr, mode)
+            val primaryOk = simPrimary == null ||
+                isDistinctByExactHueOrLuminance(
+                    simErr,
+                    simPrimary,
+                    STATUS_ERR_PRIMARY_MIN_HUE_DEG,
+                    STATUS_LUMINANCE_FALLBACK_RATIO,
+                )
+            if (
+                primaryOk &&
+                pairDistinct(simOk, simErr, STATUS_OK_ERR_MIN_HUE_DEG) &&
+                pairDistinct(simWarn, simErr, STATUS_WARN_PAIR_MIN_HUE_DEG) &&
+                pairDistinct(simOk, simWarn, STATUS_WARN_PAIR_MIN_HUE_DEG)
+            ) {
+                return CvdStatusTriad(ok = fastOk, warn = fastWarn, error = fastErr)
+            }
+        }
+
+        val okHues = when (mode) {
+            ColorVisionMode.TRITANOPIA -> intArrayOf(175, 185, 165, 195, 210)
+            else -> intArrayOf(205, 190, 180, 220, 235)
+        }
+        val warnHues = when (mode) {
+            ColorVisionMode.TRITANOPIA -> intArrayOf(56, 64, 46, 85, 120, 280)
+            else -> intArrayOf(56, 62, 72, 48, 84)
+        }
+        val errHues = when (mode) {
+            ColorVisionMode.TRITANOPIA -> intArrayOf(352, 6, 338, 18, 315, 120, 145)
+            else -> intArrayOf(12, 345, 330, 88, 120, 155, 290)
+        }
+
+        val simRawOk = ColorVisionPalette.simulateCvd(opaqueOk, mode)
+        val simRawWarn = ColorVisionPalette.simulateCvd(opaqueWarn, mode)
+        val simRawErr = ColorVisionPalette.simulateCvd(opaqueErr, mode)
+
+        // Progressive contrast floor schedule:
+        // 1. Full requested floor (4.5 standard, 7.0 high-contrast) against all backgrounds.
+        // 2. For high-contrast (7.0), step down to 4.5 (WCAG AA text) against all backgrounds only
+        //    when 7.0 has no non-neutral feasible gamut (e.g. bright outlier surfaces at L=0.10).
+        // 3. For extreme outlier surfaces where 4.5 against surfaceBright restricts the gamut to
+        //    a 1D dichromatic line (e.g. emerald), step down outlier surfaces to 3.0 while still
+        //    enforcing >= 4.5:1 against primary surfaces (bg, surf, surfDefault, surf2).
+        val floorSchedule = ArrayList<Pair<Double, Double>>(10)
+        floorSchedule.add(minRatio to minRatio)
+        if (minRatio > WCAG_AA_TEXT) {
+            for (step in doubleArrayOf(6.5, 6.0, 5.5, 5.0, WCAG_AA_TEXT)) {
+                floorSchedule.add(step to step)
+            }
+        }
+        for (step in doubleArrayOf(4.0, 3.5, WCAG_AA_CHROME)) {
+            if (step < minRatio) {
+                floorSchedule.add(step to WCAG_AA_TEXT)
+            }
+        }
+
+        val fixedErrList = fixedError?.let {
+            val e = it.copy(alpha = 1f)
+            listOf(e to ColorVisionPalette.simulateCvd(e, mode))
+        }
+
+        for ((floor, primaryFloor) in floorSchedule) {
+            val okCandidates = buildCvdRoleCandidates(
+                anchor = opaqueOk,
+                roleHues = okHues,
+                backgrounds = bgs,
+                primaryBackgrounds = primaryBgs,
+                floor = floor,
+                primaryFloor = primaryFloor,
+                mode = mode,
+                includeTintedBridge = false,
+            )
+            val warnCandidates = buildCvdRoleCandidates(
+                anchor = opaqueWarn,
+                roleHues = warnHues,
+                backgrounds = bgs,
+                primaryBackgrounds = primaryBgs,
+                floor = floor,
+                primaryFloor = primaryFloor,
+                mode = mode,
+                includeTintedBridge = true,
+            )
+            val errCandidates = fixedErrList ?: buildCvdRoleCandidates(
+                anchor = opaqueErr,
+                roleHues = errHues,
+                backgrounds = bgs,
+                primaryBackgrounds = primaryBgs,
+                floor = floor,
+                primaryFloor = primaryFloor,
+                mode = mode,
+                includeTintedBridge = true,
+            )
+            if (okCandidates.isEmpty() || warnCandidates.isEmpty() || errCandidates.isEmpty()) {
+                continue
+            }
+
+            var bestTriad: CvdStatusTriad? = null
+            var bestScore = Double.NEGATIVE_INFINITY
+            for ((okColor, simOk) in okCandidates) {
+                for ((errColor, simErr) in errCandidates) {
+                    if (!pairDistinct(simOk, simErr, STATUS_OK_ERR_MIN_HUE_DEG)) continue
+                    val distOkErr = srgbDistance(simOk, simErr)
+                    val primaryBonus = if (
+                        simPrimary != null &&
+                        isDistinctByExactHueOrLuminance(
+                            simErr,
+                            simPrimary,
+                            STATUS_ERR_PRIMARY_MIN_HUE_DEG,
+                            STATUS_LUMINANCE_FALLBACK_RATIO,
+                        )
+                    ) {
+                        0.05
+                    } else {
+                        0.0
+                    }
+                    for ((warnColor, simWarn) in warnCandidates) {
+                        if (
+                            !pairDistinct(simWarn, simErr, STATUS_WARN_PAIR_MIN_HUE_DEG) ||
+                            !pairDistinct(simOk, simWarn, STATUS_WARN_PAIR_MIN_HUE_DEG)
+                        ) {
+                            continue
+                        }
+                        val minPairDist = min(
+                            distOkErr,
+                            min(srgbDistance(simWarn, simErr), srgbDistance(simOk, simWarn)),
+                        )
+                        val anchorDrift = srgbDistance(simOk, simRawOk) +
+                            srgbDistance(simWarn, simRawWarn) +
+                            srgbDistance(simErr, simRawErr)
+                        val score = minPairDist - 0.06 * anchorDrift + primaryBonus
+                        if (score > bestScore) {
+                            bestScore = score
+                            bestTriad = CvdStatusTriad(ok = okColor, warn = warnColor, error = errColor)
+                        }
+                    }
+                }
+            }
+            if (bestTriad != null) return bestTriad
+        }
+
+        // Ultimate fallback (should be unreachable for any valid palette): chroma-preserving clamp.
+        return CvdStatusTriad(
+            ok = fastOk ?: ensureMinContrastAgainstAll(opaqueOk, bgs, minRatio),
+            warn = fastWarn ?: ensureMinContrastAgainstAll(opaqueWarn, bgs, minRatio),
+            error = fastErr ?: ensureMinContrastAgainstAll(opaqueErr, bgs, minRatio),
+        )
     }
 
     /**

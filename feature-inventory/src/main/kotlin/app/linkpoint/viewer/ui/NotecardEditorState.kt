@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.TaskInventoryItem
 import java.util.UUID
 
 /** Mode for [NotecardEditorDialog]: creating a brand-new notecard or editing an existing one. */
@@ -34,6 +35,42 @@ sealed interface NotecardEditMode {
 
         override fun hashCode(): Int {
             var result = item.hashCode()
+            result = 31 * result + initialText.hashCode()
+            result = 31 * result + (embeddedItemsBlock?.contentHashCode() ?: 0)
+            result = 31 * result + embeddedItemCount
+            result = 31 * result + embeddedItems.hashCode()
+            return result
+        }
+    }
+
+    data class EditTask(
+        val taskId: UUID,
+        val item: TaskInventoryItem,
+        val initialText: String,
+        val embeddedItemsBlock: ByteArray? = null,
+        val embeddedItemCount: Int = 0,
+        val embeddedItems: List<NotecardEmbeddedItem> = emptyList(),
+    ) : NotecardEditMode {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is EditTask) return false
+            if (taskId != other.taskId) return false
+            if (item != other.item) return false
+            if (initialText != other.initialText) return false
+            if (embeddedItemCount != other.embeddedItemCount) return false
+            if (embeddedItems != other.embeddedItems) return false
+            if (embeddedItemsBlock != null) {
+                if (other.embeddedItemsBlock == null) return false
+                if (!embeddedItemsBlock.contentEquals(other.embeddedItemsBlock)) return false
+            } else if (other.embeddedItemsBlock != null) {
+                return false
+            }
+            return true
+        }
+
+        override fun hashCode(): Int {
+            var result = taskId.hashCode()
+            result = 31 * result + item.hashCode()
             result = 31 * result + initialText.hashCode()
             result = 31 * result + (embeddedItemsBlock?.contentHashCode() ?: 0)
             result = 31 * result + embeddedItemCount
@@ -132,6 +169,8 @@ fun notecardEditModeSaver(
                 payload.addAll(encodedItems)
                 payload
             }
+
+            is NotecardEditMode.EditTask -> emptyList<Any?>()
         }
     },
     restore = { saved ->

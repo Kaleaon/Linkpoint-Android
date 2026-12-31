@@ -290,6 +290,7 @@
     <string name="inventory_smart_collection_deleted_notice">Deleted smart collection \"%1$s\".</string>
     <string name="inventory_smart_collection_limit_reached">Smart collection limit per account reached (%1$d).</string>
     <string name="inventory_smart_collection_manage_action">Rename or delete preset</string>
+    <string name="inventory_smart_collection_manage_cd">Manage smart collection %1$s</string>
     <string name="inventory_smart_collection_manage_title">Manage Smart Collection</string>
     <string name="inventory_smart_collection_name_label">Preset name</string>
     <string name="inventory_smart_collection_name_placeholder">e.g., Roleplay Outfits</string>
@@ -313,6 +314,10 @@
     <string name="inventory_tags_editor_title">Tags &amp; Label: %1$s</string>
     <string name="inventory_tags_input_label">New tag</string>
     <string name="inventory_tags_input_placeholder">e.g., formal, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="one">%1$d more tag</item>
+        <item quantity="other">%1$d more tags</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">Remove tag %1$s</string>
     <string name="inventory_tags_section_color_label">Color Label</string>

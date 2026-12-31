@@ -4,8 +4,11 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -20,6 +23,7 @@ import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
 import app.linkpoint.viewer.world.gles.resolveGlesTerrainDetailTextureIds
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import com.google.android.filament.Texture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -2095,6 +2099,405 @@ class TerrainDetailLifecycleTest {
         } finally {
             cache.clear()
             scope.cancel()
+        }
+    }
+
+    private fun fakeBlockCompressor(
+        recordedUsages: MutableList<TextureUsage>? = null,
+        recordedInputs: MutableList<ByteArray>? = null,
+    ): TextureBlockCompressor = TextureBlockCompressor { rgbaTopDown, width, height, format, usage ->
+        recordedUsages?.add(usage)
+        recordedInputs?.add(rgbaTopDown.copyOf())
+        if (!format.isCompressed) return@TextureBlockCompressor null
+        val levels = mutableListOf<ByteArray>()
+        var w = width
+        var h = height
+        val levelCount = resolveTerrainPbrArrayMipLevels(maxOf(width, height))
+        for (level in 0 until levelCount) {
+            val byteCount = format.mipLevelBytes(w, h).toInt()
+            val payload = ByteArray(byteCount) { idx ->
+                ((level * 31 + idx + (rgbaTopDown[idx % rgbaTopDown.size].toInt() and 0xFF)) and 0xFF).toByte()
+            }
+            levels += payload
+            w = (w / 2).coerceAtLeast(1)
+            h = (h / 2).coerceAtLeast(1)
+        }
+        levels
+    }
+
+    @Test
+    fun selectTerrainPbrArrayFormatProfilePrioritizesAstcFallsBackToEtc2AndUncompressed() {
+        // 1. ASTC 4x4 preferred when both sRGB and linear ASTC are supported.
+        val astc = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = true,
+            isSupported = { fmt ->
+                fmt == Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4 ||
+                    fmt == Texture.InternalFormat.RGBA_ASTC_4x4 ||
+                    fmt == Texture.InternalFormat.ETC2_EAC_SRGBA8 ||
+                    fmt == Texture.InternalFormat.ETC2_EAC_RGBA8
+            },
+        )
+        assertEquals(TexturePixelFormat.ASTC_4X4, astc.srgbFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, astc.normalFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, astc.mrFormat)
+        assertTrue(astc.srgbHardwareDecode)
+        assertTrue(astc.isAnyCompressed)
+
+        // 2. ETC2-only GPU with normal ETC2 enabled -> all four arrays use 4-channel ETC2 EAC.
+        val etc2All = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = true,
+            isSupported = { fmt ->
+                fmt == Texture.InternalFormat.ETC2_EAC_SRGBA8 ||
+                    fmt == Texture.InternalFormat.ETC2_EAC_RGBA8
+            },
+            allowEtc2NormalCompression = true,
+        )
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.srgbFormat)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.normalFormat)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.mrFormat)
+        assertTrue(etc2All.srgbHardwareDecode)
+
+        // 3. ETC2-only GPU with normal ETC2 disabled -> normal falls back to RGBA8 while sRGB/MR stay ETC2 EAC.
+        val etc2UncompressedNormal = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = true,
+            isSupported = { fmt ->
+                fmt == Texture.InternalFormat.ETC2_EAC_SRGBA8 ||
+                    fmt == Texture.InternalFormat.ETC2_EAC_RGBA8
+            },
+            allowEtc2NormalCompression = false,
+        )
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2UncompressedNormal.srgbFormat)
+        assertEquals(TexturePixelFormat.RGBA8, etc2UncompressedNormal.normalFormat)
+        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2UncompressedNormal.mrFormat)
+        assertTrue(etc2UncompressedNormal.srgbHardwareDecode)
+
+        // 4. Linear ASTC supported without sRGB ASTC -> srgbHardwareDecode is false (shader decodes sRGB).
+        val linearAstcOnly = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = true,
+            isSupported = { fmt -> fmt == Texture.InternalFormat.RGBA_ASTC_4x4 },
+        )
+        assertEquals(TexturePixelFormat.ASTC_4X4, linearAstcOnly.srgbFormat)
+        assertFalse(linearAstcOnly.srgbHardwareDecode)
+
+        // 5. Compressor unavailable -> falls back to uncompressed SRGB8_A8 / RGBA8.
+        val noCompressor = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = false,
+            isSupported = { true },
+        )
+        assertEquals(TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = true), noCompressor)
+        assertFalse(noCompressor.isAnyCompressed)
+        assertTrue(noCompressor.srgbHardwareDecode)
+
+        // 6. No compressed formats supported -> falls back to uncompressed RGBA8.
+        val noneSupported = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = true,
+            isSupported = { false },
+        )
+        assertEquals(TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = false), noneSupported)
+    }
+
+    @Test
+    fun compressedTerrainPbrArrayByteAccountingReducesVramByFourX() {
+        val levels512 = resolveTerrainPbrArrayMipLevels(512)
+        assertEquals(10, levels512)
+
+        val uncompressedOneArray = computeTerrainPbrArrayTextureBytes(
+            dim = 512,
+            levels = levels512,
+            format = TexturePixelFormat.RGBA8,
+        )
+        val astcOneArray = computeTerrainPbrArrayTextureBytes(
+            dim = 512,
+            levels = levels512,
+            format = TexturePixelFormat.ASTC_4X4,
+        )
+        val etc2OneArray = computeTerrainPbrArrayTextureBytes(
+            dim = 512,
+            levels = levels512,
+            format = TexturePixelFormat.ETC2_EAC_RGBA8,
+        )
+
+        // 512x512 10-mip 4-layer RGBA8 = 5,592,400 bytes per array (22,369,600 bytes / ~21.33 MiB for 4 arrays).
+        assertEquals(5_592_400L, uncompressedOneArray)
+        assertEquals(22_369_600L, uncompressedOneArray * 4L)
+
+        // 512x512 10-mip 4-layer ASTC 4x4 or ETC2 EAC = 1,398,208 bytes per array (5,592,832 bytes / ~5.33 MiB for 4 arrays).
+        assertEquals(1_398_208L, astcOneArray)
+        assertEquals(astcOneArray, etc2OneArray)
+        assertEquals(5_592_832L, astcOneArray * 4L)
+        assertTrue(
+            "4 compressed arrays (${astcOneArray * 4L}) should be ~4x smaller than 4 uncompressed arrays (${uncompressedOneArray * 4L})",
+            astcOneArray * 4L < uncompressedOneArray * 4L / 3L,
+        )
+
+        // Verify TerrainPbrArrayUploader reports exact compressed estimatedGpuBytes when all 4 arrays are resident.
+        val astcProfile = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = true,
+            isSupported = { fmt ->
+                fmt == Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4 ||
+                    fmt == Texture.InternalFormat.RGBA_ASTC_4x4
+            },
+        )
+        val nextId = AtomicInteger(0)
+        val uploader = TerrainPbrArrayUploader<String>(
+            dim = 512,
+            supportsRgba8Mipmaps = true,
+            formatProfile = astcProfile,
+            createTexture = { _, _ -> "uncompressed-${nextId.incrementAndGet()}" },
+            createCompressedTexture = { _, _, _, _, _ -> "compressed-${nextId.incrementAndGet()}" },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, _, onComplete -> onComplete.run() },
+            uploadCompressedSlice = { _, _, _, _, _, _, _, _, _, _, _, onComplete -> onComplete.run() },
+            generateMipmaps = { error("generateMipmaps must not be called for compressed arrays") },
+            destroyTexture = {},
+        )
+        val pool = NativeBufferPool(minSlabBytes = 64, maxRetainedSlabBytes = 1024 * 1024, maxTotalRetainedBytes = 4 * 1024 * 1024)
+        val dummyMip = PooledMipBuffer(
+            level = 0,
+            width = 512,
+            height = 512,
+            sizeInBytes = 16,
+            buffer = pool.acquire(16),
+            pool = pool,
+        )
+        val compressedSlice = TerrainPreparedSlice.Compressed(
+            CompressedTerrainSlice(
+                dim = 512,
+                format = TexturePixelFormat.ASTC_4X4,
+                mipLevels = listOf(dummyMip),
+            ),
+        )
+        try {
+            uploader.uploadDetailPreparedSlice(0, compressedSlice)
+            assertEquals(astcOneArray, uploader.estimatedGpuBytes)
+            uploader.uploadNormalPreparedSlice(0, compressedSlice)
+            assertEquals(astcOneArray * 2L, uploader.estimatedGpuBytes)
+            uploader.uploadMrPreparedSlice(0, compressedSlice)
+            assertEquals(astcOneArray * 3L, uploader.estimatedGpuBytes)
+            uploader.uploadEmissivePreparedSlice(0, compressedSlice)
+            assertEquals(astcOneArray * 4L, uploader.estimatedGpuBytes)
+        } finally {
+            compressedSlice.slice.releaseAll()
+            uploader.destroy()
+            pool.clear()
+        }
+    }
+
+    @Test
+    fun sliceCacheCompressesOffThreadAndCompositesMrOcclusionIntoPooledStagingBuffers() {
+        val pool = NativeBufferPool(minSlabBytes = 64, maxRetainedSlabBytes = 4096, maxTotalRetainedBytes = 65536)
+        val recordedUsages = mutableListOf<TextureUsage>()
+        val recordedInputs = mutableListOf<ByteArray>()
+        val cache = TerrainPbrSliceCache(
+            dim = 8,
+            maxEntries = 8,
+            blockCompressor = fakeBlockCompressor(recordedUsages, recordedInputs),
+            stagingPool = pool,
+        )
+        try {
+            // 1. Compress detail slice off-thread into ASTC 4x4 full mip chain (8, 4, 2, 1 -> 4 levels).
+            assertNull(
+                cache.requestOrGetPrepared(
+                    id = uuidA,
+                    format = TexturePixelFormat.ASTC_4X4,
+                    usage = TextureUsage.SRGB_COLOR,
+                    fetch = { solidTextureData(200, 100, 50, 255, dim = 8) },
+                ),
+            )
+            runBlocking { withTimeout(5_000L) { cache.awaitIdle() } }
+
+            val preparedDetail = cache.requestOrGetPrepared(
+                id = uuidA,
+                format = TexturePixelFormat.ASTC_4X4,
+                usage = TextureUsage.SRGB_COLOR,
+                fetch = { error("Cached prepared slice must not reload") },
+            )
+            assertNotNull(preparedDetail)
+            val compressedDetail = preparedDetail as TerrainPreparedSlice.Compressed
+            assertEquals(TexturePixelFormat.ASTC_4X4, compressedDetail.slice.format)
+            assertEquals(4, compressedDetail.slice.mipLevels.size)
+            assertEquals(listOf(TextureUsage.SRGB_COLOR), recordedUsages)
+
+            // Ref-count sharing across 2 layers: retaining + releasing does not recycle until cache evicts too.
+            val sharedBuf = compressedDetail.slice.mipLevels[0].retainDuplicate()
+            assertNotNull(sharedBuf)
+            assertEquals(64, sharedBuf!!.remaining())
+            assertEquals(0L, pool.pooledBytes)
+            compressedDetail.slice.mipLevels[0].release()
+            assertEquals(0L, pool.pooledBytes)
+
+            // 2. Composite MR (G=180, B=40) + Occlusion (R=90) into .a channel off-thread and compress as ETC2 EAC RGBA8.
+            val mrTexId = UUID.fromString("12121212-0000-0000-0000-000000000001")
+            val occTexId = UUID.fromString("12121212-0000-0000-0000-000000000002")
+            val mrAndOccTextures = mapOf(
+                mrTexId to solidTextureData(255, 180, 40, 255, dim = 8),
+                occTexId to solidTextureData(90, 12, 34, 255, dim = 8),
+            )
+            assertNull(
+                cache.requestOrGetCompositedMr(
+                    mrId = mrTexId,
+                    occId = occTexId,
+                    format = TexturePixelFormat.ETC2_EAC_RGBA8,
+                    fetch = { id -> mrAndOccTextures[id] },
+                ),
+            )
+            runBlocking { withTimeout(5_000L) { cache.awaitIdle() } }
+
+            val preparedMr = cache.requestOrGetCompositedMr(
+                mrId = mrTexId,
+                occId = occTexId,
+                format = TexturePixelFormat.ETC2_EAC_RGBA8,
+                fetch = { error("Cached composited MR must not reload") },
+            )
+            assertNotNull(preparedMr)
+            assertTrue(preparedMr is TerrainPreparedSlice.Compressed)
+            assertEquals(TextureUsage.LINEAR_DATA, recordedUsages.last())
+
+            // Verify composited input passed to the compressor has MR's G/B and Occ's R in alpha.
+            val compositedInput = recordedInputs.last()
+            assertEquals(8 * 8 * 4, compositedInput.size)
+            assertEquals(255.toByte(), compositedInput[0])
+            assertEquals(180.toByte(), compositedInput[1])
+            assertEquals(40.toByte(), compositedInput[2])
+            assertEquals(90.toByte(), compositedInput[3])
+
+            // 3. Evicting prepared entries releases all pooled staging buffers back to the pool.
+            cache.evictPrepared(
+                setOf(
+                    PreparedTerrainSliceKey(uuidA, null, TexturePixelFormat.ASTC_4X4, TextureUsage.SRGB_COLOR),
+                    PreparedTerrainSliceKey(mrTexId, occTexId, TexturePixelFormat.ETC2_EAC_RGBA8, TextureUsage.LINEAR_DATA),
+                ),
+            )
+            assertEquals(0, cache.readyPreparedCount)
+            assertTrue("Evicted compressed mip buffers must be returned to NativeBufferPool", pool.pooledBytes > 0L)
+        } finally {
+            cache.clear()
+            pool.clear()
+        }
+    }
+
+    @Test
+    fun terrainPbrArrayUploaderUploadsEveryCompressedMipWithoutGenerateMipmapsAndFallsBackCleanly() {
+        val pool = NativeBufferPool(minSlabBytes = 64, maxRetainedSlabBytes = 4096, maxTotalRetainedBytes = 65536)
+        val astcProfile = selectTerrainPbrArrayFormatProfile(
+            compressorAvailable = true,
+            isSupported = { fmt ->
+                fmt == Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4 ||
+                    fmt == Texture.InternalFormat.RGBA_ASTC_4x4
+            },
+        )
+
+        data class CompressedUploadCall(
+            val tex: String,
+            val level: Int,
+            val layer: Int,
+            val width: Int,
+            val height: Int,
+            val format: TexturePixelFormat,
+            val srgb: Boolean,
+            val byteSize: Int,
+        )
+
+        val compressedCalls = mutableListOf<CompressedUploadCall>()
+        val pendingCallbacks = mutableListOf<Runnable>()
+        val generateMipmapCalls = mutableListOf<String>()
+        val createdCompressed = mutableListOf<Triple<Int, Int, TexturePixelFormat>>()
+
+        val uploader = TerrainPbrArrayUploader<String>(
+            dim = 8,
+            supportsRgba8Mipmaps = true,
+            formatProfile = astcProfile,
+            createTexture = { _, _ -> error("Uncompressed createTexture must not be called for ASTC profile") },
+            createCompressedTexture = { dim, levels, format, _, _ ->
+                createdCompressed.add(Triple(dim, levels, format))
+                "tex-${createdCompressed.size}"
+            },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, _, _ -> error("Uncompressed uploadSlice must not be called") },
+            uploadCompressedSlice = { tex, layer, level, w, h, _, format, srgb, _, byteSize, _, onComplete ->
+                compressedCalls.add(CompressedUploadCall(tex, level, layer, w, h, format, srgb, byteSize))
+                pendingCallbacks.add(onComplete)
+            },
+            generateMipmaps = { tex -> generateMipmapCalls.add(tex) },
+            destroyTexture = {},
+        )
+
+        val cache = TerrainPbrSliceCache(
+            dim = 8,
+            maxEntries = 4,
+            blockCompressor = fakeBlockCompressor(),
+            stagingPool = pool,
+        )
+        try {
+            assertNull(
+                cache.requestOrGetPrepared(
+                    id = uuidA,
+                    format = TexturePixelFormat.ASTC_4X4,
+                    usage = TextureUsage.SRGB_COLOR,
+                    fetch = { solidTextureData(120, 140, 160, 255, dim = 8) },
+                ),
+            )
+            runBlocking { withTimeout(5_000L) { cache.awaitIdle() } }
+            val prepared = cache.requestOrGetPrepared(
+                id = uuidA,
+                format = TexturePixelFormat.ASTC_4X4,
+                usage = TextureUsage.SRGB_COLOR,
+                fetch = { null },
+            )!!
+
+            // Upload the same prepared slice to two layers before evicting from cache.
+            uploader.uploadDetailPreparedSlice(0, prepared)
+            uploader.uploadDetailPreparedSlice(2, prepared)
+            uploader.flushDirtyMipmaps()
+
+            assertEquals(listOf(Triple(8, 4, TexturePixelFormat.ASTC_4X4)), createdCompressed)
+            assertTrue("generateMipmaps must never be invoked on compressed arrays", generateMipmapCalls.isEmpty())
+            assertEquals(8, compressedCalls.size)
+            assertEquals(listOf(0, 1, 2, 3, 0, 1, 2, 3), compressedCalls.map { it.level })
+            assertEquals(listOf(8, 4, 2, 1, 8, 4, 2, 1), compressedCalls.map { it.width })
+            assertEquals(listOf(0, 0, 0, 0, 2, 2, 2, 2), compressedCalls.map { it.layer })
+            assertTrue(compressedCalls.all { it.format == TexturePixelFormat.ASTC_4X4 && it.srgb })
+
+            // Evict from cache while GPU upload callbacks are still in flight -> buffers stay alive until callbacks run.
+            cache.evictPrepared(
+                setOf(PreparedTerrainSliceKey(uuidA, null, TexturePixelFormat.ASTC_4X4, TextureUsage.SRGB_COLOR)),
+            )
+            assertEquals(0L, pool.pooledBytes)
+
+            // Completing all GPU upload callbacks recycles all 4 mip staging buffers cleanly.
+            for (cb in pendingCallbacks) {
+                cb.run()
+            }
+            assertTrue("All mip staging buffers must return to pool after upload callbacks", pool.pooledBytes >= 4L * 64L)
+        } finally {
+            cache.clear()
+            uploader.destroy()
+            pool.clear()
+        }
+
+        // Uncompressed fallback: uploads RGBA8 slice and generates mipmaps on flushDirtyMipmaps().
+        val uncompressedUploads = mutableListOf<Int>()
+        val uncompressedMipGens = mutableListOf<String>()
+        val fallbackUploader = TerrainPbrArrayUploader<String>(
+            dim = 8,
+            supportsRgba8Mipmaps = true,
+            formatProfile = TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = true),
+            createTexture = { _, _ -> "rgba8-detail" },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, layer, _, _, _, onComplete ->
+                uncompressedUploads.add(layer)
+                onComplete.run()
+            },
+            generateMipmaps = { tex -> uncompressedMipGens.add(tex) },
+            destroyTexture = {},
+        )
+        try {
+            fallbackUploader.uploadDetailPreparedSlice(1, TerrainPreparedSlice.Uncompressed(8, ByteArray(8 * 8 * 4)))
+            fallbackUploader.flushDirtyMipmaps()
+            assertEquals(listOf(0, 1, 2, 3, 1), uncompressedUploads)
+            assertEquals(listOf("rgba8-detail"), uncompressedMipGens)
+        } finally {
+            fallbackUploader.destroy()
         }
     }
 }

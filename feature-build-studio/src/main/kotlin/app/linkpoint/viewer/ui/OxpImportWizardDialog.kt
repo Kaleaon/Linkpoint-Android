@@ -475,7 +475,7 @@ fun OxpImportWizardDialog(
                     )
                     Text(
                         text = stringResource(BuildStudioR.string.world_oxp_import_rez_button),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
                     )
                 }
             }
@@ -558,7 +558,10 @@ fun OxpImportWizardDialog(
                         .testTag("oxp_import_confirm_fee_accept"),
                 ) {
                     Text(
-                        stringResource(BuildStudioR.string.world_oxp_import_confirm_fee_accept, pendingQuote.totalUploadPrice),
+                        stringResource(
+                            BuildStudioR.string.world_oxp_import_confirm_fee_accept,
+                            pendingQuote.totalUploadPrice,
+                        ),
                     )
                 }
             },
@@ -1025,7 +1028,7 @@ private fun OxpImportCrossGridAssetsSection(
                     )
                     Text(
                         text = stringResource(BuildStudioR.string.world_oxp_import_refresh_quote),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
                     )
                 }
             }
@@ -1048,13 +1051,28 @@ private fun OxpImportProgressCard(progress: OxpImportProgress) {
             stringResource(BuildStudioR.string.world_oxp_import_phase_rezzing, 1, progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
 
         OxpImportPhase.UPLOADING_ASSETS ->
-            stringResource(BuildStudioR.string.world_oxp_import_phase_uploading, progress.uploadedAssetsCount.coerceAtLeast(1), progress.totalAssetsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_oxp_import_phase_uploading,
+                progress.uploadedAssetsCount.coerceAtLeast(1),
+                progress.totalAssetsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         OxpImportPhase.REZZING_PRIMS ->
-            stringResource(BuildStudioR.string.world_oxp_import_phase_rezzing, progress.rezzedPrimsCount.coerceAtLeast(1), progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_oxp_import_phase_rezzing,
+                progress.rezzedPrimsCount.coerceAtLeast(1),
+                progress.totalPrimsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         OxpImportPhase.RESTORING_CONTENTS ->
-            stringResource(BuildStudioR.string.world_oxp_import_phase_restoring, progress.restoredItemsCount.coerceAtLeast(1), progress.totalItemsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_oxp_import_phase_restoring,
+                progress.restoredItemsCount.coerceAtLeast(1),
+                progress.totalItemsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         OxpImportPhase.LINKING ->
             stringResource(BuildStudioR.string.world_oxp_import_phase_linking, progress.activeLabel)
@@ -1205,10 +1223,18 @@ fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = wh
         stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_create_denied)
 
     is StudioPlanPreflightBlocker.InsufficientPrimCapacity ->
-        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_capacity, blocker.required, blocker.available)
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_capacity,
+            blocker.required,
+            blocker.available,
+        )
 
     is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
-        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit, blocker.primCount, blocker.maxPrims)
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit,
+            blocker.primCount,
+            blocker.maxPrims,
+        )
 
     is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
         viewerStringResource(
@@ -1237,7 +1263,10 @@ fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = wh
         )
 
     is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
-        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_upload_fee_approval, blocker.quotedUploadFeeLinden)
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_upload_fee_approval,
+            blocker.quotedUploadFeeLinden,
+        )
 }
 
 fun OxpCodecException.formatLocalized(context: Context): String = when (val f = failure) {

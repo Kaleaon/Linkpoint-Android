@@ -25,7 +25,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -142,7 +141,7 @@ class ThemedSearchTextFieldComposeRobolectricTest {
     fun imInboxFilterBarExposesImeActionSearchAndHidesKeyboardOnSearch() {
         val keyboardController = RecordingKeyboardController()
         var recordingFocusManager: RecordingFocusManager? = null
-        val worldInput = WorldInputController()
+        val worldInput = FakeTextInputFocusController()
         var query by mutableStateOf("alice")
 
         composeRule.setContent {

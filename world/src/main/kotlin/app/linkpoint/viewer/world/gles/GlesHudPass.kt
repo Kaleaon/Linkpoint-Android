@@ -44,6 +44,7 @@ import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.cos
@@ -141,6 +142,8 @@ internal class GlesHudPass(
     private val scratchCandidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
     private val scratchSyntheticMediaIds = HashSet<UUID>()
     private val angularTransformScratch = FloatArray(7)
+    private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    private var texAnimFrameCounter = 0L
 
     internal var planBuildCount: Int = 0
         private set
@@ -260,6 +263,7 @@ internal class GlesHudPass(
         mediaFrameCreated: Boolean = false,
         allowStreamPoll: Boolean = false,
         counters: GlesFrameCounters? = null,
+        hudTextureAnimStepDivisor: Int = SharedTextureAnimPolicy.HUD_FULL_STEP_DIVISOR,
     ): Boolean {
         if (visibleHudIds.isEmpty()) {
             val hadSlots = slots.isNotEmpty()
@@ -305,8 +309,18 @@ internal class GlesHudPass(
         if (!shouldRun && existingPlan != null) {
             if (program != null) {
                 if (existingPlan.hasTextureAnim) {
-                    GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds, nowNanos = nowNanos)
-                    textureAnimRefreshCount++
+                    val frameIdx = texAnimFrameCounter++
+                    val updated = GlesHudDrawPlanner.refreshAnimatedUvsCounting(
+                        plan = existingPlan,
+                        elapsedSeconds = elapsedSeconds,
+                        nowNanos = nowNanos,
+                        uvScratch = texAnimUvScratch,
+                        frameIndex = frameIdx,
+                        stepDivisor = hudTextureAnimStepDivisor,
+                    )
+                    if (updated > 0) {
+                        textureAnimRefreshCount++
+                    }
                 }
                 stepSpinningSlots(effectiveNowNanos)
                 planReuseCount++
@@ -511,6 +525,7 @@ internal class GlesHudPass(
                             mediaTextureId = mediaId,
                             pbr = pbr,
                             legacyMaterial = legacyMat,
+                            localId = liveObj.localId,
                         ),
                     )
                 }
@@ -544,6 +559,7 @@ internal class GlesHudPass(
             },
             elapsedSeconds = elapsedSeconds,
             nowNanos = nowNanos,
+            uvScratch = texAnimUvScratch,
         )
         cachedPlan = plan
         planBuildCount++
@@ -944,6 +960,7 @@ internal data class GlesHudFaceCandidate<T>(
     val mediaTextureId: UUID? = null,
     val pbr: ResolvedPbr? = null,
     val legacyMaterial: LegacyMaterial? = null,
+    val localId: Long = 0L,
 )
 
 internal data class GlesHudDrawCommand<T>(
@@ -982,6 +999,7 @@ internal data class GlesHudDrawCommand<T>(
     val khrEmissiveSin: Float = khrEmissive?.rotation?.takeIf { it != 0f }?.let { sin(it) } ?: 0f,
     val glow: Float = 0f,
     val blendAlpha: Boolean = false,
+    val localId: Long = 0L,
 )
 
 internal data class GlesHudDrawPlan<T>(
@@ -1351,7 +1369,11 @@ internal object GlesHudDrawPlanner {
         resolveTexture: (UUID) -> GlesTexture?,
         elapsedSeconds: Float = 0f,
         nowNanos: Long = 0L,
+        uvScratch: FloatArray = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE),
     ): GlesHudDrawPlan<T> {
+        require(uvScratch.size >= TextureAnimParams.UV_SCRATCH_SIZE) {
+            "uvScratch must have length >= ${TextureAnimParams.UV_SCRATCH_SIZE}, got ${uvScratch.size}"
+        }
         val opaque = ArrayList<GlesHudDrawCommand<T>>(candidates.size)
         val blended = ArrayList<GlesHudDrawCommand<T>>()
         var animated: ArrayList<GlesHudDrawCommand<T>>? = null
@@ -1360,16 +1382,41 @@ internal object GlesHudDrawPlanner {
             val baseApp = candidate.appearance
             val anim = candidate.textureAnim
             val isAnimated = anim != null && anim.appliesToFace(candidate.faceIndex)
-            val app = if (isAnimated) {
+            val repeatU: Float
+            val repeatV: Float
+            val offsetU: Float
+            val offsetV: Float
+            val rot: Float
+            if (isAnimated) {
+                val base = baseApp ?: DEFAULT_APPEARANCE
                 val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
                     startNanos = candidate.textureAnimStartNanos,
                     nowNanos = nowNanos,
                     fallbackElapsedSeconds = elapsedSeconds,
                 )
-                anim.applyTo(baseApp ?: DEFAULT_APPEARANCE, candidate.faceIndex, animTimeSeconds)
+                anim.evaluateUv(
+                    baseRepeatU = base.repeatU,
+                    baseRepeatV = base.repeatV,
+                    baseOffsetU = base.offsetU,
+                    baseOffsetV = base.offsetV,
+                    baseRotation = base.rotation,
+                    faceIndex = candidate.faceIndex,
+                    timeSeconds = animTimeSeconds,
+                    out = uvScratch,
+                )
+                repeatU = uvScratch[TextureAnimParams.UV_REPEAT_U]
+                repeatV = uvScratch[TextureAnimParams.UV_REPEAT_V]
+                offsetU = uvScratch[TextureAnimParams.UV_OFFSET_U]
+                offsetV = uvScratch[TextureAnimParams.UV_OFFSET_V]
+                rot = uvScratch[TextureAnimParams.UV_ROTATION]
             } else {
-                baseApp
+                repeatU = baseApp?.repeatU ?: 1f
+                repeatV = baseApp?.repeatV ?: 1f
+                offsetU = baseApp?.offsetU ?: 0f
+                offsetV = baseApp?.offsetV ?: 0f
+                rot = baseApp?.rotation ?: 0f
             }
+            val app = baseApp
             val pbr = candidate.pbr
             val c = app?.color ?: DEFAULT_WHITE
             val baseFactor = pbr?.baseColor
@@ -1431,7 +1478,6 @@ internal object GlesHudDrawPlanner {
                 ResolvedAlphaKind.MASK -> resolvedAlpha.alphaCutoff
                 ResolvedAlphaKind.OPAQUE, ResolvedAlphaKind.HIDDEN -> 0f
             }
-            val rot = app?.rotation ?: 0f
             val uvCos = if (rot != 0f) cos(rot) else 1f
             val uvSin = if (rot != 0f) sin(rot) else 0f
             val khrRot = khrBase?.rotation ?: 0f
@@ -1451,10 +1497,10 @@ internal object GlesHudDrawPlanner {
                 g = g,
                 b = b,
                 a = if (resolvedAlpha.isOpaque) 1f else effectiveAlpha,
-                repeatU = app?.repeatU ?: 1f,
-                repeatV = app?.repeatV ?: 1f,
-                offsetU = app?.offsetU ?: 0f,
-                offsetV = app?.offsetV ?: 0f,
+                repeatU = repeatU,
+                repeatV = repeatV,
+                offsetU = offsetU,
+                offsetV = offsetV,
                 rotation = rot,
                 alphaCutoff = alphaCutoff,
                 textureFlipY = tex?.isTopDown == true,
@@ -1477,6 +1523,7 @@ internal object GlesHudDrawPlanner {
                 khrEmissiveSin = khrEmissiveSin,
                 glow = (app?.glow ?: 0f).coerceAtLeast(0f),
                 blendAlpha = resolvedAlpha.isBlended,
+                localId = candidate.localId,
             )
             if (isAnimated) {
                 val list = animated ?: ArrayList<GlesHudDrawCommand<T>>().also { animated = it }
@@ -1500,33 +1547,79 @@ internal object GlesHudDrawPlanner {
 
     /**
      * Refresh UV repeat/offset/rotation (and precomputed cos/sin) in place for all faces with
-     * active `TEXTURE_ANIM` in [plan], allowing static HUD frames to skip full plan rebuilds.
+     * active `TEXTURE_ANIM` in [plan] using [uvScratch] without allocating, allowing static HUD
+     * frames to skip full plan rebuilds.
      */
     fun <T> refreshAnimatedUvs(
         plan: GlesHudDrawPlan<T>,
         elapsedSeconds: Float,
         nowNanos: Long = 0L,
+        uvScratch: FloatArray = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE),
+        frameIndex: Long = 0L,
+        stepDivisor: Int = SharedTextureAnimPolicy.HUD_FULL_STEP_DIVISOR,
     ) {
+        val _ = refreshAnimatedUvsCounting(
+            plan = plan,
+            elapsedSeconds = elapsedSeconds,
+            nowNanos = nowNanos,
+            uvScratch = uvScratch,
+            frameIndex = frameIndex,
+            stepDivisor = stepDivisor,
+        )
+    }
+
+    internal fun <T> refreshAnimatedUvsCounting(
+        plan: GlesHudDrawPlan<T>,
+        elapsedSeconds: Float,
+        nowNanos: Long = 0L,
+        uvScratch: FloatArray = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE),
+        frameIndex: Long = 0L,
+        stepDivisor: Int = SharedTextureAnimPolicy.HUD_FULL_STEP_DIVISOR,
+    ): Int {
+        require(uvScratch.size >= TextureAnimParams.UV_SCRATCH_SIZE) {
+            "uvScratch must have length >= ${TextureAnimParams.UV_SCRATCH_SIZE}, got ${uvScratch.size}"
+        }
         val animated = plan.animatedCommands
+        var updatedCount = 0
         for (i in animated.indices) {
             val cmd = animated[i]
             val anim = cmd.textureAnim ?: continue
+            if (stepDivisor > 1 && !SharedTextureAnimPolicy.shouldStepOnFrame(cmd.localId, frameIndex, stepDivisor)) {
+                continue
+            }
+            val base = cmd.baseAppearance ?: DEFAULT_APPEARANCE
             val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
                 startNanos = cmd.textureAnimStartNanos,
                 nowNanos = nowNanos,
                 fallbackElapsedSeconds = elapsedSeconds,
             )
-            val updated = anim.applyTo(cmd.baseAppearance ?: DEFAULT_APPEARANCE, cmd.faceIndex, animTimeSeconds)
-            cmd.repeatU = updated.repeatU
-            cmd.repeatV = updated.repeatV
-            cmd.offsetU = updated.offsetU
-            cmd.offsetV = updated.offsetV
-            if (updated.rotation != cmd.rotation) {
-                cmd.rotation = updated.rotation
-                cmd.uvCos = if (updated.rotation != 0f) cos(updated.rotation) else 1f
-                cmd.uvSin = if (updated.rotation != 0f) sin(updated.rotation) else 0f
+            anim.evaluateUv(
+                baseRepeatU = base.repeatU,
+                baseRepeatV = base.repeatV,
+                baseOffsetU = base.offsetU,
+                baseOffsetV = base.offsetV,
+                baseRotation = base.rotation,
+                faceIndex = cmd.faceIndex,
+                timeSeconds = animTimeSeconds,
+                out = uvScratch,
+            )
+            val nextRepeatU = uvScratch[TextureAnimParams.UV_REPEAT_U]
+            val nextRepeatV = uvScratch[TextureAnimParams.UV_REPEAT_V]
+            val nextOffsetU = uvScratch[TextureAnimParams.UV_OFFSET_U]
+            val nextOffsetV = uvScratch[TextureAnimParams.UV_OFFSET_V]
+            val nextRot = uvScratch[TextureAnimParams.UV_ROTATION]
+            cmd.repeatU = nextRepeatU
+            cmd.repeatV = nextRepeatV
+            cmd.offsetU = nextOffsetU
+            cmd.offsetV = nextOffsetV
+            if (nextRot != cmd.rotation) {
+                cmd.rotation = nextRot
+                cmd.uvCos = if (nextRot != 0f) cos(nextRot) else 1f
+                cmd.uvSin = if (nextRot != 0f) sin(nextRot) else 0f
             }
+            updatedCount++
         }
+        return updatedCount
     }
 
     /**

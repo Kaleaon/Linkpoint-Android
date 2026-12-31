@@ -5,9 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -68,7 +68,9 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -314,6 +316,7 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitNotice: (String) -> Unit,
     showOutfitError: (String) -> Unit,
     quickRecentItems: List<InventoryItem> = emptyList(),
+    effectiveActiveSmartCollectionId: String? = null,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
     onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
     otherPaneTarget: InventoryOtherPaneTarget? = null,
@@ -486,10 +489,13 @@ internal fun PipBoyInventoryTerminalBody(
                     )
                 }
                 if (filterState.tab == InventoryTab.MARKETPLACE) {
-                    Box(
+                    ResponsiveScreenContainer(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
+                        widthPolicy = PanelContentWidthPolicy.READING,
+                        maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
+                        contentPadding = PaddingValues(),
                     ) {
                         MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
                     }
@@ -667,7 +673,7 @@ internal fun PipBoyInventoryTerminalBody(
                     if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
                         InventorySmartCollectionsStrip(
                             presets = uiState.smartCollections,
-                            activePresetId = uiState.activeSmartCollectionId,
+                            activePresetId = effectiveActiveSmartCollectionId,
                             enabled = !uiState.mutationBusy,
                             horizontalPadding = LocalLinkpointDensity.current.listSpacing,
                             onTogglePreset = onToggleSmartCollection,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshFace
@@ -197,7 +198,7 @@ class GlesWaterPrimRenderer(
         pw.refractionMode = p.refractionMode
         pw.refractionDepth = p.refractionDepth
         pw.refractionDispersion = p.dispersion
-        pw.caustics = (p.caustics ?: 0f).let { if (it.isFinite()) it.coerceAtLeast(0f) else 0f }
+        pw.caustics = WaterPrimEffectsPolicy.sanitizeCaustics(p.caustics)
         pw.underwater = isUnderwaterEffect(entry)
         pw.volumetricLighting = p.volumetricLighting == true
         pw.displacerCuts =

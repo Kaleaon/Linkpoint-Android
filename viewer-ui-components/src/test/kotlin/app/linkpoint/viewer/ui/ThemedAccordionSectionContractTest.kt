@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
@@ -173,6 +174,26 @@ class ThemedAccordionSectionContractTest {
                 assertNull(
                     "${pack.key} tonal danger header stays borderless in standard contrast",
                     dangerPolicy.surfaceBorder,
+                )
+            } else if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                assertEquals(
+                    "${pack.key} frosted danger header container must be pre-composited opaque",
+                    1f,
+                    dangerContainer.alpha,
+                    0.0001f,
+                )
+                assertTrue(
+                    "${pack.key} frosted danger header must activate shader backdrop",
+                    dangerPolicy.useShaderBackdrop,
+                )
+                assertNull(
+                    "${pack.key} frosted danger header must route border to rim instead of flat surfaceBorder",
+                    dangerPolicy.surfaceBorder,
+                )
+                assertEquals(
+                    "${pack.key} frosted danger header must route cs.error into frostedRimBorderColor",
+                    cs.error,
+                    dangerPolicy.frostedRimBorderColor,
                 )
             } else {
                 assertNotNull("${pack.key} danger header must draw an error border", dangerPolicy.surfaceBorder)

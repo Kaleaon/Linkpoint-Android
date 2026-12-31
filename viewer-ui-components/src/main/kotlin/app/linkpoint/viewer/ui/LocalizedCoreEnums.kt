@@ -223,6 +223,7 @@ fun CameraMode.labelRes(): Int = when (this) {
     CameraMode.MOUSELOOK -> UiComponentsR.string.enum_camera_mode_mouselook
     CameraMode.FOCUS -> UiComponentsR.string.enum_camera_mode_focus
     CameraMode.FREE_PAN -> UiComponentsR.string.enum_camera_mode_free_pan
+    CameraMode.FLYCAM -> ViewerResourceBridge.stringResByName("enum_camera_mode_flycam", "Flycam")
 }
 
 @StringRes

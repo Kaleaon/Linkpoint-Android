@@ -24,7 +24,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -725,6 +725,7 @@ class DuplicatePrInfo:
     matched_by_branch_slug: bool = False
     branch_slug: str = ""
     superseded_by_merged_sibling: bool = False
+    canonical_mergeable: str = ""
 
 
 @dataclass(frozen=True)
@@ -1732,6 +1733,7 @@ def detect_duplicate_prs(
                     canonical_is_viable=_is_viable(canonical),
                     matched_by_branch_slug=matched_by_branch_slug,
                     branch_slug=matched_slug,
+                    canonical_mergeable=str(canonical.mergeable or "").upper(),
                 )
 
     return duplicate_map
@@ -1962,17 +1964,56 @@ def extract_recorded_canonical_pr_number(
     return latest
 
 
+def _is_automated_bot_login(
+    author_login: str,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> bool:
+    """Return True when author_login is an automated bot account; fail closed on empty/human logins."""
+    cleaned = str(author_login or "").strip().lower()
+    if not cleaned:
+        return False
+    if is_allowed_bot_author(cleaned, allowed_bot_logins=allowed_bot_logins):
+        return True
+    if is_dependabot_author(cleaned):
+        return True
+    return cleaned.endswith("[bot]")
+
+
+def has_human_review_or_comment(
+    pr: PullRequestSnapshot,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> bool:
+    """Return True when a PR has any human review approval/comment or truncated review data (fail closed)."""
+    if not pr.reviews_complete:
+        return True
+    if pr.review_decision.upper() == "APPROVED":
+        return True
+    for review in pr.latest_reviews:
+        if _is_automated_bot_login(review.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        if review.state.upper() in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}:
+            return True
+    for comment in pr.comments:
+        if not _is_automated_bot_login(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            return True
+    return False
+
+
 def evaluate_superseded_closure(
     pr: PullRequestSnapshot,
     duplicate_info: DuplicatePrInfo | None,
     lookup_merge_state: Any,
     *,
     close_superseded: bool = True,
+    close_automated_duplicates: bool = False,
     allowed_bot_logins: Iterable[str] | None = None,
     preserve_duplicate_state: bool = False,
     inbound_merged_replacements: dict[int, PullRequestMergeState] | None = None,
     propagated_merged_replacement: PropagatedMergedReplacement | None = None,
     merged_by_branch_slug: dict[str, PullRequestMergeState] | None = None,
+    open_prs_by_number: Mapping[int, PullRequestSnapshot | DuplicatePrCandidate] | None = None,
 ) -> str | None:
     """Return a closure reason if an open non-draft PR is provably superseded, else None (fail closed)."""
     if (
@@ -2048,12 +2089,50 @@ def evaluate_superseded_closure(
     # Fail closed on truncated file lists before any remaining automatic closure.
     if not pr.files_complete:
         return None
-    # Never close a pull request whose open canonical sibling is still open.
+    # Never close a pull request whose open canonical sibling is still open unless
+    # opt-in automated duplicate pre-merge closure is enabled and all safety criteria hold.
     if (
         duplicate_info is not None
         and duplicate_info.canonical_pr_number is not None
         and not duplicate_info.superseded_by_merged_sibling
     ):
+        if (
+            close_automated_duplicates
+            and pr.base_ref_name == "main"
+            and not pr.is_cross_repository
+            and open_prs_by_number is not None
+        ):
+            dup_slug = extract_branch_slug(pr.head_ref_name)
+            canonical_pr = open_prs_by_number.get(duplicate_info.canonical_pr_number)
+            if (
+                dup_slug
+                and canonical_pr is not None
+                and canonical_pr.number != pr.number
+                and not canonical_pr.is_cross_repository
+                and canonical_pr.base_ref_name == "main"
+                and not canonical_pr.is_draft
+                and canonical_pr.mergeable.upper() == "MERGEABLE"
+                and canonical_pr.merge_state_status.upper() != "DIRTY"
+                and not getattr(canonical_pr, "conflicting_files", ())
+                and canonical_pr.files_complete
+                and bool(canonical_pr.changed_files)
+                and not has_human_review_or_comment(pr, allowed_bot_logins=allowed_bot_logins)
+            ):
+                canon_slug = extract_branch_slug(getattr(canonical_pr, "head_ref_name", ""))
+                exact_branch_slug_match = bool(canon_slug) and dup_slug == canon_slug
+                dup_title = normalize_pr_title(pr.title)
+                canon_title = normalize_pr_title(canonical_pr.title)
+                exact_title_match = bool(dup_title) and dup_title == canon_title
+                if exact_branch_slug_match:
+                    return (
+                        f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
+                        f"(matching branch slug `{dup_slug}`) on `main`"
+                    )
+                if exact_title_match:
+                    return (
+                        f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
+                        "matching normalized title on `main`"
+                    )
         return None
 
     # Condition 2a: GraphQL confirms recorded canonical sibling merged into main
@@ -3216,16 +3295,28 @@ def plan_actions(
         LABEL_DUPLICATE_PR in decision.desired_labels
         and not pr.in_merge_queue
     )
+    canonical_mergeability_unknown = (
+        decision.is_duplicate
+        and decision.duplicate_info is not None
+        and decision.duplicate_info.canonical_pr_number is not None
+        and not decision.duplicate_info.superseded_by_merged_sibling
+        and decision.duplicate_info.canonical_mergeable.upper() == "UNKNOWN"
+    )
     cancel_workflow_runs = bool(pr.head_ref_oid) and (
         decision.should_close
-        or (LABEL_DUPLICATE_PR in labels_to_add and not pr.in_merge_queue)
-        or is_explicitly_superseded
-        or (has_duplicate_label_gate and _has_active_checks(pr.check_contexts))
         or (
-            pr.files_complete
-            and not pr.changed_files
-            and decision.is_duplicate
-            and _has_active_checks(pr.check_contexts)
+            not canonical_mergeability_unknown
+            and (
+                (LABEL_DUPLICATE_PR in labels_to_add and not pr.in_merge_queue)
+                or is_explicitly_superseded
+                or (has_duplicate_label_gate and _has_active_checks(pr.check_contexts))
+                or (
+                    pr.files_complete
+                    and not pr.changed_files
+                    and decision.is_duplicate
+                    and _has_active_checks(pr.check_contexts)
+                )
+            )
         )
     )
 
@@ -3963,8 +4054,19 @@ class GitHubClient:
                 active.append(run)
         return active
 
-    def cancel_active_pr_workflow_runs(self, pr_number: int, head_sha: str) -> list[int]:
+    def cancel_active_pr_workflow_runs(
+        self,
+        pr_number: int,
+        head_sha: str,
+        *,
+        exclude_run_id: int | None = None,
+    ) -> list[int]:
         """Cancel all queued/in-progress pull_request workflow runs for pr_number/head_sha."""
+        effective_exclude_run_id = exclude_run_id
+        if effective_exclude_run_id is None:
+            raw_current_run_id = (os.environ.get("GITHUB_RUN_ID") or "").strip()
+            if raw_current_run_id.isdigit():
+                effective_exclude_run_id = int(raw_current_run_id)
         try:
             active_runs = self.list_active_pr_workflow_runs(head_sha)
         except RuntimeError as exc:
@@ -3990,6 +4092,8 @@ class GitHubClient:
                 continue
             run_id = run.get("id")
             if not isinstance(run_id, int):
+                continue
+            if effective_exclude_run_id is not None and run_id == effective_exclude_run_id:
                 continue
             try:
                 self._request_json(
@@ -4462,6 +4566,7 @@ def audit_pull_requests(
     all_open_prs: Sequence[PullRequestSnapshot | DuplicatePrCandidate] | None = None,
     preserve_duplicate_state: bool = False,
     close_superseded: bool = True,
+    close_automated_duplicates: bool = False,
     max_unknown_mergeable_rechecks: int = DEFAULT_MAX_UNKNOWN_MERGEABLE_RECHECKS,
     auto_recover_stalled_max: int = 0,
     auto_recover_stalled_grace_minutes: float = DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
@@ -4513,6 +4618,13 @@ def audit_pull_requests(
         duplicate_pool.extend(
             item for item in all_open_prs if not getattr(item, "is_draft", False)
         )
+    open_prs_by_number: dict[int, PullRequestSnapshot | DuplicatePrCandidate] = {}
+    for item in duplicate_pool:
+        existing_item = open_prs_by_number.get(item.number)
+        if existing_item is None or (
+            isinstance(item, PullRequestSnapshot) and not isinstance(existing_item, PullRequestSnapshot)
+        ):
+            open_prs_by_number[item.number] = item
     duplicate_map = detect_duplicate_prs(duplicate_pool)
 
     git_unshallowed: bool | None = None
@@ -4751,16 +4863,19 @@ def audit_pull_requests(
                     canonical_is_viable=False,
                 )
 
+        open_prs_by_number[enriched.number] = enriched
         close_reason = evaluate_superseded_closure(
             enriched,
             duplicate_info,
             lookup_merge_state,
             close_superseded=close_superseded,
+            close_automated_duplicates=close_automated_duplicates,
             allowed_bot_logins=allowed_bot_logins,
             preserve_duplicate_state=effective_preserve_duplicate,
             inbound_merged_replacements=inbound_merged_by_base.get(enriched.base_ref_name),
             propagated_merged_replacement=propagated_merged_map.get(enriched.number),
             merged_by_branch_slug=merged_slugs_for_base,
+            open_prs_by_number=open_prs_by_number,
         )
 
         decision = classify_pr(
@@ -5740,6 +5855,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Disable automatic closure of provably superseded pull requests.",
     )
     parser.add_argument(
+        "--close-automated-duplicates",
+        action="store_true",
+        default=False,
+        help=(
+            "Enable guarded pre-merge auto-closure for automated stitch/* duplicate PRs "
+            "targeting main when an open same-repo canonical sibling is confirmed MERGEABLE."
+        ),
+    )
+    parser.add_argument(
         "--dynamic-queue-warning-threshold",
         type=int,
         default=DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD,
@@ -5929,6 +6053,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         all_open_prs=sibling_candidates or None,
         preserve_duplicate_state=(args.pr_number is not None and not sibling_candidates),
         close_superseded=args.close_superseded,
+        close_automated_duplicates=args.close_automated_duplicates,
         max_unknown_mergeable_rechecks=args.max_unknown_mergeable_rechecks,
         auto_recover_stalled_max=args.auto_recover_stalled_max,
         auto_recover_stalled_grace_minutes=args.auto_recover_stalled_grace_minutes,

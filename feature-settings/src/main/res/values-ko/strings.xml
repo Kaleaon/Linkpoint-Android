@@ -494,7 +494,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023바이트를 초과하는 메시지를 단어 경계에서 순서대로 분할하여 전송합니다</string>
     <string name="settings_chat_auto_split_long_messages_title">긴 메시지 자동 분할</string>
     <string name="settings_chat_bar_command_line_summary_off">채팅 명령에 앞 슬래시를 요구하고 일반 단어는 로컬 채팅으로 전송합니다</string>
-    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, dd, cao, calc)을 실행합니다</string>
+    <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, rezplat, dd, cao, calc)을 실행합니다</string>
     <string name="settings_chat_bar_command_line_title">채팅바 명령줄</string>
     <string name="settings_chat_behavior_panel_title">채팅 동작 및 입력</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">자동 바꾸기</string>
@@ -1538,7 +1538,7 @@
     <string name="sound_notif_dnd_rotation_guard_title">방해 금지 무시 설정이 초기화됩니다</string>
     <string name="sound_notif_linden_sales_min_threshold_any">전체</string>
     <string name="sound_notif_linden_sales_min_threshold_label">최소 L$ 알림 기준</string>
-    <string name="sound_notif_panel_subtitle">통합 Android 채널 5개</string>
+    <string name="sound_notif_panel_subtitle">통합 Android 채널 15개</string>
     <string name="sound_notif_panel_title">알림 경고 및 알림음</string>
     <string name="sound_notif_picker_title">%1$s 알림음 선택</string>
     <string name="sound_notif_preview_cd">%1$s 미리 듣기</string>

@@ -205,6 +205,10 @@ internal fun TransactionsHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_hero_card"),
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.cardPadding,
+            vertical = LocalLinkpointDensity.current.listSpacing,
+        ),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(

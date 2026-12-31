@@ -4,6 +4,8 @@ import android.Manifest
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +39,9 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -663,6 +667,74 @@ class ChatVoiceBarTest {
         } finally {
             RuntimeEnvironment.setQualifiers("w411dp-h891dp")
             setVoiceState(host.session.voice, VoiceSessionState.IDLE)
+        }
+    }
+
+    @Test
+    fun terminalVoiceModeBadgeUsesControlBorderWhenMutedAndPreservesActiveAccents() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val voice = host.session.voice
+        setVoiceState(voice, VoiceSessionState.CONNECTED)
+        host.setVoicePttEnabled(false)
+        voice.setMicrophoneMuted(true)
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = highContrast,
+                ) {
+                    observedLook = LocalLinkpointLook.current
+                    observedScheme = MaterialTheme.colorScheme
+                    ChatVoiceBar(
+                        host = host,
+                        activeSubView = "local",
+                        onOpenControls = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val stdLook = requireNotNull(observedLook)
+            val mutedBorder = composeRule.onNodeWithTag("chat_voice_mode_button")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .observedBorders()
+                .single()
+            assertEquals(stdLook.controlBorder, mutedBorder.color)
+            assertEquals(stdLook.controlBorderWidth, mutedBorder.width)
+
+            // High Contrast raises border width to 2.dp while preserving look.controlBorder.
+            composeRule.runOnUiThread { highContrast = true }
+            composeRule.waitForIdle()
+            val hcLook = requireNotNull(observedLook)
+            val hcScheme = requireNotNull(observedScheme)
+            val hcMutedBorder = composeRule.onNodeWithTag("chat_voice_mode_button")
+                .fetchSemanticsNode()
+                .observedBorders()
+                .single()
+            assertEquals(2.dp, hcLook.controlBorderWidth)
+            assertEquals(hcLook.controlBorder, hcMutedBorder.color)
+            assertEquals(2.dp, hcMutedBorder.width)
+
+            // Active speaking state preserves cs.primary accent border.
+            composeRule.runOnUiThread { voice.setMicrophoneMuted(false) }
+            composeRule.waitForIdle()
+            val speakingBorder = composeRule.onNodeWithTag("chat_voice_mode_button")
+                .fetchSemanticsNode()
+                .observedBorders()
+                .single()
+            assertEquals(hcLook.borderStroke(color = hcScheme.primary).brush, androidx.compose.ui.graphics.SolidColor(requireNotNull(speakingBorder.color)))
+            assertEquals(2.dp, speakingBorder.width)
+        } finally {
+            host.setVoicePttEnabled(false)
+            voice.setMicrophoneMuted(true)
+            setVoiceState(voice, VoiceSessionState.IDLE)
         }
     }
 }

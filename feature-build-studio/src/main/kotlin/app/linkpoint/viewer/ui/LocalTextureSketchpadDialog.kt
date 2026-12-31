@@ -642,7 +642,7 @@ fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_promote_btn"),
                 ) {
                     Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                     Text(stringResource(BuildStudioR.string.sketchpad_promote_action))
                 }
             }
@@ -656,7 +656,12 @@ fun LocalTextureSketchpadDialog(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = targetSubtitle ?: stringResource(BuildStudioR.string.sketchpad_resolution_status, canvasDim, canvasDim, maxTierDim),
+                text = targetSubtitle ?: stringResource(
+                    BuildStudioR.string.sketchpad_resolution_status,
+                    canvasDim,
+                    canvasDim,
+                    maxTierDim,
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("sketchpad_resolution_badge"),

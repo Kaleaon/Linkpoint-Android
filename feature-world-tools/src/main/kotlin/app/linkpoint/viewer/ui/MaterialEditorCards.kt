@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -663,7 +664,7 @@ fun MaterialUvTransformsCard(
                             label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_u", "Repeat U"))) },
                             enabled = enabled,
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
                                 .weight(1f)
                                 .then(textInputModifier)
@@ -680,11 +681,81 @@ fun MaterialUvTransformsCard(
                             label = { Text(stringResource(ViewerResourceBridge.stringResByName("material_editor_uv_repeat_v", "Repeat V"))) },
                             enabled = enabled,
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
                                 .weight(1f)
                                 .then(textInputModifier)
                                 .testTag("material_editor_uv_repeat_v"),
+                        )
+                    }
+
+                    val isFlippedH = (LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale) ?: currentTransform.scaleU) < 0f
+                    val isFlippedV = (LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale) ?: currentTransform.scaleV) < 0f
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        ThemedChip(
+                            selected = isFlippedH,
+                            enabled = enabled,
+                            onClick = {
+                                val current = LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale)
+                                    ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                                repeatUText = formatUvNumber(flipped, locale = activeLocale)
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = flipped)))
+                            },
+                            contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_h_cd", "Flip texture horizontally")),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.SwapVertical,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .rotate(90f),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_h", "Flip H")),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("material_editor_uv_flip_h"),
+                        )
+                        ThemedChip(
+                            selected = isFlippedV,
+                            enabled = enabled,
+                            onClick = {
+                                val current = LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale)
+                                    ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                                val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                                repeatVText = formatUvNumber(flipped, locale = activeLocale)
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = flipped)))
+                            },
+                            contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_v_cd", "Flip texture vertically")),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.SwapVertical,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_v", "Flip V")),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("material_editor_uv_flip_v"),
                         )
                     }
 

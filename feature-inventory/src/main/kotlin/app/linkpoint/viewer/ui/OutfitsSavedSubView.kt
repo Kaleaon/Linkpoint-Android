@@ -101,7 +101,10 @@ fun OutfitsSavedSubView(
     var showColorMatcher by remember { mutableStateOf(false) }
     var changeThumbnailTargetFolderId by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
-    val loadContentsFailedMsg = stringResource(ViewerResourceBridge.stringResByName("outfits_load_contents_failed", "Could not load outfit contents."))
+    LaunchedEffect(host, gridViewMode) {
+        host.subViews.setOutfitsGridMode("saved", gridViewMode)
+    }
+    val loadContentsFailedMsg = stringResource(ViewerResourceBridge.stringResByName("outfits_load_contents_failed"))
 
     val myOutfitsId = outfitsSnapshot.myOutfitsId
     val activeBaseOutfitId = outfitsSnapshot.activeBaseOutfitId
@@ -195,8 +198,8 @@ fun OutfitsSavedSubView(
                         context = ctx,
                         linkItem = contentItem,
                         isConnected = isConnected,
-                        successMessage = ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_removed_from_outfit", "Removed %1\$s from outfit"), resolvedName),
-                        failureMessage = ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_remove_from_outfit_failed", "Could not remove %1\$s from outfit"), resolvedName),
+                        successMessage = ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_removed_from_outfit"), resolvedName),
+                        failureMessage = ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_remove_from_outfit_failed"), resolvedName),
                         removeItem = { itemId ->
                             host.session.removeOutfitItemLinkResult(itemId, folderId = contentItem.parentId)
                         },
@@ -321,8 +324,8 @@ fun OutfitsSavedSubView(
                         onStatus(
                             ctx.executeOutfitRemoveAction(
                                 folderName = folder.name,
-                                fallbackSuccess = ctx.getString(ViewerResourceBridge.stringResByName("outfits_remove_folder_success_fallback", "Removed %1\$s"), folder.name),
-                                fallbackError = ctx.getString(ViewerResourceBridge.stringResByName("outfits_remove_folder_failed_fallback", "Could not remove %1\$s"), folder.name),
+                                fallbackSuccess = ctx.getString(ViewerResourceBridge.stringResByName("outfits_remove_folder_success_fallback"), folder.name),
+                                fallbackError = ctx.getString(ViewerResourceBridge.stringResByName("outfits_remove_folder_failed_fallback"), folder.name),
                             ) {
                                 host.session.removeOutfitFolderResult(folder.id)
                             },
@@ -484,8 +487,8 @@ fun OutfitsSavedSubView(
                             Text(
                                 when {
                                     myOutfitsId == null -> stringResource(FeatureInventoryR.string.settings_outfits_no_my_outfits_folder)
-                                    isSearchActive && outfitFolders.isNotEmpty() -> stringResource(ViewerResourceBridge.stringResByName("outfits_no_matching_saved", "No saved outfits match your search."))
-                                    currentCategoryId != null -> stringResource(ViewerResourceBridge.stringResByName("outfits_folder_tree_empty_folder", "No outfits in this folder yet."))
+                                    isSearchActive && outfitFolders.isNotEmpty() -> stringResource(ViewerResourceBridge.stringResByName("outfits_no_matching_saved"))
+                                    currentCategoryId != null -> stringResource(ViewerResourceBridge.stringResByName("outfits_folder_tree_empty_folder"))
                                     else -> stringResource(FeatureInventoryR.string.settings_outfits_no_saved_folders)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -498,7 +501,7 @@ fun OutfitsSavedSubView(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("outfits_saved_choose_starter_button"),
                                 ) {
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("outfits_choose_starter_avatar", "Choose a Starter Avatar")))
+                                    Text(stringResource(ViewerResourceBridge.stringResByName("outfits_choose_starter_avatar")))
                                 }
                             }
                         }
@@ -718,7 +721,7 @@ fun OutfitsAndWornFolderActionDialogs(
                 ThemedButton(
                     onClick = onDismissDelete,
                     variant = ThemedButtonVariant.TEXT,
-                ) { Text(stringResource(ViewerResourceBridge.stringResByName("settings_cache_settings_cancel", "Cancel"))) }
+                ) { Text(stringResource(ViewerResourceBridge.stringResByName("settings_cache_settings_cancel"))) }
             },
         ) {
             if (wornBlockerReason != null) {

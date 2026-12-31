@@ -52,6 +52,7 @@
     <string name="bedtime_wind_down_action_pause">Mettre le flux en pause</string>
     <string name="bedtime_wind_down_cancel_timer">Annuler le minuteur</string>
     <string name="bedtime_wind_down_extend_15m">+15 min</string>
+    <string name="camera_mode_flycam">Caméra libre</string>
     <string name="camera_mode_mouselook">Souris look</string>
     <string name="camera_snap_reset_default">Réinitialiser par défaut</string>
     <string name="chat_clipboard_label_group_message">Message de groupe</string>
@@ -132,6 +133,16 @@
     <string name="core_appearance_success_synced_to_grid">Apparence synchronisée avec la grille</string>
     <string name="core_appearance_upload_shape">Envoi de la forme vers la grille…</string>
     <string name="core_appearance_upload_wearable">Envoi de %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Test de personnage bloqué par des restrictions RLVa actives.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Test de personnage bloqué par RLVa : %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Test de personnage terminé : %1$s appliqué et apparence recalculée.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Test de personnage terminé : sauvegarde \"%2$s\" enregistrée, %1$s appliqué et apparence recalculée.</string>
+    <string name="core_avatar_health_character_test_failed">Échec du test de personnage sans remplacer votre tenue actuelle.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Échec du test de personnage : %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Réinitialisation vers l\'avatar féminin par défaut…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Réinitialisation vers l\'avatar masculin par défaut…</string>
+    <string name="core_avatar_health_character_test_missing_female">Impossible de trouver un avatar de départ féminin par défaut dans Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Impossible de trouver un avatar de départ masculin par défaut dans Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Réinitialisation complète de l\'avatar terminée.</string>
     <string name="core_avatar_health_no_animation_selected">Aucune animation sélectionnée.</string>
     <string name="core_avatar_health_offline">Hors ligne — connectez-vous d\'abord à une région.</string>
@@ -313,6 +324,10 @@
         <item quantity="other">Suspendu %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Jusqu\'à la reconnexion</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Les objets de la tenue actuelle ne peuvent pas être joints aux annonces de groupe.</string>
+    <string name="group_notice_attachment_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être joints aux annonces de groupe. Copiez d\'abord l\'objet dans votre inventaire.</string>
+    <string name="group_notice_attachment_blocked_link_item">Les liens d\'inventaire ne peuvent pas être joints aux annonces de groupe.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Sortez cet objet de la Corbeille avant de le joindre à une annonce de groupe.</string>
     <string name="group_notice_attachment_picker_close_cd">Fermer le sélecteur de pièce jointe</string>
     <string name="group_notice_attachment_picker_title">Joindre un objet d’inventaire</string>
     <string name="group_notice_load_failed">Impossible de charger le contenu de l’avis.</string>
@@ -364,6 +379,10 @@
     <string name="group_role_title_section">Titre du rôle actif</string>
     <string name="group_roles_load_failed">Impossible de charger les rôles du groupe.</string>
     <string name="group_roles_load_timeout">Délai dépassé lors du chargement des rôles du groupe.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">L\'objet d\'inventaire joint n\'est plus disponible.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Identifiant de pièce jointe invalide.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Identifiant de groupe invalide.</string>
+    <string name="group_scheduled_notice_error_send_failed">Impossible d\'envoyer l\'annonce de groupe.</string>
     <string name="group_search_members_generic">Membres de recherche…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Rechercher un membre %1$d…</item>
@@ -877,6 +896,11 @@
     <string name="notecard_asset_type_settings">Paramètres</string>
     <string name="notecard_asset_type_sound">Son</string>
     <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_attach_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_link_item">Les liens d\'inventaire ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_no_copy">Les objets non copiables ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_no_transfer">Les objets non transférables ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_trash_item">Les objets dans la Corbeille ne peuvent pas être intégrés dans des notes.</string>
     <string name="notecard_attach_picker_attach">Joindre</string>
     <string name="notecard_attach_picker_title">Joindre un élément d\'inventaire</string>
     <string name="notecard_close_cd">Fermer la note</string>
@@ -1021,6 +1045,13 @@
     <string name="outfits_search_clear_cd">Effacer la recherche de tenues</string>
     <string name="outfits_search_placeholder">Rechercher des tenues et objets portés…</string>
     <string name="outfits_slot_region_torso">Torse</string>
+    <string name="outfits_tag_editor_facet_label">Catégorie d\'étiquette</string>
+    <string name="outfits_tag_filter_group_cd">Filtrer les tenues par étiquette</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d étiquette supplémentaire</item>
+        <item quantity="many">%1$d étiquettes supplémentaires</item>
+        <item quantity="other">%1$d étiquettes supplémentaires</item>
+    </plurals>
     <string name="outfits_updating_folder_status">Mise à jour de %1$s…</string>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>

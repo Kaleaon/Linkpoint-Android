@@ -21,6 +21,8 @@ class ShellChromeLocalsSingleSourceTest {
             "getLocalCompactNavBarScrollable" to LocalCompactNavBarScrollable,
             "getLocalCompactNavBarAvailableWidth" to LocalCompactNavBarAvailableWidth,
             "getLocalShellOverlayInsets" to LocalShellOverlayInsets,
+            "getLocalShellTopLeadingClearance" to LocalShellTopLeadingClearance,
+            "getLocalShellTopLeadingClearanceReporter" to LocalShellTopLeadingClearanceReporter,
             "getLocalShellBottomChromeHeightDp" to LocalShellBottomChromeHeightDp,
             "getLocalShellLeadingPaneBottomDock" to LocalShellLeadingPaneBottomDock,
             "getLocalShellTopOverlayInsetReporter" to LocalShellTopOverlayInsetReporter,

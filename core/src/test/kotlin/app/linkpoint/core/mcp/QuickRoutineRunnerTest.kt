@@ -125,7 +125,7 @@ class QuickRoutineRunnerTest {
     fun `blocks execution immediately when Emergency Kill Switch is already engaged`() = runTest {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()
-        policy.triggerKillSwitch("Test") { bridge.onKillSwitchTriggered() }
+        policy.triggerKillSwitch(McpKillSwitchSource.USER) { bridge.onKillSwitchTriggered() }
         val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
 
         val result = runner.run(BuiltInRoutines.BATTERY_SAVER)
@@ -148,7 +148,7 @@ class QuickRoutineRunnerTest {
         lateinit var bridge: RecordingBridge
         bridge = RecordingBridge { toolName, _ ->
             if (toolName == "set_camera_preset") {
-                policy.triggerKillSwitch("HUD") { bridge.onKillSwitchTriggered() }
+                policy.triggerKillSwitch(McpKillSwitchSource.WORLD_HUD) { bridge.onKillSwitchTriggered() }
             }
             McpExecutionResult(text = "ok")
         }

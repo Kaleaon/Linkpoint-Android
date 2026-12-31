@@ -558,4 +558,75 @@ class ViewerHostAvatarPoserControllerTest {
         controller.deleteCustomGroupPosePreset(saved!!.id)
         assertTrue(groupPresets.value.isEmpty())
     }
+
+    @Test
+    fun restoreAvatarPoseRestoresClearedTimelineKeyframesPaused() {
+        val (controller, poseState) = newController()
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 18f, yawDeg = 6f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(0f)
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 32f, yawDeg = -8f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(1.5f)
+        controller.setTimelinePlaying(true)
+        assertTrue(controller.timelineState.value.isPlaying)
+
+        val savedPose = poseState.value
+        val savedTimeline = controller.timelineState.value
+        assertEquals(2, savedTimeline.keyframes.size)
+
+        controller.resetAvatarPose()
+        assertTrue(controller.timelineState.value.keyframes.isEmpty())
+        assertEquals(0, poseState.value.activeBoneCount)
+
+        controller.restoreAvatarPose(savedPose, savedTimeline)
+        assertEquals(savedPose, poseState.value)
+        assertEquals(savedTimeline.keyframes, controller.timelineState.value.keyframes)
+        assertEquals(savedTimeline.selectedKeyframeId, controller.timelineState.value.selectedKeyframeId)
+        assertFalse("Restored timeline must not resume playback unexpectedly", controller.timelineState.value.isPlaying)
+    }
+
+    @Test
+    fun restoreMultiAvatarPoseStateRestoresClearedTimelineKeyframesPaused() {
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            selfAvatarIdProvider = { selfId },
+        )
+
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 12f, yawDeg = 4f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(0f)
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 24f, yawDeg = 8f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val _ = controller.addTimelineKeyframe(1.0f)
+        controller.setTimelinePlaying(true)
+
+        controller.selectTargetAvatar(partnerId)
+        controller.setAvatarPoseBone("mChest", BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 0.5f))
+
+        val savedMulti = multiState.value
+        val savedSelf = selfState.value
+        val savedTimeline = controller.timelineState.value
+        assertTrue(savedTimeline.isPlaying)
+        assertEquals(2, savedTimeline.keyframes.size)
+
+        controller.resetAllAvatars()
+        assertTrue(controller.timelineState.value.keyframes.isEmpty())
+        assertEquals(MultiAvatarPoseState.EMPTY, multiState.value)
+
+        controller.restoreMultiAvatarPoseState(savedMulti, savedSelf, savedTimeline)
+        assertEquals(savedMulti, multiState.value)
+        assertEquals(savedSelf, selfState.value)
+        assertEquals(savedTimeline.keyframes, controller.timelineState.value.keyframes)
+        assertFalse("Restored multi-avatar timeline must not resume playback", controller.timelineState.value.isPlaying)
+    }
 }

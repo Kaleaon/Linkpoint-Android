@@ -73,6 +73,8 @@ import app.linkpoint.viewer.data.saveVipFriendIds
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import app.linkpoint.viewer.data.syncAndroidDndToBusy
 import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -988,6 +990,10 @@ internal fun ViewerHost.launchLocalChatHistoryHydration(
         // Pass liveEntries = emptyList() here so session.hydrateChatHistory performs the single
         // atomic one-for-one live deduplication pass inside _chat.update (avoiding double
         // consumption of repeated historical IMs within the 120s window).
+        val residentFallback = ViewerHostBridge.getString(
+            LocalizedContextProvider.wrap(app),
+            ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT,
+        )
         val hydrated = ChatHistoryHydrator.hydrate(
             recordsByChannel = recent,
             selfId = selfId,
@@ -995,6 +1001,7 @@ internal fun ViewerHost.launchLocalChatHistoryHydration(
             friends = session.friends.value,
             serverDmByPeer = emptyMap(),
             liveEntries = emptyList(),
+            residentFallback = residentFallback,
         )
         if (coroutineContext[Job]?.isActive != true ||
             session.state.value != ConnectionState.CONNECTED ||

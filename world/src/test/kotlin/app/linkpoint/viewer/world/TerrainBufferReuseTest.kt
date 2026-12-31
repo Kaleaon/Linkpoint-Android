@@ -47,7 +47,9 @@ class TerrainBufferReuseTest {
         val pair = TerrainCompositionUploadBuffers()
         val byteCount = Heightmap.SIZE * Heightmap.SIZE
 
+        assertFalse("Fresh TerrainCompositionUploadBuffers must start empty", pair.hasAllocatedBuffers)
         val b0 = pair.nextBuffer(byteCount)
+        assertTrue("Allocated TerrainCompositionUploadBuffers must report hasAllocatedBuffers", pair.hasAllocatedBuffers)
         val b1 = pair.nextBuffer(byteCount)
         val b2 = pair.nextBuffer(byteCount)
         val b3 = pair.nextBuffer(byteCount)
@@ -64,7 +66,9 @@ class TerrainBufferReuseTest {
 
         // Clearing releases the retained pair so subsequent calls allocate fresh buffers.
         pair.clear()
+        assertFalse("clear() must release retained direct ByteBuffers", pair.hasAllocatedBuffers)
         val afterClear = pair.nextBuffer(byteCount)
+        assertTrue(pair.hasAllocatedBuffers)
         assertNotSame(b0, afterClear)
         assertNotSame(b1, afterClear)
     }
@@ -77,6 +81,10 @@ class TerrainBufferReuseTest {
         assertTrue(filamentSrc.contains("Geometry.updateVertices(engine, existingFace, scratch)"))
         assertTrue(filamentSrc.contains("rm.setAxisAlignedBoundingBox(ri, updatedBounds)"))
         assertTrue(filamentSrc.contains("compositionUploadBuffers.clear()"))
+        assertTrue(
+            "TerrainRenderer.trimMemory must clear composition scratch and upload buffers",
+            filamentSrc.contains("uploadBuffers?.clear()"),
+        )
 
         val glesSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSrc.contains("TerrainRebuildThrottle()"))

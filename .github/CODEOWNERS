@@ -65,6 +65,7 @@
 /viewer-theme/build.gradle.kts @Kaleaon
 /viewer-ui-state/build.gradle.kts @Kaleaon
 /viewer-ui-components/build.gradle.kts @Kaleaon
+/viewer-host-ui/build.gradle.kts @Kaleaon
 /feature-build-studio/build.gradle.kts @Kaleaon
 /feature-settings/build.gradle.kts @Kaleaon
 /feature-inventory/build.gradle.kts @Kaleaon
@@ -106,3 +107,4 @@
 # security exclude_paths (ownerless overrides; must remain last)
 /tools/ci/test_*.py
 **/src/test/**
+/tools/opensim/test_*.py

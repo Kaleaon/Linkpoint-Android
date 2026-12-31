@@ -181,7 +181,8 @@ fun DebugSettingsScreen(
         }
     }
 
-    LaunchedEffect(undoBanner?.sequence) {
+    val undoBannerSequence = undoBanner?.sequence
+    LaunchedEffect(undoBannerSequence) {
         val active = undoBanner ?: return@LaunchedEffect
         val timeoutMs = resolveAccessibleTimeoutMs(
             baseTimeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
@@ -398,8 +399,9 @@ fun DebugSettingsScreen(
                         ) {
                             categoryChipsStrip(Modifier.weight(1f))
                             ThemedVerticalDivider(
-                                modifier = Modifier.height(24.dp),
-                                color = cs.outlineVariant,
+                                modifier = Modifier
+                                    .height(24.dp)
+                                    .testTag("debug_settings_toolbar_divider"),
                             )
                             changedOnlyToggle(Modifier)
                         }

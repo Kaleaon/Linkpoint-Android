@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.attachmentOccupancySnapshot
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachConflictPreview
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
@@ -186,20 +188,19 @@ fun BomLayerManagerTab(
 
     val cofId = host.session.currentOutfitFolderId()
     val cofLoaded = cofId != null && cofId in inv.loaded
-    LaunchedEffect(cofId, cofLoaded) {
-        if (cofId != null && !cofLoaded) {
-            refreshing = true
-            try {
-                val err = executeInventoryFolderFetch(context.getString(FeatureInventoryR.string.bom_layer_error_refresh_cof)) {
-                    host.session.fetchInventoryFolder(cofId)
-                }
-                if (err != null) {
-                    statusIsError = true
-                    status = err
-                }
-            } finally {
-                refreshing = false
+    LaunchedEffect(isConnected, cofId, cofLoaded) {
+        if (!isConnected || cofId == null || cofLoaded) return@LaunchedEffect
+        refreshing = true
+        try {
+            val err = executeInventoryFolderFetch(context.getString(FeatureInventoryR.string.bom_layer_error_refresh_cof)) {
+                host.session.fetchInventoryFolder(cofId)
             }
+            if (err != null) {
+                statusIsError = true
+                status = err
+            }
+        } finally {
+            refreshing = false
         }
     }
     val cofItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -383,9 +384,11 @@ fun BomLayerManagerTab(
                         }
                     }
                     ThemedIconButton(
+                        enabled = isConnected && !refreshing,
                         onClick = {
+                            if (!isConnected || refreshing) return@ThemedIconButton
+                            refreshing = true
                             scope.launch {
-                                refreshing = true
                                 try {
                                     val _ = runCatching { host.session.requestAgentWearables() }
                                     if (cofId != null) {
@@ -437,7 +440,7 @@ fun BomLayerManagerTab(
                                 .onFailure {
                                     if (it is CancellationException) throw it
                                     statusIsError = true
-                                    status = it.toUserFacingError(context, fallbackResId = ViewerResourceBridge.stringResByName("bom_layer_error_rebake_unavailable", "Rebake unavailable"))
+                                    status = it.toUserFacingError(context, fallbackResId = ViewerResourceBridge.stringResByName("bom_layer_error_rebake_unavailable"))
                                 }
                         },
                         modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
@@ -446,7 +449,7 @@ fun BomLayerManagerTab(
                             CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                             Spacer(Modifier.size(6.dp))
                             Text(
-                                stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking", "Rebaking…")),
+                                stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking")),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -670,7 +673,7 @@ fun BomLayerManagerTab(
                             stringResource(
                                 FeatureInventoryR.string.bom_layer_empty_channel_stacks,
                                 selectedChannelDiag?.spec?.let { stringResource(it.labelRes()) }
-                                    ?: stringResource(ViewerResourceBridge.stringResByName("bom_layer_this_channel", "this channel")),
+                                    ?: stringResource(ViewerResourceBridge.stringResByName("bom_layer_this_channel")),
                             )
                         } else {
                             stringResource(FeatureInventoryR.string.bom_layer_empty_category_stacks)
@@ -782,12 +785,35 @@ fun BomLayerManagerTab(
                             val detachId = att.detachItemId
                             val localId = att.localId
                             if (detachId == null && localId == null) return@AttachmentSummaryRow
-                            val pointName = if (att.attachmentPoint != 0) att.attachmentPointLabel else ""
+                            val canonicalPointName = if (att.attachmentPoint > 0) {
+                                AttachmentPoints.ALL
+                                    .firstOrNull { it.first == att.attachmentPoint }
+                                    ?.second
+                                    ?.lowercase(Locale.ROOT)
+                                    .orEmpty()
+                            } else {
+                                ""
+                            }
                             val result = runCatching {
                                 when {
-                                    detachId != null -> host.session.detachInventoryItemResult(detachId, pointName)
-                                    localId != null -> host.session.detachWornObjectResult(localId, pointName)
-                                    else -> return@AttachmentSummaryRow
+                                    att.isTemporary && localId != null -> {
+                                        host.session.detachWornObjectResult(localId, canonicalPointName)
+                                    }
+
+                                    detachId != null -> {
+                                        val pointName = canonicalPointName.ifEmpty {
+                                            host.session.resolveAttachmentPointName(detachId).orEmpty()
+                                        }
+                                        host.session.detachInventoryItemResult(detachId, pointName)
+                                    }
+
+                                    localId != null -> {
+                                        host.session.detachWornObjectResult(localId, canonicalPointName)
+                                    }
+
+                                    else -> {
+                                        return@AttachmentSummaryRow
+                                    }
                                 }
                             }.getOrElse {
                                 if (it is CancellationException) throw it
@@ -912,7 +938,7 @@ fun BomLayerManagerTab(
             AvatarTextureSlots.BOM_CHANNELS.firstOrNull { it.bakedSlot == targetSlot }
         }
         val channelLabel = channelSpec?.let { stringResource(it.labelRes()) }
-            ?: stringResource(ViewerResourceBridge.stringResByName("bom_layer_this_channel", "this channel"))
+            ?: stringResource(ViewerResourceBridge.stringResByName("bom_layer_this_channel"))
         val maxTierDim = host.session.localTextures.maxDimension
         val canvasDim = resolveSketchpadCanvasDimension(maxTierDim)
         val initialOverlay = SecondLifeUvOverlay.fromBakedSlot(targetSlot).let {
@@ -944,9 +970,9 @@ fun BomLayerManagerTab(
     pendingClearSlot?.let { slotStack ->
         val slotLabel = stringResource(slotStack.wearableType.labelRes())
         ConfirmDestructiveDialog(
-            title = stringResource(ViewerResourceBridge.stringResByName("bom_layer_clear_slot_confirm_title", "Clear %1\$s layers?"), slotLabel),
+            title = stringResource(ViewerResourceBridge.stringResByName("bom_layer_clear_slot_confirm_title"), slotLabel),
             message = pluralStringResource(
-                ViewerResourceBridge.pluralResByName("bom_layer_clear_slot_confirm_message", "Remove %1\$d worn layer from %2\$s?", "Remove all %1\$d worn layers from %2\$s?"),
+                ViewerResourceBridge.pluralResByName("bom_layer_clear_slot_confirm_message"),
                 slotStack.layers.size,
                 slotStack.layers.size,
                 slotLabel,

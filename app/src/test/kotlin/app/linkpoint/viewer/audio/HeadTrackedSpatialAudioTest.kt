@@ -350,6 +350,7 @@ class HeadTrackedSpatialAudioTest {
             "SoundParcelStreamSection.kt",
             "SoundParcelVideoDialog.kt",
             "SoundSpatialAndExplorerSections.kt",
+            "SoundUiSoundsTab.kt",
         ).joinToString("\n") { fileName ->
             listOf(
                 File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),

@@ -55,12 +55,27 @@ fun OutfitsDetailInspector(
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
     actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
+    attachConflictCoordinator: AttachmentConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { status ->
+            actionCoordinator.showOutcome(
+                message = status.text,
+                isError = status.isError,
+            )
+        },
+    ),
 ) {
     val inventoryLocked = rememberRlvaInventoryLocked(host)
+    LaunchedEffect(inventoryLocked, attachConflictCoordinator) {
+        if (inventoryLocked) {
+            attachConflictCoordinator.dismissPendingAttachConflict()
+            attachConflictCoordinator.dismissAttachPicker()
+        }
+    }
     if (inventoryLocked) {
         OutfitsRlvaLockedPlaceholder(
             host = host,
-            title = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_outfits", "Outfits")),
+            title = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_outfits")),
             testTag = "detail_outfits_rlva_locked",
             modifier = modifier.fillMaxSize(),
         )
@@ -125,9 +140,9 @@ fun OutfitsDetailInspector(
                         inv.collectPersonalOutfitsTree(myOutfitsId).wearableOutfitFolders.size
                     }
                     DetailEmptySummaryCard(
-                        message = stringResource(ViewerResourceBridge.stringResByName("split_detail_empty_outfits", "Select a saved outfit to inspect its items and wear controls.")),
+                        message = stringResource(ViewerResourceBridge.stringResByName("split_detail_empty_outfits")),
                         metrics = listOf(
-                            stringResource(ViewerResourceBridge.stringResByName("tab_outfits", "Outfits")) to LocaleFormatters.formatInteger(savedCount),
+                            stringResource(ViewerResourceBridge.stringResByName("tab_outfits")) to LocaleFormatters.formatInteger(savedCount),
                             stringResource(FeatureInventoryR.string.split_detail_label_worn) to LocaleFormatters.formatInteger(wornCount),
                         ),
                     )
@@ -161,7 +176,7 @@ fun OutfitsDetailInspector(
                     DetailEmptySummaryCard(
                         message = stringResource(FeatureInventoryR.string.outfits_starters_helper_subtitle),
                         metrics = listOf(
-                            stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_starters", "Starters")) to LocaleFormatters.formatInteger(starterCount),
+                            stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_starters")) to LocaleFormatters.formatInteger(starterCount),
                             stringResource(FeatureInventoryR.string.split_detail_label_worn) to LocaleFormatters.formatInteger(wornCount),
                         ),
                         modifier = Modifier.testTag("detail_outfit_starters_summary"),
@@ -193,6 +208,7 @@ fun OutfitsDetailInspector(
                 selection = selectionState.selectedOutfitsDetail as? OutfitsDetailSelection.FavoriteWearable,
                 canMutateOutfit = canMutateOutfit,
                 actionCoordinator = actionCoordinator,
+                attachConflictCoordinator = attachConflictCoordinator,
             )
 
             OutfitsDetailSubView.APPEARANCE -> OutfitsAppearanceDetailContent(
@@ -239,7 +255,7 @@ private fun OutfitsFolderDetailContent(
     val folderHydration = rememberDetailFolderHydration(
         host = host,
         folderId = folder.id,
-        fallbackErrorMessage = stringResource(ViewerResourceBridge.stringResByName("outfits_load_contents_failed", "Could not load outfit contents.")),
+        fallbackErrorMessage = stringResource(ViewerResourceBridge.stringResByName("outfits_load_contents_failed")),
     )
 
     val items = remember(inv, folder.id) {
@@ -275,12 +291,12 @@ private fun OutfitsFolderDetailContent(
                 )
                 if (categoryLabel != null) {
                     DetailMetadataRow(
-                        label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type", "Type")),
+                        label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type")),
                         value = categoryLabel,
                     )
                 }
                 DetailMetadataRow(
-                    label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_items", "Items")),
+                    label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_items")),
                     value = itemCountText,
                 )
                 if (tags.isNotEmpty()) {
@@ -312,10 +328,10 @@ private fun OutfitsFolderDetailContent(
                     ThemedHorizontalDivider()
                     SkeletonDetail(modifier = Modifier.fillMaxWidth())
                 } else if (folderHydration.errorMessage != null) {
-                    val hydrationError = folderHydration.errorMessage.orEmpty()
+                    val hydrationErrorMessage = folderHydration.errorMessage.orEmpty()
                     ThemedHorizontalDivider()
                     Text(
-                        text = hydrationError,
+                        text = hydrationErrorMessage,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.error,
                         modifier = Modifier.testTag("detail_outfit_hydration_error"),
@@ -328,7 +344,7 @@ private fun OutfitsFolderDetailContent(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("detail_outfit_retry"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
+                        Text(stringResource(ViewerResourceBridge.stringResByName("action_retry")))
                     }
                 }
             }
@@ -364,7 +380,7 @@ private fun OutfitsFolderDetailContent(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_outfit_action_wear"),
             ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_wear", "Wear Outfit")))
+                Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_wear")))
             }
             if (!isReadOnlyStarter) {
                 ThemedButton(
@@ -392,7 +408,7 @@ private fun OutfitsFolderDetailContent(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_outfit_action_add"),
                 ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_add", "Add to Outfit")))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_add")))
                 }
                 ThemedButton(
                     onClick = { val _ = host.togglePinnedOutfit(folder.id) },
@@ -416,11 +432,11 @@ private fun OutfitsFolderDetailContent(
                                 val status = ctx.executeOutfitRemoveAction(
                                     folderName = folder.name,
                                     fallbackSuccess = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("outfits_remove_folder_success_fallback", "Removed %1\$s"),
+                                        ViewerResourceBridge.stringResByName("outfits_remove_folder_success_fallback"),
                                         folder.name,
                                     ),
                                     fallbackError = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("outfits_remove_folder_failed_fallback", "Could not remove %1\$s"),
+                                        ViewerResourceBridge.stringResByName("outfits_remove_folder_failed_fallback"),
                                         folder.name,
                                     ),
                                 ) {
@@ -438,7 +454,7 @@ private fun OutfitsFolderDetailContent(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_outfit_action_remove"),
                 ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_remove", "Remove Outfit")))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("split_detail_outfit_action_remove")))
                 }
             }
         }
@@ -506,7 +522,7 @@ private fun OutfitsWornDetailContent(
             isWearableItem = host.session::isWearableItem,
             resolveTrackedPointId = host.session::resolveAttachmentPointId,
             pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
-            pointFallbackNameFormatter = { ptLabel -> ctx.getString(ViewerResourceBridge.stringResByName("world_attachment_point_fallback", "%1\$s Attachment"), ptLabel) },
+            pointFallbackNameFormatter = { ptLabel -> ctx.getString(ViewerResourceBridge.stringResByName("world_attachment_point_fallback"), ptLabel) },
         )
     }
 
@@ -558,7 +574,7 @@ private fun OutfitsWornDetailContent(
                             modifier = Modifier.testTag("detail_outfit_name"),
                         )
                         DetailMetadataRow(
-                            label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type", "Type")),
+                            label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type")),
                             value = slotDetail,
                         )
                     }
@@ -575,7 +591,7 @@ private fun OutfitsWornDetailContent(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("detail_worn_action_edit"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("social_info_edit", "Edit")))
+                        Text(stringResource(ViewerResourceBridge.stringResByName("social_info_edit")))
                     }
                     ThemedButton(
                         onClick = { host.requestInventoryReveal(selectedWearable.itemId, fallbackName = displayName) },
@@ -584,14 +600,14 @@ private fun OutfitsWornDetailContent(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("detail_worn_action_find_original"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original", "Find Original")))
+                        Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original")))
                     }
                     ThemedButton(
                         onClick = {
                             if (!canMutateOutfit || selectedWearable.isMandatoryBodyPart) return@ThemedButton
                             val res = host.session.takeOffWearableItemResult(selectedWearable.itemId)
                             val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off", "Took off %1\$s"), displayName)
+                                ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off"), displayName)
                             }
                             actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
                         },
@@ -666,7 +682,7 @@ private fun OutfitsWornDetailContent(
                         )
                         if (isHud) {
                             ThemedStatusBadge(
-                                label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_hud_badge", "HUD")),
+                                label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_hud_badge")),
                                 tone = StatusBadgeTone.PRIMARY,
                             )
                         }
@@ -727,7 +743,7 @@ private fun OutfitsWornDetailContent(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("detail_worn_action_find_original"),
                         ) {
-                            Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original", "Find Original")))
+                            Text(stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original")))
                         }
                     }
                     ThemedButton(
@@ -752,7 +768,7 @@ private fun OutfitsWornDetailContent(
                             }
                             if (res != null) {
                                 val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached", "Detached %1\$s"), selectedAttachment.name)
+                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), selectedAttachment.name)
                                 }
                                 actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
                             }
@@ -763,7 +779,7 @@ private fun OutfitsWornDetailContent(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("detail_worn_action_detach"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("social_info_detach", "Detach")))
+                        Text(stringResource(ViewerResourceBridge.stringResByName("social_info_detach")))
                     }
                 }
             }
@@ -771,7 +787,7 @@ private fun OutfitsWornDetailContent(
             else -> {
                 val activeBaseFolder = outfitsSnapshot.activeBaseOutfitId?.let { inv.folders[it] }
                 val activeOutfitTitle = activeBaseFolder?.name?.takeIf { it.isNotBlank() }
-                    ?: stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_worn", "Worn"))
+                    ?: stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_worn"))
                 val occupancySnapshot = remember(
                     outfitsSnapshot.cofItems,
                     outfitsSnapshot.linkTargetRevision,
@@ -841,6 +857,7 @@ private fun OutfitsFavoritesDetailContent(
     selection: OutfitsDetailSelection.FavoriteWearable?,
     canMutateOutfit: Boolean,
     actionCoordinator: DetailInspectorActionCoordinator,
+    attachConflictCoordinator: AttachmentConflictCoordinator,
 ) {
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -873,7 +890,7 @@ private fun OutfitsFavoritesDetailContent(
         DetailEmptySummaryCard(
             message = stringResource(FeatureInventoryR.string.outfits_favorites_empty_body),
             metrics = listOf(
-                stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_favorites", "Favorites")) to LocaleFormatters.formatInteger(snapshot.entries.size),
+                stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_favorites")) to LocaleFormatters.formatInteger(snapshot.entries.size),
                 stringResource(FeatureInventoryR.string.split_detail_label_worn) to LocaleFormatters.formatInteger(wornFavoritesCount),
                 stringResource(FeatureInventoryR.string.split_detail_label_folders) to LocaleFormatters.formatInteger(snapshot.subfolders.size),
             ),
@@ -941,7 +958,7 @@ private fun OutfitsFavoritesDetailContent(
                     )
                 }
                 DetailMetadataRow(
-                    label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type", "Type")),
+                    label = stringResource(ViewerResourceBridge.stringResByName("split_detail_label_type")),
                     value = typeSummary,
                 )
             }
@@ -963,7 +980,7 @@ private fun OutfitsFavoritesDetailContent(
                                 val formatted = formatFavoriteWearableOutfitResult(
                                     ctx,
                                     res,
-                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached", "Detached %1\$s"), selectedEntry.displayName),
+                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), selectedEntry.displayName),
                                 )
                                 actionCoordinator.showOutcome(formatted.text, isError = formatted.isError)
                             },
@@ -988,7 +1005,7 @@ private fun OutfitsFavoritesDetailContent(
                                     val formatted = formatFavoriteWearableOutfitResult(
                                         ctx,
                                         res,
-                                        ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off", "Took off %1\$s"), selectedEntry.displayName),
+                                        ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off"), selectedEntry.displayName),
                                     )
                                     actionCoordinator.showOutcome(formatted.text, isError = formatted.isError)
                                 },
@@ -1008,13 +1025,11 @@ private fun OutfitsFavoritesDetailContent(
                             onClick = {
                                 if (!canMutateOutfit) return@ThemedButton
                                 val target = selectedEntry.resolvedItem ?: selectedEntry.linkItem
-                                val res = host.session.attachInventoryItemResult(target, add = true)
-                                val formatted = formatFavoriteWearableOutfitResult(
-                                    ctx,
-                                    res,
-                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_added", "Added %1\$s"), selectedEntry.displayName),
+                                attachConflictCoordinator.attachItem(
+                                    item = target,
+                                    add = true,
+                                    displayName = selectedEntry.displayName,
                                 )
-                                actionCoordinator.showOutcome(formatted.text, isError = formatted.isError)
                             },
                             enabled = canMutateOutfit,
                             variant = ThemedButtonVariant.PRIMARY,
@@ -1035,7 +1050,7 @@ private fun OutfitsFavoritesDetailContent(
                                 val formatted = formatFavoriteWearableOutfitResult(
                                     ctx,
                                     res,
-                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_wearing", "Wearing %1\$s"), selectedEntry.displayName),
+                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_wearing"), selectedEntry.displayName),
                                 )
                                 actionCoordinator.showOutcome(formatted.text, isError = formatted.isError)
                             },
@@ -1112,12 +1127,12 @@ private fun OutfitsAppearanceDetailContent(
                 )
                 if (isDirty) {
                     ThemedStatusBadge(
-                        label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_compare_inactive_state", "Showing current edits")),
+                        label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_compare_inactive_state")),
                         tone = StatusBadgeTone.PRIMARY,
                     )
                 }
                 Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_subtitle", "Updates fitted-mesh collision volumes locally & syncs VisualParams to the grid")),
+                    text = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_appearance_live_shape_subtitle")),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
@@ -1134,7 +1149,7 @@ private fun OutfitsAppearanceDetailContent(
                     if (!isConnected || !canMutateOutfit) return@ThemedButton
                     host.session.rebakeAvatarTextures()
                     actionCoordinator.showOutcome(
-                        ctx.getString(ViewerResourceBridge.stringResByName("phototools_avatar_rebake_sent", "Avatar texture rebake requested.")),
+                        ctx.getString(ViewerResourceBridge.stringResByName("phototools_avatar_rebake_sent")),
                         isError = false,
                     )
                 },
@@ -1144,7 +1159,7 @@ private fun OutfitsAppearanceDetailContent(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("detail_outfit_action_rebake"),
             ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebake", "Rebake")))
+                Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebake")))
             }
         }
     }
@@ -1327,7 +1342,7 @@ private fun OutfitsBomDetailContent(
                     if (!isConnected || !canMutateOutfit) return@ThemedButton
                     host.session.rebakeAvatarTextures()
                     actionCoordinator.showOutcome(
-                        ctx.getString(ViewerResourceBridge.stringResByName("phototools_avatar_rebake_sent", "Avatar texture rebake requested.")),
+                        ctx.getString(ViewerResourceBridge.stringResByName("phototools_avatar_rebake_sent")),
                         isError = false,
                     )
                 },

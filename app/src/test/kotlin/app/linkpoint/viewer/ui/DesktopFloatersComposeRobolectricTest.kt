@@ -3267,9 +3267,9 @@ class DesktopFloatersComposeRobolectricTest {
             bottomLeftBounds.left < bottomRightBounds.left,
         )
         assertTrue(
-            "Primary grip icon ($primaryGripBounds) must align inside physical bottom-right handle ($bottomRightBounds)",
-            primaryGripBounds.left >= bottomRightBounds.left - 0.5.dp &&
-                primaryGripBounds.right <= bottomRightBounds.right + 0.5.dp,
+            "Primary grip icon ($primaryGripBounds) must align inside physical bottom-left (logical bottom-end) handle ($bottomLeftBounds)",
+            primaryGripBounds.left >= bottomLeftBounds.left - 0.5.dp &&
+                primaryGripBounds.right <= bottomLeftBounds.right + 0.5.dp,
         )
 
         // Verify corner cursor directions match physical corners in RTL.

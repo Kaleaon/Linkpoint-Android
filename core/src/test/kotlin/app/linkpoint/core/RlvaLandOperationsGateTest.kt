@@ -180,6 +180,7 @@ class RlvaLandOperationsGateTest {
                     "@edit=n" to SessionNoticeReason.RlvaEditRestricted,
                     "@edit_sec=n" to SessionNoticeReason.RlvaEditRestricted,
                     "@editworld=n" to SessionNoticeReason.RlvaEditRestricted,
+                    "@editworld_sec=n" to SessionNoticeReason.RlvaEditRestricted,
                     "@interact=n" to SessionNoticeReason.RlvaInteractRestricted,
                 )
 
@@ -216,8 +217,31 @@ class RlvaLandOperationsGateTest {
                     assertTrue(emittedReasons.all { it == expectedReason })
                 }
 
+                // @editworld_sec=n rejects cross-controller @edit:<uuid>=add and permits same-controller @edit:<uuid>=add.
+                val otherControllerId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000012")
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,editworld_sec=n")
+                val _ = session.rlva.processCommand(otherControllerId, "RelayB", "@edit:$remoteTaskId=add,edit:$pillarId=add")
+                val packetsBeforeSecExempt = grid.packetsReceived.size
+                assertFalse(session.returnLandStatTask(taskId = remoteTaskId, parcelLocalId = 21))
+                assertFalse(session.returnLandStatTask(taskId = Messages.NULL_UUID, taskLocalId = pillar.localId, parcelLocalId = 21))
+                yield()
+                assertTrue(
+                    grid.packetsReceived.drop(packetsBeforeSecExempt).none {
+                        it == Msg.ParcelReturnObjects || it == Msg.DeRezObject
+                    },
+                )
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@edit:$remoteTaskId=add,edit:$pillarId=add")
+                val packetsBeforeSecAllow = grid.packetsReceived.size
+                assertTrue(session.returnLandStatTask(taskId = remoteTaskId, parcelLocalId = 21))
+                assertTrue(session.returnLandStatTask(taskId = Messages.NULL_UUID, taskLocalId = pillar.localId, parcelLocalId = 21))
+                grid.awaitCondition(what = "land stat return packets after same-controller @edit:<uuid>=add under @editworld_sec=n") { g ->
+                    val sent = g.packetsReceived.drop(packetsBeforeSecAllow)
+                    sent.any { it == Msg.ParcelReturnObjects } && sent.any { it == Msg.DeRezObject }
+                }
+
                 // Per-object @editobj:<uuid>=n blocks only that estate task while leaving unrelated operations allowed.
                 val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+                val _ = session.rlva.processCommand(otherControllerId, "RelayB", "@clear")
                 val _ = session.rlva.processCommand(controllerId, "Collar", "@editobj:$remoteTaskId=n,editobj:$pillarId=n")
                 val packetsBeforeObjLock = grid.packetsReceived.size
                 assertFalse(session.returnLandStatTask(taskId = remoteTaskId, parcelLocalId = 21))

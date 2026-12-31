@@ -3,6 +3,9 @@ package app.linkpoint.viewer.host
 import app.linkpoint.viewer.R
 
 internal fun resolveStringResChunk21(name: String): Int = when (name) {
+    "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
+    "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
+    "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     "upload_kind_animation_folder" -> R.string.upload_kind_animation_folder
     "upload_kind_animation_short" -> R.string.upload_kind_animation_short
     "upload_kind_image_folder" -> R.string.upload_kind_image_folder
@@ -31,14 +34,39 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_area_search_filter_all" -> R.string.world_area_search_filter_all
     "world_area_search_scripted" -> R.string.world_area_search_scripted
     "world_beacons_highlights_section" -> R.string.world_beacons_highlights_section
+    "world_build_array_status_commit_failed" -> R.string.world_build_array_status_commit_failed
     "world_build_copy_to_inventory_cd" -> R.string.world_build_copy_to_inventory_cd
     "world_build_default_perms_category_scripts" -> R.string.world_build_default_perms_category_scripts
     "world_build_default_perms_category_uploads" -> R.string.world_build_default_perms_category_uploads
+    "world_build_foliage_grass_species_0" -> R.string.world_build_foliage_grass_species_0
+    "world_build_foliage_grass_species_1" -> R.string.world_build_foliage_grass_species_1
+    "world_build_foliage_grass_species_2" -> R.string.world_build_foliage_grass_species_2
+    "world_build_foliage_grass_species_3" -> R.string.world_build_foliage_grass_species_3
+    "world_build_foliage_grass_species_4" -> R.string.world_build_foliage_grass_species_4
+    "world_build_foliage_grass_species_5" -> R.string.world_build_foliage_grass_species_5
+    "world_build_foliage_tree_species_0" -> R.string.world_build_foliage_tree_species_0
+    "world_build_foliage_tree_species_1" -> R.string.world_build_foliage_tree_species_1
+    "world_build_foliage_tree_species_10" -> R.string.world_build_foliage_tree_species_10
+    "world_build_foliage_tree_species_11" -> R.string.world_build_foliage_tree_species_11
+    "world_build_foliage_tree_species_12" -> R.string.world_build_foliage_tree_species_12
+    "world_build_foliage_tree_species_13" -> R.string.world_build_foliage_tree_species_13
+    "world_build_foliage_tree_species_14" -> R.string.world_build_foliage_tree_species_14
+    "world_build_foliage_tree_species_15" -> R.string.world_build_foliage_tree_species_15
+    "world_build_foliage_tree_species_16" -> R.string.world_build_foliage_tree_species_16
+    "world_build_foliage_tree_species_17" -> R.string.world_build_foliage_tree_species_17
+    "world_build_foliage_tree_species_18" -> R.string.world_build_foliage_tree_species_18
+    "world_build_foliage_tree_species_19" -> R.string.world_build_foliage_tree_species_19
+    "world_build_foliage_tree_species_2" -> R.string.world_build_foliage_tree_species_2
+    "world_build_foliage_tree_species_20" -> R.string.world_build_foliage_tree_species_20
+    "world_build_foliage_tree_species_3" -> R.string.world_build_foliage_tree_species_3
+    "world_build_foliage_tree_species_4" -> R.string.world_build_foliage_tree_species_4
+    "world_build_foliage_tree_species_5" -> R.string.world_build_foliage_tree_species_5
+    "world_build_foliage_tree_species_6" -> R.string.world_build_foliage_tree_species_6
+    "world_build_foliage_tree_species_7" -> R.string.world_build_foliage_tree_species_7
+    "world_build_foliage_tree_species_8" -> R.string.world_build_foliage_tree_species_8
+    "world_build_foliage_tree_species_9" -> R.string.world_build_foliage_tree_species_9
     "world_build_move_to_inventory_cd" -> R.string.world_build_move_to_inventory_cd
-    else -> 0
-}
-
-internal fun resolveStringResChunk22(name: String): Int = when (name) {
+    "world_build_rez_platform_chip" -> R.string.world_build_rez_platform_chip
     "world_build_rez_studio_plan_blocker_linkset_distance" -> R.string.world_build_rez_studio_plan_blocker_linkset_distance
     "world_build_rez_studio_plan_error_open_file" -> R.string.world_build_rez_studio_plan_error_open_file
     "world_build_rez_studio_plan_failed_blocked_by_session" -> R.string.world_build_rez_studio_plan_failed_blocked_by_session
@@ -54,6 +82,7 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_rez_studio_plan_parse_unsupported_version" -> R.string.world_build_rez_studio_plan_parse_unsupported_version
     "world_build_rez_studio_plan_queue_insufficient_space" -> R.string.world_build_rez_studio_plan_queue_insufficient_space
     "world_build_rez_studio_plan_queue_quota_exceeded" -> R.string.world_build_rez_studio_plan_queue_quota_exceeded
+    "world_build_rez_studio_plan_resume_button" -> R.string.world_build_rez_studio_plan_resume_button
     "world_build_studio_all_faces_count" -> R.string.world_build_studio_all_faces_count
     "world_build_studio_clear_selection" -> R.string.world_build_studio_clear_selection
     "world_build_studio_click_action_buy" -> R.string.world_build_studio_click_action_buy
@@ -75,10 +104,6 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_studio_edit" -> R.string.world_build_studio_edit
     "world_build_studio_f" -> R.string.world_build_studio_f
     "world_build_studio_features_animesh_child_disabled" -> R.string.world_build_studio_features_animesh_child_disabled
-    else -> 0
-}
-
-internal fun resolveStringResChunk23(name: String): Int = when (name) {
     "world_build_studio_features_invalid_number" -> R.string.world_build_studio_features_invalid_number
     "world_build_studio_features_physics_material_metal" -> R.string.world_build_studio_features_physics_material_metal
     "world_build_studio_features_physics_material_updated" -> R.string.world_build_studio_features_physics_material_updated
@@ -105,10 +130,6 @@ internal fun resolveStringResChunk23(name: String): Int = when (name) {
     "world_build_studio_media_home_url_placeholder" -> R.string.world_build_studio_media_home_url_placeholder
     "world_build_studio_media_invalid_size_error" -> R.string.world_build_studio_media_invalid_size_error
     "world_build_studio_media_invalid_url_error" -> R.string.world_build_studio_media_invalid_url_error
-    else -> 0
-}
-
-internal fun resolveStringResChunk24(name: String): Int = when (name) {
     "world_build_studio_media_whitelist_delete_cd" -> R.string.world_build_studio_media_whitelist_delete_cd
     "world_build_studio_media_whitelist_pattern_placeholder" -> R.string.world_build_studio_media_whitelist_pattern_placeholder
     "world_build_studio_mode_media" -> R.string.world_build_studio_mode_media
@@ -125,28 +146,26 @@ internal fun resolveStringResChunk24(name: String): Int = when (name) {
     "world_build_studio_preflight_fix_item_status" -> R.string.world_build_studio_preflight_fix_item_status
     "world_build_studio_price_l" -> R.string.world_build_studio_price_l
     "world_build_studio_prim_number" -> R.string.world_build_studio_prim_number
+    "world_build_studio_repeats_per_meter" -> R.string.world_build_studio_repeats_per_meter
+    "world_build_studio_repeats_per_meter_all_faces_hint" -> R.string.world_build_studio_repeats_per_meter_all_faces_hint
+    "world_build_studio_repeats_per_meter_apply" -> R.string.world_build_studio_repeats_per_meter_apply
+    "world_build_studio_repeats_per_meter_face_dimensions" -> R.string.world_build_studio_repeats_per_meter_face_dimensions
+    "world_build_studio_repeats_per_meter_invalid_error" -> R.string.world_build_studio_repeats_per_meter_invalid_error
     "world_build_studio_rot_x" -> R.string.world_build_studio_rot_x
     "world_build_studio_rot_y" -> R.string.world_build_studio_rot_y
     "world_build_studio_rot_z" -> R.string.world_build_studio_rot_z
     "world_build_studio_rotation" -> R.string.world_build_studio_rotation
     "world_build_studio_scripts_recompile_percent" -> R.string.world_build_studio_scripts_recompile_percent
-    else -> 0
-}
-
-internal fun resolveStringResChunk25(name: String): Int = when (name) {
     "world_build_studio_scripts_reset_all" -> R.string.world_build_studio_scripts_reset_all
     "world_build_studio_sculpt_stitching_torus" -> R.string.world_build_studio_sculpt_stitching_torus
     "world_build_studio_status_changed_shape" -> R.string.world_build_studio_status_changed_shape
     "world_build_studio_status_copied_to_inventory" -> R.string.world_build_studio_status_copied_to_inventory
     "world_build_studio_status_moved_to_inventory" -> R.string.world_build_studio_status_moved_to_inventory
+    "world_build_studio_status_rezzed_platform" -> R.string.world_build_studio_status_rezzed_platform
     "world_build_studio_tab_contents" -> R.string.world_build_studio_tab_contents
     "world_build_studio_tab_texture" -> R.string.world_build_studio_tab_texture
     "world_clear_overlays_cd" -> R.string.world_clear_overlays_cd
     "world_clear_overlays_chip" -> R.string.world_clear_overlays_chip
-    else -> 0
-}
-
-internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_combat_log_detail_collision" -> R.string.world_combat_log_detail_collision
     "world_combat_log_detail_damage" -> R.string.world_combat_log_detail_damage
     "world_combat_log_detail_death" -> R.string.world_combat_log_detail_death
@@ -207,10 +226,6 @@ internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_oxp_backup_completed_with_skips" -> R.string.world_oxp_backup_completed_with_skips
     "world_oxp_backup_deny_not_creator" -> R.string.world_oxp_backup_deny_not_creator
     "world_oxp_backup_failed_downloads_detail" -> R.string.world_oxp_backup_failed_downloads_detail
-    else -> 0
-}
-
-internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_oxp_backup_failed_summary" -> R.string.world_oxp_backup_failed_summary
     "world_oxp_backup_interrupted_summary" -> R.string.world_oxp_backup_interrupted_summary
     "world_oxp_backup_limit_exceeded_summary" -> R.string.world_oxp_backup_limit_exceeded_summary
@@ -285,8 +300,5 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_tp_history_clear_search_cd" -> R.string.world_tp_history_clear_search_cd
     "world_wireframe_mode_summary" -> R.string.world_wireframe_mode_summary
     "world_wireframe_mode_title" -> R.string.world_wireframe_mode_title
-    "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
-    "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
-    "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     else -> 0
 }

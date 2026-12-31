@@ -8,6 +8,34 @@
     <string name="alpha_body_map_view_back">Back</string>
     <string name="alpha_body_map_view_front">Front</string>
     <string name="alpha_body_map_zone_head">Head</string>
+    <string name="automation_banner_fallback_parcel">parcel</string>
+    <string name="automation_banner_fallback_region">region</string>
+    <string name="automation_banner_trigger_app_background">%1$s ran when app moved to background</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s ran when Battery Saver activated</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s ran when Bluetooth audio connected</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s ran when Bluetooth audio connected (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s ran when Bluetooth audio disconnected</string>
+    <string name="automation_banner_trigger_car_connected">%1$s ran when Android Auto connected</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s ran when Android Auto disconnected</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s ran when nearby crowd reached %2$d avatar</item>
+        <item quantity="other">%1$s ran when nearby crowd reached %2$d avatars</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s ran when nearby crowd dropped to %2$d avatar</item>
+        <item quantity="other">%1$s ran when nearby crowd dropped to %2$d avatars</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s ran when a matching friend arrived nearby</string>
+    <string name="automation_banner_trigger_friend_online">%1$s ran when a matching friend came online</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s ran when switched to cellular data</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s ran when connected to Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s ran on entering %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s ran on Battery Saver</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s ran on thermal throttling</string>
+    <string name="automation_banner_trigger_region_enter">%1$s ran on arrival at %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s ran on entering %2$s region</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s ran at scheduled window %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s ran on thermal throttling</string>
     <string name="automation_camera_preset_reset">Reset</string>
     <string name="automation_cancel_button">Cancel</string>
     <string name="automation_cond_type_wifi">Wi-Fi</string>
@@ -16,6 +44,9 @@
     <string name="automation_guard_desc_region">Region · %1$s</string>
     <string name="automation_landmark_home_chip">Home</string>
     <string name="automation_maturity_general">General</string>
+    <string name="automation_maturity_offline">Offline</string>
+    <string name="automation_maturity_unknown">Unknown</string>
+    <string name="automation_maturity_water">Water</string>
     <string name="automation_nfc_write_dialog_title">Write NFC Routine Tag</string>
     <string name="automation_save_button">Save</string>
     <string name="automation_schedule_start_label">Start (HH:MM)</string>
@@ -34,6 +65,7 @@
     <string name="enum_build_studio_tab_object">Object</string>
     <string name="enum_build_studio_tab_permissions">Perms</string>
     <string name="enum_build_studio_tab_texture">Texture</string>
+    <string name="enum_camera_mode_flycam">Flycam</string>
     <string name="enum_composition_guide_crosshair">Crosshair</string>
     <string name="enum_composition_guide_golden">Golden</string>
     <string name="enum_composition_guide_off">Off</string>
@@ -92,13 +124,21 @@
     <string name="hud_visibility_inline_cam_gfx_summary">Quick camera preset and graphics readout strip</string>
     <string name="hud_visibility_inline_cam_gfx_title">Inline CAM / GFX Strip</string>
     <string name="hud_visibility_show_all_button">Show Primary HUD</string>
+    <string name="land_watchdog_action_calendar_cd">Export %1$s to calendar</string>
+    <string name="land_watchdog_action_delete_cd">Delete %1$s</string>
+    <string name="land_watchdog_action_edit_cd">Edit %1$s</string>
+    <string name="land_watchdog_action_teleport_cd">Teleport to %1$s</string>
     <string name="land_watchdog_empty_state">No rent leases tracked yet. Pay a rental box, receive an expiry IM, or tap Add Lease.</string>
     <string name="land_watchdog_error_expiry_format">Use YYYY-MM-DD HH:MM for the expiry time.</string>
     <string name="land_watchdog_field_expiry">Expiry (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_urgent_badge">Urgent</string>
     <string name="my_land_parcels_empty">You do not own any personal parcels.</string>
     <string name="my_land_parcels_timeout_error">Timed out waiting for land holdings data from the simulator.</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="offline_build_asset_picker_textures_only">Offline browsing supports local textures only.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Foliage objects cannot be converted to editable meshes.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Unsupported mesh geometry</string>
+    <string name="offline_build_sub_object_unsupported_loading">Mesh or sculpt geometry must finish loading before converting to an editable mesh.</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_remove_folder_failed_fallback">Could not remove %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Removed %1$s</string>
@@ -142,6 +182,11 @@
     <string name="phototools_pin_reference_a">Pin A</string>
     <string name="phototools_pin_reference_a_cd">Pin current look as reference A for A/B comparison</string>
     <string name="phototools_scene_preset_active_subtitle">Active: %1$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">Applied %1$s · Capped: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">Applied %1$s · Capped: %2$s · Skipped: %3$s</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Constrained device</string>
+    <string name="phototools_scene_preset_skip_gles">GLES limit</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Thermal pre-throttle</string>
     <string name="phototools_split_compare">Split</string>
     <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
     <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
@@ -311,6 +356,7 @@
         <item quantity="one">Showing top %1$d of %2$d texture</item>
         <item quantity="other">Showing top %1$d of %2$d textures</item>
     </plurals>
+    <string name="try_on_notice_crowd_diet_active">Restore your Crowd Diet outfit before starting Try-On.</string>
     <string name="unpack_banner_done_title">Unpacked %1$s</string>
     <string name="unpack_banner_error_title">Could not unpack %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copy unconfirmed — box kept in-world</string>
@@ -382,7 +428,9 @@
     </plurals>
     <string name="unpack_verifying_inventory">Verifying copied items in Inventory…</string>
     <string name="unpack_verifying_progress">Verifying copied items (%1$d/%2$d)…</string>
+    <string name="venue_profile_banner_applied">Applied venue profile for %1$s</string>
     <string name="venue_profile_banner_keep">Keep</string>
+    <string name="venue_profile_banner_reverted">Restored settings after leaving %1$s</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
     <string name="venue_profile_pause_button">Pause</string>
     <string name="venue_profile_save_button">Save Profile</string>
@@ -625,12 +673,15 @@
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
     <string name="world_area_search_filter_all">All</string>
     <string name="world_area_search_filter_click_action_any">Any</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s cleared %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
     <string name="world_area_search_filter_display_header">Display &amp; Range</string>
     <string name="world_area_search_filter_distance_header">Distance (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Exclude %1$s</string>
     <string name="world_area_search_filter_exclude_header">Exclude</string>
     <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Include %1$s</string>
     <string name="world_area_search_filter_max_distance">Max (m)</string>
     <string name="world_area_search_filter_min_distance">Min (m)</string>
     <string name="world_area_search_filter_mine">Mine</string>
@@ -638,7 +689,9 @@
     <string name="world_area_search_filter_object_flags_header">Object Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissions</string>
+    <string name="world_area_search_filter_range_header">Range</string>
     <string name="world_area_search_filter_reset">Reset Filters</string>
+    <string name="world_area_search_filter_sort_header">Sort Order</string>
     <string name="world_area_search_filter_temp">Temp</string>
     <string name="world_area_search_filters_subtitle">Filter by flags, click action, distance, metadata, and sale</string>
     <string name="world_area_search_filters_title">Area Search Filters</string>
@@ -687,6 +740,20 @@
     <string name="world_area_search_teleport_disconnected">Connect to a region before teleporting</string>
     <string name="world_area_search_teleport_failed">Unable to teleport to this location</string>
     <string name="world_attachment_point_fallback">%1$s Attachment</string>
+    <string name="world_avatar_health_character_test_backup_summary">Saves to My Outfits before resetting</string>
+    <string name="world_avatar_health_character_test_backup_title">Save backup of current outfit first</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Restore Crowd Diet before running Character Test.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Finish or revert Try-On before running Character Test.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Cancel</string>
+    <string name="world_avatar_health_character_test_confirm_button">Reset Avatar</string>
+    <string name="world_avatar_health_character_test_description">Replace your Current Outfit with a clean Library starter avatar to fix cloud states.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">This replaces your Current Outfit Folder and worn attachments with the clean Library female starter avatar.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">This replaces your Current Outfit Folder and worn attachments with the clean Library male starter avatar.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Reset to Default Female Avatar?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Reset to Default Male Avatar?</string>
+    <string name="world_avatar_health_character_test_female_button">Test Female</string>
+    <string name="world_avatar_health_character_test_male_button">Test Male</string>
+    <string name="world_avatar_health_character_test_title">Character Test (Default Avatar)</string>
     <string name="world_avatar_health_complexity_empty">No worn body attachments detected.</string>
     <string name="world_avatar_health_title">Avatar Health</string>
     <string name="world_beacon_chip_clear_cd">Clear beacon: %1$s</string>
@@ -781,6 +848,7 @@
         <item quantity="one">Deleted %1$d partial prim.</item>
         <item quantity="other">Deleted %1$d partial prims.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Failed to commit generated array.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">Generated %1$d prim.</item>
         <item quantity="other">Generated %1$d prims.</item>
@@ -802,8 +870,36 @@
     <string name="world_build_edit_kind_object_sale">Sale settings</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transform</string>
+    <string name="world_build_foliage_grass_species_0">Grass 0</string>
+    <string name="world_build_foliage_grass_species_1">Grass 1</string>
+    <string name="world_build_foliage_grass_species_2">Grass 2</string>
+    <string name="world_build_foliage_grass_species_3">Grass 3</string>
+    <string name="world_build_foliage_grass_species_4">Grass 4</string>
+    <string name="world_build_foliage_grass_species_5">Undergrowth 1</string>
+    <string name="world_build_foliage_tree_species_0">Pine 1</string>
+    <string name="world_build_foliage_tree_species_1">Oak</string>
+    <string name="world_build_foliage_tree_species_10">Plumeria</string>
+    <string name="world_build_foliage_tree_species_11">Winter Pine 1</string>
+    <string name="world_build_foliage_tree_species_12">Winter Aspen</string>
+    <string name="world_build_foliage_tree_species_13">Winter Pine 2</string>
+    <string name="world_build_foliage_tree_species_14">Eucalyptus</string>
+    <string name="world_build_foliage_tree_species_15">Fern</string>
+    <string name="world_build_foliage_tree_species_16">Eelgrass</string>
+    <string name="world_build_foliage_tree_species_17">Sea Sword</string>
+    <string name="world_build_foliage_tree_species_18">Kelp 1</string>
+    <string name="world_build_foliage_tree_species_19">Beach Grass 1</string>
+    <string name="world_build_foliage_tree_species_2">Tropical Bush 1</string>
+    <string name="world_build_foliage_tree_species_20">Kelp 2</string>
+    <string name="world_build_foliage_tree_species_3">Palm 1</string>
+    <string name="world_build_foliage_tree_species_4">Dogwood</string>
+    <string name="world_build_foliage_tree_species_5">Tropical Bush 2</string>
+    <string name="world_build_foliage_tree_species_6">Palm 2</string>
+    <string name="world_build_foliage_tree_species_7">Cypress 1</string>
+    <string name="world_build_foliage_tree_species_8">Cypress 2</string>
+    <string name="world_build_foliage_tree_species_9">Pine 2</string>
     <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
+    <string name="world_build_rez_platform_chip">Rez Platform (%1$sm)</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Confirm updating %1$d live in-world prim before continuing.</item>
         <item quantity="other">Confirm updating %1$d live in-world prims before continuing.</item>
@@ -812,6 +908,10 @@
     <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
         <item quantity="one">Quote upload fees for %1$d local asset before rezzing.</item>
         <item quantity="other">Quote upload fees for %1$d local assets before rezzing.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rezzing canceled. %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rezzing canceled. %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -848,6 +948,10 @@
         <item quantity="other">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Rez failed (%2$s). %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rez failed (%2$s). %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
         <item quantity="other">Rez failed (%2$s). %1$d prims were already rezzed in-world.</item>
@@ -865,6 +969,10 @@
     </plurals>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Connection lost (%2$s). %1$d prim saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Connection lost (%2$s). %1$d prims saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connection lost (%2$s). %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Connection lost (%2$s). %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -899,6 +1007,7 @@
         <item quantity="one">%1$d prim was removed from this plan since the last sync.</item>
         <item quantity="other">%1$d prims were removed from this plan since the last sync.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Resume Rez</string>
     <plurals name="world_build_rez_studio_plan_update_in_place_count">
         <item quantity="one">%1$d live in-world prim will be updated in place.</item>
         <item quantity="other">%1$d live in-world prims will be updated in place.</item>
@@ -910,6 +1019,10 @@
     <plurals name="world_build_rez_studio_plan_warning_failed_media">
         <item quantity="one">Media updates failed on %1$d prim.</item>
         <item quantity="other">Media updates failed on %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physics/temporary flags were skipped on %1$d prim.</item>
+        <item quantity="other">Physics/temporary flags were skipped on %1$d prims.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
@@ -984,6 +1097,10 @@
     <string name="world_build_studio_flag_phantom">Phantom</string>
     <string name="world_build_studio_flag_physical">Physical</string>
     <string name="world_build_studio_flag_temporary">Temporary</string>
+    <string name="world_build_studio_flip_h">Flip H</string>
+    <string name="world_build_studio_flip_h_cd">Flip texture horizontally</string>
+    <string name="world_build_studio_flip_v">Flip V</string>
+    <string name="world_build_studio_flip_v_cd">Flip texture vertically</string>
     <string name="world_build_studio_hollow_shape_triangle">Triangle</string>
     <string name="world_build_studio_inspect">Inspect</string>
     <plurals name="world_build_studio_linked_prims">
@@ -1049,6 +1166,11 @@
     </plurals>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_repeats_per_meter">Repeats per meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">All faces · per-face dimensions</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Apply</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm face</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Enter a value between 0.01 and 100</string>
     <string name="world_build_studio_rot_x">Rot X</string>
     <string name="world_build_studio_rot_y">Rot Y</string>
     <string name="world_build_studio_rot_z">Rot Z</string>
@@ -1097,6 +1219,7 @@
     <string name="world_build_studio_status_copied_to_inventory">Copied %1$s to Inventory</string>
     <string name="world_build_studio_status_moved_to_inventory">Moved %1$s to Inventory</string>
     <string name="world_build_studio_status_object_uuid_unavailable">Object UUID unavailable</string>
+    <string name="world_build_studio_status_rezzed_platform">Rezzed %1$sm platform beneath avatar</string>
     <plurals name="world_build_studio_swatch_clear_confirm_message">
         <item quantity="one">Remove %1$d unpinned swatch from the tray? Pinned swatches will remain saved.</item>
         <item quantity="other">Remove %1$d unpinned swatches from the tray? Pinned swatches will remain saved.</item>
@@ -1112,14 +1235,19 @@
     <string name="world_build_studio_tab_contents">Contents</string>
     <string name="world_build_studio_tab_texture">Texture</string>
     <string name="world_build_undo_kind_cd">Undo %1$s</string>
+    <string name="world_cam_reset_pill_flycam">Flycam · Reset</string>
     <string name="world_cam_section_hover">Hover Height</string>
     <string name="world_cam_sheet_close_cd">Close camera controls</string>
     <string name="world_cam_sheet_title">Camera &amp; Hover</string>
+    <string name="world_cam_state_flycam">Flycam active</string>
     <string name="world_chat_channel_label">Ch %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Division by zero</string>
     <string name="world_chat_error_invalid_expression">Invalid expression: %1$s</string>
+    <string name="world_chat_error_rez_platform_failed">Could not rez platform</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Usage: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Usage: /roll [private] &lt;NdS[+/-M]&gt; (e.g. /roll 1d20+4)</string>
     <string name="world_chat_status_autopilot_stopped">Auto-Pilot stopped</string>
+    <string name="world_chat_status_rez_platform">Rezzed %1$sm platform beneath avatar</string>
     <string name="world_clear_overlays_cd">Clear all active category beacons and transparent highlights</string>
     <string name="world_clear_overlays_chip">Clear Overlays</string>
     <string name="world_command_palette_approve_once">Approve Once</string>
@@ -1348,12 +1476,16 @@
     <string name="world_inline_cam_front">FRONT</string>
     <string name="world_inline_cam_mouselook">MOUSELOOK</string>
     <string name="world_inline_cam_orbit">ORBIT</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Battery mode: %1$s. Managed by %2$s.</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Currently unavailable.</string>
     <string name="world_inline_gfx_draw_label">DRAW</string>
     <string name="world_inline_gfx_draw_label_simple">VIEW DISTANCE</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">FRAME RATE</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Limited by %2$s.</string>
     <string name="world_inline_gfx_quality_label">QUALITY</string>
     <string name="world_inline_gfx_quality_label_simple">GRAPHICS</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Shadows: %1$s. Unavailable due to %2$s.</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
     <string name="world_inspector_card_geometry">Transform &amp; Geometry</string>
@@ -1854,9 +1986,20 @@
     <string name="world_parcel_flag_restrict_pushobject">Restrict Push</string>
     <string name="world_parcel_flag_use_access_list">Restrict Access to Allowed List</string>
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
+    <string name="world_parcel_highlight_banner_clear">Clear</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
+    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
+    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Highlighting %1$s · %2$d prim</item>
+        <item quantity="other">Highlighting %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>
+    <string name="world_perf_overlay_asset_http_errors" translatable="false">HTTP errs: 429 %1$s · 5xx %2$s · 4xx %3$s · timeout %4$s · retry %5$s</string>
+    <string name="world_perf_overlay_asset_pbo" translatable="false">PBO: %1$s MB · %2$s up · %3$s CPU fallback</string>
     <string name="world_phototools_accordion_color_grading">Color Grading &amp; Saved Looks</string>
     <string name="world_phototools_accordion_composition_guides">Composition Guides</string>
     <string name="world_phototools_accordion_format_resolution">Format &amp; Resolution</string>
@@ -1903,6 +2046,10 @@
     <string name="world_phototools_dof_track_subject">Tracking</string>
     <string name="world_phototools_dof_track_subject_cd">Track focus subject</string>
     <string name="world_phototools_exposure_label">Exposure</string>
+    <string name="world_phototools_flycam_auto_level_summary">Smoothly level camera roll when flying</string>
+    <string name="world_phototools_flycam_auto_level_title">Auto-Level Horizon</string>
+    <string name="world_phototools_flycam_feathering">Flycam Feathering</string>
+    <string name="world_phototools_flycam_speed">Flycam Speed</string>
     <string name="world_phototools_fog_density">Fog Density</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
     <string name="world_phototools_fov">Field of View (FOV)</string>
@@ -2201,7 +2348,9 @@
     <string name="world_poser_reset_all_avatars_undo">All staged avatar poses and offsets cleared</string>
     <string name="world_poser_reset_all_undo">Reset all posed avatar bones</string>
     <string name="world_poser_reset_joint_chip">Reset Joint</string>
+    <string name="world_poser_reset_joint_undo">Reset %1$s joint</string>
     <string name="world_poser_reset_target">Reset Target</string>
+    <string name="world_poser_reset_target_undo">Target avatar pose and offset cleared</string>
     <string name="world_poser_save">Save</string>
     <string name="world_poser_save_group_preset_name">Group preset name</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
@@ -2223,6 +2372,7 @@
     <string name="world_poser_target_self">Me (Self)</string>
     <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
     <string name="world_poser_timeline_delete_keyframe">Delete</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Keyframe deleted</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>
     <string name="world_poser_timeline_empty_hint">Add keyframes or record a camera clip to build a multi-frame Second Life animation (up to 60s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$ss</string>
@@ -2276,6 +2426,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_summary">Zoom up to 496m and bypass simulator barriers. RLVa locks still apply.</string>
     <string name="world_quick_prefs_disable_camera_constraints_title">Disable Camera Constraints</string>
     <string name="world_quick_prefs_double_tap_land_section">Double-Tap on Land</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Flycam Mode</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Flycam Feathering</string>
+    <string name="world_quick_prefs_flycam_speed_title">Flycam Speed</string>
     <string name="world_quick_prefs_graphics_advanced_section">Quality, Complexity &amp; Power</string>
     <string name="world_quick_prefs_graphics_perf">Graphics &amp; Performance</string>
     <string name="world_quick_prefs_gyro_look_summary">Tilt phone to look around in handheld mode</string>
@@ -2370,10 +2523,14 @@
     <string name="world_screen_parcel_media_stopped">Stopped parcel media</string>
     <string name="world_screen_parcel_media_unable_open">Unable to open parcel media</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
+    <string name="world_script_debug_copy_entry_cd">Copy %1$s from %2$s at %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copy %1$s at %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copy outbound command on channel %1$d at %2$s</string>
     <plurals name="world_script_debug_line_count">
         <item quantity="one">%1$d line</item>
         <item quantity="other">%1$d lines</item>
     </plurals>
+    <string name="world_script_debug_tag_runtime_error">[Runtime Error]</string>
     <string name="world_shared_media_action_details">Details</string>
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>

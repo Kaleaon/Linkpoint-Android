@@ -11,7 +11,10 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
+import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import java.util.UUID
 import kotlin.math.cos
@@ -26,6 +29,10 @@ enum class GlesTextureSlot {
     EMISSIVE,
     SPECULAR,
     TRANSMISSION_THICKNESS,
+    CLEARCOAT,
+    CLEARCOAT_NORMAL,
+    SHEEN,
+    ANISOTROPY,
 }
 
 /**
@@ -194,10 +201,16 @@ data class GlesDrawItem<T>(
     val specularColorB: Float = 1f,
     val clearcoatFactor: Float = 0f,
     val clearcoatRoughnessFactor: Float = 0f,
+    val clearcoatNormalScale: Float = 1f,
     val sheenColorR: Float = 0f,
     val sheenColorG: Float = 0f,
     val sheenColorB: Float = 0f,
     val sheenRoughnessFactor: Float = 0f,
+    val anisotropyStrength: Float = 0f,
+    val anisotropyRotation: Float = 0f,
+    val iridescenceFactor: Float = 0f,
+    val iridescenceIor: Float = 1.3f,
+    val iridescenceThickness: Float = 0f,
     /** True when this face is an eligible classic or non-PBR BoM avatar skin face for ES 3.0 subsurface shading. */
     val avatarSkinSubsurface: Boolean = false,
     /** True when this face is an eligible explicit glTF 2.0 PBR `KHR_materials_diffuse_transmission` face. */
@@ -222,12 +235,20 @@ data class GlesDrawItem<T>(
     val occlusionTexGlId: Int = 0,
     val specularTexGlId: Int = 0,
     val transmissionThicknessTexGlId: Int = 0,
+    val clearcoatTexGlId: Int = 0,
+    val clearcoatNormalTexGlId: Int = 0,
+    val sheenTexGlId: Int = 0,
+    val anisotropyTexGlId: Int = 0,
     val hasNormalMap: Boolean = false,
     val hasMrMap: Boolean = false,
     val hasEmissiveMap: Boolean = false,
     val hasOcclusionMap: Boolean = false,
     val hasSpecularMap: Boolean = false,
     val hasTransmissionThicknessMap: Boolean = false,
+    val hasClearcoatMap: Boolean = false,
+    val hasClearcoatNormalMap: Boolean = false,
+    val hasSheenMap: Boolean = false,
+    val hasAnisotropyMap: Boolean = false,
     val textureFlipY: Boolean = false,
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
@@ -235,9 +256,14 @@ data class GlesDrawItem<T>(
     val occlusionTexFlipY: Boolean = false,
     val specularTexFlipY: Boolean = false,
     val transmissionThicknessTexFlipY: Boolean = false,
+    val clearcoatTexFlipY: Boolean = false,
+    val clearcoatNormalTexFlipY: Boolean = false,
+    val sheenTexFlipY: Boolean = false,
+    val anisotropyTexFlipY: Boolean = false,
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val specularTexIsSrgb: Boolean = false,
+    val sheenTexIsSrgb: Boolean = false,
     /** Shader channel bitmask for `uSpecularMapParams.w` (`0f` none, `1f` alpha, `2f` RGB, `3f` RGBA). */
     val specularChannelMask: Float = if (hasSpecularMap) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
     /** Expected shader channel bitmask when a pending [specularTextureId] binds in place. */
@@ -246,6 +272,14 @@ data class GlesDrawItem<T>(
     val transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
     /** Expected shader channel bitmask when a pending [transmissionThicknessTextureId] binds in place. */
     val pendingTransmissionThicknessChannelMask: Float = transmissionThicknessChannelMask,
+    /** Shader channel bitmask for `uClearcoatChannelMask` (`0f` none, `1f` R clearcoat, `2f` G roughness, `3f` RG both). */
+    val clearcoatChannelMask: Float = ClearcoatChannelMask.NONE,
+    /** Expected shader channel bitmask when a pending [clearcoatTextureId] binds in place. */
+    val pendingClearcoatChannelMask: Float = clearcoatChannelMask,
+    /** Shader channel bitmask for `uSheenChannelMask` (`0f` none, `1f` RGB sheenColor, `2f` A roughness, `3f` RGBA both). */
+    val sheenChannelMask: Float = SheenChannelMask.NONE,
+    /** Expected shader channel bitmask when a pending [sheenTextureId] binds in place. */
+    val pendingSheenChannelMask: Float = sheenChannelMask,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -254,6 +288,10 @@ data class GlesDrawItem<T>(
     val specularKhr: TextureTransform? = null,
     val transmissionKhr: TextureTransform? = null,
     val thicknessKhr: TextureTransform? = null,
+    val clearcoatKhr: TextureTransform? = null,
+    val clearcoatNormalKhr: TextureTransform? = null,
+    val sheenKhr: TextureTransform? = null,
+    val anisotropyKhr: TextureTransform? = null,
     /** True when this face evaluates legacy RenderMaterials specular channels on ES 3.0. */
     val legacySpecularMode: Boolean = false,
     /** True when this face samples a legacy RenderMaterials NormMap with Second Life teUv math. */
@@ -297,6 +335,14 @@ data class GlesDrawItem<T>(
     val specularTextureId: UUID? = null,
     /** Asset UUID bound or pending for the PBR glTF transmission/thickness map slot, if any. */
     val transmissionThicknessTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF clearcoat / clearcoatRoughness map slot, if any. */
+    val clearcoatTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF clearcoat normal map slot, if any. */
+    val clearcoatNormalTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF sheenColor / sheenRoughness map slot, if any. */
+    val sheenTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF anisotropy map slot, if any. */
+    val anisotropyTextureId: UUID? = null,
     /** How newly uploaded diffuse texture alpha affects bucket membership or alpha masking. */
     val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
     /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
@@ -319,7 +365,36 @@ data class GlesDrawItem<T>(
      * reflection, and local reflection probe passes.
      */
     val reflectionOnly: Boolean = false,
-)
+    /**
+     * 64-bit simulator region handle for multi-region scoping (`0L` = active root region;
+     * non-zero simulator handle = neighboring region). Stored as a primitive `Long` to avoid
+     * per-frame allocations on steady-state draw passes.
+     */
+    val regionHandle: Long = 0L,
+) {
+    /**
+     * Last evaluated animated UV transform and precomputed `cos`/`sin` rotation for skipped
+     * cadence frames. Stored outside the primary constructor so `data class` equality, `hashCode`,
+     * and `copy()` semantics remain unchanged with zero per-item heap allocation.
+     */
+    @Transient
+    internal var cachedAnimRepeatU: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimRepeatV: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimOffsetU: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimOffsetV: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimCosRot: Float = Float.NaN
+
+    @Transient
+    internal var cachedAnimSinRot: Float = Float.NaN
+}
 
 /**
  * Computes squared distance from camera `([camX], [camY], [camZ])` to the active sort center of
@@ -427,18 +502,57 @@ internal fun resolveFaceTextureAnim(
 /**
  * Evaluates draw-time UV uniforms `[repeatU, repeatV, offsetU, offsetV, cosRot, sinRot]` for
  * [item] at [elapsedSeconds] into [outUv] (length >= [DRAW_UV_SCRATCH_SIZE]) without allocating.
+ *
+ * When camera coordinates and a finite [maxDistanceMeters] are provided, animated faces beyond
+ * `maxDistanceMeters + worldBoundingRadius` (measured via [computeGlesDrawItemDistSq]) fall back
+ * to their static base UVs. Within range, when [stepDivisor] > 1, off-cadence frames reuse the
+ * item's cached animated UV transform and `cos`/`sin` without re-running `evaluateUv` or trig.
  */
 internal fun <T> evaluateDrawItemUv(
     item: GlesDrawItem<T>,
     elapsedSeconds: Float,
     outUv: FloatArray,
     nowNanos: Long = 0L,
+    camX: Float = Float.NaN,
+    camY: Float = Float.NaN,
+    camZ: Float = Float.NaN,
+    frameIndex: Long = 0L,
+    stepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
 ) {
     require(outUv.size >= DRAW_UV_SCRATCH_SIZE) {
         "outUv array must have length >= $DRAW_UV_SCRATCH_SIZE, got ${outUv.size}"
     }
     val anim = item.textureAnim
     if (anim != null) {
+        if (maxDistanceMeters.isFinite() && camX.isFinite() && camY.isFinite() && camZ.isFinite()) {
+            val distSq = computeGlesDrawItemDistSq(item, camX, camY, camZ)
+            if (!SharedTextureAnimPolicy.isWithinDistanceSq(
+                    distSq = distSq,
+                    boundingRadius = item.worldBoundingRadius,
+                    maxDistanceMeters = maxDistanceMeters,
+                )
+            ) {
+                item.cachedAnimRepeatU = Float.NaN
+                outUv[DRAW_UV_REPEAT_U] = item.repeatU
+                outUv[DRAW_UV_REPEAT_V] = item.repeatV
+                outUv[DRAW_UV_OFFSET_U] = item.offsetU
+                outUv[DRAW_UV_OFFSET_V] = item.offsetV
+                outUv[DRAW_UV_COS_ROT] = item.cosRot
+                outUv[DRAW_UV_SIN_ROT] = item.sinRot
+                return
+            }
+        }
+        val hasCache = !item.cachedAnimRepeatU.isNaN()
+        if (stepDivisor > 1 && hasCache && !SharedTextureAnimPolicy.shouldStepOnFrame(item.localId, frameIndex, stepDivisor)) {
+            outUv[DRAW_UV_REPEAT_U] = item.cachedAnimRepeatU
+            outUv[DRAW_UV_REPEAT_V] = item.cachedAnimRepeatV
+            outUv[DRAW_UV_OFFSET_U] = item.cachedAnimOffsetU
+            outUv[DRAW_UV_OFFSET_V] = item.cachedAnimOffsetV
+            outUv[DRAW_UV_COS_ROT] = item.cachedAnimCosRot
+            outUv[DRAW_UV_SIN_ROT] = item.cachedAnimSinRot
+            return
+        }
         val animTimeSeconds = TextureAnimParams.elapsedSecondsSince(
             startNanos = item.textureAnimStartNanos,
             nowNanos = nowNanos,
@@ -455,8 +569,16 @@ internal fun <T> evaluateDrawItemUv(
             out = outUv,
         )
         val rot = outUv[TextureAnimParams.UV_ROTATION]
-        outUv[DRAW_UV_COS_ROT] = cos(rot)
-        outUv[DRAW_UV_SIN_ROT] = sin(rot)
+        val cosRot = cos(rot)
+        val sinRot = sin(rot)
+        outUv[DRAW_UV_COS_ROT] = cosRot
+        outUv[DRAW_UV_SIN_ROT] = sinRot
+        item.cachedAnimRepeatU = outUv[DRAW_UV_REPEAT_U]
+        item.cachedAnimRepeatV = outUv[DRAW_UV_REPEAT_V]
+        item.cachedAnimOffsetU = outUv[DRAW_UV_OFFSET_U]
+        item.cachedAnimOffsetV = outUv[DRAW_UV_OFFSET_V]
+        item.cachedAnimCosRot = cosRot
+        item.cachedAnimSinRot = sinRot
     } else {
         outUv[DRAW_UV_REPEAT_U] = item.repeatU
         outUv[DRAW_UV_REPEAT_V] = item.repeatV
@@ -582,7 +704,7 @@ internal fun <T> filterDrawItemsForMainPass(
     out.clear()
     for (i in items.indices) {
         val item = items[i]
-        if (!item.reflectionOnly && item.localId !in reflectionOnlyLocalIds) {
+        if (!item.reflectionOnly && (item.regionHandle != 0L || item.localId !in reflectionOnlyLocalIds)) {
             out += item
         }
     }
@@ -806,7 +928,7 @@ private fun <T> filterDrawItemsForReflectionPass(
     out.clear()
     for (i in items.indices) {
         val item = items[i]
-        if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+        if (item.regionHandle == 0L && allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
             if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
                 out += item
             }

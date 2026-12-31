@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.terrain.HeightmapSnapshot
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import java.util.Arrays
 import java.util.UUID
 import kotlin.math.abs
@@ -1083,10 +1084,22 @@ object SoftwareOcclusionPolicy {
     private const val BOX_FACE_COUNT: Int = 6
 
     /**
-     * Software occlusion is automatically disabled on [DeviceTier.CONSTRAINED] or when
-     * [RenderDebugFilter.enableOcclusionCulling] is turned off.
+     * Software occlusion is automatically disabled on [DeviceTier.CONSTRAINED], when
+     * [RenderDebugFilter.enableOcclusionCulling] is turned off, when Battery Saver is active,
+     * under non-[ThermalHeadroomTier.NORMAL] thermal pressure, or under
+     * [AdaptiveFrameGovernor.BudgetTier.CONSERVE] frame pacing.
      */
-    fun isEnabled(deviceTier: DeviceTier, filter: RenderDebugFilter): Boolean = deviceTier != DeviceTier.CONSTRAINED && filter.enableOcclusionCulling
+    fun isEnabled(
+        deviceTier: DeviceTier,
+        filter: RenderDebugFilter,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        batterySaverEnabled: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+    ): Boolean = deviceTier != DeviceTier.CONSTRAINED &&
+        filter.enableOcclusionCulling &&
+        !batterySaverEnabled &&
+        thermalTier == ThermalHeadroomTier.NORMAL &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
 
     /**
      * Returns true iff [o] is a conservative solid opaque un-hollowed, un-cut, un-twisted,

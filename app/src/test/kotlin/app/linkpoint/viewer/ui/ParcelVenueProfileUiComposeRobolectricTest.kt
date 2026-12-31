@@ -26,6 +26,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
+import app.linkpoint.viewer.world.RenderEngineBackend
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
@@ -58,11 +63,12 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         parcelName: String = "Neon Pulse Club",
         regionName: String = "Mainstage",
         parcelUuid: UUID = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
     ): ViewerHost {
         val application = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sp = application.getSharedPreferences("venue_ui_test_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val prefs = Prefs(sp, deviceTierDefaults)
         val host = ViewerHost(application, prefs)
         host.setDrawDistanceMeters(96f)
         host.setMaxAvatarComplexity(80_000)
@@ -156,6 +162,24 @@ class ParcelVenueProfileUiComposeRobolectricTest {
     }
 
     @Test
+    fun venueProfileSheetShowsDeviceCapsNoteOnConstrainedTier() {
+        val host = createHostWithActiveParcel(deviceTierDefaults = DeviceTierDefaults.CONSTRAINED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                ParcelVenueProfileSheet(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("venue_profile_device_caps_note")
+            .assertIsDisplayed()
+            .assertTextContains("hardware tier", substring = true)
+    }
+
+    @Test
     fun quickPrefsDrawerRendersVenueProfileCardWithOneTapActions() {
         val host = createHostWithActiveParcel()
 
@@ -182,6 +206,77 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         composeRule.onNodeWithTag("quick_prefs_venue_delete_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertNull(host.parcelVenueProfileState.value.savedProfile)
+    }
+
+    @Test
+    fun venueProfileSheetDisplaysMatchedWorldPresetWithCustomAvatarControlsAndOpenGlEsReactively() {
+        val host = createHostWithActiveParcel()
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(95_000)
+            host.setMaxNonImpostorAvatars(14)
+            host.setAvatarLodFactor(2.25f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(56f)
+            host.setMaxAttachmentsPerAvatar(18)
+            host.setAvatarPhysicsDetail(0.65f)
+            host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                activeBackend = RenderEngineBackend.FILAMENT,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                    ParcelVenueProfileSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("High", substring = true)
+
+            // Changing anti-aliasing on Filament updates the sheet reactively to Custom.
+            val differingAa = if (GraphicsPreset.HIGH.antiAliasingMode == AntiAliasingMode.NONE) {
+                AntiAliasingMode.MSAA_4X
+            } else {
+                AntiAliasingMode.NONE
+            }
+            composeRule.runOnIdle {
+                host.setAntiAliasingMode(differingAa)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("Custom", substring = true)
+
+            // Switching active backend to OpenGL ES excludes AA and reactively restores High.
+            composeRule.runOnIdle {
+                host.renderBackendStatus.value = host.renderBackendStatus.value.copy(
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("High", substring = true)
+
+            // Saving persists the matched world graphicsPresetKey.
+            composeRule.onNodeWithTag("venue_profile_save_button").performClick()
+            composeRule.waitForIdle()
+            val saved = host.parcelVenueProfileState.value.savedProfile
+            assertNotNull(saved)
+            assertEquals(GraphicsPreset.HIGH.key, saved!!.snapshot.graphicsPresetKey)
+
+            // Changing world preset reactively updates the summary row.
+            composeRule.runOnIdle {
+                host.applyGraphicsPreset(GraphicsPreset.LOW, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("Low", substring = true)
+        } finally {
+            host.close()
+        }
     }
 
     @OptIn(ExperimentalRoborazziApi::class)

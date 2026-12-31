@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
-import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.FloaterGeometryHelpers
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CardStyle
@@ -67,7 +67,7 @@ fun resolveFloaterGeometryPopoverBorder(
 
 /**
  * Pure step adjustment for desktop floating window geometry, clamping the resulting rectangle
- * inside [viewport] via [LayoutPackStateController.enforceFloaterRect] (WCAG 2.2 SC 2.5.7).
+ * inside [viewport] via [FloaterGeometryHelpers.enforceFloaterRect] (WCAG 2.2 SC 2.5.7).
  */
 fun stepDesktopFloaterRect(
     rect: LpRect,
@@ -77,7 +77,7 @@ fun stepDesktopFloaterRect(
     deltaWidthDp: Int = 0,
     deltaHeightDp: Int = 0,
     shaded: Boolean = false,
-    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    headerHeightDp: Int = FloaterGeometryHelpers.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ): LpRect {
     val next = rect.copy(
         xDp = rect.xDp + deltaXDp,
@@ -85,7 +85,7 @@ fun stepDesktopFloaterRect(
         widthDp = rect.widthDp + deltaWidthDp,
         heightDp = rect.heightDp + deltaHeightDp,
     )
-    return LayoutPackStateController.enforceFloaterRect(
+    return FloaterGeometryHelpers.enforceFloaterRect(
         rect = next,
         viewport = viewport,
         shaded = shaded,
@@ -107,7 +107,7 @@ fun buildFloaterMoveCustomActions(
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
     currentShaded: () -> Boolean = { false },
-    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
+    currentHeaderHeightDp: () -> Int = { FloaterGeometryHelpers.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
     performUiAudio: (UiInteractionSound) -> Unit = {},
@@ -176,7 +176,7 @@ fun buildFloaterResizeCustomActions(
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
     currentShaded: () -> Boolean = { false },
-    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
+    currentHeaderHeightDp: () -> Int = { FloaterGeometryHelpers.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
     performUiAudio: (UiInteractionSound) -> Unit = {},
@@ -251,7 +251,7 @@ fun DesktopWindowGeometryPopover(
     onDismiss: () -> Unit,
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     shaded: Boolean = false,
-    headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    headerHeightDp: Int = FloaterGeometryHelpers.DEFAULT_SHADED_HEADER_HEIGHT_DP,
 ) {
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current

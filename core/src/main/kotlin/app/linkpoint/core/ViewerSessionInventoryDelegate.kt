@@ -412,7 +412,21 @@ internal class ViewerSessionInventoryDelegate(
         nextOwnerMask: Int?,
         quote: AssetUploadQuote?,
         assetResources: Map<String, Any?>?,
-    ): UploadedAssetResult = with(session) { uploadMeshModelImpl(name, llMeshBytes, description, targetFolderId, nextOwnerMask, quote, assetResources) }
+        syncFolder: Boolean,
+        refreshBalanceAfter: Boolean,
+    ): UploadedAssetResult = with(session) {
+        uploadMeshModelImpl(
+            name = name,
+            llMeshBytes = llMeshBytes,
+            description = description,
+            targetFolderId = targetFolderId,
+            nextOwnerMask = nextOwnerMask,
+            quote = quote,
+            assetResources = assetResources,
+            syncFolder = syncFolder,
+            refreshBalanceAfter = refreshBalanceAfter,
+        )
+    }
     override suspend fun uploadNotecardAsset(
         name: String,
         notecardBytes: ByteArray,
@@ -428,6 +442,25 @@ internal class ViewerSessionInventoryDelegate(
         ownerId: UUID?,
         assetId: UUID?,
     ): ParsedNotecard = with(session) { fetchTaskNotecardImpl(taskId, itemId, ownerId, assetId) }
+    override suspend fun saveTaskNotecard(
+        taskId: UUID,
+        itemId: UUID,
+        plainText: String,
+        embeddedItemsBlock: ByteArray?,
+        preserveExistingEmbeddedItems: Boolean,
+        ownerId: UUID?,
+        assetId: UUID?,
+    ): UUID? = with(session) {
+        saveTaskNotecardImpl(
+            taskId = taskId,
+            itemId = itemId,
+            plainText = plainText,
+            embeddedItemsBlock = embeddedItemsBlock,
+            preserveExistingEmbeddedItems = preserveExistingEmbeddedItems,
+            ownerId = ownerId,
+            assetId = assetId,
+        )
+    }
     override fun requestRegionMapItems(
         regionHandle: Long,
         itemTypes: List<Int>,

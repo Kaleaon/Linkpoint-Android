@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
@@ -25,8 +28,11 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +40,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -271,6 +278,86 @@ class BuildStudioAlignComposeRobolectricTest {
             assertEquals(30f, app.host.session.scene.get(301L)?.position?.x ?: 0f, 1e-3f)
             assertEquals(30f, app.host.session.scene.get(302L)?.position?.x ?: 0f, 1e-3f)
             val _ = composeRule.onNodeWithText("Aligned 1 linkset to +X Max · Skipped 1 locked").assertExists()
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun terminalAlignButtonsUseLookBorderTokensAndHighContrastWidth() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            configureConnectedSession(app.host.session)
+            val p1 = prim(localId = 401L, position = Vec3(10f, 50f, 25f))
+            val p2 = prim(localId = 402L, position = Vec3(20f, 50f, 25f))
+            app.host.session.scene.putForTest(p1)
+            app.host.session.scene.putForTest(p2)
+
+            var highContrast by mutableStateOf(false)
+            var selectedIds by mutableStateOf(listOf(401L, 402L))
+            var observedLook: ResolvedLook? = null
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = highContrast,
+                ) {
+                    observedLook = LocalLinkpointLook.current
+                    BuildStudioSheet(
+                        host = app.host,
+                        selectedObject = p1,
+                        selectedLocalIds = selectedIds,
+                        initialTab = BuildStudioTab.ALIGN,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val stdLook = requireNotNull(observedLook)
+            // Inactive enabled align button uses look.controlBorder and look.controlBorderWidth.
+            val inactiveBorder = composeRule.onNodeWithTag("build_align_edge_min")
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .observedBorders()
+                .single()
+            assertEquals(stdLook.controlBorder, inactiveBorder.color)
+            assertEquals(stdLook.controlBorderWidth, inactiveBorder.width)
+
+            // Highlighted align button (default active mode/axis) suppresses border.
+            val highlightedBorders = composeRule.onNodeWithTag("build_align_axis_x")
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .observedBorders()
+            assertEquals(emptyList<ObservedBorder>(), highlightedBorders)
+
+            // Switch to High Contrast: inactive align button gets 2.dp width and look.controlBorder.
+            composeRule.runOnUiThread { highContrast = true }
+            composeRule.waitForIdle()
+            val hcLook = requireNotNull(observedLook)
+            val hcInactiveBorder = composeRule.onNodeWithTag("build_align_edge_min")
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .observedBorders()
+                .single()
+            assertEquals(2.dp, hcLook.controlBorderWidth)
+            assertEquals(hcLook.controlBorder, hcInactiveBorder.color)
+            assertEquals(2.dp, hcInactiveBorder.width)
+
+            // Switch to single selection (disabled align buttons) in High Contrast: keeps disabled tint & 2.dp width.
+            composeRule.runOnUiThread { selectedIds = listOf(401L) }
+            composeRule.waitForIdle()
+            val disabledBorder = composeRule.onNodeWithTag("build_align_edge_min")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .fetchSemanticsNode()
+                .observedBorders()
+                .single()
+            assertNotEquals(hcLook.controlBorder, disabledBorder.color)
+            assertEquals(2.dp, disabledBorder.width)
         } finally {
             Locale.setDefault(previousLocale)
         }

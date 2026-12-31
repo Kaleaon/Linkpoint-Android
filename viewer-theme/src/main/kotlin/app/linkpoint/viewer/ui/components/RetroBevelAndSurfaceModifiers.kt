@@ -558,6 +558,14 @@ fun Modifier.retroInputWell(
     return if (testTag != null) styled.testTag(testTag) else styled
 }
 
+fun resolveCircularSunkenBevelStrokeWidth(
+    thickness: Dp,
+    highContrast: Boolean,
+): Dp = resolveBevel3DStrokeWidth(
+    baseStrokeWidth = thickness.coerceAtMost(1.5.dp),
+    highContrast = highContrast,
+)
+
 /**
  * Reusable circular 3D sunken-bevel modifier for Retro OS circular wells (such as Win95 radio
  * indicators). Draws dark top-left arcs (135°..315°) and bright bottom-right arcs (-45°..135°)
@@ -682,14 +690,18 @@ private class CircularSunkenBevelNode(
             darkEdge = darkEdge,
             innerLight = innerLight,
             innerDark = innerDark,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+            highContrast = highContrast,
         )
-        val stroke = strokeWidth.toPx()
+        val diameter = minOf(size.width, size.height)
+        val rawStroke = resolveBevel3DStrokeWidth(strokeWidth, highContrast).toPx()
+        if (diameter <= 0f || rawStroke <= 0f) return
+        val stroke = rawStroke.coerceAtMost(diameter / 2f)
         val topLeftOuter = if (sunken) resolved.outerDark else resolved.outerLight
         val bottomRightOuter = if (sunken) resolved.outerLight else resolved.outerDark
         val topLeftInner = if (sunken) resolved.innerDark else resolved.innerLight
         val bottomRightInner = if (sunken) resolved.innerLight else resolved.innerDark
 
-        val diameter = minOf(size.width, size.height)
         val outerInset = stroke / 2f
         val outerSize = Size(
             width = (size.width - stroke).coerceAtLeast(0f),
@@ -1133,8 +1145,15 @@ class ThemedLiquidGlassNode(
             null
         }
         val lp = currentValueOf(LocalLinkpoint)
-        val highlight = lp.specularHighlight
-        val isLight = isLightOverride ?: lp.isLight
+        val polarity = resolveLiquidGlassPolarity(
+            resolvedBaseColor = resolvedBaseColor,
+            isLightOverride = isLightOverride,
+            themeIsLight = lp.isLight,
+            themeSpecularHighlight = lp.specularHighlight,
+            onSurface = cs.onSurface,
+        )
+        val highlight = polarity.highlight
+        val isLight = polarity.isLight
         val tint = drawCache.resolvedLiquidGlassTint(
             baseTint = resolvedBaseColor,
             paletteOverlayEnabled = look.paletteOverlayEnabled,
@@ -1197,6 +1216,60 @@ class ThemedLiquidGlassNode(
         )
         drawContent()
     }
+}
+
+/**
+ * Effective container polarity (`isLight`) and specular `highlight` resolved for a Liquid Glass
+ * surface inside [ThemedLiquidGlassNode], `hudSurfaceColors`, and `frostedPanelCompositeEnvelope`.
+ */
+data class ResolvedLiquidGlassPolarity(
+    val isLight: Boolean,
+    val highlight: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for effective container polarity (`isLight`) and specular
+ * `highlight` inside [ThemedLiquidGlassNode.draw].
+ *
+ * Precedence for [ResolvedLiquidGlassPolarity.isLight]:
+ * 1. Explicit [isLightOverride] when non-null.
+ * 2. Luminance polarity derived via [ColorContrast.isLightSurface] from [resolvedBaseColor]
+ *    whenever [resolvedBaseColor] is neither [Color.Unspecified] nor [Color.Transparent].
+ * 3. Global theme polarity [themeIsLight] otherwise.
+ *
+ * Highlight selection preserves [themeSpecularHighlight] whenever effective `isLight` matches
+ * [themeIsLight] (and [themeSpecularHighlight] is non-null and specified), and derives
+ * [ColorContrast.defaultLiquidGlassHighlight] for `(onSurface, isLight)` when container polarity
+ * inverts from [themeIsLight].
+ */
+fun resolveLiquidGlassPolarity(
+    resolvedBaseColor: Color,
+    isLightOverride: Boolean?,
+    themeIsLight: Boolean,
+    themeSpecularHighlight: Color?,
+    onSurface: Color,
+): ResolvedLiquidGlassPolarity {
+    val effectiveIsLight = when {
+        isLightOverride != null -> isLightOverride
+
+        resolvedBaseColor != Color.Unspecified && resolvedBaseColor != Color.Transparent ->
+            ColorContrast.isLightSurface(resolvedBaseColor.copy(alpha = 1f))
+
+        else -> themeIsLight
+    }
+    val effectiveHighlight = if (
+        effectiveIsLight == themeIsLight &&
+        themeSpecularHighlight != null &&
+        themeSpecularHighlight != Color.Unspecified
+    ) {
+        themeSpecularHighlight
+    } else {
+        ColorContrast.defaultLiquidGlassHighlight(onSurface, effectiveIsLight)
+    }
+    return ResolvedLiquidGlassPolarity(
+        isLight = effectiveIsLight,
+        highlight = effectiveHighlight,
+    )
 }
 
 /**
@@ -1404,7 +1477,12 @@ fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = doubleBevel)
+            bevel3DFrame(
+                raised = bevelRaised,
+                thickness = bevelThickness,
+                doubleBevel = doubleBevel,
+                isLightSurface = isLightBackdrop,
+            )
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(

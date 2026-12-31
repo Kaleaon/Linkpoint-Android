@@ -35,6 +35,7 @@ val hasLocalTestSuites =
         "viewer-theme/src/test",
         "viewer-ui-state/src/test",
         "viewer-ui-components/src/test",
+        "viewer-host-ui/src/test",
         "feature-build-studio/src/test",
         "feature-settings/src/test",
         "feature-inventory/src/test",
@@ -60,6 +61,7 @@ dependencies {
         testImplementation(gradleTestKit())
         testImplementation("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
         testImplementation("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+        testImplementation("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${libs.versions.kotlin.get()}")
     }
 }
 

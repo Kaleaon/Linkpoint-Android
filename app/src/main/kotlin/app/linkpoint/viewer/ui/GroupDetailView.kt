@@ -43,6 +43,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -460,7 +461,11 @@ internal fun GroupDetailView(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val canSetGroup = rememberRlvaCanSetGroup(host)
                 val showBulkMembersBar = activeTab == GroupDetailTab.MEMBERS && selectionMode && canBulkTriage
-                val foldBottomActionsIntoList = !showBulkMembersBar && shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
+                val foldBottomActionsIntoList = !showBulkMembersBar &&
+                    shouldFoldGroupDetailBottomActionsIntoList(
+                        availableHeight = maxHeight,
+                        effectiveFontScale = currentEffectiveFontScale(),
+                    )
                 val bottomActionsBar: @Composable () -> Unit = {
                     ThemedHorizontalDivider()
                     AdaptiveCompactActionRow(
@@ -575,68 +580,71 @@ internal fun GroupDetailView(
                         shellHeaderController?.set("group_detail", null)
                     }
                 }
-                Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
-                    if (shellHeaderController == null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(cs.surfaceContainer)
-                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                val inlineHeaderContent: @Composable () -> Unit = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(cs.surfaceContainer)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedIconButton(
+                            onClick = { onBack() },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
-                            ThemedIconButton(
-                                onClick = { onBack() },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Nav.Back,
-                                    contentDescription = groupBackCd,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
-                                val detailHeaderIsEditorial = LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL
-                                val detailHeaderTitleStyle = if (detailHeaderIsEditorial) {
-                                    LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-                                } else {
-                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                }
-                                Text(
-                                    text = groupHeaderTitle,
-                                    style = detailHeaderTitleStyle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = groupHeaderSubtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { showGroupPassSheet = true },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("group_share_pass_btn"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.QrCode,
-                                    contentDescription = sharePassLabel,
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = launchGroupQrScanner,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("group_scan_pass_btn"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.QrScan,
-                                    contentDescription = groupScanPassCd,
-                                )
-                            }
+                            Icon(
+                                LinkpointIcons.Nav.Back,
+                                contentDescription = groupBackCd,
+                            )
                         }
+                        Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
+                            val detailHeaderIsEditorial = LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL
+                            val detailHeaderTitleStyle = if (detailHeaderIsEditorial) {
+                                LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                            } else {
+                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = groupHeaderTitle,
+                                style = detailHeaderTitleStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = groupHeaderSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = { showGroupPassSheet = true },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("group_share_pass_btn"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.QrCode,
+                                contentDescription = sharePassLabel,
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = launchGroupQrScanner,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("group_scan_pass_btn"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.QrScan,
+                                contentDescription = groupScanPassCd,
+                            )
+                        }
+                    }
+                }
+                Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
+                    if (shellHeaderController == null && !foldBottomActionsIntoList) {
+                        inlineHeaderContent()
                     }
 
                     val groupDetailTabs = listOf(
@@ -679,18 +687,31 @@ internal fun GroupDetailView(
                         },
                     )
 
+                    val detailLook = LocalLinkpointLook.current
+                    val inlineHeaderExtraBottomSpace = (detailLook.densityTokens.listSpacing - detailLook.cardStackSpacing).coerceAtLeast(0.dp)
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .testTag("group_detail_list"),
                         contentPadding = if (foldBottomActionsIntoList) {
-                            LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom()
+                            detailLook.densityTokens.screenContentPadding.withShellOverlayBottom()
                         } else {
-                            LocalLinkpointLook.current.densityTokens.screenContentPadding
+                            detailLook.densityTokens.screenContentPadding
                         },
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(detailLook.cardStackSpacing),
                     ) {
+                        if (shellHeaderController == null && foldBottomActionsIntoList) {
+                            item(key = "group_detail_inline_header") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = inlineHeaderExtraBottomSpace),
+                                ) {
+                                    inlineHeaderContent()
+                                }
+                            }
+                        }
                         when (activeTab) {
                             GroupDetailTab.OVERVIEW -> groupDetailOverviewItems(
                                 host = host, current = current, profile = profile,

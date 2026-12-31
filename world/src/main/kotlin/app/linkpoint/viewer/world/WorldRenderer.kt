@@ -243,6 +243,7 @@ class WorldRenderer(
 
     internal val drawn = HashMap<Long, Drawn>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, Drawn>()
+    internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
     internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool(this)
     internal val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
@@ -261,6 +262,7 @@ class WorldRenderer(
     internal var flexiFrameCounter = 0L
     internal val texAnimDrawnIds = ArrayList<Long>()
     internal val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    internal var texAnimFrameCounter = 0L
     internal val multiFaceBlendDrawn = ArrayList<Drawn>()
 
     internal fun syncMultiFaceBlendTracking(d: Drawn) {
@@ -689,8 +691,9 @@ class WorldRenderer(
     internal var appliedViewFogPlan: FilamentViewFogPlan? = null
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
+    internal val sharedTerrainPbrResources = createSharedTerrainPbrResources()
     internal val terrain = createTerrainRenderer()
-    internal val neighborTerrains = HashMap<Long, TerrainRenderer>()
+    internal val terrainCoordinator = MultiRegionTerrainCoordinator(root = terrain)
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -744,8 +747,10 @@ class WorldRenderer(
                 labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
-                terrain.setVisible(value.showTerrain)
-                setNeighborTerrainsVisible(value.showTerrain && value.isolatedLocalId == null)
+                terrainCoordinator.setVisibility(
+                    showRoot = value.showTerrain,
+                    showNeighbors = value.showTerrain && value.isolatedLocalId == null,
+                )
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,
@@ -764,6 +769,15 @@ class WorldRenderer(
             }
         }
 
+    /** Currently highlighted parcel object local IDs from `ParcelSelectObjects` / `ForceObjectSelect`. */
+    @Volatile override var parcelHighlightedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                forceSync = true
+            }
+        }
+
     internal val lastVisibleCandidateIds = HashSet<Long>()
 
     override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
@@ -772,6 +786,7 @@ class WorldRenderer(
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val parcelHighlightOverlayRenderer = FilamentParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 
@@ -1235,7 +1250,7 @@ class WorldRenderer(
         userAvatarLodFactor = avatarLodFactor,
         worldPbrMaterialsEnabled = pbrMaterialsEnabled,
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,

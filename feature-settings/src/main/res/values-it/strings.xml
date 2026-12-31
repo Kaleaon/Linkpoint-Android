@@ -494,7 +494,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Suddividi i messaggi oltre 1.023 byte ai confini delle parole in pacchetti ordinati</string>
     <string name="settings_chat_auto_split_long_messages_title">Suddividi automaticamente i messaggi lunghi</string>
     <string name="settings_chat_bar_command_line_summary_off">Richiedi una barra iniziale per i comandi chat; le parole semplici vanno nella chat locale</string>
-    <string name="settings_chat_bar_command_line_summary_on">Esegui comandi Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) senza barra iniziale</string>
+    <string name="settings_chat_bar_command_line_summary_on">Esegui comandi Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) senza barra iniziale</string>
     <string name="settings_chat_bar_command_line_title">Riga di comando della barra chat</string>
     <string name="settings_chat_behavior_panel_title">Comportamento e inserimento chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Sostituzione automatica</string>
@@ -1538,7 +1538,7 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="sound_notif_dnd_rotation_guard_title">Ignora Non disturbare verrà reimpostato</string>
     <string name="sound_notif_linden_sales_min_threshold_any">Qualsiasi</string>
     <string name="sound_notif_linden_sales_min_threshold_label">Soglia minima di avviso L$</string>
-    <string name="sound_notif_panel_subtitle">5 canali Android unificati</string>
+    <string name="sound_notif_panel_subtitle">15 canali Android unificati</string>
     <string name="sound_notif_panel_title">Avvisi e toni di notifica</string>
     <string name="sound_notif_picker_title">Scegli tono per %1$s</string>
     <string name="sound_notif_preview_cd">Anteprima %1$s</string>

@@ -640,7 +640,8 @@ fun ArSpatialInspectorContent(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
+            val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight ||
+                currentLinkpointWindowClass().isCompactHeight
             val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing
             val dockMaxHeight = (maxHeight * 0.42f).coerceAtLeast(116.dp)
 
@@ -961,7 +962,7 @@ private fun MetricCalloutPill(
             // Keep the full text metrics; reclaim padding from non-interactive callouts.
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.listSpacing,
-                vertical = if (compact) 2.dp else 4.dp,
+                vertical = if (compact) 0.dp else 4.dp,
             ),
         )
     }

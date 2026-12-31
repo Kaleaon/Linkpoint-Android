@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SleepTimerControllerTest {
@@ -251,5 +252,21 @@ class SleepTimerControllerTest {
         assertFalse(controller.state.value.isActive)
         assertEquals(1f, controller.volumeMultiplier.value, 0.0001f)
         assertEquals(listOf(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT), expiredActions)
+    }
+
+    @Test
+    fun formatRemainingRespectsLocaleDigitsThroughLocaleFormatters() {
+        val arEg = Locale.forLanguageTag("ar-EG")
+        val durationMs = (12 * 60 + 5) * 1_000L
+        val formatted = SleepTimerFadeCurve.formatRemaining(durationMs, locale = arEg)
+        assertEquals(
+            app.linkpoint.viewer.ui.components.LocaleFormatters.formatMediaDuration(durationMs, arEg),
+            formatted,
+        )
+        assertEquals("١٢:٠٥", formatted)
+        assertEquals(
+            "01:05",
+            SleepTimerFadeCurve.formatRemaining(65_000L, locale = Locale.US),
+        )
     }
 }

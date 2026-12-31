@@ -19,6 +19,7 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCopyBatchRequest
 import app.linkpoint.core.model.InventoryFolder
@@ -4375,15 +4376,27 @@ class InventoryMutationsSessionTest {
                                     cofServerItems.toList()
                                 } else {
                                     outfitItemIds.mapIndexed { idx, id ->
-                                        mapOf(
-                                            "item_id" to id,
-                                            "parent_id" to outfitFolderId,
-                                            "name" to "Outfit Piece $idx",
-                                            "type" to 24,
-                                            "inv_type" to 6,
-                                            "flags" to 0,
-                                            "asset_id" to outfitTargetIds[idx],
-                                        )
+                                        if (idx < AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+                                            mapOf(
+                                                "item_id" to id,
+                                                "parent_id" to outfitFolderId,
+                                                "name" to "Outfit Piece $idx",
+                                                "type" to 24,
+                                                "inv_type" to 6,
+                                                "flags" to 0,
+                                                "asset_id" to outfitTargetIds[idx],
+                                            )
+                                        } else {
+                                            mapOf(
+                                                "item_id" to id,
+                                                "parent_id" to outfitFolderId,
+                                                "name" to "Outfit Gesture $idx",
+                                                "type" to 21,
+                                                "inv_type" to 20,
+                                                "flags" to 0,
+                                                "asset_id" to outfitTargetIds[idx],
+                                            )
+                                        }
                                     }
                                 }
                                 val resp = mapOf(
@@ -7066,6 +7079,8 @@ class InventoryMutationsSessionTest {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
                 val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000009921")
                 val serverLinkId = UUID.fromString("10000000-0000-4000-8000-000000009922")
+                val serverLinkId2 = UUID.fromString("10000000-0000-4000-8000-000000009923")
+                val linkPostCounter = AtomicInteger(0)
                 val baseHttp = buildTestHttp(includeAis = true, calls = calls)
                 val http = object : Http by baseHttp {
                     override suspend fun request(
@@ -7079,9 +7094,10 @@ class InventoryMutationsSessionTest {
                     ): HttpResponse {
                         if (method == "POST" && url.startsWith("https://sim.test/ais/category/$userFolderId?tid=")) {
                             calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            val assignedId = if (linkPostCounter.incrementAndGet() == 1) serverLinkId else serverLinkId2
                             return HttpResponse(
                                 201,
-                                """{"_embedded":{"links":[{"item_id":"$serverLinkId","linked_id":"$notecardItemId"}]}}"""
+                                """{"_embedded":{"links":[{"item_id":"$assignedId","linked_id":"$notecardItemId"}]}}"""
                                     .toByteArray(Charsets.UTF_8),
                             )
                         }
@@ -7171,21 +7187,39 @@ class InventoryMutationsSessionTest {
                         calls.count { it.method == "POST" && it.url.startsWith("https://sim.test/ais/") },
                     )
 
-                    // 3. Loaded valid target succeeds and prefers loaded invType & description.
+                    // 3a. Loaded valid target keeps authoritative invType and falls back to loaded name & description when blank.
                     val createdId = session.createInventoryLinkWithMetadataAsync(
                         targetId = notecardItemId,
                         targetFolderId = userFolderId,
                         invType = 99,
                         name = "",
-                        description = "stale fallback desc",
+                        description = "   ",
                     )
                     assertEquals(serverLinkId, createdId)
-                    val linkPost = calls.last { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$userFolderId?tid=") }
-                    val postedLink = Llsd.parseXml(linkPost.body!!.toByteArray()).asLlsdMap()
+                    val fallbackLinkPost = calls.last { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$userFolderId?tid=") }
+                    val postedFallbackLink = Llsd.parseXml(fallbackLinkPost.body!!.toByteArray()).asLlsdMap()
                         ?.get("links").asLlsdList()?.single().asLlsdMap()!!
-                    assertEquals(7, postedLink["inv_type"])
-                    assertEquals("Welcome Guide", postedLink["name"])
-                    assertEquals("UTF-8 guide", postedLink["desc"])
+                    assertEquals(7, postedFallbackLink["inv_type"])
+                    assertEquals("Welcome Guide", postedFallbackLink["name"])
+                    assertEquals("UTF-8 guide", postedFallbackLink["desc"])
+                    assertEquals("UTF-8 guide", session.inventory.value.findItem(serverLinkId)?.description)
+
+                    // 3b. Loaded valid target preserves non-blank caller description while still enforcing loaded invType.
+                    val createdCustomDescId = session.createInventoryLinkWithMetadataAsync(
+                        targetId = notecardItemId,
+                        targetFolderId = userFolderId,
+                        invType = 99,
+                        name = "",
+                        description = "Custom link note",
+                    )
+                    assertEquals(serverLinkId2, createdCustomDescId)
+                    val customDescPost = calls.last { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$userFolderId?tid=") }
+                    val postedCustomDescLink = Llsd.parseXml(customDescPost.body!!.toByteArray()).asLlsdMap()
+                        ?.get("links").asLlsdList()?.single().asLlsdMap()!!
+                    assertEquals(7, postedCustomDescLink["inv_type"])
+                    assertEquals("Welcome Guide", postedCustomDescLink["name"])
+                    assertEquals("Custom link note", postedCustomDescLink["desc"])
+                    assertEquals("Custom link note", session.inventory.value.findItem(serverLinkId2)?.description)
 
                     // 4. Linking to an existing loaded link must still be rejected.
                     assertThrows(IllegalArgumentException::class.java) {
@@ -8405,6 +8439,243 @@ class InventoryMutationsSessionTest {
                     assertNull(session.inventory.value.findItem(unwornLooseItemId))
                     assertFalse(calls.any { it.method == "DELETE" && it.url.contains(wornFolderId.toString()) })
                     assertFalse(calls.any { it.method == "DELETE" && it.url.contains(wornLooseItemId.toString()) })
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createInventoryLinkWithMetadataPreservesCallerLayerOrderTokensForLoadedWearables(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val shirtWearableId = UUID.fromString("10000000-0000-4000-8000-00000000f101")
+                val tattooWearableId = UUID.fromString("10000000-0000-4000-8000-00000000f102")
+                val shirtLinkId = UUID.fromString("10000000-0000-4000-8000-00000000f201")
+                val tattooLinkId = UUID.fromString("10000000-0000-4000-8000-00000000f202")
+                val postCount = AtomicInteger(0)
+
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http by baseHttp {
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("https://sim.test/ais/category/$userFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            val (assignedId, linkedId) = if (postCount.incrementAndGet() == 1) {
+                                shirtLinkId to shirtWearableId
+                            } else {
+                                tattooLinkId to tattooWearableId
+                            }
+                            return HttpResponse(
+                                201,
+                                """{"_embedded":{"links":[{"item_id":"$assignedId","linked_id":"$linkedId"}]}}"""
+                                    .toByteArray(Charsets.UTF_8),
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = emptyList(),
+                        newItems = mapOf(
+                            childFolderId to listOf(
+                                InventoryItem(
+                                    id = shirtWearableId,
+                                    parentId = childFolderId,
+                                    name = "Bom Shirt",
+                                    assetType = 5,
+                                    invType = 18,
+                                    description = "Original shirt creator description",
+                                    assetId = UUID.fromString("10000000-0000-4000-8000-00000000a101"),
+                                ),
+                                InventoryItem(
+                                    id = tattooWearableId,
+                                    parentId = childFolderId,
+                                    name = "Bom Tattoo",
+                                    assetType = 5,
+                                    invType = 18,
+                                    description = "Original tattoo creator description",
+                                    assetId = UUID.fromString("10000000-0000-4000-8000-00000000a102"),
+                                ),
+                            ),
+                        ),
+                    )
+
+                    val createdShirtLinkId = session.createInventoryLinkWithMetadataAsync(
+                        targetId = shirtWearableId,
+                        targetFolderId = userFolderId,
+                        invType = 18,
+                        name = "Bom Shirt",
+                        description = "@400",
+                    )
+                    val createdTattooLinkId = session.createInventoryLinkWithMetadataAsync(
+                        targetId = tattooWearableId,
+                        targetFolderId = userFolderId,
+                        invType = 18,
+                        name = "Bom Tattoo",
+                        description = "@1401",
+                    )
+
+                    assertEquals(shirtLinkId, createdShirtLinkId)
+                    assertEquals(tattooLinkId, createdTattooLinkId)
+
+                    val aisPosts = calls.filter { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$userFolderId?tid=") }
+                    assertEquals(2, aisPosts.size)
+                    val postedShirt = Llsd.parseXml(aisPosts[0].body!!.toByteArray()).asLlsdMap()
+                        ?.get("links").asLlsdList()?.single().asLlsdMap()!!
+                    val postedTattoo = Llsd.parseXml(aisPosts[1].body!!.toByteArray()).asLlsdMap()
+                        ?.get("links").asLlsdList()?.single().asLlsdMap()!!
+                    assertEquals("@400", postedShirt["desc"])
+                    assertEquals("@1401", postedTattoo["desc"])
+
+                    assertEquals("@400", session.inventory.value.findItem(shirtLinkId)?.description)
+                    assertEquals("@1401", session.inventory.value.findItem(tattooLinkId)?.description)
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun createInventoryLinksBatchPreservesCallerLayerOrderTokensForLoadedWearables(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val shirtWearableId = UUID.fromString("10000000-0000-4000-8000-00000000f301")
+                val tattooWearableId = UUID.fromString("10000000-0000-4000-8000-00000000f302")
+                val fallbackWearableId = UUID.fromString("10000000-0000-4000-8000-00000000f303")
+                val shirtLinkId = UUID.fromString("10000000-0000-4000-8000-00000000f401")
+                val tattooLinkId = UUID.fromString("10000000-0000-4000-8000-00000000f402")
+                val fallbackLinkId = UUID.fromString("10000000-0000-4000-8000-00000000f403")
+
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http by baseHttp {
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("https://sim.test/ais/category/$userFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            val responseJson = buildString {
+                                append("""{"_embedded":{"links":[""")
+                                append("""{"item_id":"$shirtLinkId","linked_id":"$shirtWearableId"},""")
+                                append("""{"item_id":"$tattooLinkId","linked_id":"$tattooWearableId"},""")
+                                append("""{"item_id":"$fallbackLinkId","linked_id":"$fallbackWearableId"}""")
+                                append("""]},"_categories":[{"category_id":"$userFolderId","version":4}]}""")
+                            }
+                            return HttpResponse(201, responseJson.toByteArray(Charsets.UTF_8))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = emptyList(),
+                        newItems = mapOf(
+                            childFolderId to listOf(
+                                InventoryItem(
+                                    id = shirtWearableId,
+                                    parentId = childFolderId,
+                                    name = "Bom Shirt",
+                                    assetType = 5,
+                                    invType = 18,
+                                    description = "Original shirt creator description",
+                                    assetId = UUID.fromString("10000000-0000-4000-8000-00000000a301"),
+                                ),
+                                InventoryItem(
+                                    id = tattooWearableId,
+                                    parentId = childFolderId,
+                                    name = "Bom Tattoo",
+                                    assetType = 5,
+                                    invType = 18,
+                                    description = "Original tattoo creator description",
+                                    assetId = UUID.fromString("10000000-0000-4000-8000-00000000a302"),
+                                ),
+                                InventoryItem(
+                                    id = fallbackWearableId,
+                                    parentId = childFolderId,
+                                    name = "Fallback Shirt",
+                                    assetType = 5,
+                                    invType = 18,
+                                    description = "Loaded shirt fallback description",
+                                    assetId = UUID.fromString("10000000-0000-4000-8000-00000000a303"),
+                                ),
+                            ),
+                        ),
+                    )
+
+                    val result = session.createInventoryLinksBatchAsync(
+                        requests = listOf(
+                            InventoryLinkBatchRequest(
+                                targetId = shirtWearableId,
+                                invType = 18,
+                                name = "Bom Shirt",
+                                description = "@400",
+                            ),
+                            InventoryLinkBatchRequest(
+                                targetId = tattooWearableId,
+                                invType = 18,
+                                name = "Bom Tattoo",
+                                description = "@1401",
+                            ),
+                            InventoryLinkBatchRequest(
+                                targetId = fallbackWearableId,
+                                invType = 18,
+                                name = "Fallback Shirt",
+                                description = "   ",
+                            ),
+                        ),
+                        targetFolderId = userFolderId,
+                    )
+
+                    assertEquals(3, result.succeededCount)
+                    assertEquals(0, result.failedCount)
+
+                    val batchPost = calls.last { it.method == "POST" && it.url.startsWith("https://sim.test/ais/category/$userFolderId?tid=") }
+                    val postedLinks = Llsd.parseXml(batchPost.body!!.toByteArray()).asLlsdMap()
+                        ?.get("links").asLlsdList()!!
+                        .map { it.asLlsdMap()!! }
+                    assertEquals(3, postedLinks.size)
+                    assertEquals("@400", postedLinks[0]["desc"])
+                    assertEquals("@1401", postedLinks[1]["desc"])
+                    assertEquals("Loaded shirt fallback description", postedLinks[2]["desc"])
+
+                    assertEquals("@400", session.inventory.value.findItem(shirtLinkId)?.description)
+                    assertEquals("@1401", session.inventory.value.findItem(tattooLinkId)?.description)
+                    assertEquals(
+                        "Loaded shirt fallback description",
+                        session.inventory.value.findItem(fallbackLinkId)?.description,
+                    )
                 } finally {
                     session.logout()
                 }

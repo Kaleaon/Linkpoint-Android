@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -42,12 +45,14 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -66,6 +71,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1521,6 +1527,22 @@ class PressChromeAlignmentRobolectricTest {
             resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_SEARCH, "all"),
         )
         assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_SEARCH,
+                activeSubView = "destinations",
+                hasSearchDestinationsUrl = false,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_SEARCH,
+                activeSubView = "destinations",
+                hasSearchDestinationsUrl = true,
+            ),
+        )
+        assertEquals(
             PanelContentWidthPolicy.FULL_WORKSPACE,
             resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_MAP, "world"),
         )
@@ -1529,8 +1551,28 @@ class PressChromeAlignmentRobolectricTest {
             resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_PARCEL, "general"),
         )
         assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_PARCEL,
+                activeSubView = "media",
+                isParcelTerraformBoundsActive = true,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_PARCEL,
+                activeSubView = "terraform",
+                isParcelTerraformBoundsActive = false,
+            ),
+        )
+        assertEquals(
             PanelContentWidthPolicy.FULL_WORKSPACE,
-            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_PARCEL, "media"),
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_PARCEL,
+                activeSubView = "terraform",
+                isParcelTerraformBoundsActive = true,
+            ),
         )
         assertEquals(
             PanelContentWidthPolicy.READING,
@@ -1538,11 +1580,35 @@ class PressChromeAlignmentRobolectricTest {
         )
         assertEquals(
             PanelContentWidthPolicy.WIDE_GRID,
-            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved"),
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_OUTFITS,
+                activeSubView = "saved",
+                isOutfitsGridMode = true,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_OUTFITS,
+                activeSubView = "saved",
+                isOutfitsGridMode = false,
+            ),
         )
         assertEquals(
             PanelContentWidthPolicy.WIDE_GRID,
-            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters"),
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_OUTFITS,
+                activeSubView = "starters",
+                isOutfitsGridMode = true,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_OUTFITS,
+                activeSubView = "starters",
+                isOutfitsGridMode = false,
+            ),
         )
         assertEquals(
             PanelContentWidthPolicy.READING,
@@ -1654,108 +1720,185 @@ class PressChromeAlignmentRobolectricTest {
     fun pressSubViewBarHostKeepsWideGridAndWorkspaceScreensFullWidth() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        val previousGridKey = host.activeGrid.value.key
+        host.subViews.reset()
         setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
         setSessionFlow(host.session, "_inventory", seededInventoryState())
+        setSessionFlow(host.session, "_parcel", null)
         host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
         host.inventoryNavigation.selectTab("all", recordHistory = false)
 
         var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_MAP)
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
-                Box(Modifier.fillMaxSize()) {
-                    SubViewBarHost(
-                        host = host,
-                        screenKey = activeScreenKey,
-                        hideOnLcars = false,
-                    )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                    Box(Modifier.fillMaxSize()) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = activeScreenKey,
+                            hideOnLcars = false,
+                        )
+                    }
                 }
             }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+
+            fun assertFullWidth(label: String) {
+                val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expected $label width (${barBounds.width.value} dp) to exceed 520dp and stay full width (>= ${rootBounds.width.value - 24f} dp)",
+                    barBounds.width.value > 520f && barBounds.width.value >= rootBounds.width.value - 24f,
+                )
+            }
+
+            fun assertCenteredReading(label: String) {
+                val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertHorizontallyCenteredWithinMeasure(barBounds, rootBounds, label)
+            }
+
+            // SCREEN_MAP stays full width.
+            assertFullWidth("Press SubViewBarHost(MAP)")
+
+            // SCREEN_PARCEL: "media" and "general" center within 520dp; "terraform" is full width only
+            // when a parcel is loaded and parcel bounds mode is active.
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_PARCEL
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PARCEL media)")
+
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PARCEL general)")
+
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
+                host.subViews.setParcelTerraformBoundsActive(true)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PARCEL terraform with null parcel)")
+
+            composeRule.runOnIdle {
+                setSessionFlow(
+                    host.session,
+                    "_parcel",
+                    ParcelInfo(
+                        localId = 7,
+                        name = "Sandbox Parcel",
+                        description = "Test parcel for SubViewBar width policy.",
+                        areaSqm = 1024,
+                        ownerId = UUID(0L, 7L),
+                        maxPrims = 351,
+                        totalPrims = 12,
+                        musicUrl = "",
+                        mediaUrl = "",
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(PARCEL terraform bounds active)")
+
+            composeRule.runOnIdle {
+                host.subViews.setParcelTerraformBoundsActive(false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(PARCEL terraform brush mode)")
+
+            // SCREEN_SEARCH: "places" centers within 520dp; "destinations" is full width only when
+            // the active grid provides a non-blank destinations URL.
+            composeRule.runOnIdle {
+                host.selectActiveGrid(Grid.AGNI.key)
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "places")
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_SEARCH
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(SEARCH places)")
+
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "destinations")
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(SEARCH destinations with URL)")
+
+            composeRule.runOnIdle {
+                host.selectActiveGrid(Grid.LOCAL.key)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(SEARCH destinations with blank URL)")
+
+            // SCREEN_OUTFITS: "saved" and "starters" follow grid vs list mode; "outfits" centers within 520dp.
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_OUTFITS
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(OUTFITS saved grid)")
+
+            composeRule.runOnIdle {
+                host.subViews.setOutfitsGridMode("saved", false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(OUTFITS saved list)")
+
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(OUTFITS starters grid)")
+
+            composeRule.runOnIdle {
+                host.subViews.setOutfitsGridMode("starters", false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(OUTFITS starters list)")
+
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(OUTFITS outfits)")
+
+            // SCREEN_INVENTORY: non-empty non-marketplace grid mode is full width; list, empty, and marketplace center.
+            composeRule.runOnIdle {
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_INVENTORY
+            }
+            composeRule.waitForIdle()
+            assertFullWidth("Press SubViewBarHost(INVENTORY grid non-empty)")
+
+            composeRule.runOnIdle {
+                host.inventoryNavigation.selectTab("marketplace", recordHistory = false)
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(INVENTORY marketplace)")
+
+            composeRule.runOnIdle {
+                host.inventoryNavigation.selectTab("all", recordHistory = false)
+                host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(INVENTORY list)")
+
+            composeRule.runOnIdle {
+                host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
+                setSessionFlow(host.session, "_inventory", InventoryState())
+            }
+            composeRule.waitForIdle()
+            assertCenteredReading("Press SubViewBarHost(INVENTORY grid empty)")
+        } finally {
+            setSessionFlow(host.session, "_parcel", null)
+            host.selectActiveGrid(previousGridKey)
+            host.subViews.reset()
         }
-        composeRule.waitForIdle()
-
-        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
-
-        fun assertFullWidth(label: String) {
-            val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Expected $label width (${barBounds.width.value} dp) to exceed 520dp and stay full width (>= ${rootBounds.width.value - 24f} dp)",
-                barBounds.width.value > 520f && barBounds.width.value >= rootBounds.width.value - 24f,
-            )
-        }
-
-        fun assertCenteredReading(label: String) {
-            val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-            assertHorizontallyCenteredWithinMeasure(barBounds, rootBounds, label)
-        }
-
-        // SCREEN_MAP stays full width.
-        assertFullWidth("Press SubViewBarHost(MAP)")
-
-        // SCREEN_PARCEL: "media" is full width, "general" centers within 520dp.
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
-            activeScreenKey = ScreenSubViewRegistry.SCREEN_PARCEL
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(PARCEL media)")
-
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(PARCEL general)")
-
-        // SCREEN_OUTFITS: "saved" and "starters" are full width, "outfits" centers within 520dp.
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
-            activeScreenKey = ScreenSubViewRegistry.SCREEN_OUTFITS
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(OUTFITS saved)")
-
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(OUTFITS starters)")
-
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(OUTFITS outfits)")
-
-        // SCREEN_INVENTORY: non-empty non-marketplace grid mode is full width; list, empty, and marketplace center.
-        composeRule.runOnIdle {
-            activeScreenKey = ScreenSubViewRegistry.SCREEN_INVENTORY
-        }
-        composeRule.waitForIdle()
-        assertFullWidth("Press SubViewBarHost(INVENTORY grid non-empty)")
-
-        composeRule.runOnIdle {
-            host.inventoryNavigation.selectTab("marketplace", recordHistory = false)
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(INVENTORY marketplace)")
-
-        composeRule.runOnIdle {
-            host.inventoryNavigation.selectTab("all", recordHistory = false)
-            host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(INVENTORY list)")
-
-        composeRule.runOnIdle {
-            host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
-            setSessionFlow(host.session, "_inventory", InventoryState())
-        }
-        composeRule.waitForIdle()
-        assertCenteredReading("Press SubViewBarHost(INVENTORY grid empty)")
     }
 
     @Test
@@ -1901,5 +2044,197 @@ class PressChromeAlignmentRobolectricTest {
         val _ = composeRule.onNodeWithTag("auto_replace_settings_screen").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("auto_replace_back_button").assertIsDisplayed()
         composeRule.onNodeWithTag("auto_replace_settings_modal_frame").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressCompactTranscriptListClampsTo520dpAndUsesZeroDpStackSpacing() {
+        val sampleMessages = listOf(
+            TranscriptMessage(
+                id = 1L,
+                timestampMs = 1_700_000_000_000L,
+                outgoing = false,
+                senderHeader = "Ada Lovelace",
+                bodyText = "First compact transcript message in Press editorial measure.",
+                senderId = UUID.fromString("00000000-0000-0000-0000-000000000101"),
+                actionSenderName = "Ada Lovelace",
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 2L,
+                timestampMs = 1_700_000_060_000L,
+                outgoing = false,
+                senderHeader = "Grace Hopper",
+                bodyText = "Second compact transcript message verifying 0dp hairline stack spacing.",
+                senderId = UUID.fromString("00000000-0000-0000-0000-000000000102"),
+                actionSenderName = "Grace Hopper",
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+
+        setPressContent {
+            CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    TranscriptList(
+                        messages = sampleMessages,
+                        emptyMessage = "No messages",
+                        clipboardLabel = "Chat",
+                        rowTestTagPrefix = "compact_msg_",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("chat_transcript_list")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = listBounds,
+            rootBounds = rootBounds,
+            label = "Press compact TranscriptList",
+        )
+
+        val row1Bounds = composeRule.onNodeWithTag("compact_msg_1", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val row2HeaderBounds = composeRule.onNodeWithTag("compact_msg_actions_2", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val gapDp = row2HeaderBounds.top.value - row1Bounds.bottom.value
+        assertTrue(
+            "Expected adjacent Press compact TranscriptList items to have 0dp gap, got $gapDp dp",
+            abs(gapDp) <= 1f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressUnboundedAndEmptyTranscriptListClampTo520dpCentered() {
+        val sampleMessages = listOf(
+            TranscriptMessage(
+                id = 11L,
+                timestampMs = 1_700_000_000_000L,
+                outgoing = false,
+                senderHeader = "Alan Turing",
+                bodyText = "Unbounded-height transcript row inside verticalScroll parent.",
+                senderId = UUID.fromString("00000000-0000-0000-0000-000000000103"),
+                actionSenderName = "Alan Turing",
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+        var showEmpty by mutableStateOf(false)
+
+        setPressContent {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                TranscriptList(
+                    messages = if (showEmpty) emptyList() else sampleMessages,
+                    emptyMessage = "No transcript messages yet",
+                    clipboardLabel = "Chat",
+                    rowTestTagPrefix = "unbounded_msg_",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("chat_transcript_list")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(
+            bounds = listBounds,
+            rootBounds = rootBounds,
+            label = "Press unbounded TranscriptList",
+        )
+
+        composeRule.runOnIdle { showEmpty = true }
+        composeRule.waitForIdle()
+
+        val emptyTextBounds = composeRule.onNodeWithText("No transcript messages yet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertWithinCenteredColumn(
+            bounds = emptyTextBounds,
+            rootBounds = rootBounds,
+            label = "Press empty TranscriptList state",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressDesktopModalOverlayDialogClampsReadingModeTo520dpAndAllowsWideOptOut() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        var applyReadingMeasure by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    DesktopModalOverlayDialog(
+                        title = "Settings",
+                        onDismissRequest = {},
+                        applyReadingMeasure = applyReadingMeasure,
+                    ) {
+                        Text(
+                            text = "Desktop modal body",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressReadingBounds = composeRule.onNodeWithTag("desktop_modal_overlay_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press reading-mode DesktopModalOverlayDialog width (${pressReadingBounds.width.value} dp) <= 520 dp",
+            pressReadingBounds.width.value in 480f..521f,
+        )
+
+        composeRule.runOnIdle { applyReadingMeasure = false }
+        composeRule.waitForIdle()
+
+        val pressWideOptOutBounds = composeRule.onNodeWithTag("desktop_modal_overlay_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Press wide opt-out DesktopModalOverlayDialog width (${pressWideOptOutBounds.width.value} dp) > 520 dp and <= 720 dp",
+            pressWideOptOutBounds.width.value > 520f + 1f && pressWideOptOutBounds.width.value <= 720f + 1f,
+        )
+
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.DEFAULT
+            applyReadingMeasure = true
+        }
+        composeRule.waitForIdle()
+
+        val nonPressBounds = composeRule.onNodeWithTag("desktop_modal_overlay_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press DesktopModalOverlayDialog width (${nonPressBounds.width.value} dp) > 520 dp and <= 720 dp",
+            nonPressBounds.width.value > 520f + 1f && nonPressBounds.width.value <= 720f + 1f,
+        )
+    }
+
+    @Test
+    fun resolveDesktopMoreModalApplyReadingMeasureRespectsReadingAndWideTools() {
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(null))
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.SETTINGS))
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.PROFILE))
+        assertTrue(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.DIAGNOSTICS))
+        assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.INVENTORY))
+        assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.OUTFITS))
+        assertFalse(resolveDesktopMoreModalApplyReadingMeasure(MoreScreen.PERFORMANCE_DECK))
     }
 }

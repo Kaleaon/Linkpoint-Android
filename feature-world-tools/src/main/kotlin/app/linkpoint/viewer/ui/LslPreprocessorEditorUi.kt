@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import java.text.NumberFormat
 import java.util.Locale
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -386,11 +387,8 @@ fun LslPreprocessedPreviewPane(
                             .width(44.dp)
                             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(cs.outlineVariant.copy(alpha = 0.4f)),
+                    ThemedVerticalDivider(
+                        modifier = Modifier.fillMaxHeight(),
                     )
                     SelectionContainer(
                         modifier = Modifier

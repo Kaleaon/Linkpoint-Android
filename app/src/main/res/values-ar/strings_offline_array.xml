@@ -1,4 +1,4 @@
 <resources>
-    <string name="offline_array_count">نسخ إضافية (1–64)</string>
+    <string name="offline_array_count">نسخ إضافية (&#x2066;1–64&#x2069;)</string>
     <string name="offline_array_invalid">تحقق من العدد وحدود المنطقة والخطوة (1 مم على الأقل). الحد 512 جزءًا جديدًا حسب المساحة المتاحة في المشروع.</string>
 </resources>

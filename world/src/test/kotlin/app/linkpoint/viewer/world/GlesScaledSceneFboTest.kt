@@ -836,7 +836,12 @@ class GlesScaledSceneFboTest {
 
         // Requirement 1: effectiveDrawDistanceMeters wired across all culling, label, light, particle, and preload paths.
         assertTrue(rendererSrc.contains("WorldRenderOptimization.resolveEffectiveDrawDistanceMeters("))
-        for (snippet in listOf("val drawDistForCull = effectiveDrawDistanceMeters()", "far = drawDistForCull")) {
+        val expectedSnippets = listOf(
+            "val drawDistForCull = effectiveDrawDistanceMeters()",
+            "val frustumFarDist = WorldRenderOptimization.resolveFrustumFarDistanceMeters(",
+            "far = frustumFarDist",
+        )
+        for (snippet in expectedSnippets) {
             assertTrue("Expected $snippet in GLES renderer scene sync", rendererSrc.contains(snippet))
         }
         assertTrue(rendererSrc.contains("farPlane = effectiveDrawDistanceMeters()"))

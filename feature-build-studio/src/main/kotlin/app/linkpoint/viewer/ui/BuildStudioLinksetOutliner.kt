@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,8 +34,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedExpandableRow
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -68,6 +70,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private val OUTLINER_MAX_LIST_HEIGHT = 220.dp
+private val OUTLINER_MAX_LIST_HEIGHT_NARROW = 280.dp
 
 @Composable
 fun BuildStudioLinksetOutliner(
@@ -193,7 +196,10 @@ fun BuildStudioLinksetOutliner(
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .testTag("build_linkset_outliner_filters"),
         ) {
             ThemedChip(
                 selected = activeFilter == BuildStudioOutlinerFilter.ALL,
@@ -231,14 +237,22 @@ fun BuildStudioLinksetOutliner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = densityTokens.listSpacing)
+                    .linkpointPoliteStatus()
                     .testTag("build_linkset_outliner_empty"),
             )
         } else {
+            val fontScale = currentEffectiveFontScale()
+            val baseMaxListHeight = if (currentLinkpointWindowClass().widthDp < 360f) {
+                OUTLINER_MAX_LIST_HEIGHT_NARROW
+            } else {
+                OUTLINER_MAX_LIST_HEIGHT
+            }
+            val maxListHeight = baseMaxListHeight * fontScale.coerceIn(1f, 2f)
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = OUTLINER_MAX_LIST_HEIGHT)
+                    .heightIn(max = maxListHeight)
                     .testTag("build_linkset_outliner_list"),
             ) {
                 items(
@@ -335,7 +349,7 @@ private fun BuildStudioLinksetOutlinerRow(
         ) {
             ThemedIconButton(
                 onClick = onFocus,
-                checked = isSelected,
+                activeContainer = isSelected,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("build_linkset_outliner_focus_${part.localId}"),
@@ -366,30 +380,17 @@ private fun BuildStudioLinksetOutlinerRow(
         }
     }
 
-    val rowInteractionSource = remember { MutableInteractionSource() }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .background(rowBg)
-            .themedInteractiveState(
-                interactionSource = rowInteractionSource,
-                shape = RectangleShape,
-            )
-            .audioClickable(
-                interactionSource = rowInteractionSource,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onSelect,
-            )
-            .semantics { selected = isSelected }
             .padding(
                 start = startPadding,
                 end = densityTokens.microSpacing,
                 top = densityTokens.microSpacing,
                 bottom = densityTokens.microSpacing,
-            )
-            .testTag("build_linkset_outliner_row_${part.localId}"),
+            ),
     ) {
         val stackTrailingActions = shouldStackCompactRosterActions(
             containerWidth = maxWidth,
@@ -433,9 +434,24 @@ private fun BuildStudioLinksetOutlinerRow(
                     }
                 }
 
+                val rowInteractionSource = remember { MutableInteractionSource() }
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .themedInteractiveState(
+                            interactionSource = rowInteractionSource,
+                            shape = RectangleShape,
+                        )
+                        .audioClickable(
+                            interactionSource = rowInteractionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            onClick = onSelect,
+                        )
+                        .semantics(mergeDescendants = true) { selected = isSelected }
+                        .testTag("build_linkset_outliner_row_${part.localId}"),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing, Alignment.CenterVertically),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -454,8 +470,6 @@ private fun BuildStudioLinksetOutlinerRow(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("build_linkset_outliner_name_${part.localId}"),
@@ -599,33 +613,25 @@ fun OfflineBuildStudioLinksetOutlinerSection(
             }
 
             ThemedSurface(
-                onClick = { expanded = !expanded },
                 containerColor = contentCs.surfaceContainerHigh,
                 useDefaultBorder = true,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = toggleCd
-                    }
-                    .testTag("offline_build_outliner_toggle"),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = density.listSpacing, vertical = densityTokens.microSpacing),
+                ThemedExpandableRow(
+                    expanded = expanded,
+                    onClick = { expanded = !expanded },
+                    onClickLabel = toggleCd,
+                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = densityTokens.microSpacing),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("offline_build_outliner_toggle"),
                 ) {
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.labelLarge,
                         color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     Icon(

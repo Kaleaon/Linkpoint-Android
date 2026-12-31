@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.viewer.data.ParcelVenueKey
 import app.linkpoint.viewer.data.ParcelVenueProfile
@@ -8,6 +9,7 @@ import app.linkpoint.viewer.data.ParcelVenueSnapshot
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,9 +26,14 @@ data class ParcelVenueRuntimeCaps(
     val batterySaverActive: Boolean = false,
     val thermalProtectionActive: Boolean = false,
     val thermalPreThrottle: Boolean = false,
+    val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     val hasActiveLimits: Boolean
-        get() = cellularDataSaverActive || batterySaverActive || thermalProtectionActive || thermalPreThrottle
+        get() = cellularDataSaverActive ||
+            batterySaverActive ||
+            thermalProtectionActive ||
+            thermalPreThrottle ||
+            deviceTier == DeviceTier.CONSTRAINED
 }
 
 /**
@@ -42,14 +49,132 @@ data class ParcelVenueResolvedApply(
 )
 
 /**
- * Pure, JVM-testable clamping policy enforcing [CellularDataSaverPolicy], thermal protection,
- * and battery saver caps as hard upper bounds on venue profile overrides.
+ * Effective baseline settings to restore after clamping a saved [ParcelVenueBaseline] against
+ * live [ParcelVenueRuntimeCaps].
+ */
+data class ParcelVenueResolvedRestore(
+    val baseline: ParcelVenueBaseline,
+    val effectiveGraphicsSnapshot: GraphicsQualitySnapshot,
+    val effectiveVenueSnapshot: ParcelVenueSnapshot,
+    val clampedByDeviceLimits: Boolean,
+)
+
+/**
+ * Pure, JVM-testable clamping policy enforcing [CellularDataSaverPolicy], hardware tier
+ * ([DeviceTier.CONSTRAINED]), thermal protection, and battery saver caps as hard upper bounds on
+ * venue profile overrides and baseline restores.
  */
 object ParcelVenueProfilePolicy {
     const val THERMAL_MAX_DRAW_DISTANCE_METERS: Float = 64f
     const val BATTERY_SAVER_MAX_DRAW_DISTANCE_METERS: Float = 96f
+    const val CONSTRAINED_MAX_DRAW_DISTANCE_METERS: Float = 64f
     const val THERMAL_MAX_AVATAR_COMPLEXITY: Int = 35_000
     const val BATTERY_SAVER_MAX_AVATAR_COMPLEXITY: Int = 60_000
+    const val CONSTRAINED_MAX_AVATAR_COMPLEXITY: Int = 35_000
+
+    private fun maxPresetLevelFor(caps: ParcelVenueRuntimeCaps): Int = when {
+        caps.thermalProtectionActive || caps.deviceTier == DeviceTier.CONSTRAINED -> GraphicsPreset.LOW.level
+        caps.batterySaverActive || caps.thermalPreThrottle -> GraphicsPreset.LOW_MID.level
+        else -> Int.MAX_VALUE
+    }
+
+    private fun maxDrawDistanceFor(caps: ParcelVenueRuntimeCaps): Float = when {
+        caps.thermalProtectionActive -> THERMAL_MAX_DRAW_DISTANCE_METERS
+        caps.deviceTier == DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_DRAW_DISTANCE_METERS
+        caps.batterySaverActive || caps.thermalPreThrottle -> BATTERY_SAVER_MAX_DRAW_DISTANCE_METERS
+        else -> ParcelVenueSnapshot.MAX_DRAW_DISTANCE_METERS
+    }
+
+    private fun maxComplexityCapFor(caps: ParcelVenueRuntimeCaps): Int? = when {
+        caps.thermalProtectionActive -> THERMAL_MAX_AVATAR_COMPLEXITY
+        caps.deviceTier == DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_AVATAR_COMPLEXITY
+        caps.batterySaverActive || caps.thermalPreThrottle -> BATTERY_SAVER_MAX_AVATAR_COMPLEXITY
+        else -> null
+    }
+
+    private fun clampAvatarComplexity(
+        requested: Int,
+        maxComplexityCap: Int?,
+    ): Int = if (maxComplexityCap != null && (requested == 0 || requested > maxComplexityCap)) {
+        maxComplexityCap
+    } else {
+        requested
+    }
+
+    private fun clampGraphicsSnapshotToPresetCeiling(
+        base: GraphicsQualitySnapshot,
+        ceiling: GraphicsQualitySnapshot,
+    ): GraphicsQualitySnapshot = base.copy(
+        drawDistanceMeters = minOf(base.drawDistanceMeters, ceiling.drawDistanceMeters),
+        maxDrawnObjects = minOf(base.maxDrawnObjects, ceiling.maxDrawnObjects),
+        lodFactor = minOf(base.lodFactor, ceiling.lodFactor),
+        dynamicResolutionEnabled = base.dynamicResolutionEnabled || ceiling.dynamicResolutionEnabled,
+        shadowDetail = minOf(base.shadowDetail, ceiling.shadowDetail),
+        shadowResolutionScale = minOf(base.shadowResolutionScale, ceiling.shadowResolutionScale),
+        glowOn = base.glowOn && ceiling.glowOn,
+        bounceLightLevel = minOf(base.bounceLightLevel, ceiling.bounceLightLevel),
+        adaptiveExposure = base.adaptiveExposure && ceiling.adaptiveExposure,
+        dynamicSkyIbl = base.dynamicSkyIbl && ceiling.dynamicSkyIbl,
+        vramBudgetMb = minOf(base.vramBudgetMb, ceiling.vramBudgetMb),
+        maxTextureDimension = minOf(base.maxTextureDimension, ceiling.maxTextureDimension),
+        maxAvatarComplexity = clampAvatarComplexity(base.maxAvatarComplexity, ceiling.maxAvatarComplexity),
+        antiAliasingMode = if (base.antiAliasingMode.ordinal > ceiling.antiAliasingMode.ordinal) {
+            ceiling.antiAliasingMode
+        } else {
+            base.antiAliasingMode
+        },
+        ssaoQuality = if (base.ssaoQuality.ordinal > ceiling.ssaoQuality.ordinal) {
+            ceiling.ssaoQuality
+        } else {
+            base.ssaoQuality
+        },
+        ssrEnabled = base.ssrEnabled && ceiling.ssrEnabled,
+        keepWorldSceneInBackground = base.keepWorldSceneInBackground && ceiling.keepWorldSceneInBackground,
+        predictiveTexturePreloading = base.predictiveTexturePreloading && ceiling.predictiveTexturePreloading,
+        auroraGodRaysEnabled = base.auroraGodRaysEnabled && ceiling.auroraGodRaysEnabled,
+        auroraSkyEnabled = base.auroraSkyEnabled && ceiling.auroraSkyEnabled,
+        pbrMaterialsEnabled = base.pbrMaterialsEnabled && ceiling.pbrMaterialsEnabled,
+        avatarPhysicsDetail = minOf(base.avatarPhysicsDetail, ceiling.avatarPhysicsDetail),
+        basePresetLevel = minOf(base.basePresetLevel, ceiling.basePresetLevel),
+        anisotropyLevel = minOf(base.anisotropyLevel, ceiling.anisotropyLevel),
+        terrainTriplanarEnabled = base.terrainTriplanarEnabled && ceiling.terrainTriplanarEnabled,
+        volumetricCloudsEnabled = base.volumetricCloudsEnabled && ceiling.volumetricCloudsEnabled,
+        softShadowPcssEnabled = base.softShadowPcssEnabled && ceiling.softShadowPcssEnabled,
+        effectsBudgetTier = if (base.effectsBudgetTier.ordinal > ceiling.effectsBudgetTier.ordinal) {
+            ceiling.effectsBudgetTier
+        } else {
+            base.effectsBudgetTier
+        },
+        avatarLodFactor = if (
+            ceiling.avatarLodFactor > 0f &&
+            (base.avatarLodFactor <= 0f || base.avatarLodFactor > ceiling.avatarLodFactor)
+        ) {
+            ceiling.avatarLodFactor
+        } else {
+            base.avatarLodFactor
+        },
+        avatarPbrMaterialsMode = if (base.avatarPbrMaterialsMode.ordinal < ceiling.avatarPbrMaterialsMode.ordinal) {
+            ceiling.avatarPbrMaterialsMode
+        } else {
+            base.avatarPbrMaterialsMode
+        },
+        avatarDrawDistanceMeters = if (
+            ceiling.avatarDrawDistanceMeters > 0f &&
+            (base.avatarDrawDistanceMeters <= 0f || base.avatarDrawDistanceMeters > ceiling.avatarDrawDistanceMeters)
+        ) {
+            ceiling.avatarDrawDistanceMeters
+        } else {
+            base.avatarDrawDistanceMeters
+        },
+        maxAttachmentsPerAvatar = if (
+            ceiling.maxAttachmentsPerAvatar > 0 &&
+            (base.maxAttachmentsPerAvatar <= 0 || base.maxAttachmentsPerAvatar > ceiling.maxAttachmentsPerAvatar)
+        ) {
+            ceiling.maxAttachmentsPerAvatar
+        } else {
+            base.maxAttachmentsPerAvatar
+        },
+    )
 
     fun resolveApply(
         requested: ParcelVenueSnapshot,
@@ -62,11 +187,7 @@ object ParcelVenueProfilePolicy {
         val requestedPreset = clean.graphicsPresetKey?.let { key ->
             GraphicsPreset.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
         }
-        val maxPresetLevel = when {
-            caps.thermalProtectionActive -> GraphicsPreset.LOW.level
-            caps.batterySaverActive || caps.thermalPreThrottle -> GraphicsPreset.LOW_MID.level
-            else -> Int.MAX_VALUE
-        }
+        val maxPresetLevel = maxPresetLevelFor(caps)
         val effectivePreset = requestedPreset?.let { preset ->
             if (preset.level > maxPresetLevel) {
                 clamped = true
@@ -76,30 +197,16 @@ object ParcelVenueProfilePolicy {
             }
         }
 
-        val maxDrawDistance = when {
-            caps.thermalProtectionActive -> THERMAL_MAX_DRAW_DISTANCE_METERS
-            caps.batterySaverActive || caps.thermalPreThrottle -> BATTERY_SAVER_MAX_DRAW_DISTANCE_METERS
-            else -> ParcelVenueSnapshot.MAX_DRAW_DISTANCE_METERS
-        }
+        val maxDrawDistance = maxDrawDistanceFor(caps)
         val effectiveDrawDistance = minOf(clean.drawDistanceMeters, maxDrawDistance)
         if (effectiveDrawDistance < clean.drawDistanceMeters) {
             clamped = true
         }
 
-        val maxComplexityCap = when {
-            caps.thermalProtectionActive -> THERMAL_MAX_AVATAR_COMPLEXITY
-            caps.batterySaverActive || caps.thermalPreThrottle -> BATTERY_SAVER_MAX_AVATAR_COMPLEXITY
-            else -> null
-        }
-        val effectiveComplexity = if (maxComplexityCap != null) {
-            if (clean.maxAvatarComplexity == 0 || clean.maxAvatarComplexity > maxComplexityCap) {
-                clamped = true
-                maxComplexityCap
-            } else {
-                clean.maxAvatarComplexity
-            }
-        } else {
-            clean.maxAvatarComplexity
+        val maxComplexityCap = maxComplexityCapFor(caps)
+        val effectiveComplexity = clampAvatarComplexity(clean.maxAvatarComplexity, maxComplexityCap)
+        if (effectiveComplexity != clean.maxAvatarComplexity) {
+            clamped = true
         }
 
         val effectiveMusicOn = if (caps.cellularDataSaverActive && clean.musicOn && !currentSettings.musicOn) {
@@ -149,6 +256,134 @@ object ParcelVenueProfilePolicy {
             effective = effective,
             effectiveGraphicsPreset = effectivePreset,
             effectivePresetSnapshot = effectivePresetSnapshot,
+            clampedByDeviceLimits = clamped,
+        )
+    }
+
+    fun resolveRestore(
+        baseline: ParcelVenueBaseline,
+        caps: ParcelVenueRuntimeCaps,
+        currentSettings: ParcelVenueSnapshot? = null,
+    ): ParcelVenueResolvedRestore {
+        val cleanVenue = baseline.venueSnapshot.sanitized()
+        if (!caps.hasActiveLimits) {
+            return ParcelVenueResolvedRestore(
+                baseline = baseline,
+                effectiveGraphicsSnapshot = baseline.graphicsSnapshot,
+                effectiveVenueSnapshot = cleanVenue,
+                clampedByDeviceLimits = false,
+            )
+        }
+
+        var clamped = false
+
+        val maxPresetLevel = maxPresetLevelFor(caps)
+        val ceilingPreset = if (maxPresetLevel != Int.MAX_VALUE) {
+            GraphicsPreset.entries.firstOrNull { it.level == maxPresetLevel } ?: GraphicsPreset.LOW
+        } else {
+            null
+        }
+        val maxDrawDistance = maxDrawDistanceFor(caps)
+        val maxComplexityCap = maxComplexityCapFor(caps)
+
+        val baselinePreset = cleanVenue.graphicsPresetKey?.let { key ->
+            GraphicsPreset.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
+        }
+        val effectivePreset = baselinePreset?.let { preset ->
+            if (preset.level > maxPresetLevel) {
+                clamped = true
+                ceilingPreset ?: GraphicsPreset.LOW
+            } else {
+                preset
+            }
+        }
+
+        val effectiveDrawDistance = minOf(cleanVenue.drawDistanceMeters, maxDrawDistance)
+        if (effectiveDrawDistance < cleanVenue.drawDistanceMeters) {
+            clamped = true
+        }
+
+        val effectiveComplexity = clampAvatarComplexity(cleanVenue.maxAvatarComplexity, maxComplexityCap)
+        if (effectiveComplexity != cleanVenue.maxAvatarComplexity) {
+            clamped = true
+        }
+
+        val effectiveMusicOn = if (
+            caps.cellularDataSaverActive &&
+            cleanVenue.musicOn &&
+            currentSettings != null &&
+            !currentSettings.musicOn
+        ) {
+            clamped = true
+            false
+        } else {
+            cleanVenue.musicOn
+        }
+        val effectiveMediaOn = if (
+            caps.cellularDataSaverActive &&
+            cleanVenue.mediaOn &&
+            currentSettings != null &&
+            !currentSettings.mediaOn
+        ) {
+            clamped = true
+            false
+        } else {
+            cleanVenue.mediaOn
+        }
+
+        var effectiveGraphics = baseline.graphicsSnapshot
+        if (ceilingPreset != null) {
+            val presetCapped = clampGraphicsSnapshotToPresetCeiling(
+                base = effectiveGraphics,
+                ceiling = ceilingPreset.toSnapshot(),
+            )
+            if (presetCapped != effectiveGraphics) {
+                clamped = true
+                effectiveGraphics = presetCapped
+            }
+        }
+
+        val graphicsDrawDistance = minOf(effectiveGraphics.drawDistanceMeters, maxDrawDistance)
+        val graphicsComplexity = clampAvatarComplexity(effectiveGraphics.maxAvatarComplexity, maxComplexityCap)
+        val cappedTextureDim = CellularDataSaverPolicy.effectiveMaxTextureDimension(
+            savedDimension = effectiveGraphics.maxTextureDimension,
+            saverActive = caps.cellularDataSaverActive,
+            preset = caps.cellularDataSaverPreset,
+        )
+        val cappedPreload = CellularDataSaverPolicy.effectivePredictivePreloading(
+            savedEnabled = effectiveGraphics.predictiveTexturePreloading,
+            saverActive = caps.cellularDataSaverActive,
+        )
+        if (
+            graphicsDrawDistance != effectiveGraphics.drawDistanceMeters ||
+            graphicsComplexity != effectiveGraphics.maxAvatarComplexity ||
+            cappedTextureDim != effectiveGraphics.maxTextureDimension ||
+            cappedPreload != effectiveGraphics.predictiveTexturePreloading
+        ) {
+            clamped = true
+            effectiveGraphics = effectiveGraphics.copy(
+                drawDistanceMeters = graphicsDrawDistance,
+                maxAvatarComplexity = graphicsComplexity,
+                maxTextureDimension = cappedTextureDim,
+                predictiveTexturePreloading = cappedPreload,
+            )
+        }
+        if (clamped) {
+            effectiveGraphics = effectiveGraphics.clamped()
+        }
+
+        val effectiveVenue = cleanVenue.copy(
+            graphicsPresetKey = effectivePreset?.key,
+            drawDistanceMeters = effectiveDrawDistance,
+            maxAvatarComplexity = effectiveComplexity,
+            musicOn = effectiveMusicOn,
+            mediaOn = effectiveMediaOn,
+        )
+
+        return ParcelVenueResolvedRestore(
+            baseline = baseline,
+            effectiveGraphicsSnapshot = effectiveGraphics,
+            effectiveVenueSnapshot = effectiveVenue,
             clampedByDeviceLimits = clamped,
         )
     }
@@ -305,17 +540,16 @@ class ParcelVenueProfileController(
                     appliedProfileKey = matched.key,
                     baseline = baseline,
                 )
-                val parcelLabel = matched.parcelName.ifBlank { parcel?.name.orEmpty().ifBlank { DEFAULT_VENUE_LABEL } }
+                val parcelName = matched.parcelName.trim()
+                    .ifEmpty { parcel?.name?.trim().orEmpty() }
+                    .takeIf { it.isNotEmpty() }
                 emitBanner(
                     AutomationBannerState(
                         executionId = bannerIdCounter.incrementAndGet(),
-                        ruleName = VENUE_BANNER_TITLE,
-                        routineName = parcelLabel,
-                        message = "Applied venue profile for $parcelLabel",
+                        event = AutomationBannerEvent.VenueProfileApplied(parcelName = parcelName),
                         canUndo = true,
                         isRunning = false,
-                        actionLabel = ACTION_UNDO,
-                        isVenueProfile = true,
+                        action = AutomationBannerAction.UNDO,
                     ),
                 )
                 publishStateLocked(
@@ -368,7 +602,7 @@ class ParcelVenueProfileController(
             val current = captureBaseline().venueSnapshot
             val profile = ParcelVenueProfile(
                 key = key,
-                parcelName = parcel.name.ifBlank { existing?.parcelName.orEmpty().ifBlank { DEFAULT_VENUE_LABEL } },
+                parcelName = parcel.name.trim().ifEmpty { existing?.parcelName?.trim().orEmpty() },
                 regionName = location.regionName.ifBlank { existing?.regionName.orEmpty() },
                 snapshot = current,
                 autoRevertOnExit = autoRevertOnExit ?: existing?.autoRevertOnExit ?: true,
@@ -395,11 +629,12 @@ class ParcelVenueProfileController(
             val profile = state.savedProfile ?: return
             val _ = store.setPaused(profile.key, paused)
             val updated = profile.copy(paused = paused)
-            if (paused) {
+            val clamped = if (paused) {
                 if (activeAppliedProfile?.key?.matches(profile.key) == true && activeBaseline != null) {
                     revertActiveBaselineLocked(emitRevertBanner = false)
                 }
                 skippedKeyForCurrentVisit = profile.key
+                false
             } else {
                 skippedKeyForCurrentVisit = null
                 val baseline = activeBaseline ?: captureBaseline().also { activeBaseline = it }
@@ -416,13 +651,14 @@ class ParcelVenueProfileController(
                     appliedProfileKey = updated.key,
                     baseline = baseline,
                 )
+                resolved.clampedByDeviceLimits
             }
             val location = state.currentLocation
             publishStateLocked(
                 location = location,
                 currentKey = state.currentKey,
                 savedProfile = updated,
-                clamped = _uiState.value.clampedByDeviceLimits,
+                clamped = clamped,
                 gridScope = location?.gridScope ?: profile.key.gridScope,
             )
         }
@@ -554,17 +790,14 @@ class ParcelVenueProfileController(
         activeAppliedProfile = null
         if (emitRevertBanner && exited != null) {
             pendingBannerAction = PendingVenueBannerAction.KeepReverted(exited)
-            val parcelLabel = exited.parcelName.ifBlank { DEFAULT_VENUE_LABEL }
+            val parcelName = exited.parcelName.trim().takeIf { it.isNotEmpty() }
             emitBanner(
                 AutomationBannerState(
                     executionId = bannerIdCounter.incrementAndGet(),
-                    ruleName = VENUE_BANNER_TITLE,
-                    routineName = parcelLabel,
-                    message = "Restored settings after leaving $parcelLabel",
+                    event = AutomationBannerEvent.VenueProfileReverted(parcelName = parcelName),
                     canUndo = true,
                     isRunning = false,
-                    actionLabel = ACTION_KEEP,
-                    isVenueProfile = true,
+                    action = AutomationBannerAction.KEEP,
                 ),
             )
         } else {
@@ -595,14 +828,12 @@ class ParcelVenueProfileController(
     }
 
     companion object {
-        const val VENUE_BANNER_TITLE: String = "Venue Profile"
-        const val ACTION_UNDO: String = "Undo"
-        const val ACTION_KEEP: String = "Keep"
-        private const val DEFAULT_VENUE_LABEL: String = "Parcel"
-
         internal fun captureViewerBaseline(host: ViewerHost): ParcelVenueBaseline {
             val graphics = host.currentGraphicsSnapshot()
-            val matchedPreset = WorldRenderOptimization.matchingPreset(graphics)
+            val matchedPreset = WorldRenderOptimization.matchingWorldPreset(
+                snapshot = graphics,
+                activeBackend = host.renderBackendStatus.value.activeBackend,
+            )
             val audio = host.audioSettings.value
             val venueSnapshot = ParcelVenueSnapshot(
                 graphicsPresetKey = matchedPreset?.key,
@@ -628,6 +859,7 @@ class ParcelVenueProfileController(
                 batterySaverActive = power.isEffectiveBatterySaver(host.batterySaverEnabled.value),
                 thermalProtectionActive = power.isThermalProtectionActive,
                 thermalPreThrottle = power.isThermalPreThrottle,
+                deviceTier = host.deviceTier,
             )
         }
 
@@ -636,7 +868,7 @@ class ParcelVenueProfileController(
             resolved: ParcelVenueResolvedApply,
         ) {
             resolved.effectivePresetSnapshot?.let { presetSnap ->
-                host.applyGraphicsSnapshot(presetSnap)
+                host.applyGraphicsSnapshot(presetSnap, scope = GraphicsPresetApplyScope.WORLD_ONLY)
             }
             val effective = resolved.effective
             host.setDrawDistanceMeters(effective.drawDistanceMeters)
@@ -658,23 +890,20 @@ class ParcelVenueProfileController(
             baseline: ParcelVenueBaseline,
             caps: ParcelVenueRuntimeCaps,
         ) {
-            val graphicsToRestore = if (caps.cellularDataSaverActive) {
-                baseline.graphicsSnapshot.copy(
-                    maxTextureDimension = CellularDataSaverPolicy.effectiveMaxTextureDimension(
-                        savedDimension = baseline.graphicsSnapshot.maxTextureDimension,
-                        saverActive = true,
-                        preset = caps.cellularDataSaverPreset,
-                    ),
-                    predictiveTexturePreloading = CellularDataSaverPolicy.effectivePredictivePreloading(
-                        savedEnabled = baseline.graphicsSnapshot.predictiveTexturePreloading,
-                        saverActive = true,
-                    ),
-                )
-            } else {
-                baseline.graphicsSnapshot
-            }
-            host.applyGraphicsSnapshot(graphicsToRestore)
-            val snap = baseline.venueSnapshot
+            val currentAudio = host.audioSettings.value
+            val resolved = ParcelVenueProfilePolicy.resolveRestore(
+                baseline = baseline,
+                caps = caps,
+                currentSettings = baseline.venueSnapshot.copy(
+                    musicOn = currentAudio.musicOn,
+                    mediaOn = currentAudio.mediaOn,
+                ),
+            )
+            host.applyGraphicsSnapshot(
+                resolved.effectiveGraphicsSnapshot,
+                scope = GraphicsPresetApplyScope.WORLD_ONLY,
+            )
+            val snap = resolved.effectiveVenueSnapshot
             host.setDrawDistanceMeters(snap.drawDistanceMeters)
             host.setMaxAvatarComplexity(snap.maxAvatarComplexity)
             host.setAudio { current ->

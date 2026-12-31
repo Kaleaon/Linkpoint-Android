@@ -121,26 +121,27 @@ fun AddCustomGridDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isEditMode = editingGrid != null
-    var uriText by rememberSaveable(editingGrid?.key, initialUri) {
+    val editingGridKey = editingGrid?.key
+    var uriText by rememberSaveable(editingGridKey, initialUri) {
         mutableStateOf(editingGrid?.loginUrl ?: initialUri)
     }
-    var nicknameText by rememberSaveable(editingGrid?.key, initialLabel) {
+    var nicknameText by rememberSaveable(editingGridKey, initialLabel) {
         mutableStateOf(editingGrid?.label ?: initialLabel)
     }
     var probing by remember { mutableStateOf(false) }
     var probeJob by remember { mutableStateOf<Job?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var refreshStatusMessage by remember(editingGrid?.key) { mutableStateOf<String?>(null) }
-    var allowCleartextCaps by rememberSaveable(editingGrid?.key) {
+    var refreshStatusMessage by remember(editingGridKey) { mutableStateOf<String?>(null) }
+    var allowCleartextCaps by rememberSaveable(editingGridKey) {
         mutableStateOf(editingGrid?.allowCleartextCaps ?: false)
     }
-    var allowInsecureTls by rememberSaveable(editingGrid?.key) {
+    var allowInsecureTls by rememberSaveable(editingGridKey) {
         mutableStateOf(editingGrid?.allowInsecureTls ?: false)
     }
-    var tlsFingerprintSha256 by rememberSaveable(editingGrid?.key, initialTlsFingerprintSha256) {
+    var tlsFingerprintSha256 by rememberSaveable(editingGridKey, initialTlsFingerprintSha256) {
         mutableStateOf(editingGrid?.tlsFingerprintSha256 ?: initialTlsFingerprintSha256)
     }
-    var resolvedGrid by remember(editingGrid?.key) { mutableStateOf(editingGrid) }
+    var resolvedGrid by remember(editingGridKey) { mutableStateOf(editingGrid) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
     var discoveredGrids by remember { mutableStateOf<List<DiscoveredLanGrid>>(emptyList()) }
     var scanningNearby by remember { mutableStateOf(false) }

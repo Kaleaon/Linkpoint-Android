@@ -86,10 +86,12 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d 个可用</item>
     </plurals>
+    <string name="wear_offer_accept_cd">接受来自 %2$s 的%1$s</string>
     <string name="wear_offer_confirm_group_fee_body">支付 L$%2$d 加入 %1$s？</string>
     <string name="wear_offer_confirm_group_fee_title">加入付费群组？</string>
     <string name="wear_offer_confirm_lure_body">接受来自 %1$s 的传送邀请？</string>
     <string name="wear_offer_confirm_lure_title">接受传送？</string>
+    <string name="wear_offer_decline_cd">拒绝来自 %2$s 的%1$s</string>
     <string name="wear_offer_kind_conference">会议</string>
     <string name="wear_offer_kind_friend">好友</string>
     <string name="wear_offer_kind_group">群组</string>

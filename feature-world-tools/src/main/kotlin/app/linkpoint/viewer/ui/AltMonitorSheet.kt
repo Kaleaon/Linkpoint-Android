@@ -168,10 +168,11 @@ fun AltMonitorSheetContent(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val selectedAlt = alts.firstOrNull { it.accountScope == selectedAccountScope } ?: alts.firstOrNull()
-    val currentSelectedScope by rememberUpdatedState(selectedAlt?.accountScope)
-    var composerText by rememberSaveable(selectedAlt?.accountScope) { mutableStateOf("") }
-    var actionErrorMessage by rememberSaveable(selectedAlt?.accountScope) { mutableStateOf<String?>(null) }
-    var pendingDisconnectAlt by remember(selectedAlt?.accountScope) { mutableStateOf<CompanionAltState?>(null) }
+    val selectedAltScope = selectedAlt?.accountScope
+    val currentSelectedScope by rememberUpdatedState(selectedAltScope)
+    var composerText by rememberSaveable(selectedAltScope) { mutableStateOf("") }
+    var actionErrorMessage by rememberSaveable(selectedAltScope) { mutableStateOf<String?>(null) }
+    var pendingDisconnectAlt by remember(selectedAltScope) { mutableStateOf<CompanionAltState?>(null) }
 
     val offerAcceptFailedError = stringResource(FeatureWorldToolsR.string.alt_monitor_offer_accept_failed)
     val offerDeclineFailedError = stringResource(FeatureWorldToolsR.string.alt_monitor_offer_decline_failed)

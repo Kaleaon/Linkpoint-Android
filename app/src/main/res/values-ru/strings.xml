@@ -53,6 +53,7 @@
     <string name="bedtime_wind_down_action_pause">Приостановить поток</string>
     <string name="bedtime_wind_down_cancel_timer">Отменить таймер</string>
     <string name="bedtime_wind_down_extend_15m">+15 мин</string>
+    <string name="camera_mode_flycam">Флайкам</string>
     <string name="camera_mode_mouselook">От первого лица</string>
     <string name="camera_snap_reset_default">По умолчанию</string>
     <string name="chat_clipboard_label_group_message">Групповое сообщение</string>
@@ -135,6 +136,16 @@
     <string name="core_appearance_success_synced_to_grid">Внешность синхронизирована с гридом</string>
     <string name="core_appearance_upload_shape">Загрузка формы в грид…</string>
     <string name="core_appearance_upload_wearable">Загрузка: %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Тест персонажа заблокирован активными ограничениями RLVa.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Тест персонажа заблокирован RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Тест персонажа завершён: применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Тест персонажа завершён: сохранена копия \"%2$s\", применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_failed">Тест персонажа завершился ошибкой; текущий наряд не изменён.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Ошибка теста персонажа: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Сброс на женский аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Сброс на мужской аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_missing_female">Не удалось найти стандартный женский стартовый аватар в Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Не удалось найти стандартный мужской стартовый аватар в Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Полный сброс аватара завершён.</string>
     <string name="core_avatar_health_no_animation_selected">Анимация не выбрана.</string>
     <string name="core_avatar_health_offline">Не в сети — сначала подключитесь к региону.</string>
@@ -325,6 +336,10 @@
         <item quantity="other">Отложено %1$d мин</item>
     </plurals>
     <string name="group_mute_status_until_relog">До перезахода</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Предметы из текущего наряда нельзя прикреплять к объявлениям группы.</string>
+    <string name="group_notice_attachment_blocked_library_item">Предметы библиотеки нельзя прикреплять к объявлениям группы. Сначала скопируйте предмет в инвентарь.</string>
+    <string name="group_notice_attachment_blocked_link_item">Ссылки инвентаря нельзя прикреплять к объявлениям группы.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Переместите этот предмет из корзины, прежде чем прикреплять его к объявлению группы.</string>
     <string name="group_notice_attachment_picker_close_cd">Закрыть выбор вложения</string>
     <string name="group_notice_attachment_picker_title">Прикрепить предмет из инвентаря</string>
     <string name="group_notice_load_failed">Не удалось загрузить текст объявления.</string>
@@ -380,6 +395,10 @@
     <string name="group_role_title_section">Титул активной роли</string>
     <string name="group_roles_load_failed">Не удалось загрузить роли группы.</string>
     <string name="group_roles_load_timeout">Превышено время ожидания загрузки ролей группы.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Прикреплённый предмет инвентаря больше недоступен.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Недопустимый идентификатор вложения.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Недопустимый идентификатор группы.</string>
+    <string name="group_scheduled_notice_error_send_failed">Не удалось отправить объявление группы.</string>
     <string name="group_search_members_generic">Поиск участников…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Поиск %1$d участника…</item>
@@ -919,6 +938,11 @@
     <string name="notecard_asset_type_settings">Настройки</string>
     <string name="notecard_asset_type_sound">Звук</string>
     <string name="notecard_asset_type_texture">Текстура</string>
+    <string name="notecard_attach_blocked_library_item">Предметы библиотеки нельзя вкладывать в заметки.</string>
+    <string name="notecard_attach_blocked_link_item">Ссылки инвентаря нельзя вкладывать в заметки.</string>
+    <string name="notecard_attach_blocked_no_copy">Предметы без права копирования нельзя вкладывать в заметки.</string>
+    <string name="notecard_attach_blocked_no_transfer">Предметы без права передачи нельзя вкладывать в заметки.</string>
+    <string name="notecard_attach_blocked_trash_item">Предметы в корзине нельзя вкладывать в заметки.</string>
     <string name="notecard_attach_picker_attach">Прикрепить</string>
     <string name="notecard_attach_picker_title">Прикрепить объект из инвентаря</string>
     <string name="notecard_close_cd">Закрыть заметку</string>
@@ -1066,6 +1090,14 @@
     <string name="outfits_search_clear_cd">Очистить поиск нарядов</string>
     <string name="outfits_search_placeholder">Поиск нарядов и надетых вещей…</string>
     <string name="outfits_slot_region_torso">Торс</string>
+    <string name="outfits_tag_editor_facet_label">Категория тега</string>
+    <string name="outfits_tag_filter_group_cd">Фильтр нарядов по тегу</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">Ещё %1$d тег</item>
+        <item quantity="few">Ещё %1$d тега</item>
+        <item quantity="many">Ещё %1$d тегов</item>
+        <item quantity="other">Ещё %1$d тегов</item>
+    </plurals>
     <string name="outfits_updating_folder_status">Обновление %1$s…</string>
     <string name="pay_price_load_failed">Регион не сообщил варианты оплаты для этого объекта.</string>
     <string name="payment_notices_empty">В этом сеансе пока нет уведомлений о платежах L$.</string>

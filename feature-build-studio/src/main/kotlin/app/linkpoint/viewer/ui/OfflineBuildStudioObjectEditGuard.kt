@@ -307,8 +307,9 @@ fun rememberOfflineBuildStudioObjectEditGuard(
     rotDecimals: Int,
     onRequestExit: (() -> Unit)?,
 ): OfflineBuildStudioObjectEditGuard {
+    val selectedPrimLocalId = selectedPrim?.localId
     val offlineTransformFields = remember(
-        selectedPrim?.localId,
+        selectedPrimLocalId,
         state.revision,
         posSizeDecimals,
         rotDecimals,
@@ -325,12 +326,12 @@ fun rememberOfflineBuildStudioObjectEditGuard(
     }
     LaunchedEffect(
         state,
-        selectedPrim?.localId,
+        selectedPrimLocalId,
         offlineTransformFields,
         posSizeDecimals,
         rotDecimals,
     ) {
-        val localId = selectedPrim?.localId ?: return@LaunchedEffect
+        val localId = selectedPrimLocalId ?: return@LaunchedEffect
         val fields = offlineTransformFields ?: return@LaunchedEffect
         snapshotFlow { state.liveTransformVersion }
             .drop(1)
@@ -339,10 +340,10 @@ fun rememberOfflineBuildStudioObjectEditGuard(
                 applySimObjectTransformToFields(livePrim, fields, posSizeDecimals, rotDecimals)
             }
     }
-    var hasBufferedObjectMetadataEdits by remember(selectedPrim?.localId) { mutableStateOf(false) }
-    var hasBufferedShapeEdits by remember(selectedPrim?.localId) { mutableStateOf(false) }
-    var hasBufferedTextureEdits by remember(selectedPrim?.localId) { mutableStateOf(false) }
-    var hasBufferedMediaEdits by remember(selectedPrim?.localId) { mutableStateOf(false) }
+    var hasBufferedObjectMetadataEdits by remember(selectedPrimLocalId) { mutableStateOf(false) }
+    var hasBufferedShapeEdits by remember(selectedPrimLocalId) { mutableStateOf(false) }
+    var hasBufferedTextureEdits by remember(selectedPrimLocalId) { mutableStateOf(false) }
+    var hasBufferedMediaEdits by remember(selectedPrimLocalId) { mutableStateOf(false) }
     var discardRevision by remember { mutableIntStateOf(0) }
     val hasBufferedTransformEdits = selectedPrim != null &&
         offlineTransformFields != null &&

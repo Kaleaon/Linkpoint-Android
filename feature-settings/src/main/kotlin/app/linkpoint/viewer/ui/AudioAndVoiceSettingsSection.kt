@@ -130,6 +130,16 @@ fun AudioAndVoiceSettingsPanel(
             color = cs.onSurfaceVariant,
         )
         ThemedSwitchRow(
+            title = viewerStringResource("settings_audio_voice_mute_when_minimized_title", "Mute audio when minimized"),
+            summary = viewerStringResource(
+                "settings_audio_voice_mute_when_minimized_summary",
+                "Mute 3D world audio, parcel music, and parcel media when switching apps",
+            ),
+            checked = cfg.muteWhenMinimized,
+            onCheckedChange = { muted -> host.setAudio { it.copy(muteWhenMinimized = muted) } },
+            modifier = Modifier.testTag("settings_audio_voice_mute_when_minimized_switch"),
+        )
+        ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.settings_audio_voice_3d_ambient_title),
             summary = stringResource(FeatureSettingsR.string.settings_audio_voice_3d_ambient_summary),
             checked = cfg.soundOn,

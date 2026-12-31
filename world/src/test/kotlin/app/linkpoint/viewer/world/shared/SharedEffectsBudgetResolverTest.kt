@@ -104,6 +104,12 @@ class SharedEffectsBudgetResolverTest {
                 assertTrue(balancedBudget.maxFlexiDistanceMeters >= conserveBudget.maxFlexiDistanceMeters)
                 assertTrue(fullBudget.maxFlexiUpdatesPerFrame >= balancedBudget.maxFlexiUpdatesPerFrame)
                 assertTrue(balancedBudget.maxFlexiUpdatesPerFrame >= conserveBudget.maxFlexiUpdatesPerFrame)
+                assertTrue(fullBudget.textureAnimStepDivisor <= balancedBudget.textureAnimStepDivisor)
+                assertTrue(balancedBudget.textureAnimStepDivisor <= conserveBudget.textureAnimStepDivisor)
+                assertTrue(fullBudget.hudTextureAnimStepDivisor <= balancedBudget.hudTextureAnimStepDivisor)
+                assertTrue(balancedBudget.hudTextureAnimStepDivisor <= conserveBudget.hudTextureAnimStepDivisor)
+                assertTrue(fullBudget.maxTextureAnimDistanceMeters >= balancedBudget.maxTextureAnimDistanceMeters)
+                assertTrue(balancedBudget.maxTextureAnimDistanceMeters >= conserveBudget.maxTextureAnimDistanceMeters)
 
                 // Light range is always clamped to drawDistanceMeters and LIGHT_FAR_CLIP (256m).
                 assertTrue(fullBudget.maxLightRangeMeters <= preset.drawDistanceMeters)
@@ -190,6 +196,16 @@ class SharedEffectsBudgetResolverTest {
                 assertEquals(
                     SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME,
                     resolved.maxFlexiUpdatesPerFrame,
+                )
+                assertEquals(SharedTextureAnimPolicy.FULL_STEP_DIVISOR, resolved.textureAnimStepDivisor)
+                assertEquals(SharedTextureAnimPolicy.HUD_FULL_STEP_DIVISOR, resolved.hudTextureAnimStepDivisor)
+                assertEquals(
+                    WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                        userDrawDistanceMeters = WorldRenderOptimization.clampDrawDistance(preset.drawDistanceMeters),
+                        drawDistanceScale = fullGov.drawDistanceScale,
+                    ),
+                    resolved.maxTextureAnimDistanceMeters,
+                    0.001f,
                 )
             }
         }
@@ -531,5 +547,74 @@ class SharedEffectsBudgetResolverTest {
             governorBudget = fullGov,
         )
         assertEquals(32f, shortDraw.maxFlexiDistanceMeters, 0.001f)
+    }
+
+    @Test
+    fun `texture animation policy preserves unconstrained FULL fidelity and tightens under all throttle conditions`() {
+        val fullGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.FULL)
+        val balancedGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.BALANCED)
+        val conserveGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.CONSERVE)
+        val drawDist = 128f
+
+        val standardFull = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = drawDist,
+            governorBudget = fullGov,
+        )
+        val highEndFull = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = drawDist,
+            governorBudget = fullGov,
+        )
+        assertEquals(1, standardFull.textureAnimStepDivisor)
+        assertEquals(1, standardFull.hudTextureAnimStepDivisor)
+        assertEquals(drawDist, standardFull.maxTextureAnimDistanceMeters, 0.001f)
+        assertEquals(1, highEndFull.textureAnimStepDivisor)
+        assertEquals(1, highEndFull.hudTextureAnimStepDivisor)
+        assertEquals(drawDist, highEndFull.maxTextureAnimDistanceMeters, 0.001f)
+
+        val constrainedFull = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = drawDist,
+            governorBudget = fullGov,
+        )
+        val standardBalanced = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = drawDist,
+            governorBudget = balancedGov,
+        )
+        val standardConserve = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = drawDist,
+            governorBudget = conserveGov,
+        )
+        val batterySaver = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = drawDist,
+            governorBudget = fullGov,
+            batterySaverEnabled = true,
+        )
+        val thermalThrottling = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.HIGH,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = drawDist,
+            governorBudget = fullGov,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+
+        for (throttled in listOf(constrainedFull, standardBalanced, standardConserve, batterySaver, thermalThrottling)) {
+            assertTrue(throttled.textureAnimStepDivisor > 1)
+            assertTrue(throttled.hudTextureAnimStepDivisor > 1)
+            assertTrue(throttled.maxTextureAnimDistanceMeters < drawDist)
+            assertTrue(throttled.maxTextureAnimDistanceMeters >= SharedTextureAnimPolicy.MIN_TEXTURE_ANIM_DISTANCE_METERS)
+        }
+        assertTrue(batterySaver.textureAnimStepDivisor >= standardConserve.textureAnimStepDivisor)
+        assertTrue(batterySaver.hudTextureAnimStepDivisor >= standardConserve.hudTextureAnimStepDivisor)
     }
 }

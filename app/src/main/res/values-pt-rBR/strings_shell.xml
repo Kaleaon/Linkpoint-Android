@@ -147,6 +147,8 @@
         <item quantity="many">+%1$d na fila</item>
         <item quantity="other">+%1$d na fila</item>
     </plurals>
+    <string name="mcp_bridge_error_background_start">Não foi possível iniciar a ponte MCP em segundo plano; abra o Linkpoint e tente novamente.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Não foi possível iniciar o serviço em primeiro plano da ponte MCP.</string>
     <string name="mcp_bridge_mode_lan">Wi-Fi / LAN TLS · %1$s</string>
     <string name="mcp_bridge_scope_remote_public">Público / Túnel direto</string>
     <string name="more_area_search_label">Área de busca.</string>
@@ -954,6 +956,7 @@
     <string name="shell_login_crt_off">CRT:NÃO</string>
     <string name="shell_login_crt_on">CRT:SIM</string>
     <string name="shell_login_custom_region_or_slurl">Região personalizada ou SLurl…</string>
+    <string name="shell_login_delete_active_custom_grid_error">Desconecte ou cancele a reconexão antes de excluir uma grade personalizada ativa.</string>
     <string name="shell_login_destination">Destino: %1$s</string>
     <string name="shell_login_grid">Rede</string>
     <string name="shell_login_home">Casa</string>
@@ -981,6 +984,7 @@
     <string name="shell_login_settings">Configurações</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLE DE DISCAGEM SGC // LINK DE GRID</string>
     <string name="shell_login_sound">Som</string>
+    <string name="shell_login_start_region_prefix">Região: %1$s</string>
     <string name="shell_login_tab_sign_in">Entrar</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // DECK LINKPOINT</string>
     <string name="shell_login_world_display_name">Nome de exibição</string>
@@ -1291,4 +1295,6 @@
     <string name="tab_transactions">Transações</string>
     <string name="tab_world">Mundo</string>
     <string name="tab_world_rail">Mundo 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Alternar para o mostrador do relógio</string>
+    <string name="time_picker_switch_to_input_cd">Alternar para entrada de texto</string>
 </resources>

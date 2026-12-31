@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -16,9 +18,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,17 +41,27 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.LocalInsideHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedOverflowCountBadge
+import app.linkpoint.viewer.ui.components.ThemedRemovableTagChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSelectableChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.linkpointSelectableChipGroup
 import java.util.UUID
 
 @StringRes
@@ -109,64 +121,98 @@ internal fun InventorySmartCollectionsStrip(
     val cs = MaterialTheme.colorScheme
     val toggleLabel = stringResource(R.string.inventory_smart_collection_apply_action)
     val manageLabel = stringResource(R.string.inventory_smart_collection_manage_action)
-    LazyRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("inventory_smart_collections_strip"),
-        contentPadding = PaddingValues(horizontal = horizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items(presets, key = { it.id }) { preset ->
-            val selected = preset.id == activePresetId
-            val displayTitle = preset.localizedDisplayName()
-            val colors = if (selected) {
-                cs.opaqueContainerColors(ContainerTone.PRIMARY)
-            } else {
-                null
-            }
-            val chipModifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioCombinedClickable(
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClickLabel = toggleLabel,
-                    onLongClickLabel = if (preset.isStarter) null else manageLabel,
-                    onClick = { onTogglePreset(preset) },
-                    onLongClick = if (preset.isStarter) {
-                        null
-                    } else {
-                        { onManagePreset(preset) }
-                    },
-                )
-                .semantics { this.selected = selected }
-                .testTag("inventory_smart_collection_chip_${preset.id}")
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                containerColor = colors?.container ?: cs.surfaceContainerHigh,
-                contentColor = colors?.content ?: cs.onSurface,
-                borderColor = if (selected) cs.primary else null,
-                modifier = chipModifier,
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = density.listSpacing,
-                        vertical = density.microSpacing,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                ) {
-                    Icon(
-                        imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+    val groupLabel = stringResource(R.string.inventory_smart_collections_section_title)
+    CompositionLocalProvider(LocalInsideHorizontalScrollStrip provides true) {
+        LazyRow(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointSelectableChipGroup(groupContentDescription = groupLabel)
+                .testTag("inventory_smart_collections_strip"),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(presets, key = { it.id }) { preset ->
+                val selected = preset.id == activePresetId
+                val displayTitle = preset.localizedDisplayName()
+                val colors = if (selected) {
+                    cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                } else {
+                    null
+                }
+                val chipModifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .linkpointBringIntoViewOnFocus()
+                    .audioCombinedClickable(
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClickLabel = toggleLabel,
+                        onLongClickLabel = if (preset.isStarter) null else manageLabel,
+                        onClick = { onTogglePreset(preset) },
+                        onLongClick = if (preset.isStarter) {
+                            null
+                        } else {
+                            { onManagePreset(preset) }
+                        },
                     )
-                    Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    .semantics { this.selected = selected }
+                    .testTag("inventory_smart_collection_chip_${preset.id}")
+                val chipSurface: @Composable () -> Unit = {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = colors?.container ?: cs.surfaceContainerHigh,
+                        contentColor = colors?.content ?: cs.onSurface,
+                        borderColor = if (selected) cs.primary else null,
+                        modifier = chipModifier,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = density.listSpacing,
+                                vertical = density.microSpacing,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        ) {
+                            Icon(
+                                imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = displayTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (preset.isStarter) {
+                    chipSurface()
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        chipSurface()
+                        ThemedIconButton(
+                            onClick = { onManagePreset(preset) },
+                            enabled = enabled,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .linkpointBringIntoViewOnFocus()
+                                .testTag("inventory_smart_collection_manage_${preset.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Edit,
+                                contentDescription = stringResource(
+                                    R.string.inventory_smart_collection_manage_cd,
+                                    displayTitle,
+                                ),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -188,7 +234,16 @@ internal fun InventoryItemTagBadgesRow(
     val visibleLimit = maxVisibleTags.coerceAtLeast(0)
     val visibleTags = entry.tags.take(visibleLimit)
     val overflowCount = (entry.tags.size - visibleLimit).coerceAtLeast(0)
-    val tagContainerColor = if (invertedOnPrimary) cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f) else cs.surfaceContainerHighest
+    val tagContainerColor = if (invertedOnPrimary) {
+        cs.themedSurfaceTint(
+            tint = cs.onPrimary,
+            alpha = 0.18f,
+            opaqueFallback = cs.primary,
+            backdrops = listOf(cs.primary),
+        )
+    } else {
+        cs.surfaceContainerHighest
+    }
     val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else null
     val tagTextColor = if (invertedOnPrimary) cs.onPrimary else cs.onSurfaceVariant
     ThemedFlowActionRow(
@@ -203,7 +258,12 @@ internal fun InventoryItemTagBadgesRow(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
                 containerColor = if (invertedOnPrimary) {
-                    cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f)
+                    cs.themedSurfaceTint(
+                        tint = cs.onPrimary,
+                        alpha = 0.18f,
+                        opaqueFallback = cs.primary,
+                        backdrops = listOf(cs.primary),
+                    )
                 } else {
                     cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f)
                 },
@@ -268,21 +328,20 @@ internal fun InventoryItemTagBadgesRow(
             }
         }
         if (overflowCount > 0) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+            ThemedOverflowCountBadge(
+                text = stringResource(R.string.inventory_tags_overflow_count, overflowCount),
+                contentDescription = pluralStringResource(
+                    R.plurals.inventory_tags_overflow_cd,
+                    overflowCount,
+                    overflowCount,
+                ),
                 shape = badgeShape,
                 containerColor = tagContainerColor,
+                contentColor = tagTextColor,
                 borderColor = tagBorderColor,
-            ) {
-                Text(
-                    text = stringResource(R.string.inventory_tags_overflow_count, overflowCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tagTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
-                )
-            }
+                horizontalPadding = density.microSpacing,
+                modifier = Modifier.testTag("inventory_tag_badge_overflow"),
+            )
         }
     }
 }
@@ -322,15 +381,16 @@ internal fun SaveSmartCollectionDialog(
             }
         },
     ) {
+        val limitMessage = stringResource(
+            R.string.inventory_smart_collection_limit_reached,
+            InventorySmartCollectionStore.MAX_USER_PRESETS,
+        )
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             if (atLimit) {
-                Text(
-                    text = stringResource(
-                        R.string.inventory_smart_collection_limit_reached,
-                        InventorySmartCollectionStore.MAX_USER_PRESETS,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                ThemedInlineStatusBanner(
+                    message = limitMessage,
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("inventory_save_smart_collection_limit_banner"),
                 )
             } else {
                 Text(
@@ -345,6 +405,8 @@ internal fun SaveSmartCollectionDialog(
                     nameInput = raw.take(InventorySmartCollectionStore.MAX_PRESET_NAME_LENGTH)
                 },
                 enabled = !atLimit,
+                isError = atLimit,
+                errorMessage = if (atLimit) limitMessage else null,
                 singleLine = true,
                 label = { Text(stringResource(R.string.inventory_smart_collection_name_label)) },
                 placeholder = { Text(stringResource(R.string.inventory_smart_collection_name_placeholder)) },
@@ -451,6 +513,14 @@ internal fun InventoryItemTagEditorDialog(
         suggestedTags.filter { it !in tags }.take(10)
     }
 
+    fun addDraftTag() {
+        val draft = normalizedDraft
+        if (draft != null && draft !in tags && tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM) {
+            tags = tags + draft
+            tagInput = ""
+        }
+    }
+
     ThemedDialog(
         title = stringResource(R.string.inventory_tags_editor_title, target.name),
         onDismissRequest = onDismiss,
@@ -478,17 +548,22 @@ internal fun InventoryItemTagEditorDialog(
         val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(density.sectionSpacing)) {
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                val colorSectionTitle = stringResource(R.string.inventory_tags_section_color_label)
                 ThemedSectionTitle(
-                    title = stringResource(R.string.inventory_tags_section_color_label),
+                    title = colorSectionTitle,
                     fillMaxWidth = true,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedSelectableChipGroup(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("inventory_tag_editor_color_group"),
+                    groupContentDescription = colorSectionTitle,
                     horizontalSpacing = density.listSpacing,
                     verticalSpacing = density.microSpacing,
                 ) {
                     ThemedChip(
                         selected = selectedColor == null,
+                        role = Role.RadioButton,
                         onClick = { selectedColor = null },
                         label = {
                             Text(
@@ -507,6 +582,7 @@ internal fun InventoryItemTagEditorDialog(
                         val text = stringResource(label.labelRes())
                         ThemedChip(
                             selected = isSelected,
+                            role = Role.RadioButton,
                             onClick = { selectedColor = if (isSelected) null else label },
                             leadingIcon = {
                                 Box(
@@ -545,6 +621,9 @@ internal fun InventoryItemTagEditorDialog(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("inventory_tag_editor_count"),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -558,6 +637,8 @@ internal fun InventoryItemTagEditorDialog(
                         },
                         enabled = tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM,
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { addDraftTag() }),
                         label = { Text(stringResource(R.string.inventory_tags_input_label)) },
                         placeholder = { Text(stringResource(R.string.inventory_tags_input_placeholder)) },
                         modifier = Modifier
@@ -566,13 +647,7 @@ internal fun InventoryItemTagEditorDialog(
                             .testTag("inventory_tag_editor_input"),
                     )
                     ThemedButton(
-                        onClick = {
-                            val draft = normalizedDraft
-                            if (draft != null && draft !in tags && tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM) {
-                                tags = tags + draft
-                                tagInput = ""
-                            }
-                        },
+                        onClick = ::addDraftTag,
                         enabled = canAddTag,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
@@ -583,36 +658,17 @@ internal fun InventoryItemTagEditorDialog(
                     }
                 }
                 if (tags.isNotEmpty()) {
-                    val removeTagCdTemplate = stringResource(R.string.inventory_tags_remove_cd)
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalSpacing = density.listSpacing,
                         verticalSpacing = density.microSpacing,
                     ) {
                         tags.forEach { tag ->
-                            ThemedChip(
-                                selected = true,
-                                onClick = { tags = tags - tag },
-                                label = {
-                                    Text(
-                                        text = "#$tag",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics {
-                                        contentDescription = removeTagCdTemplate.format(tag)
-                                    }
-                                    .testTag("inventory_tag_editor_chip_$tag"),
+                            ThemedRemovableTagChip(
+                                label = "#$tag",
+                                removeContentDescription = stringResource(R.string.inventory_tags_remove_cd, tag),
+                                onRemove = { tags = tags - tag },
+                                modifier = Modifier.testTag("inventory_tag_editor_chip_$tag"),
                             )
                         }
                     }

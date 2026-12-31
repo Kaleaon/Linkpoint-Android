@@ -47,7 +47,7 @@ class InventorySoundPreviewController internal constructor(
     private val isVoiceOrRingingActive: () -> Boolean,
     private val bridge: SoundPreviewPlayerBridge,
     private val stagedFileProvider: (UUID) -> File? = { null },
-) {
+) : SoundPreviewController {
     constructor(
         sounds: SoundFetcher,
         stagedDirProvider: () -> File,
@@ -340,7 +340,7 @@ class InventorySoundPreviewController internal constructor(
     }
 
     /** Stops any active preview playback and releases tone preview focus immediately. Idempotent. */
-    fun stop() {
+    override fun stop() {
         stopInternal(cancelDeferred = true)
     }
 

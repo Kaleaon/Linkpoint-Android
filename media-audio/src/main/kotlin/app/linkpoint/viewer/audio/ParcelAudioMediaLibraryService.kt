@@ -39,6 +39,7 @@ import app.linkpoint.viewer.mediaaudio.CommuteBriefingHostController
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -63,7 +64,12 @@ data class ParcelAudioBrowseLabels(
     val commuteBriefingTitle: String = "Spoken Briefing",
     val commuteBriefingEmptySubtitle: String = "No unread summaries",
     val commuteBriefingReadyCount: (Int) -> String = { count ->
-        if (count == 1) "1 unread summary ready" else "$count unread summaries ready"
+        val template = if (count == 1) {
+            MediaAudioPluralsKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY.fallbackOne
+        } else {
+            MediaAudioPluralsKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY.fallbackOther
+        }
+        String.format(LocaleFormatters.defaultLocale(), template, count)
     },
     val commuteBriefingPrivacyOnSuffix: String = "Privacy Shield on",
     val commuteBriefingPrivacyOffSuffix: String = "Privacy Shield off",
@@ -778,7 +784,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     private var destroyed: Boolean = false
 
     @Volatile
-    private var activeLocaleConfiguration: Configuration? = null
+    @VisibleForTesting
+    internal var activeLocaleConfiguration: Configuration? = null
+        private set
 
     var librarySession: MediaLibrarySession? = null
         private set
@@ -915,11 +923,16 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
      */
     fun refreshLocale(refreshContext: Context = applicationContext) {
         if (destroyed) return
+        val localizedRefreshContext = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            MediaAudioHostBridge.wrapLocalizedContext(refreshContext)
+        } else {
+            refreshContext
+        }
         activeLocaleConfiguration = runCatching {
-            Configuration(refreshContext.resources.configuration)
+            Configuration(localizedRefreshContext.resources.configuration)
         }.getOrNull()
         runOnMainThread {
-            applyLocaleRefreshOnMainThread(refreshContext)
+            applyLocaleRefreshOnMainThread(localizedRefreshContext)
         }
     }
 

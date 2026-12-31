@@ -36,6 +36,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestScope
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetParams
@@ -688,7 +689,7 @@ class PlanetScreenTest {
             assertNull("Leaving planet must clear worldSession", app.host.worldSession.value)
             val _ = composeRule.onNodeWithTag("mcp_extend_button").assertIsDisplayed()
         } finally {
-            app.host.triggerMcpKillSwitch("Test Cleanup")
+            app.host.triggerMcpKillSwitch(McpKillSwitchSource.USER)
             approvalScope.cancel()
         }
     }

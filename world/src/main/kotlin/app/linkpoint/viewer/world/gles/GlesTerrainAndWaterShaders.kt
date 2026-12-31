@@ -1145,8 +1145,10 @@ internal object GlesTerrainAndWaterShaders {
                         vec3 sampledLin = (uLinearOutput > 0.5) ? max(sampledRaw, vec3(0.0)) : srgbToLinear(sampledRaw);
                         float refractFog = clamp(1.0 - exp(-max(uFogDensity, 0.15) * 0.6 * columnDepth), 0.0, 0.96);
                         vec3 refracted = mix(sampledLin, fogLin, refractFog);
-                        float caustic = pow(clamp((1.0 - abs(n.z)) * 4.0, 0.0, 1.0), 2.0);
-                        refracted *= 1.0 + uWaterPassFlags.w * 0.1 * caustic;
+                        if (uWaterPassFlags.w > 0.001) {
+                            float caustic = pow(clamp((1.0 - abs(n.z)) * 4.0, 0.0, 1.0), 2.0);
+                            refracted *= 1.0 + uWaterPassFlags.w * 0.1 * caustic;
+                        }
                         vec3 foamTint = clamp(uUnderwaterOptics.yzw + uLightColor * 0.85, vec3(0.0), vec3(1.5));
                         vec3 waterSurface = mix(refracted, reflCol, fresnel * shoreFade);
                         waterSurface = mix(waterSurface, foamTint, clamp(shoreFoam, 0.0, 0.85));

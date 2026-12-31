@@ -575,8 +575,23 @@ class UdpWearableCreationHardeningTest {
                         rejectNullItemId = true,
                     )
                     assertNull(skinOutcome.item)
+                    assertEquals(0, skinOutcome.retriesSent)
 
-                    val _ = sim.awaitState(what = "initial and retry CreateInventoryItem packets") { s ->
+                    val secondSkinOutcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = bodyPartsId,
+                        assetType = 13,
+                        invType = 18,
+                        wearableType = WearableType.SKIN.code,
+                        name = "Live BoM Skin 1",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    assertNull(secondSkinOutcome.item)
+                    assertEquals(0, secondSkinOutcome.retriesSent)
+
+                    val _ = sim.awaitState(what = "two separate wearable CreateInventoryItem packets") { s ->
                         s.packets.filter { it.first == Msg.CreateInventoryItem }.takeIf { it.size >= 2 }
                     }
                     val wearableCreates = sim.packets
@@ -592,7 +607,7 @@ class UdpWearableCreationHardeningTest {
                         assertTrue("Expected non-zero callbackId", req.callbackId != 0L)
                     }
                     assertTrue(
-                        "Expected unique callbackIds across initial and retry requests",
+                        "Expected unique callbackIds across separate wearable create requests",
                         wearableCreates[0].callbackId != wearableCreates[1].callbackId,
                     )
 

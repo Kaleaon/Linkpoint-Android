@@ -5,8 +5,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -218,6 +220,19 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
     }
     val edgePadding = LocalLinkpointDensity.current.screenPadding + base.extraHudPadH
     val topClearance = hudTopClearance + base.extraHudPadTop
+    val leadingTopClearance = if (base.topLeadingChromeClearanceDp > 0.dp) {
+        val leadingStackHeightDp = maxOf(
+            with(density) { topEssentialsHeightPx.toDp() },
+            base.topLeadingChromeClearanceDp,
+        )
+        maxOf(
+            topClearance,
+            base.topLeadingChromeClearanceDp + base.extraHudPadTop + HUD_SLOT_VERTICAL_GUTTER,
+            computeHudTopClearance(measuredTopHudHeight = leadingStackHeightDp) + base.extraHudPadTop,
+        )
+    } else {
+        topClearance
+    }
     val bottomClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
         hudBottomClearanceDp = base.hudBottomClearance,
         extraHudPadBottomDp = base.extraHudPadBottom,
@@ -238,7 +253,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 paneHeightDp = overlayMetrics.paneHeightDp,
                 isConstrained = overlayMetrics.isConstrained,
                 postureKind = overlayMetrics.postureKind,
-                topClearanceDp = topClearance,
+                topClearanceDp = leadingTopClearance,
                 bottomClearanceDp = bottomClearance,
                 edgePaddingDp = edgePadding,
                 trailingDrawerClearanceDp = base.trailingDrawerClearance,
@@ -258,7 +273,7 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
                 onSelectDisplayMode = { mode -> host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, mode) },
                 sideToolbarScale = hudOverlayLayout.sideToolbarScale,
                 modifier = Modifier
-                    .padding(start = edgePadding, top = topClearance, bottom = railBounds.bottomPaddingDp)
+                    .padding(start = edgePadding, top = leadingTopClearance, bottom = railBounds.bottomPaddingDp)
                     .onSizeChanged {
                         leftToolbarRailWidthPx = it.width
                         leftToolbarRailHeightPx = it.height
@@ -361,6 +376,16 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
     val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
     val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
+    val shellTopLeadingClearance = LocalShellTopLeadingClearance.current
+    val topSafeAreaInsetDp = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    val topLeadingChromeClearanceDp = shellTopLeadingClearance.resolveUnconsumedTopClearanceDp(
+        topSafeAreaInsetDp = topSafeAreaInsetDp,
+    )
+    val topLeadingChromeOccupiedWidthDp = if (topLeadingChromeClearanceDp > 0.dp) {
+        shellTopLeadingClearance.occupiedContentWidthDp
+    } else {
+        0.dp
+    }
     val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp +
         LocalWorldHudExtraBottomClearance.current
     val extraHudEndClearance = LocalWorldHudExtraEndClearance.current
@@ -371,11 +396,16 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     )
     val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement, effectiveOneHandedMode)
     val pick = selectedPick
-    val dockedViewportHostActive = !zenMode &&
-        pick == null &&
-        !showSnapshotPreview &&
-        !isHidingCaptureOverlaysForSnapshot &&
-        (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+    val dockedViewportHostActive = shouldShowDockedViewportHost(
+        zenMode = zenMode,
+        hasSelectedPick = pick != null,
+        showSnapshotPreview = showSnapshotPreview,
+        isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+        capturing360 = capturing360,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+        activeTool = activeTool,
+        camControlsExpanded = camControlsExpanded,
+    )
     val effectiveDockedWidthTier = if (camControlsExpanded) {
         DockedToolHostWidthTier.STANDARD_DRAWER
     } else {
@@ -640,6 +670,8 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         activeTopBannerHeightDp = activeTopBannerHeightDp,
         containerOriginInWindow = hudContainerOriginInWindow,
         sideToolbarReserves = sideToolbarReserves,
+        topLeadingChromeClearanceDp = topLeadingChromeClearanceDp,
+        topLeadingChromeOccupiedWidthDp = topLeadingChromeOccupiedWidthDp,
     )
 }
 
@@ -960,8 +992,16 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         isTabletViewport = base.isTabletViewport,
     )
     val perfLagTopOffsetDp = if (base.effectiveOneHandedMode.isActive) {
-        8.dp + base.extraHudPadTop
+        8.dp + base.extraHudPadTop + base.topLeadingChromeClearanceDp
     } else {
+        val bannerTopClearanceForPerfLag = if (base.topLeadingChromeClearanceDp > 0.dp) {
+            maxOf(
+                if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
+                base.topLeadingChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER,
+            )
+        } else {
+            if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
+        }
         computePerfLagTopOffsetDp(
             showTopEssentialsBar = topEssentialsInDefaultSlot,
             measuredTopEssentialsHeightDp = effectiveDefaultTopEssentialsHeightDp,
@@ -969,9 +1009,9 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
             viewportWidthDp = base.maxWidth,
             topStartEndPadding = topStartEndPadding,
             startPadding = perfLagStartPad,
-            extraHudPadTop = base.extraHudPadTop,
+            extraHudPadTop = base.extraHudPadTop + base.topLeadingChromeClearanceDp,
             clearTopCenterStack = perfLagInDefaultSlot && !minimapClearance.topBannerLayout.leadingClearedHorizontally,
-            hudTopClearanceDp = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
+            hudTopClearanceDp = bannerTopClearanceForPerfLag,
             bannerActive = topBannerActiveInDefaultSlot,
             measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp() },
             hopItineraryActive = hopItineraryInDefaultSlot,
@@ -1176,6 +1216,8 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         sideToolbarReserves = base.sideToolbarReserves,
         active2dOrientation = base.active2dOrientation,
         defaultSlotOccupancy = base.defaultSlotOccupancy,
+        topLeadingChromeClearanceDp = base.topLeadingChromeClearanceDp,
+        topLeadingChromeOccupiedWidthDp = base.topLeadingChromeOccupiedWidthDp,
     )
 }
 
@@ -1334,10 +1376,9 @@ private fun WorldScreenState.WorldArOrStandardHudContent(
         zenMode = zenMode,
         capturing360 = capturing360,
         dockedViewportHostActive = state.base.dockedViewportHostActive,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
         showArPassthroughHud = state.base.showArPassthroughHud,
         imeVisible = imeVisible,
-        anyOverlayOpen = anyOverlayOpen,
+        anyNonEditOverlayOpen = anyNon2dEditOverlayOpen,
     )
     LaunchedEffect(host.soundController, radarSuppressed, effectiveShowEdgeVoiceCaptionPills) {
         host.soundController.setRadarOverlaySuppressed(radarSuppressed)
@@ -1535,6 +1576,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             minimapTopClearance = minimapClusters.minimapClearance.minimapTopClearance,
             minimapBudget = minimapClusters.minimapClearance.minimapBudget,
             extraHorizontalInsetDp = base.extraHudPadH,
+            minimapEndPadding = macroDesktop.minimapDensityTokens.listSpacing,
             sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
         )
     } else {

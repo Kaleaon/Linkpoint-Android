@@ -11,9 +11,11 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -997,6 +999,400 @@ class ThemedSurfaceAndTabContrastContractTest {
 
         assertTrue(
             "Metro flat surface border contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun brutalistSharedSurfaceBackdropAndBorderPrimitivesEnforceOpacityAcrossAll64Palettes() {
+        val brutalistPack = LayoutPacks.BRUTALIST
+        val standardPack = LayoutPacks.DEFAULT
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                val bCs = buildLinkpointColorScheme(palette, brutalistPack, highContrast = highContrast)
+                val bExtra = buildLinkpointExtraColors(palette, brutalistPack, bCs, highContrast = highContrast)
+                val bLook = LookResolver.resolve(brutalistPack, bCs, bExtra, highContrast = highContrast)
+                val tag = "${palette.key}/brutalist/hc=$highContrast"
+
+                val subOpaqueFill = bCs.primary.copy(alpha = 0.16f)
+                val subOpaqueBorder = bCs.primary.copy(alpha = 0.24f)
+
+                for (role in ThemedSurfaceRole.entries) {
+                    val resolvedFill = resolveThemedSurfaceContainerColor(
+                        look = bLook,
+                        colorScheme = bCs,
+                        role = role,
+                        containerColor = subOpaqueFill,
+                    )
+                    if (resolvedFill.alpha < 0.9999f) {
+                        failures += "$tag role=$role resolveThemedSurfaceContainerColor kept sub-opaque alpha=${resolvedFill.alpha}"
+                    }
+
+                    val transparentFill = resolveThemedSurfaceContainerColor(
+                        look = bLook,
+                        colorScheme = bCs,
+                        role = role,
+                        containerColor = Color.Transparent,
+                    )
+                    if (transparentFill != Color.Transparent) {
+                        failures += "$tag role=$role resolveThemedSurfaceContainerColor altered Color.Transparent to $transparentFill"
+                    }
+                }
+
+                val brutalistBackdrop = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = bLook.surfaceTreatment,
+                    colorScheme = bCs,
+                    glassEnabled = true,
+                    resolvedContainerColor = subOpaqueFill,
+                    defaultBorder = bLook.cardBorder,
+                    highContrast = highContrast,
+                    chromeProfile = ChromeProfile.BRUTALIST,
+                )
+                if (brutalistBackdrop.surfaceColor.alpha < 0.9999f) {
+                    failures += "$tag resolveThemedSurfaceBackdropPolicy kept sub-opaque surfaceColor alpha=${brutalistBackdrop.surfaceColor.alpha}"
+                }
+
+                val transparentBackdrop = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = bLook.surfaceTreatment,
+                    colorScheme = bCs,
+                    glassEnabled = true,
+                    resolvedContainerColor = Color.Transparent,
+                    defaultBorder = bLook.cardBorder,
+                    highContrast = highContrast,
+                    chromeProfile = ChromeProfile.BRUTALIST,
+                )
+                if (transparentBackdrop.surfaceColor != Color.Transparent) {
+                    failures += "$tag resolveThemedSurfaceBackdropPolicy altered Color.Transparent to ${transparentBackdrop.surfaceColor}"
+                }
+
+                val stroke = bLook.borderStroke(color = subOpaqueBorder)
+                val resolvedBorderColor = (stroke.brush as SolidColor).value
+                if (resolvedBorderColor.alpha < 0.9999f) {
+                    failures += "$tag borderStroke kept sub-opaque alpha=${resolvedBorderColor.alpha}"
+                }
+                val cardRatio = ColorContrast.contrastRatio(resolvedBorderColor, bLook.cardContrastSurface.copy(alpha = 1f))
+                val panelRatio = ColorContrast.contrastRatio(resolvedBorderColor, bLook.panelSurface.copy(alpha = 1f))
+                if (cardRatio < bLook.chromeFloor - epsilon || panelRatio < bLook.chromeFloor - epsilon) {
+                    failures += "$tag borderStroke contrast below ${bLook.chromeFloor}:1 (card=$cardRatio, panel=$panelRatio)"
+                }
+
+                val transparentStroke = bLook.borderStroke(color = Color.Transparent)
+                if ((transparentStroke.brush as SolidColor).value != Color.Transparent) {
+                    failures += "$tag borderStroke altered Color.Transparent"
+                }
+            }
+        }
+
+        // Non-Brutalist standard pack preserves sub-opaque containerColor and backdropColor unchanged
+        val samplePalette = Palettes.ALL.first()
+        val stdCs = buildLinkpointColorScheme(samplePalette, standardPack, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(samplePalette, standardPack, stdCs, highContrast = false)
+        val stdLook = LookResolver.resolve(standardPack, stdCs, stdExtra, highContrast = false)
+        val stdTint = stdCs.primary.copy(alpha = 0.16f)
+        assertEquals(
+            "Non-Brutalist resolveThemedSurfaceContainerColor must preserve translucent fill",
+            stdTint,
+            resolveThemedSurfaceContainerColor(
+                look = stdLook,
+                colorScheme = stdCs,
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = stdTint,
+            ),
+        )
+        val stdBackdrop = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = stdLook.surfaceTreatment,
+            colorScheme = stdCs,
+            glassEnabled = false,
+            resolvedContainerColor = stdTint,
+            defaultBorder = stdLook.cardBorder,
+            chromeProfile = ChromeProfile.STANDARD,
+        )
+        assertEquals(
+            "Non-Brutalist resolveThemedSurfaceBackdropPolicy must preserve translucent fill",
+            stdTint,
+            stdBackdrop.surfaceColor,
+        )
+
+        assertTrue(
+            "Brutalist shared primitive opacity failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nestedAeroGlossPoliciesPreserveContrastAndBordersAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, aeroPack, cs, highContrast = false)
+            val look = LookResolver.resolve(aeroPack, cs, extra, highContrast = false)
+            assertEquals(SurfaceTreatment.GLOSS, look.surfaceTreatment)
+            val tag = palette.key
+
+            val (surfaceStyle, surfacePolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                inAeroGlossHost = true,
+            )
+            if (surfacePolicy.useShaderBackdrop) {
+                failures += "$tag nested surface must suppress shader backdrop"
+            }
+            if (surfacePolicy.tonalElevation != 0.dp || surfacePolicy.shadowElevation != 0.dp) {
+                failures += "$tag nested surface must zero elevation"
+            }
+            if (surfacePolicy.surfaceBorder?.width != 1.dp) {
+                failures += "$tag nested neutral surface must keep 1dp hairline border"
+            }
+            val isLightBackdrop = ColorContrast.relativeLuminance(surfaceStyle.containerColor.copy(alpha = 1f)) >= 0.35
+            val expectedInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = isLightBackdrop)
+            if (surfacePolicy.surfaceColor != expectedInset) {
+                failures += "$tag nested neutral surface must use tonal inset fill"
+            }
+
+            // Explicit semantic container color is preserved without a second gloss pass
+            val semanticBorder = BorderStroke(1.dp, cs.primary)
+            val (semanticStyle, semanticPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                containerColor = cs.primaryContainer,
+                border = semanticBorder,
+                inAeroGlossHost = true,
+            )
+            if (semanticPolicy.useShaderBackdrop) {
+                failures += "$tag nested semantic surface must suppress shader backdrop"
+            }
+            if (semanticPolicy.surfaceColor != cs.primaryContainer) {
+                failures += "$tag nested semantic surface must preserve explicit container color"
+            }
+            if (semanticPolicy.surfaceBorder != semanticStyle.border || semanticPolicy.surfaceBorder?.width != 1.dp) {
+                failures += "$tag nested semantic surface must preserve caller border"
+            }
+
+            // Nested card policy suppresses second gloss pass and elevation
+            val cardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                inAeroGlossHost = true,
+            )
+            if (cardPolicy.useShaderBackdrop) {
+                failures += "$tag nested card must suppress shader backdrop"
+            }
+            if (cardPolicy.tonalElevation != 0.dp || cardPolicy.shadowElevation != 0.dp) {
+                failures += "$tag nested card must zero elevation"
+            }
+            if (cardPolicy.surfaceBorder?.width != 1.dp) {
+                failures += "$tag nested card must retain 1dp hairline border"
+            }
+
+            // Nested tab row uses inset fill and honors textFloor (4.5:1) & chromeFloor (3.0:1)
+            val tabRowStyle = resolveThemedTabRowStyle(
+                look = look,
+                colorScheme = cs,
+                inAeroGlossHost = true,
+            )
+            val hostBase = cs.surfaceContainerHigh.copy(alpha = 1f)
+            val hostGlossed = ColorContrast.aeroGlossCompositedSurface(
+                base = hostBase,
+                highlight = look.specularHighlight,
+            )
+            val tabInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+            if (tabRowStyle.containerColor != tabInset) {
+                failures += "$tag nested tab row must use tonal inset container"
+            }
+            val envelope = listOf(
+                hostBase,
+                hostGlossed,
+                ColorContrast.compositeOver(tabInset, hostBase),
+                ColorContrast.compositeOver(tabInset, hostGlossed),
+            )
+            for (bg in envelope) {
+                val contentRatio = ColorContrast.contrastRatio(tabRowStyle.contentColor, bg)
+                if (contentRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag nested tab row contentColor ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                }
+                val unselectedRatio = ColorContrast.contrastRatio(tabRowStyle.unselectedContentColor, bg)
+                if (unselectedRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag nested tab row unselectedContentColor ${"%.2f".format(unselectedRatio)}:1 < 4.5:1"
+                }
+                val dividerRatio = ColorContrast.contrastRatio(tabRowStyle.dividerColor, bg)
+                if (dividerRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                    failures += "$tag nested tab row dividerColor ${"%.2f".format(dividerRatio)}:1 < 3.0:1"
+                }
+            }
+
+            // High-contrast mode clears 7.0:1 text and 4.5:1 chrome
+            val hcCs = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(aeroPack, hcCs, hcExtra, highContrast = true)
+            val hcTabRow = resolveThemedTabRowStyle(
+                look = hcLook,
+                colorScheme = hcCs,
+                inAeroGlossHost = true,
+            )
+            val hcBg = hcTabRow.containerColor.copy(alpha = 1f)
+            if (ColorContrast.contrastRatio(hcTabRow.contentColor, hcBg) < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "$tag high-contrast nested tab row contentColor < 7.0:1"
+            }
+            if (ColorContrast.contrastRatio(hcTabRow.unselectedContentColor, hcBg) < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "$tag high-contrast nested tab row unselectedContentColor < 7.0:1"
+            }
+            if (ColorContrast.contrastRatio(hcTabRow.dividerColor, hcBg) < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - epsilon) {
+                failures += "$tag high-contrast nested tab row dividerColor < 4.5:1"
+            }
+        }
+
+        assertTrue(
+            "Nested Aero gloss policy & tab contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun pressQuietTileNormalizesNeutralFillsPreservesSemanticTintsAndFallsBackInHighContrastAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val press = LayoutPacks.PRESS
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, press, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, press, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(press, stdCs, stdExtra, highContrast = false)
+            val stdTag = "${palette.key}/press/std"
+
+            assertEquals("$stdTag look.tileSurface must be transparent", Color.Transparent, stdLook.tileSurface)
+            assertEquals(
+                "$stdTag default TILE container must be transparent",
+                Color.Transparent,
+                resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = null,
+                ),
+            )
+
+            val neutralFills = listOf(
+                "surface" to stdCs.surface,
+                "surfaceContainerLowest" to stdCs.surfaceContainerLowest,
+                "surfaceContainerLow" to stdCs.surfaceContainerLow,
+                "surfaceContainer" to stdCs.surfaceContainer,
+                "surfaceContainerHigh" to stdCs.surfaceContainerHigh,
+                "surfaceContainerHighest" to stdCs.surfaceContainerHighest,
+                "surfaceVariant" to stdCs.surfaceVariant,
+                "background" to stdCs.background,
+            )
+            for ((fillName, fillColor) in neutralFills) {
+                val normalized = resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = fillColor,
+                    allowNeutralCardFillNormalization = true,
+                )
+                if (!isSemanticContainerRoleColor(fillColor.copy(alpha = 1f), stdCs) && normalized != Color.Transparent) {
+                    failures += "$stdTag neutral TILE $fillName did not normalize to transparent (got $normalized)"
+                }
+                val optOut = resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = fillColor,
+                    allowNeutralCardFillNormalization = false,
+                )
+                if (optOut != fillColor) {
+                    failures += "$stdTag opt-out TILE $fillName changed from $fillColor to $optOut"
+                }
+            }
+
+            // Semantic container fills and translucent tints (e.g. RenderEngineStatusCard) must be preserved.
+            val preservedFills = listOf(
+                "primaryContainer" to stdCs.primaryContainer,
+                "secondaryContainer" to stdCs.secondaryContainer,
+                "tertiaryContainer" to stdCs.tertiaryContainer,
+                "errorContainer" to stdCs.errorContainer,
+                "translucentSurfaceVariant" to stdCs.surfaceVariant.copy(alpha = 0.55f),
+            )
+            for ((fillName, fillColor) in preservedFills) {
+                val resolved = resolveThemedSurfaceContainerColor(
+                    look = stdLook,
+                    colorScheme = stdCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = fillColor,
+                    allowNeutralCardFillNormalization = true,
+                )
+                if (resolved != fillColor) {
+                    failures += "$stdTag preserved TILE $fillName changed from $fillColor to $resolved"
+                }
+            }
+
+            val stdTileStyle = resolveThemedSurfaceStyle(
+                look = stdLook,
+                colorScheme = stdCs,
+                role = ThemedSurfaceRole.TILE,
+            )
+            val stdTileRatio = ColorContrast.contrastRatio(stdTileStyle.contentColor, stdCs.surface)
+            if (stdTileRatio < stdLook.textFloor - epsilon) {
+                failures += "$stdTag TILE text contrast ${"%.2f".format(stdTileRatio)} < ${stdLook.textFloor}"
+            }
+
+            // High Contrast Press must keep opaque surface fallback and skip transparent normalization.
+            val hcCs = buildLinkpointColorScheme(palette, press, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, press, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(press, hcCs, hcExtra, highContrast = true)
+            val hcTag = "${palette.key}/press/hc"
+            val expectedHcTile = hcCs.surface.copy(alpha = 1f)
+
+            assertEquals("$hcTag look.tileSurface must be opaque surface", expectedHcTile, hcLook.tileSurface)
+            assertEquals(
+                "$hcTag default TILE container must be opaque surface",
+                expectedHcTile,
+                resolveThemedSurfaceContainerColor(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = null,
+                ),
+            )
+            val hcExplicitNeutral = resolveThemedSurfaceContainerColor(
+                look = hcLook,
+                colorScheme = hcCs,
+                role = ThemedSurfaceRole.TILE,
+                containerColor = hcCs.surfaceContainerLow,
+                allowNeutralCardFillNormalization = true,
+            )
+            if (hcExplicitNeutral != hcCs.surfaceContainerLow) {
+                failures += "$hcTag HC explicit neutral TILE changed from ${hcCs.surfaceContainerLow} to $hcExplicitNeutral"
+            }
+
+            val hcTileStyle = resolveThemedSurfaceStyle(
+                look = hcLook,
+                colorScheme = hcCs,
+                role = ThemedSurfaceRole.TILE,
+            )
+            val hcTileRatio = ColorContrast.contrastRatio(hcTileStyle.contentColor, hcTileStyle.containerColor)
+            if (hcTileRatio < hcLook.textFloor - epsilon) {
+                failures += "$hcTag TILE text contrast ${"%.2f".format(hcTileRatio)} < ${hcLook.textFloor}"
+            }
+        }
+
+        assertTrue(
+            "Press QUIET TILE contract failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )

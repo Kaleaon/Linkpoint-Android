@@ -45,6 +45,23 @@ import app.linkpoint.viewer.ui.lens.VisualLensHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/**
+ * Returns `true` when the floating bottom-end Cam/Fly/Posture action cluster has enough vertical
+ * room between [hudTopClearanceDp] and [hudBottomClearanceDp] to render at least one full-height
+ * touch target without colliding with the top-end Zen toggle or crushing controls below 48.dp.
+ */
+internal fun shouldShowWorldActionClusterForVerticalBudget(
+    viewportHeightDp: Dp,
+    hudTopClearanceDp: Dp,
+    hudBottomClearanceDp: Dp,
+    actionChipMinHeightDp: Dp = HUD_MIN_TOUCH_TARGET,
+    hud2dEditLayoutMode: Boolean = false,
+): Boolean {
+    if (hud2dEditLayoutMode || viewportHeightDp <= 0.dp) return true
+    val minRequiredHeight = actionChipMinHeightDp.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    return (viewportHeightDp - hudTopClearanceDp - hudBottomClearanceDp) >= minRequiredHeight
+}
+
 @Composable
 internal fun WorldScreenState.WorldHudBottomControlsOverlay(
     boxScope: BoxScope,
@@ -65,8 +82,16 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 keypadActive = keypadActive,
                 hud2dEditLayoutMode = hud2dEditLayoutMode,
             )
+            val hasVerticalRoomForActionCluster = shouldShowWorldActionClusterForVerticalBudget(
+                viewportHeightDp = maxHeight,
+                hudTopClearanceDp = hudTopClearance,
+                hudBottomClearanceDp = hudBottomClearance,
+                actionChipMinHeightDp = actionChipMinHeight,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+            )
             val movementPadVisible = !zenMode && !imeVisible && showMovementPadForMode
-            val actionClusterVisible = !zenMode && !imeVisible && hudVisibility.showActionCluster
+            val actionClusterVisible = !zenMode && !imeVisible && hudVisibility.showActionCluster &&
+                (isOneHandedActive || hasVerticalRoomForActionCluster)
             if (!movementPadVisible || !actionClusterVisible) {
                 LaunchedEffect(movementPadVisible, actionClusterVisible) {
                     if (!movementPadVisible) {
@@ -173,7 +198,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     }
 
                     // Opposing bottom-corner clean cluster: Fly + Cam bottom-sheet trigger (+ Up/Down only while flying, HUD only when worn)
-                    if (hudVisibility.showActionCluster || hud2dEditLayoutMode) {
+                    if ((hudVisibility.showActionCluster && hasVerticalRoomForActionCluster) || hud2dEditLayoutMode) {
                         WorldHud2dClusterSlot(
                             boxScope = boxScope,
                             metrics = metrics,
@@ -332,11 +357,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             if (resolvedInlineLayout.visible) {
                 HingeSafeOverlayFrame(
                     verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
-                    horizontalAnchor = if (dockedTrailingDrawerActive) {
-                        HingeSafeOverlayHorizontalAnchor.LEADING
-                    } else {
-                        HingeSafeOverlayHorizontalAnchor.TRAILING
-                    },
+                    horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
                     paneContentAlignment = Alignment.BottomCenter,
                     paneTestTag = "world_inline_subview_hinge_pane",
                     modifier = Modifier.fillMaxSize(),

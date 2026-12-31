@@ -54,10 +54,6 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_lovense_revoke" -> R.string.settings_lovense_revoke
     "settings_lovense_status_offline" -> R.string.settings_lovense_status_offline
     "settings_lovense_status_online" -> R.string.settings_lovense_status_online
-    else -> 0
-}
-
-internal fun resolveStringResChunk15(name: String): Int = when (name) {
     "settings_lsl_preproc_local_folder_permission_revoked" -> R.string.settings_lsl_preproc_local_folder_permission_revoked
     "settings_lsl_preproc_local_folder_persist_failed" -> R.string.settings_lsl_preproc_local_folder_persist_failed
     "settings_maturity_option_adult" -> R.string.settings_maturity_option_adult
@@ -66,6 +62,7 @@ internal fun resolveStringResChunk15(name: String): Int = when (name) {
     "settings_maturity_subtitle_current_only" -> R.string.settings_maturity_subtitle_current_only
     "settings_maturity_syncing" -> R.string.settings_maturity_syncing
     "settings_nav_layout_announce_reset_restored" -> R.string.settings_nav_layout_announce_reset_restored
+    "settings_nav_layout_bottom_bar_preview_title" -> R.string.settings_nav_layout_bottom_bar_preview_title
     "settings_nav_layout_compact_preview_title" -> R.string.settings_nav_layout_compact_preview_title
     "settings_nav_layout_desktop_notice_body" -> R.string.settings_nav_layout_desktop_notice_body
     "settings_nav_layout_desktop_notice_title" -> R.string.settings_nav_layout_desktop_notice_title
@@ -76,9 +73,14 @@ internal fun resolveStringResChunk15(name: String): Int = when (name) {
     "settings_nav_layout_preset_social" -> R.string.settings_nav_layout_preset_social
     "settings_nav_layout_reset_undo" -> R.string.settings_nav_layout_reset_undo
     "settings_nav_layout_saved_preview_title" -> R.string.settings_nav_layout_saved_preview_title
+    "settings_nav_layout_status_bottom_bar_and_rail" -> R.string.settings_nav_layout_status_bottom_bar_and_rail
+    "settings_nav_layout_status_bottom_bar_only" -> R.string.settings_nav_layout_status_bottom_bar_only
     "settings_nav_layout_status_compact_bar" -> R.string.settings_nav_layout_status_compact_bar
+    "settings_nav_layout_status_dual_bars_and_rail" -> R.string.settings_nav_layout_status_dual_bars_and_rail
+    "settings_nav_layout_status_dual_bars_only" -> R.string.settings_nav_layout_status_dual_bars_only
     "settings_nav_layout_status_more_hub" -> R.string.settings_nav_layout_status_more_hub
     "settings_nav_layout_status_pivot_bar" -> R.string.settings_nav_layout_status_pivot_bar
+    "settings_nav_layout_status_pivot_only" -> R.string.settings_nav_layout_status_pivot_only
     "settings_nav_layout_status_pivot_overflow" -> R.string.settings_nav_layout_status_pivot_overflow
     "settings_nav_layout_status_protected" -> R.string.settings_nav_layout_status_protected
     "settings_nav_layout_status_rail_only" -> R.string.settings_nav_layout_status_rail_only
@@ -86,7 +88,11 @@ internal fun resolveStringResChunk15(name: String): Int = when (name) {
     "settings_nav_layout_status_saved_more_hub" -> R.string.settings_nav_layout_status_saved_more_hub
     "settings_nav_layout_status_saved_wide_rail" -> R.string.settings_nav_layout_status_saved_wide_rail
     "settings_nav_layout_status_swap_source" -> R.string.settings_nav_layout_status_swap_source
+    "settings_nav_layout_status_top_pivot_and_rail" -> R.string.settings_nav_layout_status_top_pivot_and_rail
+    "settings_nav_layout_status_top_pivot_only" -> R.string.settings_nav_layout_status_top_pivot_only
+    "settings_nav_layout_status_visible" -> R.string.settings_nav_layout_status_visible
     "settings_nav_layout_status_wide_rail" -> R.string.settings_nav_layout_status_wide_rail
+    "settings_nav_layout_top_pivot_preview_title" -> R.string.settings_nav_layout_top_pivot_preview_title
     "settings_nav_layout_wide_rail_preview_title" -> R.string.settings_nav_layout_wide_rail_preview_title
     "settings_notifications_panel_subtitle_blocked" -> R.string.settings_notifications_panel_subtitle_blocked
     "settings_panel_category_appearance" -> R.string.settings_panel_category_appearance
@@ -106,10 +112,6 @@ internal fun resolveStringResChunk15(name: String): Int = when (name) {
     "settings_proxy_rebind_failed_banner" -> R.string.settings_proxy_rebind_failed_banner
     "settings_proxy_socks5_section" -> R.string.settings_proxy_socks5_section
     "settings_proxy_status_badge_direct" -> R.string.settings_proxy_status_badge_direct
-    else -> 0
-}
-
-internal fun resolveStringResChunk16(name: String): Int = when (name) {
     "settings_proxy_test_direct_active" -> R.string.settings_proxy_test_direct_active
     "settings_proxy_test_failed_generic" -> R.string.settings_proxy_test_failed_generic
     "settings_proxy_test_http_reachable" -> R.string.settings_proxy_test_http_reachable
@@ -149,10 +151,6 @@ internal fun resolveStringResChunk16(name: String): Int = when (name) {
     "settings_theme_palette_gold_name" -> R.string.settings_theme_palette_gold_name
     "settings_theme_palette_lcars_picard_name" -> R.string.settings_theme_palette_lcars_picard_name
     "settings_theme_palette_lcars_tng_name" -> R.string.settings_theme_palette_lcars_tng_name
-    else -> 0
-}
-
-internal fun resolveStringResChunk17(name: String): Int = when (name) {
     "settings_theme_palette_material_design_name" -> R.string.settings_theme_palette_material_design_name
     "settings_theme_palette_material_you_name" -> R.string.settings_theme_palette_material_you_name
     "settings_theme_palette_material_you_note" -> R.string.settings_theme_palette_material_you_note
@@ -182,10 +180,6 @@ internal fun resolveStringResChunk17(name: String): Int = when (name) {
     "shell_bug_report_inspect_full_stack_trace" -> R.string.shell_bug_report_inspect_full_stack_trace
     "shell_bug_report_manual_general" -> R.string.shell_bug_report_manual_general
     "shell_bug_report_mobile_shaders_subtitle" -> R.string.shell_bug_report_mobile_shaders_subtitle
-    else -> 0
-}
-
-internal fun resolveStringResChunk18(name: String): Int = when (name) {
     "shell_bug_report_preview_of_cd" -> R.string.shell_bug_report_preview_of_cd
     "shell_bug_report_save" -> R.string.shell_bug_report_save
     "shell_bug_report_saved_to" -> R.string.shell_bug_report_saved_to
@@ -230,11 +224,8 @@ internal fun resolveStringResChunk18(name: String): Int = when (name) {
     "shell_login_crt_off" -> R.string.shell_login_crt_off
     "shell_login_crt_on" -> R.string.shell_login_crt_on
     "shell_login_custom_region_or_slurl" -> R.string.shell_login_custom_region_or_slurl
+    "shell_login_delete_active_custom_grid_error" -> R.string.shell_login_delete_active_custom_grid_error
     "shell_login_destination" -> R.string.shell_login_destination
-    else -> 0
-}
-
-internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "shell_login_grid" -> R.string.shell_login_grid
     "shell_login_home" -> R.string.shell_login_home
     "shell_login_language_cd" -> R.string.shell_login_language_cd
@@ -249,6 +240,7 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "shell_login_settings" -> R.string.shell_login_settings
     "shell_login_sgc_dialing_console_grid_link" -> R.string.shell_login_sgc_dialing_console_grid_link
     "shell_login_sound" -> R.string.shell_login_sound
+    "shell_login_start_region_prefix" -> R.string.shell_login_start_region_prefix
     "shell_login_tab_sign_in" -> R.string.shell_login_tab_sign_in
     "shell_login_winamp_linkpoint_deck" -> R.string.shell_login_winamp_linkpoint_deck
     "shell_login_world_display_name" -> R.string.shell_login_world_display_name
@@ -321,10 +313,6 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "social_alt_monitor_tos_required" -> R.string.social_alt_monitor_tos_required
     "social_alt_switch_biometric_subtitle" -> R.string.social_alt_switch_biometric_subtitle
     "social_alt_switch_biometric_title" -> R.string.social_alt_switch_biometric_title
-    else -> 0
-}
-
-internal fun resolveStringResChunk20(name: String): Int = when (name) {
     "social_info_close" -> R.string.social_info_close
     "social_info_dismiss" -> R.string.social_info_dismiss
     "social_inventory_save_outfit_not_connected" -> R.string.social_inventory_save_outfit_not_connected
@@ -361,10 +349,13 @@ internal fun resolveStringResChunk20(name: String): Int = when (name) {
     "theme_studio_color_picker_done" -> R.string.theme_studio_color_picker_done
     "theme_studio_color_picker_hue" -> R.string.theme_studio_color_picker_hue
     "theme_studio_color_picker_saturation" -> R.string.theme_studio_color_picker_saturation
+    "theme_studio_low_contrast_adjusted_note" -> R.string.theme_studio_low_contrast_adjusted_note
     "theme_studio_name_placeholder" -> R.string.theme_studio_name_placeholder
     "theme_studio_unsaved_discard" -> R.string.theme_studio_unsaved_discard
     "theme_studio_unsaved_keep_editing" -> R.string.theme_studio_unsaved_keep_editing
     "theme_studio_unsaved_save" -> R.string.theme_studio_unsaved_save
+    "time_picker_switch_to_dial_cd" -> R.string.time_picker_switch_to_dial_cd
+    "time_picker_switch_to_input_cd" -> R.string.time_picker_switch_to_input_cd
     "unpack_done_with_wear_warning" -> R.string.unpack_done_with_wear_warning
     "upload_camera_dialog_title" -> R.string.upload_camera_dialog_title
     "upload_camera_flip" -> R.string.upload_camera_flip

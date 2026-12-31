@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +21,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -127,7 +126,7 @@ fun InventoryActionSheetLinkItems(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_action_replace_links)) },
             supportingContent = { Text(stringResource(FeatureInventoryR.string.inventory_action_replace_links_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+            leadingContent = { Icon(ViewerExtendedIcons.SwapHoriz, contentDescription = null) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_replace_links"),
             role = Role.Button,

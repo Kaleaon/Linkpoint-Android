@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
@@ -440,7 +441,7 @@ object FilamentRenderPolicy {
      * and active battery/thermal/GPU load throttles.
      */
     fun resolveSsrQuality(
-        presetLevel: Int,
+        presetLevel: Int = 0,
         ssrRequested: Boolean = presetLevel >= 4,
         dynamicSkyIbl: Boolean = true,
         batterySaver: Boolean = false,
@@ -453,7 +454,6 @@ object FilamentRenderPolicy {
             thermalThrottling = thermalThrottling,
         ),
     ): FilamentSsrQualityPlan = resolveSsrQualityImpl(
-        presetLevel = presetLevel,
         ssrRequested = ssrRequested,
         dynamicSkyIbl = dynamicSkyIbl,
         batterySaver = batterySaver,
@@ -464,12 +464,12 @@ object FilamentRenderPolicy {
     )
 
     /**
-     * Resolve Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality parameters from the
-     * 7-step graphics tier (`0` = Low through `6` = Ultra), dynamic-resolution / FSR state,
-     * motion-vector availability, device tier, and power/thermal throttling guards.
+     * Resolve Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality parameters from
+     * explicit TAA enablement, dynamic-resolution / FSR state, motion-vector availability,
+     * device tier, and power/thermal throttling guards.
      */
     fun resolveTaaQuality(
-        presetLevel: Int,
+        presetLevel: Int = 0,
         taaRequested: Boolean = presetLevel >= 4,
         postProcessingActive: Boolean = true,
         dynamicResolutionActive: Boolean = false,
@@ -485,7 +485,6 @@ object FilamentRenderPolicy {
             thermalThrottling = thermalThrottling,
         ),
     ): FilamentTaaQualityPlan = resolveTaaQualityImpl(
-        presetLevel = presetLevel,
         taaRequested = taaRequested,
         postProcessingActive = postProcessingActive,
         dynamicResolutionActive = dynamicResolutionActive,
@@ -533,16 +532,20 @@ object FilamentRenderPolicy {
      * selected.
      */
     fun resolveSoftShadowOptions(
-        presetLevel: Int,
+        presetLevel: Int = 0,
         shadowType: FilamentShadowType,
-    ): FilamentSoftShadowPlan? = resolveSoftShadowOptionsImpl(presetLevel, shadowType)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): FilamentSoftShadowPlan? = resolveSoftShadowOptionsImpl(
+        shadowType = shadowType,
+        deviceTier = deviceTier,
+    )
 
     /**
-     * Resolve Filament 1.81 view-level quality options from the 7-step graphics tier (`0` = Low
-     * through `6` = Ultra) and active battery/thermal/GPU load throttles.
+     * Resolve Filament 1.81 view-level quality options from explicit feature flags, [deviceTier],
+     * and active battery/thermal/GPU load throttles.
      */
     fun resolveViewQuality(
-        presetLevel: Int,
+        presetLevel: Int = 0,
         dynamicSkyIbl: Boolean = true,
         batterySaver: Boolean = false,
         gpuOverloaded: Boolean = false,
@@ -1036,16 +1039,17 @@ object FilamentRenderPolicy {
 
     /**
      * Resolve the target local reflection probe cubemap resolution and mip count from [deviceTier],
-     * graphics [presetLevel] (`0` = Low .. `6` = Ultra), [powerPolicy], and [moderateLoad].
+     * [effectsBudgetTier], [powerPolicy], and [moderateLoad].
      */
     fun resolveLocalProbeResolution(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         presetLevel: Int = 2,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         moderateLoad: Boolean = false,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
     ): LocalProbeResolutionSpec = resolveLocalProbeResolutionImpl(
         deviceTier = deviceTier,
-        presetLevel = presetLevel,
+        effectsBudgetTier = effectsBudgetTier,
         powerPolicy = powerPolicy,
         moderateLoad = moderateLoad,
     )

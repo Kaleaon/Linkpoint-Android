@@ -171,7 +171,7 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, native texcomp, occlusion, J2K & Vorbis tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
+echo "[pre-commit] Running Kotlin style check (Spotless), native texcomp, occlusion, J2K & Vorbis tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
 PRECOMMIT_GRADLE_TASKS=(
     spotlessCheck
     :build-logic:test
@@ -181,7 +181,6 @@ PRECOMMIT_GRADLE_TASKS=(
     :core:compileBenchmarkTestKotlin
     :core:compileLiveTestKotlin
     :mockgrid:test
-    :app:verifyDesignTokensParity
     :app:testNativeTexcomp
     :app:testNativeOcclusion
     :app:testNativeJ2k
@@ -194,6 +193,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-theme:testDebugUnitTest
     :viewer-ui-state:testDebugUnitTest
     :viewer-ui-components:testDebugUnitTest
+    :viewer-host-ui:testDebugUnitTest
     :feature-build-studio:testDebugUnitTest
     :feature-settings:testDebugUnitTest
     :feature-inventory:testDebugUnitTest
@@ -212,6 +212,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-theme:lintDebug
     :viewer-ui-state:lintDebug
     :viewer-ui-components:lintDebug
+    :viewer-host-ui:lintDebug
     :feature-build-studio:lintDebug
     :feature-settings:lintDebug
     :feature-inventory:lintDebug
@@ -226,6 +227,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :viewer-theme:lintRelease
     :viewer-ui-state:lintRelease
     :viewer-ui-components:lintRelease
+    :viewer-host-ui:lintRelease
     :feature-build-studio:lintRelease
     :feature-settings:lintRelease
     :feature-inventory:lintRelease

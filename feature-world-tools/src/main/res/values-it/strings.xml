@@ -2075,7 +2075,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_command_input_cd">Inserimento comando canale LSL</string>
     <string name="world_script_debug_command_placeholder">Comando sul can. %1$d…</string>
     <string name="world_script_debug_copied_feedback">Copiato negli appunti</string>
-    <string name="world_script_debug_copy_line_cd">Copia riga di errore</string>
     <string name="world_script_debug_empty_body">Gli errori di runtime LSL e gli avvisi DEBUG_CHANNEL appaiono qui invece che nella chat locale.</string>
     <string name="world_script_debug_empty_filtered_body">Nessun messaggio corrisponde al filtro selezionato.</string>
     <string name="world_script_debug_empty_title">Nessun errore di script</string>

@@ -18,14 +18,14 @@
     <string name="avatar_render_settings_updated_on">تم التحديث في %1$s</string>
     <string name="avatar_render_settings_updated_today">تم التحديث اليوم</string>
     <string name="avatar_render_settings_updated_yesterday">تم التحديث أمس</string>
-    <string name="custom_grid_edit_subtitle">حدّث تفاصيل الاتصال أو أعد تحميل /get_grid_info دون فقدان الحسابات المحفوظة.</string>
+    <string name="custom_grid_edit_subtitle">حدّث تفاصيل الاتصال أو أعد تحميل &#x2066;/get_grid_info&#x2069; دون فقدان الحسابات المحفوظة.</string>
     <string name="custom_grid_info_help_label">المساعدة:</string>
     <string name="custom_grid_info_password_label">كلمة المرور:</string>
     <string name="custom_grid_info_register_label">التسجيل:</string>
     <string name="custom_grid_info_splash_label">شاشة البداية:</string>
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
-    <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى /get_grid_info لهذه الشبكة.</string>
+    <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى &#x2066;/get_grid_info&#x2069; لهذه الشبكة.</string>
     <string name="custom_grid_refresh_info">تحديث معلومات الشبكة</string>
     <string name="custom_grid_refresh_success">تم تحديث معلومات الشبكة.</string>
     <string name="custom_grid_resolved_info_title">معلومات الشبكة المسترجعة</string>
@@ -481,8 +481,8 @@
     <string name="settings_cellular_data_saver_title">موفر بيانات الجوال</string>
     <string name="settings_cellular_data_saver_usage_label">استخدام الجلسة المحدود: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">إعادة تعيين</string>
-    <string name="settings_chat_allow_mu_pose_summary_off">إرسال النص الذي يبدأ بـ : كما كُتب دون تحويله إلى تعبيرات /me</string>
-    <string name="settings_chat_allow_mu_pose_summary_on">تحويل تعبيرات : و :\' في البداية إلى /me في القناة 0 والرسائل الخاصة ودردشة المجموعات</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">إرسال النص الذي يبدأ بـ : كما كُتب دون تحويله إلى تعبيرات &#x2066;/me&#x2069;</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">تحويل تعبيرات : و :\' في البداية إلى &#x2066;/me&#x2069; في القناة 0 والرسائل الخاصة ودردشة المجموعات</string>
     <string name="settings_chat_allow_mu_pose_title">السماح بتعبيرات MU*</string>
     <string name="settings_chat_auto_close_ooc_summary_off">إرسال ملاحظات (( و [[ خارج الشخصية دون إضافة رموز إغلاق</string>
     <string name="settings_chat_auto_close_ooc_summary_on">إضافة )) أو ]] تلقائيًا إلى ملاحظات خارج الشخصية غير المغلقة</string>
@@ -494,7 +494,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">تقسيم الرسائل التي تتجاوز 1,023 بايت عند حدود الكلمات إلى حزم مرتبة</string>
     <string name="settings_chat_auto_split_long_messages_title">تقسيم الرسائل الطويلة تلقائيًا</string>
     <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
-    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
+    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و rezplat و dd و cao و calc) بدون شرطة مائلة</string>
     <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
     <string name="settings_chat_behavior_panel_title">سلوك الدردشة والإدخال</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">الاستبدال التلقائي</string>
@@ -752,11 +752,11 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">ظل بسيط</string>
     <string name="settings_graphics_avatar_silhouette_title">ظل تحميل الأفاتار</string>
     <string name="settings_graphics_battery_saver_suffix">" · توفير البطارية (30 إطاراً/ث)"</string>
-    <string name="settings_graphics_battery_saver_summary_active" formatted="false">نشط — تقليل دقة 3D (50%–72%) وتحديد الإطارات عند 30 إطاراً/ث لإطالة عمر البطارية</string>
+    <string name="settings_graphics_battery_saver_summary_active" formatted="false">نشط — تقليل دقة 3D (&#x2066;50%–72%&#x2069;) وتحديد الإطارات عند 30 إطاراً/ث لإطالة عمر البطارية</string>
     <string name="settings_graphics_battery_saver_summary_off">متوقف — يقلل دقة العرض 3D ويحدد الإطارات عند 30 إطاراً/ث لتوفير الطاقة</string>
     <string name="settings_graphics_bloom_strength_label">قوة توهج الإضاءة</string>
     <string name="settings_graphics_delete_preset_cd">حذف الإعداد المحفوظ %1$s</string>
-    <string name="settings_graphics_draw_distance_summary">أفق الرؤية للأشكال والشبكات والمقيمين (32م–512م، معيار SL)</string>
+    <string name="settings_graphics_draw_distance_summary">أفق الرؤية للأشكال والشبكات والمقيمين (&#x2066;32م–512م&#x2069;، معيار SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">تحجيم الدقة الديناميكي</string>
     <string name="settings_graphics_fog_density_label">كثافة الضباب الجوي</string>
     <string name="settings_graphics_fog_density_summary">يضبط الضباب الجوي حسب الارتفاع وتشتت ضوء الشمس</string>
@@ -775,7 +775,7 @@
     <string name="settings_graphics_keep_world_bg_summary_active">نشط — يوقف الرسم على GPU مؤقتاً عند الانتقال إلى الرسائل أو الدردشة أو الخريطة دون إعادة بناء المشهد</string>
     <string name="settings_graphics_keep_world_bg_summary_off">متوقف — يعيد بناء العرض 3D في كل مرة تغادر فيها تبويب العالم (يوفر الذاكرة)</string>
     <string name="settings_graphics_lod_factor_label">تفاصيل الأجسام والشبكات (معامل LOD)</string>
-    <string name="settings_graphics_lod_factor_summary">يطابق RenderVolumeLODFactor (0.5x–4.0x). القيمة الأعلى تحفظ التفاصيل البعيدة والأقل تزيد الأداء</string>
+    <string name="settings_graphics_lod_factor_summary">يطابق RenderVolumeLODFactor (&#x2066;0.5x–4.0x&#x2069;). القيمة الأعلى تحفظ التفاصيل البعيدة والأقل تزيد الأداء</string>
     <string name="settings_graphics_max_arc_label">أقصى تعقيد للأفاتار (ARC)</string>
     <string name="settings_graphics_max_arc_summary">المقيمون فوق هذا الحد يظهرون كظلال ملونة (JellyDoll) لحماية معدل الإطارات</string>
     <string name="settings_graphics_max_objects_label">أقصى عدد للأجسام المعروضة</string>
@@ -789,7 +789,7 @@
     <string name="settings_graphics_openxr_stereo_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_pbr_materials_title">مواد وتضاريس PBR</string>
     <string name="settings_graphics_predictive_preload">التحميل المسبق التنبؤي للقوام</string>
-    <string name="settings_graphics_predictive_preload_summary_active">نشط — يحمّل مستويات دقة منخفضة (32–128 بكسل) مسبقاً قبل دخول الأجسام مجال الرؤية%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_active">نشط — يحمّل مستويات دقة منخفضة (&#x2066;32–128&#x2069; بكسل) مسبقاً قبل دخول الأجسام مجال الرؤية%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتقليل تحميلات الخامات في الخلفية</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">معطل على الأجهزة محدودة الموارد لإبقاء تحميلات الخامات في الخلفية ضمن الحد المسموح</string>
     <string name="settings_graphics_predictive_preload_summary_off">متوقف — تُحمّل الأنسجة فقط بعد دخول الأجسام مجال الرؤية النشط</string>
@@ -804,7 +804,7 @@
     <string name="settings_graphics_progressive_avatar_summary">يبث أفاتارك والمقيمين القريبين والمرفقات المرتداة قبل مشاهد العالم</string>
     <string name="settings_graphics_progressive_avatar_title">تحميل تدريجي للأفاتار</string>
     <string name="settings_graphics_progressive_draw_distance_interval_label">الفاصل الزمني للخطوة</string>
-    <string name="settings_graphics_progressive_draw_distance_interval_summary">الوقت بين كل مضاعفة لمسافة الرسم (5–30 ثانية)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">الوقت بين كل مضاعفة لمسافة الرسم (&#x2066;5–30&#x2069; ثانية)</string>
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$dث</string>
     <string name="settings_graphics_progressive_draw_distance_summary">يبدأ عند 32 م عند تسجيل الدخول أو الانتقال الفوري ويتضاعف حتى مسافة الرسم المستهدفة</string>
     <string name="settings_graphics_progressive_draw_distance_title">مسافة الرسم التدريجية</string>
@@ -1064,7 +1064,7 @@
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
     <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
     <string name="settings_rlva_trusted_owner_empty">لم يُضاف بعد أي مالكين موثوقين، قُدّموا إفاتار UUID فوق للسماح بأجسامهم.</string>
-    <string name="settings_rlva_trusted_owner_invalid">أدخل معرّف UUID صالحاً غير صفري (مثال: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
+    <string name="settings_rlva_trusted_owner_invalid">أدخل معرّف UUID صالحاً غير صفري (مثال: &#x2066;a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6&#x2069;).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">مالك مثق</string>
     <string name="settings_rlva_trusted_owners_header">مالكي العقارات المشمولة بالوصاية (%1$d)</string>
     <string name="settings_run_local_region">تشغيل منطقة محلية</string>
@@ -1137,7 +1137,7 @@
     <string name="settings_voice_shortcuts_badge_landmark">معلم</string>
     <string name="settings_voice_shortcuts_confirm_routines_summary">إظهار نافذة تأكيد للروتينات التي يتم تشغيلها بالصوت</string>
     <string name="settings_voice_shortcuts_confirm_routines_title">التأكيد قبل تشغيل الروتينات</string>
-    <string name="settings_voice_shortcuts_description">استخدم Linkpoint دون استخدام اليدين مع مساعد Google وGemini على Android 10–15.</string>
+    <string name="settings_voice_shortcuts_description">استخدم Linkpoint دون استخدام اليدين مع مساعد Google وGemini على Android &#x2066;10–15&#x2069;.</string>
     <string name="settings_voice_shortcuts_empty_synced">لم تتم مزامنة أي معالم مفضلة أو روتينات سريعة مؤهلة بعد. أضف معلماً للمفضلة أو أنشئ روتيناً سريعاً ثم اضغط على مزامنة الاختصارات الآن.</string>
     <string name="settings_voice_shortcuts_just_now">الآن</string>
     <string name="settings_voice_shortcuts_panel_title">الاختصارات الصوتية</string>
@@ -1420,7 +1420,7 @@
     <string name="shell_login_delete_grid_cd">حذف %1$s</string>
     <string name="shell_login_edit_grid_cd">تعديل %1$s</string>
     <string name="shell_login_enter_a_valid_region_name">أدخل اسماً صالحاً في المنطقة، أو المنطقة/الساحل/الز، أو SLurl</string>
-    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من /get_grid_info تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
+    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من &#x2066;/get_grid_info&#x2069; تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
     <string name="shell_login_expressive_viewer">سادساً - النظر في المسألة</string>
     <string name="shell_login_grid_authentication_terminal">// محطة مصادقة الشبكة</string>
     <string name="shell_login_grid_label_optional">بطاقة تعريف (اختيارية)</string>
@@ -1538,7 +1538,7 @@
     <string name="sound_notif_dnd_rotation_guard_title">سيتم إعادة تعيين تجاوز وضع عدم الإزعاج</string>
     <string name="sound_notif_linden_sales_min_threshold_any">أي مبلغ</string>
     <string name="sound_notif_linden_sales_min_threshold_label">الحد الأدنى لتنبيه &#x2066;L$&#x2069;</string>
-    <string name="sound_notif_panel_subtitle">5 قنوات Android موحدة</string>
+    <string name="sound_notif_panel_subtitle">15 قناة Android موحدة</string>
     <string name="sound_notif_panel_title">تنبيهات الإشعارات والنغمات</string>
     <string name="sound_notif_picker_title">اختر نغمة لـ %1$s</string>
     <string name="sound_notif_preview_cd">معاينة %1$s</string>

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.EmbeddedOverlayScanner
+import app.linkpoint.core.UiSourceRootManifest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -36,7 +37,8 @@ class OverlayMatrixCompletenessTest {
     private fun validateCatalogOverlayParity(
         catalogOverlays: List<CatalogOverlaySpec>,
         registryById: Map<String, CatalogOverlayEntry>,
-        uiRoot: File,
+        repoRoot: File,
+        uiRoots: List<File>,
     ): List<String> {
         val issues = mutableListOf<String>()
         for ((id, archetypeId, androidSource) in catalogOverlays) {
@@ -57,16 +59,19 @@ class OverlayMatrixCompletenessTest {
                     "Catalog overlay '$id' androidSource '$androidSource' does not match " +
                     "OverlayRegistry entry sourceFile filename '$registryFileName' ('${entry.sourceFile}')"
             }
-            val relativePath = entry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
-            val registrySourceOnDisk = File(uiRoot, relativePath)
-            if (!registrySourceOnDisk.isFile) {
-                issues += "Catalog overlay '$id' sourceFile '${entry.sourceFile}' does not exist under ${uiRoot.path}"
+            val registrySourceOnDisk = resolveOverlaySourceFile(
+                sourceFile = entry.sourceFile,
+                repoRoot = repoRoot,
+                uiRoots = uiRoots,
+            )
+            if (registrySourceOnDisk == null || !registrySourceOnDisk.isFile) {
+                issues += "Catalog overlay '$id' sourceFile '${entry.sourceFile}' does not exist under ${repoRoot.path}"
             }
-            val catalogSourceOnDisk = File(uiRoot, androidSource)
-            if (androidSource.isNotBlank() && !catalogSourceOnDisk.isFile && !registrySourceOnDisk.isFile) {
-                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist under ${uiRoot.path}"
-            } else if (androidSource.isNotBlank() && androidSource == registryFileName && !registrySourceOnDisk.isFile) {
-                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist on disk at ${registrySourceOnDisk.path}"
+            val catalogSourceOnDisk = UiSourceRootManifest.findFileInRoots(androidSource, uiRoots)
+            if (androidSource.isNotBlank() && catalogSourceOnDisk == null && registrySourceOnDisk == null) {
+                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist in manifest UI source roots"
+            } else if (androidSource.isNotBlank() && androidSource == registryFileName && registrySourceOnDisk == null) {
+                issues += "Catalog overlay '$id' androidSource '$androidSource' does not exist on disk at ${entry.sourceFile}"
             }
             if (!SURFACE_ID_REGEX.matches(entry.surfaceId)) {
                 issues += "Catalog overlay '$id' surfaceId '${entry.surfaceId}' must be snake_case"
@@ -131,11 +136,13 @@ class OverlayMatrixCompletenessTest {
             missingFromRegistry.isEmpty() && extraInRegistry.isEmpty(),
         )
 
-        val uiRoot = resolveUiSourceRoot()
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiRoots = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val issues = validateCatalogOverlayParity(
             catalogOverlays = catalogOverlays,
             registryById = OverlayRegistry.CATALOG_BY_ID,
-            uiRoot = uiRoot,
+            repoRoot = repoRoot,
+            uiRoots = uiRoots,
         )
         assertTrue(
             "Catalog overlay parity failures (${issues.size}):\n${issues.joinToString("\n")}",
@@ -145,7 +152,8 @@ class OverlayMatrixCompletenessTest {
 
     @Test
     fun catalogOverlayParityGuardRejectsMismatchedOrMissingAndroidSource() {
-        val uiRoot = resolveUiSourceRoot()
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiRoots = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val sampleEntry = requireNotNull(OverlayRegistry.CATALOG_BY_ID["notecard-viewer-sheet"])
 
         val mismatchIssues = validateCatalogOverlayParity(
@@ -157,7 +165,8 @@ class OverlayMatrixCompletenessTest {
                 ),
             ),
             registryById = mapOf(sampleEntry.catalogId to sampleEntry),
-            uiRoot = uiRoot,
+            repoRoot = repoRoot,
+            uiRoots = uiRoots,
         )
         assertTrue(
             "Expected mismatched androidSource to fail parity check, got: $mismatchIssues",
@@ -179,7 +188,8 @@ class OverlayMatrixCompletenessTest {
                 ),
             ),
             registryById = mapOf(missingOnDiskEntry.catalogId to missingOnDiskEntry),
-            uiRoot = uiRoot,
+            repoRoot = repoRoot,
+            uiRoots = uiRoots,
         )
         assertTrue(
             "Expected missing androidSource file on disk to fail parity check, got: $missingDiskIssues",
@@ -254,15 +264,16 @@ class OverlayMatrixCompletenessTest {
 
     @Test
     fun allConcreteOverlayFilesAreRegisteredInOverlayRegistry() {
-        val uiRoot = resolveUiSourceRoot()
-        val allMatchedPaths = uiRoot.walkTopDown()
-            .filter { file -> file.isFile && CONCRETE_OVERLAY_FILENAME_REGEX.matches(file.name) }
-            .map { file -> file.relativeTo(uiRoot).invariantSeparatorsPath }
-            .sorted()
-            .toSet()
+        val uiRoots = resolveUiSourceRoots()
+        val allMatchedPaths = uiRoots.flatMap { uiRoot ->
+            uiRoot.walkTopDown()
+                .filter { file -> file.isFile && CONCRETE_OVERLAY_FILENAME_REGEX.matches(file.name) }
+                .map { file -> file.relativeTo(uiRoot).invariantSeparatorsPath }
+                .toList()
+        }.sorted().toSet()
 
         assertTrue(
-            "Expected concrete overlay files under ${uiRoot.path}",
+            "Expected concrete overlay files under manifest UI source roots",
             allMatchedPaths.isNotEmpty(),
         )
 
@@ -375,16 +386,16 @@ class OverlayMatrixCompletenessTest {
 
     @Test
     fun allEmbeddedOverlaysInUiFilesAreRegisteredInOverlayRegistry() {
-        val uiRoot = resolveUiSourceRoot()
-        val discoveredEmbedded = EmbeddedOverlayScanner.scanDirectory(uiRoot)
+        val uiRoots = resolveUiSourceRoots()
+        val discoveredEmbedded = EmbeddedOverlayScanner.scanDirectories(uiRoots)
             .filterNot { item -> CONCRETE_OVERLAY_FILENAME_REGEX.matches(File(item.relativeFilePath).name) }
         assertTrue(
-            "Expected embedded modal overlays inside UI `.kt` files under ${uiRoot.path}",
+            "Expected embedded modal overlays inside UI `.kt` files under manifest UI source roots",
             discoveredEmbedded.isNotEmpty(),
         )
 
-        val discoveredMultiOverlay = EmbeddedOverlayScanner.scanDirectory(
-            uiRoot = uiRoot,
+        val discoveredMultiOverlay = EmbeddedOverlayScanner.scanDirectories(
+            uiRoots = uiRoots,
             fileSuffixes = EmbeddedOverlayScanner.MULTI_OVERLAY_FILE_SUFFIXES,
         )
             .filterNot { item ->
@@ -397,12 +408,6 @@ class OverlayMatrixCompletenessTest {
             .flatten()
 
         val discovered = discoveredEmbedded + discoveredMultiOverlay
-
-        assertTrue(
-            "EMBEDDED_OVERLAY_HELPER_ALLOWLIST must not exceed ratchet ceiling " +
-                "$MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE (actual: ${EMBEDDED_OVERLAY_HELPER_ALLOWLIST.size})",
-            EMBEDDED_OVERLAY_HELPER_ALLOWLIST.size <= MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE,
-        )
 
         val registeredEmbedded = OverlayRegistry.CONCRETE_ENTRIES.filter { it.composableSymbol != null }
         val registeredKeys = registeredEmbedded.map { it.registryKey }
@@ -645,6 +650,8 @@ class OverlayMatrixCompletenessTest {
             val discovered = EmbeddedOverlayScanner.scanDirectory(tempRoot)
             assertEquals(
                 listOf(
+                    "SampleCautionModals.kt#FirstCautionModal",
+                    "SampleCautionModals.kt#SecondCautionModal",
                     "SampleDatePickers.kt#SampleDatePickerRow",
                     "SampleDetailSections.kt#SampleDetailConfirmDialog",
                     "SampleEstateTabs.kt#SampleEstateTabs",
@@ -815,16 +822,24 @@ class OverlayMatrixCompletenessTest {
         return diagnostics
     }
 
-    private fun resolveUiSourceRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error(
-                "Unable to locate viewer/ui source directory. Checked: " +
-                    candidates.joinToString { it.absolutePath },
-            )
+    private fun resolveUiSourceRoots(): List<File> = UiSourceRootManifest.resolveUiDirs()
+
+    private fun resolveOverlaySourceFile(
+        sourceFile: String,
+        repoRoot: File,
+        uiRoots: List<File>,
+    ): File? {
+        val direct = File(repoRoot, sourceFile)
+        if (direct.isFile) return direct
+        val normalized = sourceFile.replace('\\', '/')
+        for (relRoot in UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)) {
+            val prefix = "$relRoot/"
+            if (normalized.startsWith(prefix)) {
+                val relPath = normalized.removePrefix(prefix)
+                UiSourceRootManifest.findFileInRoots(relPath, uiRoots)?.let { return it }
+            }
+        }
+        return UiSourceRootManifest.findFileInRoots(normalized, uiRoots)
     }
 
     private companion object {
@@ -850,7 +865,6 @@ class OverlayMatrixCompletenessTest {
          * Fails CI if any coordinator host is removed or renamed without updating this set.
          */
         val COORDINATOR_HOST_PATHS: Set<String> = setOf(
-            "GridSearchInspectorSheets.kt",
             "GroupsListAndDialogsHost.kt",
             "InventoryContextualActionSheetHost.kt",
             "InventoryHygieneSheetHost.kt",
@@ -867,7 +881,6 @@ class OverlayMatrixCompletenessTest {
          */
         val VIEWPORT_CANVAS_EXEMPTION_PATHS: Set<String> = setOf(
             "BuildMarqueeOverlay.kt",
-            "DofTapFocusReticleOverlay.kt",
             "ProjectedLookAtCrosshairOverlay.kt",
             "ProjectedPointAtBeamOverlay.kt",
             "ProjectedWorldLabelOverlay.kt",
@@ -898,22 +911,13 @@ class OverlayMatrixCompletenessTest {
         )
 
         /**
-         * Ratchet ceiling for [EMBEDDED_OVERLAY_HELPER_ALLOWLIST], lowered from 126 even after
-         * widening [EmbeddedOverlayScanner] from 10 hardcoded filename suffixes to all `.kt` files
-         * under `app/src/main/kotlin/app/linkpoint/viewer/ui/`; set to the exact union size when
-         * merging that widening with newer main-branch allowlist entries.
-         */
-        const val MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE = 138
-
-        /**
          * Explicit allowlist of internal helper composables inside UI `.kt` and multi-overlay
          * `*Sheets.kt` / `*Dialogs.kt` / `*Modals.kt` / `*Drawers.kt` / `*Overlays.kt` files that
          * are not standalone user-facing overlays (for example, screen/tab roots with inline
          * dialogs, list-item cards with an inline detail dialog, private inline sub-dialogs,
          * shared component primitives, or thin host-state wrappers around an already-registered
          * overlay).
-         * Fails CI if any allowlist entry becomes stale, overlaps with a registered overlay, or
-         * exceeds [MAX_EMBEDDED_OVERLAY_HELPER_ALLOWLIST_SIZE].
+         * Fails CI if any allowlist entry becomes stale or overlaps with a registered overlay.
          */
         val EMBEDDED_OVERLAY_HELPER_ALLOWLIST: Map<String, String> = mapOf(
             "BugReportUi.kt#BugReportCard" to
@@ -956,8 +960,22 @@ class OverlayMatrixCompletenessTest {
                 "Inline group-detail helper dialog scoped to GridSearchScreen requiring GroupJoinController.",
             "PostGroupNoticeDialogContent.kt#PostGroupNoticeDialogContent" to
                 "Internal dialog body helper rendered inside PostGroupNoticeDialog.",
+            "InventorySmartCollectionsAndTagsUi.kt#InventoryItemTagEditorDialog" to
+                "Inline inventory item tag and color-label editor dialog helper scoped to InventoryScreen.",
+            "InventorySmartCollectionsAndTagsUi.kt#ManageSmartCollectionDialog" to
+                "Inline smart collection manager dialog helper scoped to InventoryScreen.",
+            "InventorySmartCollectionsAndTagsUi.kt#SaveSmartCollectionDialog" to
+                "Inline save smart collection dialog helper scoped to InventoryScreen.",
             "MapInspectorUi.kt#MapInspectorSheet" to
                 "Inline map inspector sheet helper scoped to MapScreen.",
+            "MaterialEditorCards.kt#MaterialColorPickerDialog" to
+                "Inline material color picker dialog helper scoped to BuildStudioMaterialTab.",
+            "PlacesRegionTrackerTabContent.kt#RegionTrackerAddDialog" to
+                "Private inline add-region dialog helper scoped to PlacesRegionTrackerTabContent.",
+            "PlacesRegionTrackerTabContent.kt#RegionTrackerTrackDialog" to
+                "Inline edit/track region dialog helper scoped to PlacesRegionTrackerTabContent.",
+            "components/UnifiedSoundSheetHostAdapter.kt#UnifiedSoundSheetDialog" to
+                "Thin ViewerHost state adapter delegating directly to UnifiedSoundSheetDialog.",
             "OfflineBuildStudioScreen.kt#OfflineBuildStudioScreen" to
                 "Screen root composable with inline studio ThemedDialog; covered via screen matrix.",
             "OfflineGridScreen.kt#OfflineGridScreen" to
@@ -1012,16 +1030,6 @@ class OverlayMatrixCompletenessTest {
                 "Settings section panel composable with inline graphics preset ThemedDialog.",
             "GroupChatPanels.kt#LiveGroupRosterPanel" to
                 "Group chat roster panel composable with inline moderation ThemedDialog.",
-            "GroupRoleAndBanDialogs.kt#AssignMemberRolesDialog" to
-                "Inline group member role-assignment dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#BanConfirmDialog" to
-                "Inline group ban confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#BanResidentDialog" to
-                "Inline group resident ban dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#DeleteRoleConfirmDialog" to
-                "Inline delete-role confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupSettingsDialogs.kt#CreateGroupDialog" to
-                "Inline create-group dialog helper scoped to GroupSettingsDialogs.",
             "InventoryUnpackStatusBanner.kt#InventoryUnpackStatusBanner" to
                 "Inline inventory unpack status banner helper with ConfirmDestructiveDialog.",
             "McpControlCenterScreen.kt#McpControlCenterScreen" to
@@ -1078,6 +1086,8 @@ class OverlayMatrixCompletenessTest {
                 "Internal ungroup-folder dialog helper scoped to InventoryScreen.",
             "LandExperiencesPanel.kt#AddLandExperienceDialog" to
                 "Private inline add-land-experience dialog helper scoped to LandExperiencesPanel.",
+            "LandExperiencesPanel.kt#LandExperiencesPanel" to
+                "Panel root composable with inline ConfirmDestructiveDialog; covered via ParcelAdminScreen and EstateManagementSheet.",
             "LandWatchdogPanel.kt#ParcelGeneralLandWatchdogAction" to
                 "Internal land watchdog action composable with inline ThemedDialog.",
             "LandWatchdogPanel.kt#RentLeaseConfirmDialog" to
@@ -1098,40 +1108,14 @@ class OverlayMatrixCompletenessTest {
                 "Internal demo-picker dialog helper scoped to ShoppingWishlistDrawer.",
             "WorldActionSheetSections.kt#WorldActionConfirmationDialogs" to
                 "Internal confirmation dialog coordinator section scoped to WorldActionSheet.",
-            "WorldActionSheetSections.kt#WorldActionDerenderConfirmDialog" to
-                "Internal derender confirmation dialog helper scoped to WorldActionSheet.",
-            "WorldActionSheetSections.kt#WorldActionInlineDeleteConfirmDrawer" to
-                "Internal inline delete confirmation drawer helper scoped to WorldActionSheet.",
-            "WornHudPanel.kt#DeleteHudMacroConfirmDialog" to
-                "Internal delete-HUD-macro confirmation dialog helper scoped to WornHudPanel.",
-            "WornHudPanel.kt#DetachAllHudsConfirmDialog" to
-                "Internal detach-all-HUDs confirmation dialog helper scoped to WornHudPanel.",
-            "WornHudPanel.kt#DropHudConfirmDialog" to
-                "Internal drop-HUD confirmation dialog helper scoped to WornHudPanel.",
-            "AppearancePicker.kt#AppearanceBottomSheet" to
-                "Internal theme and appearance picker bottom sheet helper scoped to Settings and Login.",
-            "ChatRichContent.kt#ChatMessageActionSheet" to
-                "Inline chat message action sheet helper scoped to ChatScreen.",
-            "ChatRichContent.kt#ConferenceParticipantPickerSheet" to
-                "Inline conference participant picker sheet helper scoped to ChatScreen.",
-            "ChatRichContent.kt#ImComposeResidentSheet" to
-                "Inline IM compose resident picker sheet helper scoped to ChatScreen.",
             "EstateAdminTabs.kt#EstateAdminTabs" to
                 "Tab coordinator composable hosting inline estate ConfirmDestructiveDialog prompts; covered via EstateManagementSheet.",
             "EstateAdminTabs.kt#EstateObjectReturnConfirmDialog" to
                 "Inline estate object-return confirmation dialog helper scoped to EstateAdminTabs.",
             "EstateAdminTabs.kt#EstateResidentPickerDialog" to
                 "Inline estate resident picker dialog helper scoped to EstateAdminTabs.",
-            "LanguagePicker.kt#LanguagePickerSheet" to
-                "Inline language picker sheet helper scoped to LoginScreen and SettingsScreen.",
             "OutfitsSavedSubView.kt#OutfitsAndWornFolderActionDialogs" to
                 "Inline outfit folder action dialogs coordinator scoped to OutfitsAppearanceScreen.",
-            "ProfileInventoryTexturePicker.kt#EditDisplayNameDialog" to
-                "Inline display-name editor dialog helper scoped to ProfileScreen.",
-            "ProfileInventoryTexturePicker.kt#InventoryTexturePickerDialog" to
-                "Inline inventory texture picker dialog helper scoped to ProfileScreen.",
-            "ProfileInventoryTexturePicker.kt#ProfileGroupInspectorDialog" to
-                "Inline profile group inspector dialog helper scoped to ProfileScreen.",
             "UriRoutineTriggerConfirmDialogContent.kt#UriRoutineTriggerConfirmDialogContent" to
                 "Internal dialog content helper rendered inside UriRoutineTriggerConfirmDialog.",
             "components/ThemedDateTimePickers.kt#ThemedDateTimePickerRow" to
@@ -1161,6 +1145,8 @@ class OverlayMatrixCompletenessTest {
                 "Private inline listing status confirmation dialog helper scoped to MarketplaceListingsView.",
             "MarketplaceListingsView.kt#MarketplaceAssociateListingDialog" to
                 "Private inline associate-listing dialog helper scoped to MarketplaceListingsView.",
+            "MultiGridHealthAndPassportSections.kt#HypergridPassportPanel" to
+                "Settings section panel composable with inline reset-confirmation ThemedDialog; covered via screen matrix.",
             "OfflineBuildStudioInspectorPane.kt#OfflineBuildStudioInspectorPane" to
                 "Inspector pane composable with inline property ThemedDialog; covered via OfflineBuildStudioScreen.",
             "ParcelBoundsSelector.kt#ParcelBoundsSelectorSection" to

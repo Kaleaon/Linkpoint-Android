@@ -48,11 +48,7 @@ object FilamentEngineConfigFactory {
      * threads or inflate native/ART memory during soak runs. Real GPUs and Vulkan never receive
      * this override.
      */
-    val SOFTWARE_GLES_ASYNC_TUNING: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning(
-        asynchronousMode = FilamentAsynchronousMode.NONE,
-        asynchronousFrameBudgetNanos = FilamentEngineAsyncTuning.BUDGET_CONSTRAINED_OR_PLANET_NS,
-        jobSystemThreadCount = FilamentEngineAsyncTuning.JOB_SYSTEM_THREADS_LIGHTWEIGHT_WORKLOAD,
-    )
+    val SOFTWARE_GLES_ASYNC_TUNING: FilamentEngineAsyncTuning = FilamentEngineAsyncTuning.SOFTWARE_GLES
 
     /**
      * Returns the Filament `Engine.Builder.feature(name, value)` overrides to apply for [api].
@@ -81,20 +77,14 @@ object FilamentEngineConfigFactory {
         workload: FilamentEngineWorkload,
         api: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
         isSoftwareOpenGlEs: Boolean = false,
-    ): FilamentEngineArenaBudget {
-        val effectiveTier = if (api == FilamentBackendApi.OPENGL_ES && isSoftwareOpenGlEs) {
-            DeviceTier.CONSTRAINED
-        } else {
-            deviceTier
-        }
-        return FilamentEngineArenaBudget.resolve(
-            deviceTier = effectiveTier,
-            workload = workload,
-            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
-            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
-            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-        )
-    }
+    ): FilamentEngineArenaBudget = FilamentEngineArenaBudget.resolve(
+        deviceTier = deviceTier,
+        workload = workload,
+        isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+        totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+        isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES && isSoftwareOpenGlEs,
+    )
 
     /**
      * Resolves the pure-JVM [FilamentEngineAsyncTuning] from [deviceTier], [memoryBudgetProfile],
@@ -109,17 +99,14 @@ object FilamentEngineConfigFactory {
         workload: FilamentEngineWorkload,
         api: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
         isSoftwareOpenGlEs: Boolean = false,
-    ): FilamentEngineAsyncTuning = if (api == FilamentBackendApi.OPENGL_ES && isSoftwareOpenGlEs) {
-        SOFTWARE_GLES_ASYNC_TUNING
-    } else {
-        FilamentEngineAsyncTuning.resolve(
-            deviceTier = deviceTier,
-            workload = workload,
-            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
-            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
-            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-        )
-    }
+    ): FilamentEngineAsyncTuning = FilamentEngineAsyncTuning.resolve(
+        deviceTier = deviceTier,
+        workload = workload,
+        isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+        totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+        isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES && isSoftwareOpenGlEs,
+    )
 
     /** Maps Linkpoint's pure-JVM [FilamentAsynchronousMode] to Filament's [Engine.AsynchronousMode]. */
     fun toFilamentAsynchronousMode(mode: FilamentAsynchronousMode): Engine.AsynchronousMode = when (mode) {
@@ -170,22 +157,29 @@ object FilamentEngineConfigFactory {
 
     /**
      * Resolves both [FilamentEngineArenaBudget] and [FilamentEngineAsyncTuning] for [deviceTier],
-     * [memoryBudgetProfile], and [workload], returning a fully populated Filament [Engine.Config].
+     * [memoryBudgetProfile], [workload], [api], and [isSoftwareOpenGlEs], returning a fully
+     * populated Filament [Engine.Config].
      */
     fun createEngineConfig(
         deviceTier: DeviceTier,
         memoryBudgetProfile: MemoryBudgetProfile,
         workload: FilamentEngineWorkload,
+        api: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+        isSoftwareOpenGlEs: Boolean = false,
     ): Engine.Config = createEngineConfig(
         budget = resolveArenaBudget(
             deviceTier = deviceTier,
             memoryBudgetProfile = memoryBudgetProfile,
             workload = workload,
+            api = api,
+            isSoftwareOpenGlEs = isSoftwareOpenGlEs,
         ),
         asyncTuning = resolveAsyncTuning(
             deviceTier = deviceTier,
             memoryBudgetProfile = memoryBudgetProfile,
             workload = workload,
+            api = api,
+            isSoftwareOpenGlEs = isSoftwareOpenGlEs,
         ),
     )
 

@@ -45,8 +45,10 @@ import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
 import app.linkpoint.viewer.data.upsertSavedAccount
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -377,22 +379,27 @@ class LoginModeAndGridTilesComposeTest {
         )
         var activeLayout by mutableStateOf(frostedPacks.first())
         var glassEnabled by mutableStateOf(true)
+        var highContrastOverride by mutableStateOf(false)
         var observedContentColor by mutableStateOf(Color.Unspecified)
+        var observedInFrostedHost by mutableStateOf(false)
         var expectedCardContentColor by mutableStateOf(Color.Unspecified)
         var expectedGlassContentColor by mutableStateOf(Color.Unspecified)
 
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = activeLayout) {
+            LinkpointTheme(
+                palette = palette,
+                layout = activeLayout,
+                highContrastOverride = highContrastOverride,
+            ) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
                     val layout = LocalLinkpointLayout.current
                     val look = LocalLinkpointLook.current
                     expectedCardContentColor = look.cardContentColor
-                    // FrostedBackdropScope calibrates content color against the
-                    // frosted envelope when glass is on and treatment is FROSTED;
-                    // mirror its resolver inputs (alpha/refraction from LoginCardShell).
+                    // ThemedSurface calibrates content color against the canonical
+                    // frosted card envelope when glass is on and treatment is FROSTED.
                     expectedGlassContentColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
                         resolveFrostedSurfaceTreatment(
-                            resolvedContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            resolvedContainer = look.cardSurface,
                             isLight = LocalLinkpoint.current.isLight,
                             colorScheme = MaterialTheme.colorScheme,
                             rawContentColor = look.cardContentColor,
@@ -403,8 +410,8 @@ class LoginModeAndGridTilesComposeTest {
                             },
                             overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
                             overlayBlendMode = look.paletteOverlayBlendMode,
-                            alpha = 0.84f,
-                            refractionStrength = 1.0f,
+                            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                         ).contentColor
                     } else {
                         look.cardContentColor
@@ -416,6 +423,7 @@ class LoginModeAndGridTilesComposeTest {
                         modifier = Modifier.testTag("login_card_shell_glass_toggle"),
                     ) {
                         observedContentColor = LocalContentColor.current
+                        observedInFrostedHost = LocalFrostedBackdropHost.current
                         Text("Login Card Body")
                     }
                 }
@@ -426,20 +434,31 @@ class LoginModeAndGridTilesComposeTest {
             composeRule.runOnUiThread {
                 activeLayout = pack
                 glassEnabled = true
+                highContrastOverride = false
             }
             composeRule.waitForIdle()
 
             val frostedNode = composeRule.onNodeWithTag("login_card_shell_glass_toggle").assertIsDisplayed()
             val frostedModifiers = collectModifierStrings(frostedNode.fetchSemanticsNode())
-            val liquidGlassEntries = frostedModifiers.filter { it.first == "ThemedLiquidGlassElement" }
+            val liquidGlassShaderEntries = frostedModifiers.filter {
+                it.first == "DrawWithCacheElement" && it.second.contains("LiquidGlassShaderSources")
+            }
             assertEquals(
-                "Expected single ThemedLiquidGlassElement on ${pack.key} LoginCardShell when glassEnabled=true, got $frostedModifiers",
+                "Expected single frosted liquidGlassSurface DrawWithCacheElement on ${pack.key} LoginCardShell when glassEnabled=true, got $frostedModifiers",
                 1,
-                liquidGlassEntries.size,
+                liquidGlassShaderEntries.size,
+            )
+            assertFalse(
+                "Expected ${pack.key} LoginCardShell not to attach manual ThemedLiquidGlassElement when delegated to ThemedSurface, got $frostedModifiers",
+                frostedModifiers.any { it.first == "ThemedLiquidGlassElement" },
             )
             assertTrue(
-                "Expected ${pack.key} LoginCardShell glass radius ${pack.cornerMedium}, got ${liquidGlassEntries.single().second}",
-                liquidGlassEntries.single().second.contains("cornerRadius=${pack.cornerMedium}"),
+                "Expected ${pack.key} LoginCardShell shape to preserve cornerMedium ${pack.cornerMedium}, got $frostedModifiers",
+                frostedModifiers.any { it.first == "GraphicsLayerElement" && it.second.contains("size = ${pack.cornerMedium}") },
+            )
+            assertTrue(
+                "Expected ${pack.key} LoginCardShell to set LocalFrostedBackdropHost=true when glassEnabled=true",
+                observedInFrostedHost,
             )
             assertEquals(
                 "Expected ${pack.key} LoginCardShell to provide frosted-calibrated content color when glassEnabled=true",
@@ -455,11 +474,43 @@ class LoginModeAndGridTilesComposeTest {
             val opaqueNode = composeRule.onNodeWithTag("login_card_shell_glass_toggle").assertIsDisplayed()
             val opaqueModifiers = collectModifierStrings(opaqueNode.fetchSemanticsNode())
             assertFalse(
-                "Expected ${pack.key} LoginCardShell not to attach ThemedLiquidGlassElement when glassEnabled=false",
-                opaqueModifiers.any { it.first == "ThemedLiquidGlassElement" },
+                "Expected ${pack.key} LoginCardShell not to attach frosted shader or ThemedLiquidGlassElement when glassEnabled=false",
+                opaqueModifiers.any {
+                    it.first == "ThemedLiquidGlassElement" ||
+                        (it.first == "DrawWithCacheElement" && it.second.contains("LiquidGlassShaderSources"))
+                },
+            )
+            assertFalse(
+                "Expected ${pack.key} LoginCardShell to set LocalFrostedBackdropHost=false when glassEnabled=false",
+                observedInFrostedHost,
             )
             assertEquals(
                 "Expected ${pack.key} LoginCardShell to keep look.cardContentColor when glassEnabled=false",
+                expectedCardContentColor,
+                observedContentColor,
+            )
+
+            composeRule.runOnUiThread {
+                glassEnabled = true
+                highContrastOverride = true
+            }
+            composeRule.waitForIdle()
+
+            val highContrastNode = composeRule.onNodeWithTag("login_card_shell_glass_toggle").assertIsDisplayed()
+            val highContrastModifiers = collectModifierStrings(highContrastNode.fetchSemanticsNode())
+            assertFalse(
+                "Expected ${pack.key} LoginCardShell not to attach frosted shader or ThemedLiquidGlassElement in High Contrast even when glassEnabled=true",
+                highContrastModifiers.any {
+                    it.first == "ThemedLiquidGlassElement" ||
+                        (it.first == "DrawWithCacheElement" && it.second.contains("LiquidGlassShaderSources"))
+                },
+            )
+            assertFalse(
+                "Expected ${pack.key} LoginCardShell to set LocalFrostedBackdropHost=false in High Contrast even when glassEnabled=true",
+                observedInFrostedHost,
+            )
+            assertEquals(
+                "Expected ${pack.key} LoginCardShell to keep look.cardContentColor in High Contrast even when glassEnabled=true",
                 expectedCardContentColor,
                 observedContentColor,
             )

@@ -34,7 +34,9 @@ import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -299,6 +301,92 @@ fun BuildStudioLegacyMapCard(
 }
 
 /**
+ * Reusable world-scale Repeats per meter row with decimal input, face-dimension helper text,
+ * inline validation error, and an outlined Apply button.
+ */
+@Composable
+fun BuildStudioRepeatsPerMeterRow(
+    tagPrefix: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    errorMessage: String?,
+    enabled: Boolean,
+    helperText: String?,
+    onApply: () -> Unit,
+    modifier: Modifier = Modifier,
+    worldInput: WorldInputController? = null,
+    focusKey: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = if (errorMessage != null) cs.error else cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("${tagPrefix}_repeats_per_meter_card"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            AdaptiveContentActionRow(
+                horizontalSpacing = density.listSpacing,
+                content = {
+                    ThemedTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        enabled = enabled,
+                        label = {
+                            Text(viewerStringResource("world_build_studio_repeats_per_meter", "Repeats per meter"))
+                        },
+                        supportingText = if (errorMessage == null && !helperText.isNullOrBlank()) {
+                            {
+                                Text(
+                                    text = helperText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentCs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("${tagPrefix}_repeats_per_meter_dimensions"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        isError = errorMessage != null,
+                        errorMessage = errorMessage,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (focusKey != null) Modifier.preserveBuildStudioFocus(focusKey = focusKey) else Modifier)
+                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                            .testTag("${tagPrefix}_repeats_per_meter"),
+                    )
+                },
+                actions = {
+                    ThemedButton(
+                        onClick = onApply,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${tagPrefix}_repeats_per_meter_apply"),
+                    ) {
+                        Text(viewerStringResource("world_build_studio_repeats_per_meter_apply", "Apply"))
+                    }
+                },
+            )
+        }
+    }
+}
+
+/**
  * Reusable UV transform card for Normal UV and Specular UV (`Repeat U/V`, `Offset U/V`, `Rotation`,
  * and `Sync with Diffuse UV`).
  */
@@ -323,10 +411,33 @@ fun BuildStudioLegacyUvCard(
     onSyncWithDiffuse: () -> Unit,
     textureId: UUID? = null,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
+    initialRepeatsPerMeter: Float = BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
+    faceDimensions: Pair<Float, Float>? = null,
+    onApplyRepeatsPerMeter: ((Float) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var numericExpanded by remember(tagPrefix) { mutableStateOf(true) }
+    var rpmInput by remember(tagPrefix, initialRepeatsPerMeter) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialRepeatsPerMeter, decimals = 2))
+    }
+    var rpmError by remember(tagPrefix, initialRepeatsPerMeter) { mutableStateOf<String?>(null) }
+    val invalidRpmMsg = viewerStringResource(
+        "world_build_studio_repeats_per_meter_invalid_error",
+        "Enter a value between 0.01 and 100",
+    )
+    val dimensionsText = faceDimensions?.let { (dimU, dimV) ->
+        if (dimU.isFinite() && dimU > 0f && dimV.isFinite() && dimV > 0f) {
+            viewerStringResource(
+                "world_build_studio_repeats_per_meter_face_dimensions",
+                "%1\$sm × %2\$sm face",
+                LocaleFormatters.formatDecimal(dimU, decimals = 2),
+                LocaleFormatters.formatDecimal(dimV, decimals = 2),
+            )
+        } else {
+            null
+        }
+    }
     val parsedRepU = remember(repU) { LocaleFormatters.parseDecimalFloat(repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT }
     val parsedRepV = remember(repV) { LocaleFormatters.parseDecimalFloat(repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT }
     val uvState = remember(parsedRepU, parsedRepV, offU, offV, rotDeg) {
@@ -391,7 +502,7 @@ fun BuildStudioLegacyUvCard(
 
             BuildStudioPreciseNumericControlsSection(
                 tagPrefix = tagPrefix,
-                expanded = numericExpanded || repUError != null || repVError != null,
+                expanded = numericExpanded || repUError != null || repVError != null || rpmError != null,
                 onToggleExpanded = { numericExpanded = !numericExpanded },
             ) {
                 Row(
@@ -406,7 +517,7 @@ fun BuildStudioLegacyUvCard(
                         isError = repUError != null,
                         errorMessage = repUError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
@@ -421,11 +532,52 @@ fun BuildStudioLegacyUvCard(
                         isError = repVError != null,
                         errorMessage = repVError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                             .testTag("${tagPrefix}_repeat_v"),
+                    )
+                }
+
+                BuildStudioUvFlipToggleRow(
+                    tagPrefix = tagPrefix,
+                    isFlippedH = uvState.repeatU < 0f,
+                    isFlippedV = uvState.repeatV < 0f,
+                    enabled = enabled,
+                    onFlipH = {
+                        val current = LocaleFormatters.parseDecimalFloat(repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                        val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                        onRepUChange(LocaleFormatters.formatDecimal(flipped, decimals = 2))
+                    },
+                    onFlipV = {
+                        val current = LocaleFormatters.parseDecimalFloat(repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+                        val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
+                        onRepVChange(LocaleFormatters.formatDecimal(flipped, decimals = 2))
+                    },
+                )
+
+                if (onApplyRepeatsPerMeter != null) {
+                    BuildStudioRepeatsPerMeterRow(
+                        tagPrefix = tagPrefix,
+                        value = rpmInput,
+                        onValueChange = {
+                            rpmInput = it
+                            rpmError = null
+                        },
+                        errorMessage = rpmError,
+                        enabled = enabled,
+                        helperText = dimensionsText,
+                        worldInput = worldInput,
+                        onApply = {
+                            val parsed = BuildStudioTextureLogic.parseRepeatsPerMeter(rpmInput)
+                            if (parsed == null) {
+                                rpmError = invalidRpmMsg
+                            } else {
+                                rpmError = null
+                                onApplyRepeatsPerMeter(parsed)
+                            }
+                        },
                     )
                 }
 

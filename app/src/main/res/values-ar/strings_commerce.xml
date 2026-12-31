@@ -79,12 +79,12 @@
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
-        <item quantity="zero">%1$d / %2$d بايت</item>
-        <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايتان</item>
-        <item quantity="few">%1$d / %2$d بايتات</item>
-        <item quantity="many">%1$d / %2$d بايتًا</item>
-        <item quantity="other">%1$d / %2$d بايت</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; بايت</item>
+        <item quantity="one">&#x2066;%1$d / %2$d&#x2069; بايت</item>
+        <item quantity="two">&#x2066;%1$d / %2$d&#x2069; بايتان</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; بايتات</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; بايتًا</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; بايت</item>
     </plurals>
     <string name="commerce_inventory_shopping_too_close">إغلاق</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">محتوى بطاقة الملاحظات</string>
@@ -197,8 +197,8 @@
     <string name="commerce_refresh_linden_balance_cd">تحديث رصيد &#x2066;L$&#x2069;</string>
     <string name="commerce_session_payment_notices_section">التحويلات الأخيرة (%1$d)</string>
     <string name="commerce_spend_today_summary">إنفاق اليوم: &#x2066;L$ %1$d&#x2069;</string>
-    <string name="commerce_spend_today_with_cap">إنفاق اليوم: &#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069;</string>
-    <string name="commerce_texture_dimensions_format">%1$d × %2$d بكسل · %3$s</string>
+    <string name="commerce_spend_today_with_cap">إنفاق اليوم: &#x2066;L$ %1$d / L$ %2$d&#x2069;</string>
+    <string name="commerce_texture_dimensions_format">&#x2066;%1$d × %2$d&#x2069; بكسل · %3$s</string>
     <string name="commerce_upload_audio_channels_mono">أحادي (1)</string>
     <string name="commerce_upload_audio_channels_stereo">ستيريو (2)</string>
     <string name="commerce_upload_copy_uuid">نسخ UUID</string>
@@ -256,7 +256,7 @@
     <string name="commerce_upload_notice_collada_converted_simple">تم تحويل Collada (.dae) إلى LLMesh متعدد LOD.</string>
     <string name="commerce_upload_notice_conversion_options_updated">تم تحديث خيارات التحويل — اضغط تحويل .dae ← glTF 2.0 قبل طلب التسعيرة.</string>
     <string name="commerce_upload_notice_copied_uuid">تم نسخ معرّف UUID %1$s إلى الحافظة.</string>
-    <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (%1$d×%2$d، %3$s).</string>
+    <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (&#x2066;%1$d×%2$d&#x2069;، %3$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="zero">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
         <item quantity="one">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
@@ -341,7 +341,7 @@
     <string name="transactions_clear_history_title">مسح سجل &#x2066;L$&#x2069;؟</string>
     <string name="transactions_copy_summary_button">نسخ الملخص</string>
     <string name="transactions_daily_budget_over">تم بلوغ الحد اليومي (&#x2066;+L$ %1$d&#x2069; إضافي)</string>
-    <string name="transactions_daily_budget_progress">&#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069; اليوم</string>
+    <string name="transactions_daily_budget_progress">&#x2066;L$ %1$d / L$ %2$d&#x2069; اليوم</string>
     <string name="transactions_daily_budget_title">الميزانية اليومية &#x2066;L$&#x2069;</string>
     <string name="transactions_direction_failed_cd">تحويل فاشل</string>
     <string name="transactions_direction_incoming_cd">رصيد وارد</string>
@@ -408,7 +408,7 @@
     <string name="upload_bulk_dest_label">الوجهة</string>
     <string name="upload_bulk_detail_animation">.anim</string>
     <string name="upload_bulk_detail_animation_duration">.anim %1$s</string>
-    <string name="upload_bulk_detail_image_j2c">%1$d×%2$d J2C</string>
+    <string name="upload_bulk_detail_image_j2c">&#x2066;%1$d×%2$d&#x2069; J2C</string>
     <string name="upload_bulk_detail_material_gltf_pbr">glTF PBR</string>
     <string name="upload_bulk_detail_sound_ogg">Ogg</string>
     <string name="upload_bulk_detail_sound_ogg_duration">Ogg %1$s</string>
@@ -454,8 +454,8 @@
         <item quantity="many">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من أصل %3$d بريمًا مرتبطًا — لم يُحدَّث الباقي على الشبكة.</item>
         <item quantity="other">تم رفع \"%1$s\"، لكن أُرسل معرّف UUID لملمس الخادم إلى %2$d فقط من إجمالي البريمات المرتبطة (%3$d) — لم يُحدَّث الباقي على الشبكة.</item>
     </plurals>
-    <string name="upload_mic_countdown">-%1$.1fs</string>
-    <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_countdown">&#x2066;-%1$.1fs&#x2069;</string>
+    <string name="upload_mic_elapsed">&#x2066;%1$.1fs / 30.0s&#x2069;</string>
     <string name="upload_mic_permission_denied">يلزم إذن الميكروفون لتسجيل مقطع صوتي. لا يزال بإمكانك اختيار ملف .wav أو .ogg دون إذن الميكروفون.</string>
     <string name="upload_mic_unavailable">تعذّرت تهيئة مسجل صوت الميكروفون.</string>
     <string name="upload_panel_subtitle">المجسمات (.dae إلى glTF 2.0)، الصور، الحركات، الأصوات، المواد والسكربتات</string>

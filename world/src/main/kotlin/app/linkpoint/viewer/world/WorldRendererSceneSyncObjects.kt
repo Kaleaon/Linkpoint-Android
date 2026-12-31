@@ -9,12 +9,15 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.OCCLUSION_BUFFER_RETENTION_FRAMES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.RETIRED_RECLAIM_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.RETIRED_RECLAIM_THRESHOLD
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import com.google.android.filament.*
 import java.util.UUID
 import kotlin.math.abs
@@ -111,11 +114,15 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val avatarQuality = resolveAvatarQualityPolicy(budget)
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
+            val skinDrawDist = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+                effectiveWorldDrawDistanceMeters = drawDist,
+                effectiveAvatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            )
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = budget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
-                drawDistanceMeters = drawDist,
+                drawDistanceMeters = skinDrawDist,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )
@@ -153,6 +160,14 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 secondaryVisibility = secondaryPassVisibility,
                 maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                 isolatedLocalId = filter.isolatedLocalId,
+                avatarVisibilityFilter = AvatarVisibilityFilter(
+                    renderFriendsOnly = filter.renderFriendsOnly,
+                    friendAvatarIds = friendAvatarIds,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    isolatedLocalId = filter.isolatedLocalId,
+                    selfLocalId = ownLocalId,
+                    ownAvatarId = me,
+                ),
             )
         }
         val keep = HashSet<Long>()
@@ -176,7 +191,15 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val exemptIds = selectedLocalIds
         val meshDecodeVer = meshes.decodeCompletionVersion
         val jellyStateVer = avatarRenderer.jellyDollStateVersion
+        val avatarOverridesVer = avatarRenderer.avatarOverridesVersion
         val retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume
+        val occlusionEnabled = occlusionViewProjValid && SoftwareOcclusionPolicy.isEnabled(
+            deviceTier = deviceTier,
+            filter = filter,
+            thermalTier = appliedThermalTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = budget.tier,
+        )
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -204,6 +227,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarRenderer.alwaysShowFriends,
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+                    avatarOverridesVersion = avatarOverridesVer,
+                    occlusionEnabled = occlusionEnabled,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -230,13 +255,19 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             scratch = sceneCullerScratch,
-            occlusionConfig = buildOcclusionConfig(filter),
+            occlusionConfig = buildOcclusionConfig(
+                filter = filter,
+                thermalTier = appliedThermalTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = budget.tier,
+            ),
             friendAvatarIds = friendAvatarIds,
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+            avatarOverrides = avatarRenderer.avatarOverrides,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -366,7 +397,12 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 )
             ) {
                 if (isJellyDolledAv) {
-                    materialTextureDelegate.destroyAvatarSilhouetteResources(o.localId)
+                    val _ = AvatarSilhouetteLifecycle.onStaticInstancingJellyDollEntry(
+                        hasExistingDrawn = drawn[o.localId] != null,
+                        destroySilhouetteResources = {
+                            materialTextureDelegate.destroyAvatarSilhouetteResources(o.localId)
+                        },
+                    )
                 }
                 visibleStaticCandidateIds += o.localId
                 val cachedPrepared = tryReuseCachedStaticInstanceCandidate(
@@ -1196,26 +1232,48 @@ private fun WorldRendererSceneSyncDelegate.drawnNeedsTextureRefresh(d: Drawn, up
     )
 }
 
+private fun WorldRenderer.buildPredictivePreloadPolicy(
+    budget: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetSnapshot,
+): PredictivePreloadPolicy = SharedPredictivePreloadCoordinator.buildPolicy(
+    scene = session.scene,
+    tierPolicy = RenderTierPolicy.forTier(deviceTier),
+    budget = budget,
+    avatarQuality = resolveAvatarQualityPolicy(budget),
+    worldPbrEnabled = pbrMaterialsEnabled,
+    renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+    friendAvatarIds = friendAvatarIds,
+    isAvatarJellyDolled = avatarRenderer::isJellyDolled,
+)
+
 internal fun WorldRendererSceneSyncDelegate.schedulePredictiveTexturePreloadAsync(nowNanos: Long) = with(host) {
+    val budget = currentBudget
+    val allowed = budget.predictivePreloadsAllowed
+    val enabled = predictiveTexturePreloadingEnabled
+    val policy = if (allowed && enabled) buildPredictivePreloadPolicy(budget) else PredictivePreloadPolicy()
     predictivePreloadCoordinator.scheduleAsync(
         nowNanos = nowNanos,
-        allowed = currentBudget.predictivePreloadsAllowed,
-        enabled = predictiveTexturePreloadingEnabled,
+        allowed = allowed,
+        enabled = enabled,
         pose = lastCameraPose,
         aspect = aspect.toFloat(),
         fovDegrees = fovDegrees,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         batterySaver = effectiveBatterySaver,
         isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
+        policy = policy,
     )
 }
 
 private fun WorldRendererSceneSyncDelegate.runPredictiveTexturePreload(nowNanos: Long) {
     with(host) {
+        val budget = currentBudget
+        val allowed = budget.predictivePreloadsAllowed
+        val enabled = predictiveTexturePreloadingEnabled
+        val policy = if (allowed && enabled) buildPredictivePreloadPolicy(budget) else PredictivePreloadPolicy()
         val _ = predictivePreloadCoordinator.run(
             nowNanos = nowNanos,
-            allowed = currentBudget.predictivePreloadsAllowed,
-            enabled = predictiveTexturePreloadingEnabled,
+            allowed = allowed,
+            enabled = enabled,
             pose = lastCameraPose,
             aspect = aspect.toFloat(),
             fovDegrees = fovDegrees,
@@ -1226,6 +1284,7 @@ private fun WorldRendererSceneSyncDelegate.runPredictiveTexturePreload(nowNanos:
             isResidentForColorSpace = { id, cs -> gpuTextures.peekResident(id, cs) != null },
             recordPrefetchUsageHint = gpuTextures::recordPrefetchHint,
             warmPreviewMipWithUsageHint = gpuTextures::warmPreviewMip,
+            policy = policy,
         )
     }
 }

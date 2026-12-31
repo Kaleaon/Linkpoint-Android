@@ -38,8 +38,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.WaypointTarget
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusController
+import app.linkpoint.viewer.input.TextInputFocusLease
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -665,9 +665,9 @@ fun shouldRouteOverlayEscapeToDismissHandler(
  * or is disposed.
  */
 class WorldTextInputFocusHandle(
-    private val worldInput: WorldInputController,
+    private val worldInput: TextInputFocusController,
 ) {
-    private var lease: WorldInputController.TextInputFocusLease? = null
+    private var lease: TextInputFocusLease? = null
 
     fun onFocusChanged(isFocused: Boolean) {
         if (isFocused) {
@@ -686,13 +686,13 @@ class WorldTextInputFocusHandle(
     }
 
     companion object {
-        fun activeFocusCount(worldInput: WorldInputController): Int = worldInput.activeTextInputFocusCount
+        fun activeFocusCount(worldInput: TextInputFocusController): Int = worldInput.activeTextInputFocusCount
     }
 }
 
 /**
- * CompositionLocal exposing the active [WorldInputController] so text inputs (such as
+ * CompositionLocal exposing the active [TextInputFocusController] so text inputs (such as
  * `ThemedTextField` and raw `BasicTextField` inputs) automatically guard hardware soft keys
  * and 3D movement hotkeys while focused without threading `host.worldInput` manually.
  */
-val LocalWorldInputController = staticCompositionLocalOf<WorldInputController?> { null }
+val LocalWorldInputController = staticCompositionLocalOf<TextInputFocusController?> { null }

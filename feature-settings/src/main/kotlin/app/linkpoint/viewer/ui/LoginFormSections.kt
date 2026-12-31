@@ -1226,7 +1226,7 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                     layout = LinkpointLoadingLayout.Inline,
                     size = 18.dp,
                     label = if (layout.uppercaseHeaders) connectingLabel.uppercase() else connectingLabel,
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside button content
+                    contentPadding = PaddingValues(),
                     labelColor = LocalContentColor.current,
                 )
             }

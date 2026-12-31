@@ -57,16 +57,18 @@ fun shouldMountWorldViewport(
 }
 
 /**
- * Resolves the initial root [NavDestination] for `Main` startup based on [initialSplitMode].
- * Desktop Floaters sessions start on [NavDestination.WORLD] so [DesktopFloatersHost] mounts
- * immediately after login; all other modes preserve the existing [NavDestination.CHAT] startup.
+ * Resolves the initial root [NavDestination] for `Main` startup based on [initialSplitMode] and
+ * [navLayout]. Desktop Floaters sessions start on [NavDestination.WORLD] so [DesktopFloatersHost]
+ * mounts immediately after login; all other modes start on the layout-derived home destination
+ * ([resolveHomeDestination]).
  */
 fun resolveInitialDestination(
     initialSplitMode: SplitCockpitMode,
+    navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
 ): NavDestination = if (initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
     NavDestination.WORLD
 } else {
-    NavDestination.CHAT
+    resolveHomeDestination(navLayout = navLayout)
 }
 
 /**

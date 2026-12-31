@@ -147,6 +147,8 @@
         <item quantity="many">+%1$d en cola</item>
         <item quantity="other">+%1$d en cola</item>
     </plurals>
+    <string name="mcp_bridge_error_background_start">No se puede iniciar el puente MCP en segundo plano; abre Linkpoint e inténtalo de nuevo.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">No se pudo iniciar el servicio en primer plano del puente MCP.</string>
     <string name="mcp_bridge_mode_lan">Wi-Fi / LAN TLS · %1$s</string>
     <string name="mcp_bridge_scope_remote_public">Público / Túnel directo</string>
     <string name="more_area_search_label">Búsqueda de zonas</string>
@@ -954,12 +956,13 @@
     <string name="shell_login_crt_off">CRT:NO</string>
     <string name="shell_login_crt_on">CRT:SÍ</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
+    <string name="shell_login_delete_active_custom_grid_error">Desconecta o cancela la reconexión antes de eliminar una cuadrícula personalizada activa.</string>
     <string name="shell_login_destination">Destino: %1$s</string>
     <string name="shell_login_grid">Red</string>
     <string name="shell_login_home">Inicio</string>
     <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_last_location">Última ubicación</string>
-    <string name="shell_login_linkpoint_os_sign_in">[SIGNO DE LINKPOINT OS // ENTRAR]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
     <string name="shell_login_mode_offline">Sin conexión</string>
     <string name="shell_login_orbital_cockpit_link">ENLACE DE CABINA ORBITAL</string>
     <string name="shell_login_overlay_controls">Controles y atajos</string>
@@ -981,6 +984,7 @@
     <string name="shell_login_settings">Ajustes</string>
     <string name="shell_login_sgc_dialing_console_grid_link">CONSOLA DE MARCADO SGC // ENLACE DE RED</string>
     <string name="shell_login_sound">Sonido</string>
+    <string name="shell_login_start_region_prefix">Región: %1$s</string>
     <string name="shell_login_tab_sign_in">Iniciar sesión</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // CONSOLA LINKPOINT</string>
     <string name="shell_login_world_display_name">Nombre visible</string>
@@ -1291,4 +1295,6 @@
     <string name="tab_transactions">Transacciones</string>
     <string name="tab_world">Mundo</string>
     <string name="tab_world_rail">Mundo 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Cambiar al selector de reloj</string>
+    <string name="time_picker_switch_to_input_cd">Cambiar a entrada de texto</string>
 </resources>

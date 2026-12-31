@@ -57,9 +57,13 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
@@ -2931,5 +2935,143 @@ class WorldPresentationAndCockpitTest {
             app.getString(R.string.world_rlva_locked_state),
             standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
+    }
+
+    @Test
+    fun `WorldTouchCockpit Terminal toggles use look controlBorder and High Contrast 2dp width`() {
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            availableDisplays = listOf(
+                ExternalPresentationDisplay(
+                    displayId = 11,
+                    name = "AR Glasses",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    refreshRateHz = 60f,
+                ),
+            ),
+            theaterModeEnabled = true,
+            activeDisplayId = 11,
+            activeDisplayName = "AR Glasses",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            externalSurfaceReady = true,
+        )
+        var highContrast by mutableStateOf(false)
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                isConnected = true,
+                isSeated = false,
+                alwaysRun = false,
+                rlvaCanAlwaysRun = true,
+                inputEnabled = true,
+                joystickHorizontalMode = JoystickHorizontalMode.TURN,
+            ),
+        )
+        var observedLook: ResolvedLook? = null
+        var observedColorScheme: androidx.compose.material3.ColorScheme? = null
+        var observedDisabledBorderColor: androidx.compose.ui.graphics.Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                observedLook = look
+                observedColorScheme = cs
+                observedDisabledBorderColor = cs.themedBorderTint(look.controlBorder, alpha = 0.5f)
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stdLook = requireNotNull(observedLook)
+        val stdDisabledTint = requireNotNull(observedDisabledBorderColor)
+        val stdDividerStyle = resolveThemedDividerStyle(look = stdLook, highContrast = false)
+        assertEquals(stdLook.headerDividerColor, stdDividerStyle.color)
+
+        val moveStyleBorder = composeRule.onNodeWithTag("world_touch_cockpit_movement_style_toggle")
+            .fetchSemanticsNode()
+            .observedBorders()
+            .single()
+        assertEquals(stdLook.controlBorder, moveStyleBorder.color)
+        assertEquals(stdLook.controlBorderWidth, moveStyleBorder.width)
+        assertEquals(stdLook.buttonShape, moveStyleBorder.shape)
+
+        val horizInactiveBorder = composeRule.onNodeWithTag("world_touch_cockpit_horizontal_mode_toggle")
+            .fetchSemanticsNode()
+            .observedBorders()
+            .single()
+        assertEquals(stdLook.controlBorder, horizInactiveBorder.color)
+        assertEquals(stdLook.controlBorderWidth, horizInactiveBorder.width)
+
+        val runInactiveBorder = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle")
+            .fetchSemanticsNode()
+            .observedBorders()
+            .single()
+        assertEquals(stdLook.controlBorder, runInactiveBorder.color)
+        assertEquals(stdLook.controlBorderWidth, runInactiveBorder.width)
+
+        // High Contrast raises border width to 2.dp and preserves look.controlBorder; active strafe/run preserve cs.primary.
+        composeRule.runOnUiThread {
+            highContrast = true
+            driveState = driveState.copy(
+                joystickHorizontalMode = JoystickHorizontalMode.STRAFE,
+                alwaysRun = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        val hcScheme = requireNotNull(observedColorScheme)
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+
+        val hcMoveStyleBorder = composeRule.onNodeWithTag("world_touch_cockpit_movement_style_toggle")
+            .fetchSemanticsNode()
+            .observedBorders()
+            .single()
+        assertEquals(hcLook.controlBorder, hcMoveStyleBorder.color)
+        assertEquals(2.dp, hcMoveStyleBorder.width)
+
+        val hcHorizActiveBorder = composeRule.onNodeWithTag("world_touch_cockpit_horizontal_mode_toggle")
+            .fetchSemanticsNode()
+            .observedBorders()
+            .single()
+        assertEquals(hcLook.resolveInteractiveBorderColor(hcScheme.primary), hcHorizActiveBorder.color)
+        assertEquals(2.dp, hcHorizActiveBorder.width)
+
+        val hcRunActiveBorder = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle")
+            .fetchSemanticsNode()
+            .observedBorders()
+            .single()
+        assertEquals(hcLook.resolveInteractiveBorderColor(hcScheme.primary), hcRunActiveBorder.color)
+        assertEquals(2.dp, hcRunActiveBorder.width)
+
+        // Disabled Always Run keeps dimmed controlBorder tint with enforceContrast = false.
+        composeRule.runOnUiThread {
+            highContrast = false
+            driveState = driveState.copy(alwaysRun = false, rlvaCanAlwaysRun = false)
+        }
+        composeRule.waitForIdle()
+        val disabledRunBorder = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle")
+            .assertIsNotEnabled()
+            .fetchSemanticsNode()
+            .observedBorders()
+            .single()
+        assertEquals(stdDisabledTint, disabledRunBorder.color)
     }
 }

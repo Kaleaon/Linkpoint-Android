@@ -55,6 +55,7 @@ fun BuildStudioCreateTab(
     onUpdateDefaultCreationPermissions: (((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit)? = null,
     foliageSelection: FoliageRezzerSelectionState = remember { FoliageRezzerSelectionState() },
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
+    rezPlatformSizeMeters: Float = 5f,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -93,10 +94,41 @@ fun BuildStudioCreateTab(
         }
     }
     if (backend.isLiveSession) {
+        val platformWidthLabel = LocaleFormatters.formatTrimmedDecimal(
+            value = rezPlatformSizeMeters.coerceIn(0.01f, 64f).toDouble(),
+            maxDecimals = 2,
+        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            ThemedChip(
+                label = viewerStringResource(
+                    "world_build_rez_platform_chip",
+                    "Rez Platform (%1\$sm)",
+                    platformWidthLabel,
+                ),
+                icon = LinkpointIcons.Layout.Layers,
+                active = true,
+                enabled = canRez,
+                onClick = {
+                    if (backend.rezPlatform(rezPlatformSizeMeters, onError = { onStatus(it, true) })) {
+                        onStatus(
+                            resources.getString(
+                                ViewerResourceBridge.stringResByName(
+                                    "world_build_studio_status_rezzed_platform",
+                                    "Rezzed %1\$sm platform beneath avatar",
+                                ),
+                                platformWidthLabel,
+                            ),
+                            false,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_rez_platform"),
+            )
             ThemedChip(
                 label = stringResource(BuildStudioR.string.world_build_rez_studio_plan_here),
                 icon = LinkpointIcons.Action.AddBox,

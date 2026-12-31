@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,15 +41,15 @@ object SleepTimerFadeCurve {
     }
 
     /** Formats [remainingMs] as `MM:SS` (or `H:MM:SS` when >= 1 hour) using ceiling seconds. */
-    fun formatRemaining(remainingMs: Long): String {
+    fun formatRemaining(
+        remainingMs: Long,
+        locale: Locale? = null,
+    ): String {
         val totalSeconds = if (remainingMs <= 0L) 0L else (remainingMs + 999L) / 1_000L
-        val hours = totalSeconds / 3_600L
-        val minutes = (totalSeconds % 3_600L) / 60L
-        val seconds = totalSeconds % 60L
-        return if (hours > 0L) {
-            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        return if (locale != null) {
+            LocaleFormatters.formatMediaDuration(totalSeconds * 1_000L, locale = locale)
         } else {
-            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+            LocaleFormatters.formatMediaDuration(totalSeconds * 1_000L)
         }
     }
 }
@@ -98,6 +99,9 @@ class SleepTimerController(
 
     private val _volumeMultiplier = MutableStateFlow(1f)
     val volumeMultiplier: StateFlow<Float> = _volumeMultiplier.asStateFlow()
+
+    private val _isActive = MutableStateFlow(false)
+    val isActive: StateFlow<Boolean> = _isActive.asStateFlow()
 
     private var tickerJob: Job? = null
     private var generation: Long = 0L
@@ -333,6 +337,7 @@ class SleepTimerController(
     private fun publishState(next: SleepTimerState) {
         _state.value = next
         _volumeMultiplier.value = next.volumeMultiplier
+        _isActive.value = next.isActive
     }
 
     companion object {

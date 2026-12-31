@@ -505,4 +505,42 @@ class OarBuilderMainTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun regionCrossingOarsGenerateDisjointTexturesAcrossThreeAdjacentRegions() {
+        val tempDir = Files.createTempDirectory("linkpoint-oar-crossing").toFile()
+        try {
+            val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.REGION_CROSSING_ID)
+            val textureSets = (0 until tier.regionCount).map { regionIdx ->
+                val outFile = File(tempDir, "region-crossing-r$regionIdx.oar")
+                val result = buildWorkloadOar(
+                    OarBuildConfig(
+                        out = outFile,
+                        profile = OarWorkloadProfile.REGION_CROSSING,
+                        seed = 1337L,
+                        regionIndex = regionIdx,
+                    ),
+                )
+                assertEquals(tier.rootPrimCount, result.rootObjectCount)
+                assertEquals(tier.totalPrimCount, result.totalPrimCount)
+                val entries = readTarEntries(outFile)
+                entries.keys
+                    .filter { it.startsWith("assets/") && it.endsWith("_texture.jp2") }
+                    .map { UUID.fromString(it.removePrefix("assets/").substringBefore('_')) }
+                    .toSet()
+            }
+            assertEquals(3, textureSets.size)
+            for (i in textureSets.indices) {
+                assertEquals(tier.textureBudgetPerRegion, textureSets[i].size)
+                for (j in i + 1 until textureSets.size) {
+                    assertTrue(
+                        "Expected region $i and region $j textures to be disjoint",
+                        textureSets[i].intersect(textureSets[j]).isEmpty(),
+                    )
+                }
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

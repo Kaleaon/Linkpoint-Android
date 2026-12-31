@@ -92,7 +92,7 @@ class SlurlManifestAndFlowTest {
         assertTrue(mapScreen.contains("handleMapTeleportRequest("))
         assertTrue(mapScreen.contains("dest = dest,"))
 
-        val loginScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val loginScreen = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
         assertTrue(
             loginScreen.contains("Custom region or SLurl") ||
                 loginScreen.contains("R.string.shell_login_custom_region_or_slurl"),

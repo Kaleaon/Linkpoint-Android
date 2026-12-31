@@ -22,10 +22,10 @@
     "maxP95ToMedianRatio": 4.0
   },
   "commit": {
-    "sha": "f7181b7f919e53a76d02ddcfe3bc06c6a0fe867f",
-    "ref": "stitch/add-rendering-hot-path-benchmarks-jm0-a8967bee-f922-4bf2-a7d9-53c21a89413d",
-    "timestampUtc": "2026-12-30T02:40:13Z",
-    "benchmarksSha256": "fad0ee5a190283186745f54e18b10783c6ee63912ef1330f5effc48a26b39269"
+    "sha": "71b38e357b25243611d857aa1681de23e2244b8c",
+    "ref": "stitch/add-hot-path-benchmarks-and-scene-rez-gates-jm1-a738190f-2073-46b8-9071-ef80d698a9fe",
+    "timestampUtc": "2026-12-31T00:11:49Z",
+    "benchmarksSha256": "09bc7e1979350ba2d1c64ff8fff305af1f61a79944b86878c424035945a9559b"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -207,6 +207,26 @@
       "median": 14.157105,
       "p05": 12.401747,
       "p95": 25.739214
+    },
+    "AvatarSkinningAtlasBenchmarkTest::acquire_dedup_and_release_24_attachments": {
+      "suite": "AvatarSkinningAtlasBenchmarkTest",
+      "metric": "acquire_dedup_and_release_24_attachments",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 58.929175,
+      "p05": 52.619535,
+      "p95": 137.154342
+    },
+    "AvatarSkinningAtlasBenchmarkTest::mark_dirty_and_flush_6_avatars_24_slices": {
+      "suite": "AvatarSkinningAtlasBenchmarkTest",
+      "metric": "mark_dirty_and_flush_6_avatars_24_slices",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 8.83565,
+      "p05": 8.17403,
+      "p95": 12.695545
     },
     "BackgroundFramePrepWorkerBenchmarkTest::has_fresh_or_in_flight_2000_checks": {
       "suite": "BackgroundFramePrepWorkerBenchmarkTest",
@@ -788,6 +808,36 @@
       "p05": 0.877831,
       "p95": 1.267691
     },
+    "GlesTextureUploadPlannerBenchmarkTest::plan_compressed_upload_8000_calls": {
+      "suite": "GlesTextureUploadPlannerBenchmarkTest",
+      "metric": "plan_compressed_upload_8000_calls",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 311.4595,
+      "p05": 292.72755,
+      "p95": 420.18535
+    },
+    "GlesTextureUploadPlannerBenchmarkTest::plan_normal_mip_chain_upload_4000_calls": {
+      "suite": "GlesTextureUploadPlannerBenchmarkTest",
+      "metric": "plan_normal_mip_chain_upload_4000_calls",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 346.0705,
+      "p05": 313.93145,
+      "p95": 442.5033
+    },
+    "GlesTextureUploadPlannerBenchmarkTest::plan_prepared_uncompressed_upload_4000_calls": {
+      "suite": "GlesTextureUploadPlannerBenchmarkTest",
+      "metric": "plan_prepared_uncompressed_upload_4000_calls",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 302.7655,
+      "p05": 289.26,
+      "p95": 435.84085
+    },
     "GltfMaterialBenchmarkTest::parse_gltf_material_50ops": {
       "suite": "GltfMaterialBenchmarkTest",
       "metric": "parse_gltf_material_50ops",
@@ -1218,6 +1268,26 @@
       "p05": 3.692243,
       "p95": 5.402158
     },
+    "LocalMicGainAndMeterProcessorBenchmarkTest::process_pcm16_in_place_gain_1p5x_20ms_48khz": {
+      "suite": "LocalMicGainAndMeterProcessorBenchmarkTest",
+      "metric": "process_pcm16_in_place_gain_1p5x_20ms_48khz",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 14.427525,
+      "p05": 13.970136,
+      "p95": 15.598946
+    },
+    "LocalMicGainAndMeterProcessorBenchmarkTest::process_pcm16_unity_gain_meter_20ms_48khz": {
+      "suite": "LocalMicGainAndMeterProcessorBenchmarkTest",
+      "metric": "process_pcm16_unity_gain_meter_20ms_48khz",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 7.773545,
+      "p05": 7.407055,
+      "p95": 8.856657
+    },
     "LslScriptEditorLogicBenchmarkTest::syntax_highlight_64kib": {
       "suite": "LslScriptEditorLogicBenchmarkTest",
       "metric": "syntax_highlight_64kib",
@@ -1487,6 +1557,26 @@
       "median": 3.458815,
       "p05": 3.39679,
       "p95": 5.29803
+    },
+    "OffscreenPassBudgetArbiterBenchmarkTest::arbitrate_8_passes_120_frames_balanced": {
+      "suite": "OffscreenPassBudgetArbiterBenchmarkTest",
+      "metric": "arbitrate_8_passes_120_frames_balanced",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 45,
+      "median": 0.343659,
+      "p05": 0.188773,
+      "p95": 0.96294
+    },
+    "OffscreenPassBudgetArbiterBenchmarkTest::arbitrate_8_passes_120_frames_mixed_tiers": {
+      "suite": "OffscreenPassBudgetArbiterBenchmarkTest",
+      "metric": "arbitrate_8_passes_120_frames_mixed_tiers",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 45,
+      "median": 0.334712,
+      "p05": 0.174464,
+      "p95": 0.91864
     },
     "OrmRepackerBenchmarkTest::orm_repack_bilinear_resample_256_2x": {
       "suite": "OrmRepackerBenchmarkTest",
@@ -2041,6 +2131,26 @@
       "p05": 45.370973,
       "p95": 48.098685
     },
+    "StickyStaticInstancePoolBenchmarkTest::sync_256_instances_2_churn_cycles": {
+      "suite": "StickyStaticInstancePoolBenchmarkTest",
+      "metric": "sync_256_instances_2_churn_cycles",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 45,
+      "median": 0.67537,
+      "p05": 0.617246,
+      "p95": 1.122437
+    },
+    "StickyStaticInstancePoolBenchmarkTest::sync_256_instances_4_steady_passes": {
+      "suite": "StickyStaticInstancePoolBenchmarkTest",
+      "metric": "sync_256_instances_4_steady_passes",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 45,
+      "median": 0.693529,
+      "p05": 0.635331,
+      "p95": 1.072765
+    },
     "StreamingCacheControllerBenchmarkTest::cache_accounting_1000_queries": {
       "suite": "StreamingCacheControllerBenchmarkTest",
       "metric": "cache_accounting_1000_queries",
@@ -2070,6 +2180,46 @@
       "median": 3.93318,
       "p05": 3.824109,
       "p95": 4.102506
+    },
+    "TerrainPbrCompressionBenchmarkTest::resample_512_to_256_and_composite_mr_occ": {
+      "suite": "TerrainPbrCompressionBenchmarkTest",
+      "metric": "resample_512_to_256_and_composite_mr_occ",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 1.411599,
+      "p05": 1.35724,
+      "p95": 1.499214
+    },
+    "TerrainPbrCompressionBenchmarkTest::select_profile_and_upload_4_compressed_layers": {
+      "suite": "TerrainPbrCompressionBenchmarkTest",
+      "metric": "select_profile_and_upload_4_compressed_layers",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.227646,
+      "p05": 0.139364,
+      "p95": 0.450539
+    },
+    "TextureAnimStepperBenchmarkTest::policy_cadence_and_distance_cull_256_prims_60_frames": {
+      "suite": "TextureAnimStepperBenchmarkTest",
+      "metric": "policy_cadence_and_distance_cull_256_prims_60_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 45,
+      "median": 0.167948,
+      "p05": 0.160859,
+      "p95": 0.186644
+    },
+    "TextureAnimStepperBenchmarkTest::step_64_animated_prims_20_frames": {
+      "suite": "TextureAnimStepperBenchmarkTest",
+      "metric": "step_64_animated_prims_20_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 45,
+      "median": 0.645849,
+      "p05": 0.626205,
+      "p95": 0.829102
     },
     "TextureEvictionBenchmarkTest::tracker_t2000_at_cap": {
       "suite": "TextureEvictionBenchmarkTest",
@@ -2170,6 +2320,26 @@
       "median": 0.542137,
       "p05": 0.497726,
       "p95": 0.590379
+    },
+    "VertexCacheAndHalfFloatBenchmarkTest::half_float_encode_decode_4096_vertices": {
+      "suite": "VertexCacheAndHalfFloatBenchmarkTest",
+      "metric": "half_float_encode_decode_4096_vertices",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.075889,
+      "p05": 0.072937,
+      "p95": 0.083357
+    },
+    "VertexCacheAndHalfFloatBenchmarkTest::optimize_face_forsyth_and_fetch_2048_tris": {
+      "suite": "VertexCacheAndHalfFloatBenchmarkTest",
+      "metric": "optimize_face_forsyth_and_fetch_2048_tris",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 2.740271,
+      "p05": 2.207021,
+      "p95": 2.809474
     },
     "WaterLodGridBenchmarkTest::build_concentric_water_lod_grid": {
       "suite": "WaterLodGridBenchmarkTest",

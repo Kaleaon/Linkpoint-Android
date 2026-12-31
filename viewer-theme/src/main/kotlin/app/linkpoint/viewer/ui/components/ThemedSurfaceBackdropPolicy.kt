@@ -54,6 +54,7 @@ fun resolveThemedSurfaceBackdropPolicy(
     shadowElevation: Dp = 0.dp,
     minBackdropAlpha: Float = 0f,
     inFrostedHost: Boolean = false,
+    inAeroGlossHost: Boolean = false,
     isSharpBevel: Boolean = false,
     allowRuleBorderRouting: Boolean = true,
     highContrast: Boolean = false,
@@ -70,22 +71,40 @@ fun resolveThemedSurfaceBackdropPolicy(
     val nestedInFrostedHost = inFrostedHost &&
         glassEnabled &&
         surfaceTreatment == SurfaceTreatment.FROSTED
+    val nestedInAeroGlossHost = inAeroGlossHost &&
+        surfaceTreatment == SurfaceTreatment.GLOSS
     val useShaderBackdrop = !nestedInFrostedHost &&
+        !nestedInAeroGlossHost &&
         eligibleForBackdrop &&
         glassEnabled &&
         surfaceTreatment.usesShaderBackdrop()
-    val contrastRef = if (resolvedContainerColor == Color.Transparent) {
-        colorScheme.surface
+    val brutalistOpaqueContainer = if (
+        chromeProfile == ChromeProfile.BRUTALIST &&
+        resolvedContainerColor != Color.Transparent &&
+        resolvedContainerColor != Color.Unspecified &&
+        resolvedContainerColor.alpha > 0f &&
+        resolvedContainerColor.alpha < 1f
+    ) {
+        ColorContrast.compositeOver(resolvedContainerColor, colorScheme.surface.copy(alpha = 1f)).copy(alpha = 1f)
     } else {
-        resolvedContainerColor.copy(alpha = 1f)
+        null
+    }
+    val contrastRef = when {
+        resolvedContainerColor == Color.Transparent -> colorScheme.surface
+        brutalistOpaqueContainer != null -> brutalistOpaqueContainer
+        else -> resolvedContainerColor.copy(alpha = 1f)
     }
     val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
+    val opaqueContainer = resolvedContainerColor.copy(alpha = 1f)
     val isNeutralSurfaceContainer = resolvedContainerColor != Color.Transparent &&
-        isNeutralSurfaceRoleColor(resolvedContainerColor.copy(alpha = 1f), colorScheme)
+        isNeutralSurfaceRoleColor(opaqueContainer, colorScheme)
+    val isSemanticSurfaceContainer = resolvedContainerColor != Color.Transparent &&
+        isSemanticContainerRoleColor(opaqueContainer, colorScheme)
     val surfaceColor = when {
         useShaderBackdrop -> Color.Transparent
 
-        nestedInFrostedHost && isNeutralSurfaceContainer ->
+        (nestedInFrostedHost && isNeutralSurfaceContainer) ||
+            (nestedInAeroGlossHost && isNeutralSurfaceContainer && !isSemanticSurfaceContainer) ->
             resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLightBackdrop)
 
         (
@@ -96,6 +115,8 @@ fun resolveThemedSurfaceBackdropPolicy(
             !glassEnabled &&
             eligibleForBackdrop ->
             resolvedContainerColor.copy(alpha = 1f)
+
+        brutalistOpaqueContainer != null -> brutalistOpaqueContainer
 
         else -> resolvedContainerColor
     }
@@ -146,9 +167,9 @@ fun resolveThemedSurfaceBackdropPolicy(
 
         routeCallerBorderToGlossRim -> null
 
-        nestedInFrostedHost && callerBorder != null -> callerBorder
+        (nestedInFrostedHost || nestedInAeroGlossHost) && callerBorder != null -> callerBorder
 
-        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(
+        (nestedInFrostedHost || nestedInAeroGlossHost) && useDefaultBorder -> LookResolver.borderStroke(
             color = if (chromeProfile == ChromeProfile.BRUTALIST || highContrast) {
                 defaultFrostedRimBorderColor
             } else {
@@ -157,7 +178,7 @@ fun resolveThemedSurfaceBackdropPolicy(
             width = 1.dp,
         )
 
-        nestedInFrostedHost -> null
+        nestedInFrostedHost || nestedInAeroGlossHost -> null
 
         useShaderBackdrop -> callerBorder
 
@@ -178,7 +199,10 @@ fun resolveThemedSurfaceBackdropPolicy(
     } else {
         null
     }
-    val suppressElevation = useShaderBackdrop || nestedInFrostedHost || resolvedContainerColor == Color.Transparent
+    val suppressElevation = useShaderBackdrop ||
+        nestedInFrostedHost ||
+        nestedInAeroGlossHost ||
+        resolvedContainerColor == Color.Transparent
     return ThemedSurfaceBackdropPolicy(
         useShaderBackdrop = useShaderBackdrop,
         surfaceColor = surfaceColor,

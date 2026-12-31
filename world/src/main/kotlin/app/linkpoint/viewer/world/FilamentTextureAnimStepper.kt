@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -112,6 +113,10 @@ internal object FilamentTextureAnimStepper {
         griefGuard: GriefGuardCoordinator? = null,
         selfAvatarId: java.util.UUID? = null,
         selfLocalId: Long = 0L,
+        camPos: FloatArray? = null,
+        frameIndex: Long = 0L,
+        stepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+        maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
     ): Int {
         require(uvScratch.size >= TextureAnimParams.UV_SCRATCH_SIZE) {
             "uvScratch must have length >= ${TextureAnimParams.UV_SCRATCH_SIZE}, got ${uvScratch.size}"
@@ -143,6 +148,10 @@ internal object FilamentTextureAnimStepper {
                     griefGuard = griefGuard,
                     selfAvatarId = selfAvatarId,
                     selfLocalId = selfLocalId,
+                    camPos = camPos,
+                    frameIndex = frameIndex,
+                    stepDivisor = stepDivisor,
+                    maxDistanceMeters = maxDistanceMeters,
                 )
             }
         } else {
@@ -170,6 +179,10 @@ internal object FilamentTextureAnimStepper {
                     griefGuard = griefGuard,
                     selfAvatarId = selfAvatarId,
                     selfLocalId = selfLocalId,
+                    camPos = camPos,
+                    frameIndex = frameIndex,
+                    stepDivisor = stepDivisor,
+                    maxDistanceMeters = maxDistanceMeters,
                 )
             }
         }
@@ -197,6 +210,10 @@ internal object FilamentTextureAnimStepper {
         griefGuard: GriefGuardCoordinator? = null,
         selfAvatarId: java.util.UUID? = null,
         selfLocalId: Long = 0L,
+        camPos: FloatArray? = null,
+        frameIndex: Long = 0L,
+        stepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+        maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
     ): Int {
         val d = getByBoxedKey(drawn, boxedLocalId) ?: return 0
         val o = scene.getByBoxedKey(boxedLocalId) ?: return 0
@@ -205,6 +222,22 @@ internal object FilamentTextureAnimStepper {
         if (griefGuard != null) {
             val fullId = o.fullId
             if (fullId != null && fullId != selfAvatarId && griefGuard.isQuarantined(fullId)) {
+                return 0
+            }
+        }
+        if (stepDivisor > 1 && !SharedTextureAnimPolicy.shouldStepOnFrame(o.localId, frameIndex, stepDivisor)) {
+            return 0
+        }
+        if (camPos != null && camPos.size >= 3 && maxDistanceMeters.isFinite()) {
+            if (!SharedTextureAnimPolicy.isWithinDistance(
+                    center = worldCenterPosOf(d),
+                    halfExtents = worldHalfExtentsOf(d),
+                    camX = camPos[0],
+                    camY = camPos[1],
+                    camZ = camPos[2],
+                    maxDistanceMeters = maxDistanceMeters,
+                )
+            ) {
                 return 0
             }
         }

@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureSlot
@@ -100,16 +101,19 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
     o: SimObject,
     hud: Boolean,
     distMeters: Float,
+    sceneStore: SceneStore = host.session.scene,
 ) {
     with(host) {
-        val ownerAvatar = if (!hud && d.ownerAvatarLocalId != null) session.scene.get(d.ownerAvatarLocalId) else null
-        val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
-        val ownerBomOverride: ((Int) -> UUID?)? = if (ownerAvatar != null && ownerAvatar.fullId == session.selfId) {
+        val isRootScene = sceneStore === session.scene
+        val ownerAvatar = if (!hud && d.ownerAvatarLocalId != null) sceneStore.get(d.ownerAvatarLocalId) else null
+        val ownerAppearance = ownerAvatar?.let { sceneStore.avatarAppearance(it.fullId) }
+        val ownerBomOverride: ((Int) -> UUID?)? = if (isRootScene && ownerAvatar != null && ownerAvatar.fullId == session.selfId) {
             session.localTextures::resolveBomOverride
         } else {
             null
         }
-        val isRiggedDisplayGated = !hud &&
+        val isRiggedDisplayGated = isRootScene &&
+            !hud &&
             d.isRiggedAttachment &&
             ownerAvatar != null &&
             renderDebugFilter.isolatedLocalId != o.localId &&
@@ -154,8 +158,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
         }
         for ((i, app) in d.apps.withIndex()) {
             val f = d.faces[i]
-            val pbr = resolvePbr(o, f)
-            val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
+            val pbr = resolvePbr(o, f, sceneStore)
+            val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app, sceneStore)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val rawMediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val mediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, hud)

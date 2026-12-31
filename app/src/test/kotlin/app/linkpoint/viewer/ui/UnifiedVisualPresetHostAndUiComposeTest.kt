@@ -1,8 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -11,6 +16,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
@@ -19,9 +26,12 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.PhototoolsSkyState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.UnifiedPresetClampReason
 import app.linkpoint.viewer.UnifiedPresetDomain
 import app.linkpoint.viewer.UnifiedPresetSkipReason
+import app.linkpoint.viewer.UnifiedQualitySnapshot
 import app.linkpoint.viewer.UnifiedVisualPreset
 import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.Prefs
@@ -29,11 +39,17 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.exportSettingsBackup
 import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.lodFactor
+import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -200,7 +216,7 @@ class UnifiedVisualPresetHostAndUiComposeTest {
         assertEquals(SsaoQuality.HIGH, host.ssaoQuality.value)
         assertEquals(35f, rig.fovDegrees, 0.01f)
 
-        // 2. RLVa environment lock skips SKY only, while applying LOOK and QUALITY, and null cameraRig skips CAMERA without error.
+        // 2. RLVa environment lock skips SKY and LOOK, while applying QUALITY, and null cameraRig skips CAMERA without error.
         host.setRlvaEnabled(true)
         val _ = host.session.rlva.processCommand(
             objectId = java.util.UUID.randomUUID(),
@@ -213,11 +229,12 @@ class UnifiedVisualPresetHostAndUiComposeTest {
             cameraRig = null,
         )
         assertEquals(UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED, rlvaResult.skippedDomains[UnifiedPresetDomain.SKY])
+        assertEquals(UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED, rlvaResult.skippedDomains[UnifiedPresetDomain.LOOK])
         assertEquals(UnifiedPresetSkipReason.CAMERA_RIG_UNAVAILABLE, rlvaResult.skippedDomains[UnifiedPresetDomain.CAMERA])
-        assertTrue(UnifiedPresetDomain.LOOK in rlvaResult.appliedDomains)
+        assertFalse(UnifiedPresetDomain.LOOK in rlvaResult.appliedDomains)
         assertTrue(UnifiedPresetDomain.QUALITY in rlvaResult.appliedDomains)
         assertEquals("Region", host.phototoolsSkyState.value.activePreset)
-        assertEquals(PhotoLookFilter.GOLDEN_FILM, host.cinematicLook.value.lookFilter)
+        assertEquals(PhotoLookFilter.NEUTRAL, host.cinematicLook.value.lookFilter)
 
         // 3. Battery saver skips LOOK only.
         host.setRlvaEnabled(false)
@@ -295,5 +312,298 @@ class UnifiedVisualPresetHostAndUiComposeTest {
         val _ = composeRule.onNodeWithTag("phototools_rebake_status")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun qualityClampingAndLookGatingRespectTierBatteryAndThermalStates() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevTier = host.deviceTierState.value
+        val prevBackend = host.renderBackendStatus.value
+        val prevBattery = host.batterySaverEnabled.value
+        val highPreset = UnifiedVisualPreset(
+            id = "ultra-scene",
+            name = "Ultra Studio",
+            look = CinematicLookSettings(
+                lookFilter = PhotoLookFilter.GOLDEN_FILM,
+                toneMapper = ToneMapperCurve.AGX_GOLDEN,
+            ),
+            quality = UnifiedQualitySnapshot(
+                shadowDetail = 2,
+                shadowResolutionScale = 1.5f,
+                lodFactor = 2.0f,
+                antiAliasingMode = AntiAliasingMode.MSAA_4X,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                glowOn = true,
+                dynamicSkyIbl = true,
+            ),
+        )
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        fun resetBaseline() {
+            host.auroraWeather.resetCinematicLook()
+            host.setShadowDetail(0)
+            host.setShadowResolutionScale(0.5f)
+            host.setLodFactor(0.5f)
+            host.setAntiAliasingMode(AntiAliasingMode.NONE)
+            host.setSsaoQuality(SsaoQuality.OFF)
+            host.setSsrEnabled(false)
+            host.setGlowOn(false)
+            host.setDynamicSkyIbl(false)
+            host.clearUnifiedPresetNotice()
+        }
+
+        try {
+            host.renderBackendStatus.value = filamentStatus
+
+            // 1. Unconstrained STANDARD applies all eight quality fields and LOOK without clamping or skipping.
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+            host.setBatterySaverEnabled(false)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            resetBaseline()
+
+            val standardResult = host.applyUnifiedVisualPreset(
+                preset = highPreset,
+                domains = setOf(UnifiedPresetDomain.QUALITY, UnifiedPresetDomain.LOOK),
+            )
+            assertEquals(setOf(UnifiedPresetDomain.QUALITY, UnifiedPresetDomain.LOOK), standardResult.appliedDomains)
+            assertTrue(standardResult.skippedDomains.isEmpty())
+            assertTrue(standardResult.clampedDomains.isEmpty())
+            assertFalse(standardResult.hasNotices)
+            assertEquals(PhotoLookFilter.GOLDEN_FILM, host.cinematicLook.value.lookFilter)
+            assertEquals(2, host.shadowDetail.value)
+            assertEquals(2, host.prefs.shadowDetail)
+            assertEquals(1.5f, host.shadowResolutionScale.value, 0.001f)
+            assertEquals(1.5f, host.prefs.shadowResolutionScale, 0.001f)
+            assertEquals(2.0f, host.lodFactor.value, 0.001f)
+            assertEquals(2.0f, host.prefs.lodFactor, 0.001f)
+            assertEquals(AntiAliasingMode.MSAA_4X, host.antiAliasingMode.value)
+            assertEquals(AntiAliasingMode.MSAA_4X, host.prefs.antiAliasingMode)
+            assertEquals(SsaoQuality.HIGH, host.ssaoQuality.value)
+            assertEquals(SsaoQuality.HIGH, host.prefs.ssaoQuality)
+            assertTrue(host.ssrEnabled.value)
+            assertTrue(host.prefs.ssrEnabled)
+            assertTrue(host.glowOn.value)
+            assertTrue(host.prefs.glowOn)
+            assertTrue(host.dynamicSkyIbl.value)
+            assertTrue(host.prefs.dynamicSkyIbl)
+
+            // 2. DeviceTier.CONSTRAINED clamps QUALITY in flows & prefs and skips LOOK with POSTFX_CONSTRAINED_TIER.
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+            host.setBatterySaverEnabled(false)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            resetBaseline()
+
+            val constrainedResult = host.applyUnifiedVisualPreset(
+                preset = highPreset,
+                domains = setOf(UnifiedPresetDomain.QUALITY, UnifiedPresetDomain.LOOK),
+            )
+            assertEquals(setOf(UnifiedPresetDomain.QUALITY), constrainedResult.appliedDomains)
+            assertEquals(UnifiedPresetClampReason.CONSTRAINED_TIER, constrainedResult.clampedDomains[UnifiedPresetDomain.QUALITY])
+            assertEquals(UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER, constrainedResult.skippedDomains[UnifiedPresetDomain.LOOK])
+            assertEquals(PhotoLookFilter.NEUTRAL, host.cinematicLook.value.lookFilter)
+            assertEquals(1, host.shadowDetail.value)
+            assertEquals(1, host.prefs.shadowDetail)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, host.shadowResolutionScale.value, 0.001f)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, host.prefs.shadowResolutionScale, 0.001f)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, host.lodFactor.value, 0.001f)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, host.prefs.lodFactor, 0.001f)
+            assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
+            assertEquals(AntiAliasingMode.NONE, host.prefs.antiAliasingMode)
+            assertEquals(SsaoQuality.OFF, host.ssaoQuality.value)
+            assertEquals(SsaoQuality.OFF, host.prefs.ssaoQuality)
+            assertFalse(host.ssrEnabled.value)
+            assertFalse(host.prefs.ssrEnabled)
+            assertFalse(host.glowOn.value)
+            assertFalse(host.prefs.glowOn)
+            assertFalse(host.dynamicSkyIbl.value)
+            assertFalse(host.prefs.dynamicSkyIbl)
+
+            // 3. Battery Saver clamps QUALITY (shadowDetail=0) in flows & prefs and skips LOOK with POSTFX_BATTERY_SAVER.
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+            host.setBatterySaverEnabled(true)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            resetBaseline()
+
+            val batteryResult = host.applyUnifiedVisualPreset(
+                preset = highPreset,
+                domains = setOf(UnifiedPresetDomain.QUALITY, UnifiedPresetDomain.LOOK),
+            )
+            assertEquals(setOf(UnifiedPresetDomain.QUALITY), batteryResult.appliedDomains)
+            assertEquals(UnifiedPresetClampReason.BATTERY_SAVER, batteryResult.clampedDomains[UnifiedPresetDomain.QUALITY])
+            assertEquals(UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER, batteryResult.skippedDomains[UnifiedPresetDomain.LOOK])
+            assertEquals(PhotoLookFilter.NEUTRAL, host.cinematicLook.value.lookFilter)
+            assertEquals(0, host.shadowDetail.value)
+            assertEquals(0, host.prefs.shadowDetail)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, host.prefs.shadowResolutionScale, 0.001f)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, host.prefs.lodFactor, 0.001f)
+            assertEquals(AntiAliasingMode.NONE, host.prefs.antiAliasingMode)
+            assertEquals(SsaoQuality.OFF, host.prefs.ssaoQuality)
+            assertFalse(host.prefs.ssrEnabled)
+            assertFalse(host.prefs.glowOn)
+            assertFalse(host.prefs.dynamicSkyIbl)
+
+            // 4. Thermal PRE_THROTTLE clamps QUALITY and skips LOOK with POSTFX_THERMAL_PRE_THROTTLE.
+            host.setBatterySaverEnabled(false)
+            host.displayPowerMonitor.setThermalOverrideForTesting(
+                DevicePowerDisplayMonitor.ThermalSensorOverride(
+                    thermalThrottling = false,
+                    thermalHeadroom = 0.80f,
+                ),
+            )
+            resetBaseline()
+
+            val preThrottleResult = host.applyUnifiedVisualPreset(
+                preset = highPreset,
+                domains = setOf(UnifiedPresetDomain.QUALITY, UnifiedPresetDomain.LOOK),
+            )
+            assertEquals(setOf(UnifiedPresetDomain.QUALITY), preThrottleResult.appliedDomains)
+            assertEquals(UnifiedPresetClampReason.THERMAL_PRE_THROTTLE, preThrottleResult.clampedDomains[UnifiedPresetDomain.QUALITY])
+            assertEquals(UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE, preThrottleResult.skippedDomains[UnifiedPresetDomain.LOOK])
+            assertEquals(PhotoLookFilter.NEUTRAL, host.cinematicLook.value.lookFilter)
+            assertEquals(0, host.shadowDetail.value)
+            assertEquals(0, host.prefs.shadowDetail)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, host.prefs.shadowResolutionScale, 0.001f)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, host.prefs.lodFactor, 0.001f)
+            assertEquals(AntiAliasingMode.NONE, host.prefs.antiAliasingMode)
+            assertEquals(SsaoQuality.OFF, host.prefs.ssaoQuality)
+            assertFalse(host.prefs.ssrEnabled)
+            assertFalse(host.prefs.glowOn)
+            assertFalse(host.prefs.dynamicSkyIbl)
+
+            // 5. Thermal THROTTLED clamps QUALITY and skips LOOK with POSTFX_THERMAL_THROTTLING.
+            host.displayPowerMonitor.setThermalOverrideForTesting(
+                DevicePowerDisplayMonitor.ThermalSensorOverride(
+                    thermalThrottling = true,
+                    thermalHeadroom = 0.95f,
+                ),
+            )
+            resetBaseline()
+
+            val throttledResult = host.applyUnifiedVisualPreset(
+                preset = highPreset,
+                domains = setOf(UnifiedPresetDomain.QUALITY, UnifiedPresetDomain.LOOK),
+            )
+            assertEquals(setOf(UnifiedPresetDomain.QUALITY), throttledResult.appliedDomains)
+            assertEquals(UnifiedPresetClampReason.THERMAL_THROTTLING, throttledResult.clampedDomains[UnifiedPresetDomain.QUALITY])
+            assertEquals(UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING, throttledResult.skippedDomains[UnifiedPresetDomain.LOOK])
+            assertEquals(PhotoLookFilter.NEUTRAL, host.cinematicLook.value.lookFilter)
+            assertEquals(0, host.shadowDetail.value)
+            assertEquals(0, host.prefs.shadowDetail)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, host.prefs.shadowResolutionScale, 0.001f)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, host.prefs.lodFactor, 0.001f)
+            assertEquals(AntiAliasingMode.NONE, host.prefs.antiAliasingMode)
+            assertEquals(SsaoQuality.OFF, host.prefs.ssaoQuality)
+            assertFalse(host.prefs.ssrEnabled)
+            assertFalse(host.prefs.glowOn)
+            assertFalse(host.prefs.dynamicSkyIbl)
+        } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.setBatterySaverEnabled(prevBattery)
+            host.applyRuntimeDeviceTierReclassification(prevTier)
+            host.renderBackendStatus.value = prevBackend
+            host.clearUnifiedPresetNotice()
+        }
+    }
+
+    @Test
+    fun presetStripDisplaysDismissiblePoliteNoticeForConstrainedAndPreThrottleClamps() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevTier = host.deviceTierState.value
+        val prevBackend = host.renderBackendStatus.value
+        val prevBattery = host.batterySaverEnabled.value
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        try {
+            host.renderBackendStatus.value = filamentStatus
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+            host.setBatterySaverEnabled(false)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.clearUnifiedPresetNotice()
+
+            host.auroraWeather.updateCinematicLook(
+                CinematicLookSettings(lookFilter = PhotoLookFilter.GOLDEN_FILM),
+            )
+            host.setShadowDetail(2)
+            host.setShadowResolutionScale(1.5f)
+            host.setLodFactor(2.0f)
+            host.setAntiAliasingMode(AntiAliasingMode.MSAA_4X)
+            host.setSsaoQuality(SsaoQuality.HIGH)
+            host.setSsrEnabled(true)
+            host.setGlowOn(true)
+            host.setDynamicSkyIbl(true)
+
+            val saved = requireNotNull(
+                host.saveUnifiedVisualPreset(
+                    name = "Cinema Ultra",
+                    includeDomains = setOf(UnifiedPresetDomain.QUALITY, UnifiedPresetDomain.LOOK),
+                    cameraRig = null,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = null,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Unconstrained STANDARD: applying produces no cap/skip notice.
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_chip_${saved.id}").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("phototools_scene_preset_notice").assertDoesNotExist()
+
+            // Constrained tier: displays dismissible polite inline notice with both clamp and skip reasons.
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_chip_${saved.id}").performClick()
+            composeRule.waitForIdle()
+            val constrainedLabel = app.getString(R.string.phototools_scene_preset_skip_constrained_tier)
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_notice")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+                .assertTextContains(constrainedLabel, substring = true)
+
+            // Dismissing clears the inline notice.
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_notice_dismiss").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("phototools_scene_preset_notice").assertDoesNotExist()
+
+            // Thermal PRE_THROTTLE: displays inline notice with thermal pre-throttle reason.
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+            host.displayPowerMonitor.setThermalOverrideForTesting(
+                DevicePowerDisplayMonitor.ThermalSensorOverride(
+                    thermalThrottling = false,
+                    thermalHeadroom = 0.80f,
+                ),
+            )
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_chip_${saved.id}").performClick()
+            composeRule.waitForIdle()
+            val preThrottleLabel = app.getString(R.string.phototools_scene_preset_skip_thermal_pre_throttle)
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_notice")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+                .assertTextContains(preThrottleLabel, substring = true)
+        } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.setBatterySaverEnabled(prevBattery)
+            host.applyRuntimeDeviceTierReclassification(prevTier)
+            host.renderBackendStatus.value = prevBackend
+            host.clearUnifiedPresetNotice()
+        }
     }
 }

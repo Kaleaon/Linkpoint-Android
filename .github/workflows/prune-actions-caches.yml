@@ -1,10 +1,15 @@
 name: Prune Actions Caches
 
-# Scheduled (hourly) and manual GitHub Actions cache pruning using
-# tools/ci/prune_actions_caches.py so active repository cache usage stays well
-# below the 10 GiB quota independently of ci.yml cancellations.
+# Post-CI (workflow_run on main), scheduled (hourly), and manual GitHub Actions
+# cache pruning using tools/ci/prune_actions_caches.py so active repository
+# cache usage stays well below the 10 GiB quota independently of ci.yml
+# cancellations.
 
 on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '15 * * * *'
   workflow_dispatch:
@@ -24,7 +29,7 @@ concurrency:
 jobs:
   prune-superseded-caches:
     name: Prune Superseded GitHub Actions Caches
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

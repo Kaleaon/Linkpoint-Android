@@ -1973,7 +1973,6 @@
     <string name="world_script_debug_command_input_cd">LSL 채널 명령 입력</string>
     <string name="world_script_debug_command_placeholder">채널 %1$d 명령…</string>
     <string name="world_script_debug_copied_feedback">클립보드에 복사됨</string>
-    <string name="world_script_debug_copy_line_cd">오류 줄 복사</string>
     <string name="world_script_debug_empty_body">LSL 런타임 오류 및 DEBUG_CHANNEL 경고가 로컬 채팅 대신 여기에 표시됩니다.</string>
     <string name="world_script_debug_empty_filtered_body">선택한 필터와 일치하는 메시지가 없습니다.</string>
     <string name="world_script_debug_empty_title">스크립트 오류 없음</string>

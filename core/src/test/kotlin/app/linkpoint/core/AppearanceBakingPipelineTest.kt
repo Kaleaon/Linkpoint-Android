@@ -13,6 +13,7 @@ import app.linkpoint.core.inventory.AisTransport
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -7785,6 +7786,169 @@ class AppearanceBakingPipelineTest {
                 )
             } finally {
                 val _ = releaseFetch.complete(Unit)
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun forcedFullRebakeSkipsCacheResponseWaitAndDeduplicatesSharedLayerTextureDecode() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val skinItemId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+        val sharedSkinTexId = UUID.randomUUID()
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+
+        val skinBytes = llWearableBytes(
+            name = "Shared BoM Skin",
+            type = WearableType.SKIN,
+            textures = mapOf(
+                AvatarTextureSlots.HEAD_BODYPAINT to sharedSkinTexId,
+                AvatarTextureSlots.UPPER_BODYPAINT to sharedSkinTexId,
+                AvatarTextureSlots.LOWER_BODYPAINT to sharedSkinTexId,
+            ),
+        )
+        val tinyJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 3) 255.toByte() else 180.toByte() },
+        ).bytes
+
+        val sharedTextureFetches = AtomicInteger(0)
+        val uploadedIds = CopyOnWriteArrayList<UUID>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$skinAssetId") -> HttpResponse(200, skinBytes)
+
+                url.contains("texture_id=$sharedSkinTexId") -> {
+                    val _ = sharedTextureFetches.incrementAndGet()
+                    HttpResponse(200, tinyJ2k)
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == uploadBakedCap -> {
+                    val uploadId = UUID.randomUUID()
+                    val uploaderUrl = "https://sim.legacy.test/upload/$uploadId"
+                    HttpResponse(200, Llsd.toXml(mapOf("uploader" to uploaderUrl)).toByteArray(Charsets.UTF_8))
+                }
+
+                url.startsWith("https://sim.legacy.test/upload/") -> {
+                    val minted = UUID.randomUUID()
+                    uploadedIds += minted
+                    HttpResponse(200, Llsd.toXml(mapOf("new_asset" to minted.toString())).toByteArray(Charsets.UTF_8))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        // Deliberately do NOT reply to AgentCachedTexture to verify forced full rebake never blocks for LEGACY_CACHE_WAIT_MS.
+        BakingFakeSim(onCachedTexture = { _, _, _ -> }).use { sim ->
+            val scope = liveIoTestScope()
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                        "UploadBakedTexture" to uploadBakedCap,
+                    ),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(sim.sessionId)
+                            .u32(2L)
+                            .u8(1)
+                            .uuid(skinItemId)
+                            .uuid(skinAssetId)
+                            .u8(WearableType.SKIN.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "initial wearables bake finished") {
+                    !it.isActive && sim.appearancePackets.isNotEmpty()
+                }
+                session.clearAppearanceSyncStatus()
+                sharedTextureFetches.set(0)
+                uploadedIds.clear()
+                val cachedQueriesBefore = sim.cachedTextureQueries.size
+                val appearancePacketsBefore = sim.appearancePackets.size
+
+                val startNs = System.nanoTime()
+                session.rebakeAvatarTextures()
+                val result = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "forced full rebake succeeded") {
+                    it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
+                }
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+                assertTrue("Expected AppearanceSyncState.Succeeded, got $result", result is AppearanceSyncState.Succeeded)
+                assertEquals(
+                    "Forced full rebake must still send AgentCachedTexture",
+                    cachedQueriesBefore + 1,
+                    sim.cachedTextureQueries.size,
+                )
+                assertEquals(
+                    "Forced full rebake must emit AgentSetAppearance",
+                    appearancePacketsBefore + 1,
+                    sim.appearancePackets.size,
+                )
+                // Coarse deadline bound (LEGACY_CACHE_WAIT_MS = 1_200 ms), not a tight benchmark:
+                // the rebake must finish before the legacy cache-wait budget would have elapsed.
+                val legacyCacheWaitBudgetMs = LEGACY_CACHE_WAIT_MS
+                assertTrue(
+                    "Forced full rebake must not block for LEGACY_CACHE_WAIT_MS ($LEGACY_CACHE_WAIT_MS ms), took ${elapsedMs}ms",
+                    elapsedMs < legacyCacheWaitBudgetMs,
+                )
+                assertEquals(
+                    "Shared skin texture across HEAD/UPPER/LOWER must be fetched once",
+                    1,
+                    sharedTextureFetches.get(),
+                )
+                assertEquals(
+                    "Retained bake texture entries must be released before completion",
+                    0,
+                    session.legacyBakeRetainedTextureCountForTest,
+                )
+                assertEquals("Expected 3 baked uploads for HEAD, UPPER, LOWER", 3, uploadedIds.size)
+
+                val sceneState = requireNotNull(session.scene.avatarAppearance(sim.agent))
+                for (sentinel in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)) {
+                    val resolved = AvatarAppearanceResolver.resolveTexture(sentinel, sceneState, null)
+                    assertTrue("Expected BoM sentinel $sentinel to resolve with isBom=true", resolved.isBom)
+                    assertTrue(
+                        "Expected BoM sentinel $sentinel to resolve to one of the uploaded baked textures",
+                        resolved.textureId in uploadedIds,
+                    )
+                }
+            } finally {
                 session.logout()
                 scope.cancel()
             }

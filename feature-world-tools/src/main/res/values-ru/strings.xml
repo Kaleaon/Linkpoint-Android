@@ -2126,7 +2126,6 @@
     <string name="world_script_debug_command_input_cd">Ввод команды канала LSL</string>
     <string name="world_script_debug_command_placeholder">Команда в кан. %1$d…</string>
     <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
-    <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
     <string name="world_script_debug_empty_body">Ошибки выполнения LSL и предупреждения DEBUG_CHANNEL отображаются здесь вместо локального чата.</string>
     <string name="world_script_debug_empty_filtered_body">Нет сообщений для выбранного фильтра.</string>
     <string name="world_script_debug_empty_title">Ошибок скриптов нет</string>

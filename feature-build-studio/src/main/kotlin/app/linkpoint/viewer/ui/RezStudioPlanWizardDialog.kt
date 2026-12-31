@@ -245,6 +245,8 @@ fun RezStudioPlanWizardDialog(
     var importedFromExternalPicker by remember(resolvedInitialProject) { mutableStateOf(false) }
     var rawPickedProject by remember(resolvedInitialProject) { mutableStateOf<PrimforgeProject?>(null) }
     var isolatedPickedProjectId by remember(resolvedInitialProject) { mutableStateOf<String?>(null) }
+    var isolatedSessionProvenanceToken by remember(resolvedInitialProject) { mutableStateOf<String?>(null) }
+    var manifestRefreshRevision by remember(resolvedInitialProject) { mutableLongStateOf(0L) }
     var bindExternalToExistingManifest by remember(resolvedInitialProject) { mutableStateOf(false) }
     var confirmInPlaceUpdates by remember(resolvedInitialProject) { mutableStateOf(false) }
     val fileReadMutex = remember { Mutex() }
@@ -276,6 +278,7 @@ fun RezStudioPlanWizardDialog(
         region,
         manifestStore,
         accountScope,
+        manifestRefreshRevision,
     ) {
         if (importedFromExternalPicker) {
             rawPickedProject?.let { coordinator.findMatchingManifest(it) }
@@ -307,17 +310,25 @@ fun RezStudioPlanWizardDialog(
     val effectiveManifestProvenance = remember(
         effectiveProject,
         importedFromExternalPicker,
+        isolatedPickedProjectId,
+        isolatedSessionProvenanceToken,
         bindExternalToExistingManifest,
         matchingExternalManifest,
         region,
         manifestStore,
         accountScope,
+        manifestRefreshRevision,
     ) {
         if (importedFromExternalPicker) {
             if (bindExternalToExistingManifest && matchingExternalManifest != null) {
                 StudioBuildManifestProvenance.UserConfirmedBinding
             } else {
-                StudioBuildManifestProvenance.UntrustedExternal
+                val sessionToken = isolatedSessionProvenanceToken?.takeIf { it.isNotBlank() }
+                if (sessionToken != null && effectiveProject?.manifest?.projectId == isolatedPickedProjectId) {
+                    StudioBuildManifestProvenance.VerifiedToken(sessionToken)
+                } else {
+                    StudioBuildManifestProvenance.UntrustedExternal
+                }
             }
         } else {
             val localManifest = effectiveProject?.let { coordinator.findMatchingManifest(it) }
@@ -339,6 +350,7 @@ fun RezStudioPlanWizardDialog(
         region,
         manifestStore,
         accountScope,
+        manifestRefreshRevision,
     ) {
         effectiveProject?.let { project ->
             coordinator.loadManifest(project, provenance = effectiveManifestProvenance)
@@ -355,6 +367,7 @@ fun RezStudioPlanWizardDialog(
         manifestStore,
         accountScope,
         sceneRevision,
+        manifestRefreshRevision,
     ) {
         effectiveProject?.let { project ->
             if (verifiedManifest != null) {
@@ -404,6 +417,7 @@ fun RezStudioPlanWizardDialog(
         hasRenderMaterialsCapability,
         connectionState,
         unpromotedUploadableAssetCount,
+        manifestRefreshRevision,
     ) {
         StudioPlanQuoteRequestKey(
             project = effectiveProject,
@@ -414,6 +428,7 @@ fun RezStudioPlanWizardDialog(
             hasRenderMaterialsCapability = hasRenderMaterialsCapability,
             connectionState = connectionState,
             unpromotedAssetCount = unpromotedUploadableAssetCount,
+            manifestRefreshRevision = manifestRefreshRevision,
         )
     }
     val activeQuoteSummary = quoteSummary?.takeIf { quoteSummaryKey == quoteRequestKey }
@@ -435,6 +450,7 @@ fun RezStudioPlanWizardDialog(
         rezSession.rlvaAllowsRez,
         rezSession.rlvaAllowsEdit,
         targetParcelBudget,
+        manifestRefreshRevision,
     ) {
         effectiveProject?.let { project ->
             coordinator.evaluatePreflight(
@@ -526,6 +542,7 @@ fun RezStudioPlanWizardDialog(
         selectedProject = null
         rawPickedProject = null
         isolatedPickedProjectId = null
+        isolatedSessionProvenanceToken = null
         importedFromExternalPicker = false
         bindExternalToExistingManifest = false
         confirmInPlaceUpdates = false
@@ -694,6 +711,7 @@ fun RezStudioPlanWizardDialog(
                         val isolatedId = UUID.randomUUID().toString()
                         rawPickedProject = streamResult.project
                         isolatedPickedProjectId = isolatedId
+                        isolatedSessionProvenanceToken = null
                         importedFromExternalPicker = true
                         bindExternalToExistingManifest = false
                         confirmInPlaceUpdates = false
@@ -807,6 +825,16 @@ fun RezStudioPlanWizardDialog(
                         approveInPlaceUpdates = confirmInPlaceUpdates || conflictResolution == StudioBuildConflictResolution.OVERWRITE_REMOTE,
                         onProgress = { snapshot -> progress = snapshot },
                     )
+                    val persisted = result.persistedManifest
+                    if (persisted != null && persisted.provenanceToken.isNotBlank()) {
+                        if (importedFromExternalPicker && !(bindExternalToExistingManifest && matchingExternalManifest != null)) {
+                            if (persisted.projectId.isNotBlank()) {
+                                isolatedPickedProjectId = persisted.projectId
+                                isolatedSessionProvenanceToken = persisted.provenanceToken
+                            }
+                        }
+                    }
+                    manifestRefreshRevision++
                     outcome = result
                     if (result is StudioPlanRezOutcome.Completed) {
                         val summaryMsg = if (result.updatedCount > 0 || result.skippedCount > 0) {
@@ -853,7 +881,7 @@ fun RezStudioPlanWizardDialog(
                                 )
                             }
                         }
-                        val warningSuffix = if (result.hasMaterialOrMediaWarnings) {
+                        val warningSuffix = if (result.hasMaterialOrMediaWarnings || result.hasFlagFinalizationWarnings) {
                             buildString {
                                 if (result.failedMaterialPrimCount > 0) {
                                     append(' ')
@@ -872,6 +900,16 @@ fun RezStudioPlanWizardDialog(
                                             ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_failed_media", "Media updates failed on %1\$d prim.", "Media updates failed on %1\$d prims."),
                                             result.failedMediaPrimCount,
                                             result.failedMediaPrimCount,
+                                        ),
+                                    )
+                                }
+                                if (result.skippedFlagFinalizationCount > 0) {
+                                    append(' ')
+                                    append(
+                                        resources.getQuantityString(
+                                            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_skipped_flag_finalizations", "Physics/temporary flags were skipped on %1\$d prim.", "Physics/temporary flags were skipped on %1\$d prims."),
+                                            result.skippedFlagFinalizationCount,
+                                            result.skippedFlagFinalizationCount,
                                         ),
                                     )
                                 }
@@ -972,6 +1010,13 @@ fun RezStudioPlanWizardDialog(
         }
     }
 
+    val isResumableOutcome = outcome is StudioPlanRezOutcome.Interrupted ||
+        outcome is StudioPlanRezOutcome.Cancelled ||
+        outcome is StudioPlanRezOutcome.Failed
+    val hasResumableSession = effectiveProject != null &&
+        (verifiedManifest != null || outcome?.persistedManifest != null)
+    val showResumeAction = isResumableOutcome && hasResumableSession
+
     ThemedDialog(
         title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_title),
         subtitle = stringResource(BuildStudioR.string.world_build_rez_studio_plan_subtitle),
@@ -1013,8 +1058,8 @@ fun RezStudioPlanWizardDialog(
                 }
             }
         },
-        confirmButton = if (!isRunning && outcome == null) {
-            if (connectionState != ConnectionState.CONNECTED && onQueueOfflineBuild != null && effectiveProject != null) {
+        confirmButton = if (!isRunning && (outcome == null || showResumeAction)) {
+            if (!showResumeAction && connectionState != ConnectionState.CONNECTED && onQueueOfflineBuild != null && effectiveProject != null) {
                 {
                     ThemedButton(
                         onClick = queueOffline,
@@ -1042,7 +1087,8 @@ fun RezStudioPlanWizardDialog(
                     ThemedButton(
                         onClick = { startRez(StudioBuildConflictResolution.PAUSE_ON_CONFLICT) },
                         variant = ThemedButtonVariant.PRIMARY,
-                        enabled = effectiveProject != null &&
+                        enabled = connectionState == ConnectionState.CONNECTED &&
+                            effectiveProject != null &&
                             preflight?.canRez == true &&
                             inPlaceUpdatesApproved &&
                             uploadFeeReady &&
@@ -1053,7 +1099,13 @@ fun RezStudioPlanWizardDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rez_studio_plan_rez_button"),
                     ) {
-                        Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_rez_button))
+                        Text(
+                            if (showResumeAction) {
+                                viewerStringResource("world_build_rez_studio_plan_resume_button", "Resume Rez")
+                            } else {
+                                stringResource(BuildStudioR.string.world_build_rez_studio_plan_rez_button)
+                            },
+                        )
                     }
                 }
             }
@@ -1080,61 +1132,66 @@ fun RezStudioPlanWizardDialog(
 
             if (isRunning && progress != null) {
                 RezStudioPlanProgressSection(progress = progress!!)
-            } else if (outcome != null) {
-                RezStudioPlanOutcomeSection(
-                    outcome = outcome!!,
-                    onResolveConflict = { resolution -> startRez(resolution) },
-                )
-            } else if (effectiveProject != null && preflight != null) {
-                if (importedFromExternalPicker && matchingExternalManifest != null) {
-                    ThemedHorizontalDivider()
-                    RezStudioPlanExternalImportSection(
-                        existingBuildName = matchingExternalManifest.projectName.ifBlank { matchingExternalManifest.projectId },
-                        bindToExistingEnabled = bindExternalToExistingManifest,
-                        onBindToExistingChange = { enabled ->
-                            bindExternalToExistingManifest = enabled
-                            confirmInPlaceUpdates = false
-                        },
+            } else {
+                if (outcome != null) {
+                    RezStudioPlanOutcomeSection(
+                        outcome = outcome!!,
+                        hasResumableSession = showResumeAction,
+                        savedPrimCount = verifiedManifest?.prims?.size ?: 0,
+                        onResolveConflict = { resolution -> startRez(resolution) },
                     )
                 }
+                if ((outcome == null || showResumeAction) && effectiveProject != null && preflight != null) {
+                    if (outcome == null && importedFromExternalPicker && matchingExternalManifest != null) {
+                        ThemedHorizontalDivider()
+                        RezStudioPlanExternalImportSection(
+                            existingBuildName = matchingExternalManifest.projectName.ifBlank { matchingExternalManifest.projectId },
+                            bindToExistingEnabled = bindExternalToExistingManifest,
+                            onBindToExistingChange = { enabled ->
+                                bindExternalToExistingManifest = enabled
+                                confirmInPlaceUpdates = false
+                            },
+                        )
+                    }
 
-                ThemedHorizontalDivider()
-                RezStudioPlanPreflightSection(preflight = preflight)
-
-                val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
-                if (updateInPlaceCount > 0) {
                     ThemedHorizontalDivider()
-                    RezStudioPlanUpdateInPlaceSection(
-                        updateCount = updateInPlaceCount,
-                        confirmed = confirmInPlaceUpdates,
-                        onConfirmedChange = { confirmInPlaceUpdates = it },
-                    )
-                }
+                    RezStudioPlanPreflightSection(preflight = preflight)
 
-                val removedCount = reconcilePreview?.removedCount ?: 0
-                if (removedCount > 0) {
-                    ThemedHorizontalDivider()
-                    RezStudioPlanRemovedPrimsSection(
-                        removedCount = removedCount,
-                        deleteRemoteEnabled = deleteRemovedPrims,
-                        onDeleteRemoteEnabledChange = { deleteRemovedPrims = it },
-                    )
-                }
+                    val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
+                    if (updateInPlaceCount > 0) {
+                        ThemedHorizontalDivider()
+                        RezStudioPlanUpdateInPlaceSection(
+                            updateCount = updateInPlaceCount,
+                            confirmed = confirmInPlaceUpdates,
+                            onConfirmedChange = { confirmInPlaceUpdates = it },
+                        )
+                    }
 
-                if (unpromotedUploadableAssetCount > 0) {
-                    ThemedHorizontalDivider()
-                    RezStudioPlanTexturesSection(
-                        referencedCount = unpromotedUploadableAssetCount,
-                        uploadEnabled = uploadLocalTextures,
-                        onUploadEnabledChange = { uploadLocalTextures = it },
-                        isQuoting = isQuoting,
-                        quoteSummary = activeQuoteSummary,
-                        quoteError = quoteError,
-                        uploadFeeApproved = confirmUploadFee,
-                        onUploadFeeApprovedChange = { confirmUploadFee = it },
-                        canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting && !isLoadingFile && !isQueueing,
-                        onRequestQuote = { startQuoteRequest(quoteRequestKey) },
-                    )
+                    val removedCount = reconcilePreview?.removedCount ?: 0
+                    if (removedCount > 0) {
+                        ThemedHorizontalDivider()
+                        RezStudioPlanRemovedPrimsSection(
+                            removedCount = removedCount,
+                            deleteRemoteEnabled = deleteRemovedPrims,
+                            onDeleteRemoteEnabledChange = { deleteRemovedPrims = it },
+                        )
+                    }
+
+                    if (unpromotedUploadableAssetCount > 0) {
+                        ThemedHorizontalDivider()
+                        RezStudioPlanTexturesSection(
+                            referencedCount = unpromotedUploadableAssetCount,
+                            uploadEnabled = uploadLocalTextures,
+                            onUploadEnabledChange = { uploadLocalTextures = it },
+                            isQuoting = isQuoting,
+                            quoteSummary = activeQuoteSummary,
+                            quoteError = quoteError,
+                            uploadFeeApproved = confirmUploadFee,
+                            onUploadFeeApprovedChange = { confirmUploadFee = it },
+                            canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting && !isLoadingFile && !isQueueing,
+                            onRequestQuote = { startQuoteRequest(quoteRequestKey) },
+                        )
+                    }
                 }
             }
         }
@@ -1271,30 +1328,49 @@ private fun RezStudioPlanPreflightSection(
             )
             Text(
                 text = if (preflight.remainingPrims != null) {
-                    stringResource(BuildStudioR.string.world_build_rez_studio_plan_capacity_label, preflight.requiredPrims, preflight.remainingPrims!!)
+                    stringResource(
+                        BuildStudioR.string.world_build_rez_studio_plan_capacity_label,
+                        preflight.requiredPrims,
+                        preflight.remainingPrims!!,
+                    )
                 } else {
-                    stringResource(BuildStudioR.string.world_build_rez_studio_plan_capacity_unknown, preflight.requiredPrims)
+                    stringResource(
+                        BuildStudioR.string.world_build_rez_studio_plan_capacity_unknown,
+                        preflight.requiredPrims,
+                    )
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_capacity_status"),
             )
             Text(
-                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_advisory_li_label, preflight.advisoryLandImpact.landImpact),
+                text = stringResource(
+                    BuildStudioR.string.world_build_rez_studio_plan_advisory_li_label,
+                    preflight.advisoryLandImpact.landImpact,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = if (preflight.hasAdvisoryLandImpactWarning) contentCs.error else contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li"),
             )
             Text(
-                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_advisory_weights_label, LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.downloadWeight, decimals = 1), LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.physicsWeight, decimals = 1), LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1)),
+                text = stringResource(
+                    BuildStudioR.string.world_build_rez_studio_plan_advisory_weights_label,
+                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.downloadWeight, decimals = 1),
+                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.physicsWeight, decimals = 1),
+                    LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_weights"),
             )
             preflight.offlineBudgetEvaluation?.let { budget ->
                 Text(
-                    text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_budget_label, budget.targetBudget, budget.remainingBudget),
+                    text = stringResource(
+                        BuildStudioR.string.world_build_rez_studio_plan_budget_label,
+                        budget.targetBudget,
+                        budget.remainingBudget,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (budget.isOverBudget) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("rez_studio_plan_budget_status"),
@@ -1310,14 +1386,23 @@ private fun RezStudioPlanPreflightSection(
     }
     if (preflight.exceedsConnectedRemainingCapacity) {
         ThemedInlineStatusBanner(
-            message = stringResource(BuildStudioR.string.world_build_rez_studio_plan_connected_li_warning, preflight.advisoryLandImpact.landImpact, preflight.remainingPrims!!),
+            message = stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_connected_li_warning,
+                preflight.advisoryLandImpact.landImpact,
+                preflight.remainingPrims!!,
+            ),
             tone = StatusBadgeTone.WARNING,
             modifier = Modifier.testTag("rez_studio_plan_advisory_li_warning"),
         )
     } else if (preflight.offlineBudgetEvaluation?.isOverBudget == true) {
         val budget = preflight.offlineBudgetEvaluation!!
         ThemedInlineStatusBanner(
-            message = stringResource(BuildStudioR.string.world_build_rez_studio_plan_budget_over_warning, budget.estimatedLandImpact, budget.targetBudget, budget.overBudgetBy),
+            message = stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_budget_over_warning,
+                budget.estimatedLandImpact,
+                budget.targetBudget,
+                budget.overBudgetBy,
+            ),
             tone = StatusBadgeTone.WARNING,
             modifier = Modifier.testTag("rez_studio_plan_advisory_li_warning"),
         )
@@ -1362,10 +1447,18 @@ internal fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Strin
         stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_create_denied)
 
     is StudioPlanPreflightBlocker.InsufficientPrimCapacity ->
-        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_capacity, blocker.required, blocker.available)
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_capacity,
+            blocker.required,
+            blocker.available,
+        )
 
     is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
-        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit, blocker.primCount, blocker.maxPrims)
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit,
+            blocker.primCount,
+            blocker.maxPrims,
+        )
 
     is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
         viewerStringResource(
@@ -1394,7 +1487,10 @@ internal fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Strin
         )
 
     is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
-        stringResource(BuildStudioR.string.world_build_rez_studio_plan_blocker_upload_fee_approval, blocker.quotedUploadFeeLinden)
+        stringResource(
+            BuildStudioR.string.world_build_rez_studio_plan_blocker_upload_fee_approval,
+            blocker.quotedUploadFeeLinden,
+        )
 }
 
 @Composable
@@ -1423,7 +1519,10 @@ private fun RezStudioPlanExternalImportSection(
             )
             ThemedSwitchRow(
                 title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_bind_external_manifest_toggle),
-                summary = stringResource(BuildStudioR.string.world_build_rez_studio_plan_bind_external_manifest_toggle_summary, existingBuildName),
+                summary = stringResource(
+                    BuildStudioR.string.world_build_rez_studio_plan_bind_external_manifest_toggle_summary,
+                    existingBuildName,
+                ),
                 checked = bindToExistingEnabled,
                 onCheckedChange = onBindToExistingChange,
                 modifier = Modifier.testTag("rez_studio_plan_bind_external_manifest_toggle"),
@@ -1581,7 +1680,10 @@ private fun RezStudioPlanTexturesSection(
                         )
                     } else if (quoteSummary != null) {
                         Text(
-                            text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_quote_total, quoteSummary.totalUploadPrice),
+                            text = stringResource(
+                                BuildStudioR.string.world_build_rez_studio_plan_quote_total,
+                                quoteSummary.totalUploadPrice,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = contentCs.primary,
@@ -1597,8 +1699,14 @@ private fun RezStudioPlanTexturesSection(
                     quoteSummary.totalUploadPrice > 0
                 ) {
                     ThemedSwitchRow(
-                        title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_approve_upload_fee_toggle, quoteSummary.totalUploadPrice),
-                        summary = stringResource(BuildStudioR.string.world_build_rez_studio_plan_approve_upload_fee_toggle_summary, quoteSummary.totalUploadPrice),
+                        title = stringResource(
+                            BuildStudioR.string.world_build_rez_studio_plan_approve_upload_fee_toggle,
+                            quoteSummary.totalUploadPrice,
+                        ),
+                        summary = stringResource(
+                            BuildStudioR.string.world_build_rez_studio_plan_approve_upload_fee_toggle_summary,
+                            quoteSummary.totalUploadPrice,
+                        ),
                         checked = uploadFeeApproved,
                         onCheckedChange = onUploadFeeApprovedChange,
                         modifier = Modifier.testTag("rez_studio_plan_approve_upload_fee_toggle"),
@@ -1632,19 +1740,42 @@ fun RezStudioPlanProgressSection(
             stringResource(BuildStudioR.string.world_build_rez_studio_plan_section_preflight)
 
         StudioPlanRezPhase.UPLOADING_TEXTURES ->
-            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_uploading, (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)), progress.totalTexturesCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_phase_uploading,
+                (progress.uploadedTexturesCount + 1).coerceAtMost(progress.totalTexturesCount.coerceAtLeast(1)),
+                progress.totalTexturesCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         StudioPlanRezPhase.UPLOADING_MATERIALS ->
-            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_uploading_materials, (progress.uploadedMaterialsCount + 1).coerceAtMost(progress.totalMaterialsCount.coerceAtLeast(1)), progress.totalMaterialsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_phase_uploading_materials,
+                (progress.uploadedMaterialsCount + 1).coerceAtMost(progress.totalMaterialsCount.coerceAtLeast(1)),
+                progress.totalMaterialsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         StudioPlanRezPhase.REZZING_PRIMS ->
-            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_rezzing, (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)), progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_phase_rezzing,
+                (progress.rezzedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
+                progress.totalPrimsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         StudioPlanRezPhase.UPDATING_PRIMS ->
-            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_updating, (progress.updatedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)), progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_phase_updating,
+                (progress.updatedPrimsCount + 1).coerceAtMost(progress.totalPrimsCount.coerceAtLeast(1)),
+                progress.totalPrimsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         StudioPlanRezPhase.LINKING ->
-            stringResource(BuildStudioR.string.world_build_rez_studio_plan_phase_linking, progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_phase_linking,
+                progress.activeLabel,
+            )
     }
 
     ThemedCard(
@@ -1694,7 +1825,11 @@ fun RezStudioPlanProgressSection(
                 )
             }
             Text(
-                text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_progress_step, progress.currentStep.coerceAtLeast(1), progress.totalSteps.coerceAtLeast(1)),
+                text = stringResource(
+                    BuildStudioR.string.world_build_rez_studio_plan_progress_step,
+                    progress.currentStep.coerceAtLeast(1),
+                    progress.totalSteps.coerceAtLeast(1),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_progress_step_text"),

@@ -18,6 +18,25 @@ object KotlinPackageSourceLookup {
     )
 
     private val packageFilesCache = ConcurrentHashMap<PackageCacheKey, List<File>>()
+    private val androidModulesCache = ConcurrentHashMap<String, List<String>>()
+
+    /** Ordered default Android modules searched when resolving moved production sources. */
+    val DEFAULT_ANDROID_MODULES: List<String> = listOf(
+        "app",
+        "viewer-ui-components",
+        "viewer-host-ui",
+        "feature-settings",
+        "feature-build-studio",
+        "viewer-ui-state",
+        "viewer-theme",
+        "viewer-host",
+        "viewer-data",
+        "media-audio",
+        "world",
+        "viewer-contracts",
+    )
+
+    private val settingsIncludeRegex = Regex("""include\(\s*":([A-Za-z0-9_-]+)"\s*\)""")
 
     // Source text is held through soft references: contract tests read whole
     // packages (the ui package alone is many MB), and strong retention of
@@ -175,38 +194,135 @@ object KotlinPackageSourceLookup {
     }
 
     /**
-     * Read one app production source file by path relative to the repo root,
-     * `app/`, or `app/src/main/kotlin/` (legacy contract tests pass both forms).
+     * Return all Android modules declared in `settings.gradle.kts`, ordered with
+     * [DEFAULT_ANDROID_MODULES] first followed by any newly added modules.
      */
-    fun readAppSource(relativePath: String): String {
-        val repoRoot = findRepoRoot()
-        val candidates =
-            listOf(
-                File(relativePath),
-                File("app/$relativePath"),
-                File("app/src/main/kotlin/$relativePath"),
-                File("src/main/kotlin/$relativePath"),
-                File("../app/src/main/kotlin/$relativePath"),
-                File(repoRoot, relativePath),
-                File(repoRoot, "app/$relativePath"),
-                File(repoRoot, "app/src/main/kotlin/$relativePath"),
-                File(repoRoot, "viewer-ui-components/$relativePath"),
-                File(repoRoot, "feature-settings/$relativePath"),
-                File(repoRoot, "feature-inventory/$relativePath"),
-                File(repoRoot, "feature-social/$relativePath"),
-                File(repoRoot, "feature-world-tools/$relativePath"),
-                File(repoRoot, "feature-build-studio/$relativePath"),
-                File(repoRoot, "viewer-ui-components/src/main/kotlin/$relativePath"),
-            )
-        val file =
-            candidates.firstOrNull { it.isFile }
-                ?: error("readAppSource: cannot resolve $relativePath from ${File(".").absolutePath}")
-        return readFileCached(file)
+    fun androidModules(repoRoot: File = findRepoRoot()): List<String> {
+        val key = repoRoot.canonicalPath
+        return androidModulesCache.computeIfAbsent(key) {
+            val settingsFile = File(repoRoot, "settings.gradle.kts")
+            val discovered = if (settingsFile.isFile) {
+                val excluded = setOf("core", "mockgrid", "wear-contract", "macrobenchmark")
+                settingsIncludeRegex.findAll(settingsFile.readText(Charsets.UTF_8))
+                    .map { it.groupValues[1] }
+                    .filter { it !in excluded }
+                    .toList()
+            } else {
+                emptyList()
+            }
+            (DEFAULT_ANDROID_MODULES + discovered).distinct()
+        }
     }
+
+    /**
+     * List all `.kt` files in [packageName] across [modules], sorted deterministically
+     * by repo-relative path. Modules that do not contain [packageName] are skipped.
+     */
+    fun listPackageFilesAcrossModules(
+        packageName: String,
+        modules: List<String>? = null,
+        includeSubpackages: Boolean = false,
+        sourceSet: String = "main",
+        repoRoot: File = findRepoRoot(),
+    ): List<File> {
+        val searchModules = modules ?: androidModules(repoRoot)
+        val packageRel = packageName.trim().replace('.', File.separatorChar)
+        return searchModules
+            .asSequence()
+            .filter { moduleDir ->
+                File(repoRoot, "$moduleDir/src/$sourceSet/kotlin/$packageRel").isDirectory
+            }
+            .flatMap { moduleDir ->
+                listPackageFiles(moduleDir, packageName, includeSubpackages, sourceSet, repoRoot).asSequence()
+            }
+            .sortedBy { it.relativeTo(repoRoot).invariantSeparatorsPath }
+            .toList()
+    }
+
+    /**
+     * Read all `.kt` files across [modules] in [packageName] that declare [symbolName].
+     */
+    fun readSymbolSourceAcrossModules(
+        packageName: String,
+        symbolName: String,
+        modules: List<String>? = null,
+        includeSubpackages: Boolean = false,
+        sourceSet: String = "main",
+        repoRoot: File = findRepoRoot(),
+    ): String {
+        val searchModules = modules ?: androidModules(repoRoot)
+        val declRegex = declarationRegex(symbolName)
+        val files = listPackageFilesAcrossModules(packageName, searchModules, includeSubpackages, sourceSet, repoRoot)
+        val matches = files.filter { file ->
+            declRegex.containsMatchIn(readMaskedCached(file))
+        }
+        check(matches.isNotEmpty()) {
+            "Symbol '$symbolName' not declared in $packageName across modules $searchModules (includeSubpackages=$includeSubpackages)"
+        }
+        return joinSources(matches.map { readFileCached(it) })
+    }
+
+    /**
+     * Resolve one production source file across all Android modules declared in `settings.gradle.kts`.
+     * Accepts paths relative to the repo root, `<module>/`, or `<module>/src/main/kotlin/`.
+     */
+    @JvmOverloads
+    fun resolveAppSourceFile(
+        relativePath: String,
+        repoRoot: File = findRepoRoot(),
+    ): File {
+        val canonicalRoot = repoRoot.canonicalFile
+        val normalized = relativePath.trimStart('/')
+        val withoutAppPrefix = normalized.removePrefix("app/")
+        val modules = androidModules(canonicalRoot)
+        val candidates = buildList {
+            add(File(canonicalRoot, normalized))
+            for (module in modules) {
+                add(File(canonicalRoot, "$module/$normalized"))
+                add(File(canonicalRoot, "$module/src/main/kotlin/$normalized"))
+                if (withoutAppPrefix != normalized) {
+                    add(File(canonicalRoot, "$module/$withoutAppPrefix"))
+                    add(File(canonicalRoot, "$module/src/main/kotlin/$withoutAppPrefix"))
+                }
+            }
+            add(File(normalized))
+            add(File("src/main/kotlin/$normalized"))
+        }
+        return candidates.firstOrNull { it.isFile }?.canonicalFile
+            ?: error("resolveAppSourceFile: cannot resolve $relativePath across modules $modules from ${File(".").absolutePath}")
+    }
+
+    /**
+     * Resolve the primary `:app` `AndroidManifest.xml`, always checking
+     * `<repoRoot>/app/src/main/AndroidManifest.xml` before module-local fallback paths.
+     */
+    @JvmOverloads
+    fun resolveAppManifestFile(repoRoot: File = findRepoRoot()): File {
+        val canonicalRoot = repoRoot.canonicalFile
+        val candidates = listOf(
+            File(canonicalRoot, "app/src/main/AndroidManifest.xml"),
+            File("../app/src/main/AndroidManifest.xml"),
+            File("app/src/main/AndroidManifest.xml"),
+            File("src/main/AndroidManifest.xml"),
+        )
+        return candidates.firstOrNull { it.isFile }?.canonicalFile
+            ?: error("resolveAppManifestFile: cannot locate app/src/main/AndroidManifest.xml from ${canonicalRoot.absolutePath}")
+    }
+
+    /**
+     * Read one production source file by path relative to the repo root,
+     * `<module>/`, or `<module>/src/main/kotlin/` across all Android modules.
+     */
+    @JvmOverloads
+    fun readAppSource(
+        relativePath: String,
+        repoRoot: File = findRepoRoot(),
+    ): String = readFileCached(resolveAppSourceFile(relativePath, repoRoot))
 
     /** Clear in-memory caches (for unit tests). */
     fun clearCache() {
         packageFilesCache.clear()
+        androidModulesCache.clear()
         fileTextCache.clear()
         maskedTextCache.clear()
         packageSourceCache.clear()

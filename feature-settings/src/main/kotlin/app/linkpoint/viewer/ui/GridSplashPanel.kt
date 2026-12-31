@@ -539,7 +539,7 @@ fun GridInfoDetails(
             LinkpointLoadingState(
                 layout = LinkpointLoadingLayout.Inline,
                 label = stringResource(FeatureSettingsR.string.shell_grid_splash_querying_live_grid_status),
-                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded parent
+                contentPadding = PaddingValues(),
                 modifier = Modifier.testTag("grid_info_loading_state"),
             )
         }
@@ -738,7 +738,7 @@ fun InfoLinkRow(
             ) {
                 val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
-            .padding(vertical = 6.dp),
+            .padding(vertical = LocalLinkpointDensity.current.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -859,7 +859,7 @@ fun SlurlWebViewErrorFallback(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(if (linkCopied) ViewerResourceBridge.stringResByName("shell_action_link_copied", "Link Copied") else ViewerResourceBridge.stringResByName("shell_action_copy_link", "Copy Link")))
                         }
                     },
@@ -989,7 +989,10 @@ fun SlurlWebView(
                 layout = LinkpointLoadingLayout.Inline,
                 label = loadingLabel,
                 boundedAnimation = true,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("slurl_webview_loading_banner"),

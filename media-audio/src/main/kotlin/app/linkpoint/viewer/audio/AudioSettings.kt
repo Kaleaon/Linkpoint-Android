@@ -11,6 +11,7 @@ import app.linkpoint.viewer.data.environmentAcousticsEnabled
 import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.headTrackedSpatialAudio
 import app.linkpoint.viewer.data.healthReductionThreshold
+import app.linkpoint.viewer.data.loadUiSoundCustomUuids
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.masterVolume
 import app.linkpoint.viewer.data.mediaFilterEnabled
@@ -19,6 +20,7 @@ import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.migrateLegacyImUiSoundSettingsOnce
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.muteWhenMinimized
 import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
@@ -37,7 +39,6 @@ import app.linkpoint.viewer.data.spokenReadoutScriptDialogs
 import app.linkpoint.viewer.data.spokenReadoutVolume
 import app.linkpoint.viewer.data.uiInteractionSoundsOn
 import app.linkpoint.viewer.data.uiPackAudioThemeEnabled
-import app.linkpoint.viewer.data.uiSoundCustomUuids
 import app.linkpoint.viewer.data.uiSoundMoneyThreshold
 import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import app.linkpoint.viewer.data.uiSoundsCameraAndUiOn
@@ -66,6 +67,7 @@ enum class SpokenReadoutChannel {
 data class AudioSettings(
     val masterMuted: Boolean = false,
     val masterVolume: Float = 1.0f,
+    val muteWhenMinimized: Boolean = true,
     val soundOn: Boolean = true,
     val soundVolume: Float = 0.8f,
     val musicOn: Boolean = true,
@@ -108,6 +110,9 @@ data class AudioSettings(
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
+
+    /** True when local viewer audio should be muted because the app is backgrounded. */
+    fun isMutedForForegroundState(appInForeground: Boolean): Boolean = !appInForeground && muteWhenMinimized
 
     val effectiveRolloffFactor: Float
         get() = if (rolloffFactor.isFinite()) rolloffFactor.coerceIn(MIN_ROLLOFF_FACTOR, MAX_ROLLOFF_FACTOR) else DEFAULT_ROLLOFF_FACTOR
@@ -274,6 +279,17 @@ data class AudioSettings(
             UiSoundEffect.CONFERENCE_CHAT_MESSAGE.name,
         )
 
+        fun loadCustomUiSoundUuids(
+            p: Prefs,
+            gridScope: String = p.activeGridCacheKey,
+        ): Map<UiSoundEffect, UUID> = buildMap {
+            for ((name, rawUuid) in p.loadUiSoundCustomUuids(gridScope)) {
+                val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
+                val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
+                put(effect, uuid)
+            }
+        }
+
         fun load(p: Prefs): AudioSettings {
             val _ = p.migrateLegacyImUiSoundSettingsOnce(
                 legacyEffectName = UiSoundEffect.IM_RECEIVED.name,
@@ -295,6 +311,7 @@ data class AudioSettings(
             return AudioSettings(
                 masterMuted = p.masterMuted,
                 masterVolume = p.masterVolume,
+                muteWhenMinimized = p.muteWhenMinimized,
                 soundOn = p.soundOn,
                 soundVolume = p.soundVolume,
                 musicOn = p.musicOn,
@@ -311,13 +328,7 @@ data class AudioSettings(
                 healthReductionThreshold = p.healthReductionThreshold,
                 cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
                 mutedUiSoundEffects = mutedUiSoundEffects,
-                customUiSoundUuids = buildMap {
-                    for ((name, rawUuid) in p.uiSoundCustomUuids) {
-                        val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
-                        val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
-                        put(effect, uuid)
-                    }
-                },
+                customUiSoundUuids = loadCustomUiSoundUuids(p),
                 moneyChangeSoundThreshold = p.uiSoundMoneyThreshold,
                 uiInteractionSoundsOn = p.uiInteractionSoundsOn,
                 uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.scene.CameraMode
@@ -132,11 +133,36 @@ fun WorldWornHudSheet(
     }
     var hudPanelStatusMessage by remember { mutableStateOf<String?>(null) }
     var hudPanelStatusIsError by remember { mutableStateOf(false) }
+    val handleAttachStatus: (OutfitStatusMessage) -> Unit = { status ->
+        hudPanelStatusMessage = status.text
+        hudPanelStatusIsError = status.isError
+    }
+    val handleAttachResult: (InventoryItem, OutfitActionResult) -> Unit = { attachedItem, result ->
+        if (result.isSuccess) {
+            performHaptic(HapticEffect.CONFIRM)
+            onDetachedSessionHudsChanged(
+                latestDetachedSessionHuds.filterNot {
+                    it.attachItemId == attachedItem.id
+                },
+            )
+            hudPanelStatusMessage = null
+            hudPanelStatusIsError = false
+        } else {
+            performHaptic(HapticEffect.REJECT)
+        }
+    }
+    val attachConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = handleAttachStatus,
+        onAttachResult = handleAttachResult,
+    )
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED) {
             hudPanelStatusMessage = null
             hudPanelStatusIsError = false
             hudHydrator.clear()
+            attachConflictCoordinator.dismissPendingAttachConflict()
+            attachConflictCoordinator.dismissAttachPicker()
         }
     }
     LaunchedEffect(connectionState, detachedSessionHuds) {
@@ -178,25 +204,13 @@ fun WorldWornHudSheet(
                     hudPanelStatusMessage = ctx.getString(ViewerResourceBridge.stringResByName("world_hud_reattach_unavailable", "Re-attach unavailable (not in inventory)"))
                     hudPanelStatusIsError = true
                 } else {
-                    val result = host.session.attachInventoryItemResult(
+                    attachConflictCoordinator.attachItem(
                         item = item,
-                        attachmentPt = option.pointId,
                         add = true,
+                        attachmentPt = option.pointId,
+                        displayName = option.label,
+                        onConflictOpened = { performHaptic(HapticEffect.REJECT) },
                     )
-                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    val errorMessage = formatHudOutfitActionError(ctx, result)
-                    if (errorMessage == null) {
-                        onDetachedSessionHudsChanged(
-                            latestDetachedSessionHuds.filterNot {
-                                it.attachItemId == option.attachItemId && it.localId == option.localId
-                            },
-                        )
-                        hudPanelStatusMessage = null
-                        hudPanelStatusIsError = false
-                    } else {
-                        hudPanelStatusMessage = errorMessage
-                        hudPanelStatusIsError = true
-                    }
                 }
             }
         }
@@ -426,4 +440,12 @@ fun WorldWornHudSheet(
             includePanelChrome = false,
         )
     }
+    AttachmentConflictCoordinatorHost(
+        host = host,
+        coordinator = attachConflictCoordinator,
+        isConnected = connectionState == ConnectionState.CONNECTED,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        onStatus = handleAttachStatus,
+        onAttachResult = handleAttachResult,
+    )
 }

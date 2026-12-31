@@ -307,6 +307,7 @@
     <string name="inventory_smart_collection_deleted_notice">Coleção inteligente \"%1$s\" excluída.</string>
     <string name="inventory_smart_collection_limit_reached">Você pode salvar até %1$d coleções inteligentes por conta.</string>
     <string name="inventory_smart_collection_manage_action">Renomear ou excluir predefinição</string>
+    <string name="inventory_smart_collection_manage_cd">Gerenciar coleção inteligente %1$s</string>
     <string name="inventory_smart_collection_manage_title">Gerenciar coleção inteligente</string>
     <string name="inventory_smart_collection_name_label">Nome da predefinição</string>
     <string name="inventory_smart_collection_name_placeholder">ex.: Visuais de RP</string>
@@ -331,6 +332,11 @@
     <string name="inventory_tags_editor_title">Tags e rótulo: %1$s</string>
     <string name="inventory_tags_input_label">Nova tag</string>
     <string name="inventory_tags_input_placeholder">ex.: formal, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="one">Mais %1$d etiqueta</item>
+        <item quantity="many">Mais %1$d etiquetas</item>
+        <item quantity="other">Mais %1$d etiquetas</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">Remover tag %1$s</string>
     <string name="inventory_tags_section_color_label">Rótulo de cor</string>

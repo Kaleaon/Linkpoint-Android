@@ -717,6 +717,71 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun fontScale200AndFlipPhoneShellChromeSnapshotsDifferFromBaselineCounterparts() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val identicalPairs = mutableListOf<String>()
+
+        val responsivePrefix = "app.linkpoint.viewer.ui.ResponsiveLayoutsVisualSnapshotTest."
+        val fontScale200Pairs = listOf(
+            "${responsivePrefix}compactPhone360dpFontScale200NotecardBottomSheet.png" to
+                "${responsivePrefix}compactPhone360dpNotecardBottomSheet.png",
+            "${responsivePrefix}compactPhone360dpFontScale200AppearanceBottomSheet.png" to
+                "${responsivePrefix}compactPhone360dpAppearanceBottomSheet.png",
+            "${responsivePrefix}compactPhone360dpFontScale200InventoryCreateMenuBottomSheet.png" to
+                "${responsivePrefix}compactPhone360dpInventoryCreateMenuBottomSheet.png",
+        ) + ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS.map { sheetId ->
+            ModalSheetVisualSnapshotSpec.snapshotFileName(
+                bucket = ModalSheetVisualSnapshotSpec.BUCKET_PHONE_360DP_FONT_SCALE_200,
+                sheetId = sheetId,
+            ) to ModalSheetVisualSnapshotSpec.snapshotFileName(
+                bucket = ModalSheetVisualSnapshotSpec.BUCKET_PHONE_360DP,
+                sheetId = sheetId,
+            )
+        }
+
+        for ((scaledName, baseName) in fontScale200Pairs) {
+            val scaledFile = File(snapshotsDir, scaledName)
+            val baseFile = File(snapshotsDir, baseName)
+            assertTrue("Missing FontScale200 snapshot PNG: $scaledName", scaledFile.isFile)
+            assertTrue("Missing 1.0x baseline snapshot PNG: $baseName", baseFile.isFile)
+            val scaledHash = sha256Hex(scaledFile)
+            val baseHash = sha256Hex(baseFile)
+            if (scaledHash == baseHash) {
+                identicalPairs += "FontScale200 matches 1.0x (sha256=${scaledHash.take(12)}): $scaledName == $baseName"
+            }
+        }
+
+        val flipScreens = PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(
+            PhoneCatalogVisualSnapshotSpec.BUCKET_FLIP_PHONE_320DP_SHELL_CHROME,
+        )
+        for (screenId in flipScreens) {
+            val flipName = PhoneCatalogVisualSnapshotSpec.snapshotFileName(
+                bucket = PhoneCatalogVisualSnapshotSpec.BUCKET_FLIP_PHONE_320DP_SHELL_CHROME,
+                screenId = screenId,
+            )
+            val compactName = PhoneCatalogVisualSnapshotSpec.snapshotFileName(
+                bucket = PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_320DP,
+                screenId = screenId,
+            )
+            val flipFile = File(snapshotsDir, flipName)
+            val compactFile = File(snapshotsDir, compactName)
+            assertTrue("Missing flipPhone320dpShellChrome snapshot PNG: $flipName", flipFile.isFile)
+            if (!compactFile.isFile) continue
+            val flipHash = sha256Hex(flipFile)
+            val compactHash = sha256Hex(compactFile)
+            if (flipHash == compactHash) {
+                identicalPairs += "flipPhone320dpShellChrome matches compactPhone320dp (sha256=${flipHash.take(12)}): $flipName == $compactName"
+            }
+        }
+
+        assertTrue(
+            "Detected byte-identical snapshot pairs that must differ (${identicalPairs.size}):\n" +
+                identicalPairs.joinToString("\n"),
+            identicalPairs.isEmpty(),
+        )
+    }
+
+    @Test
     fun orphanValidatorDetectsUnexpectedSpecManagedPngs() {
         val dir = tempFolder.newFolder("orphan_check")
         val payload = PNG_SIGNATURE + byteArrayOf(1, 2, 3, 4)
@@ -1188,6 +1253,38 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_login_landscape_640x360dp.png",
                 "layout_pack_m3_expressive_landscape_640dp.png",
+            ),
+            setOf(
+                "catalog_login_font_scale_2.0x.png",
+                "layout_pack_m3_expressive_font_scale_2.0x.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.compactPhone360dpShellChromePack_orbital_chat.png",
+                "layout_pack_orbital_phone_360dp_chat.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_friends.png",
+                "catalog_friends_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_inventory.png",
+                "catalog_inventory_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_map.png",
+                "catalog_map_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_more.png",
+                "catalog_more_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_settings.png",
+                "catalog_settings_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_world.png",
+                "catalog_world_flip_phone_320dp.png",
             ),
         )
 

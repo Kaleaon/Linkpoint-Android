@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.viewer.world.LitMaterial
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -65,6 +66,29 @@ internal class GlesDrawShadowState {
     private var lastSheenColorG = 0f
     private var lastSheenColorB = 0f
     private var lastSheenRoughness = 0f
+
+    private var extMapFlagsValid = false
+    private var lastExtHasClearcoat = 0f
+    private var lastExtHasClearcoatNormal = 0f
+    private var lastExtHasSheen = 0f
+    private var lastExtHasAnisotropy = 0f
+
+    private var lastExtMapFlipYMask = -1
+
+    private var extChannelParamsValid = false
+    private var lastClearcoatChannelMask = 0f
+    private var lastSheenChannelMask = 0f
+    private var lastClearcoatNormalScale = 1f
+
+    private var anisotropyParamsValid = false
+    private var lastAnisoStrength = 0f
+    private var lastAnisoCosRot = 1f
+    private var lastAnisoSinRot = 0f
+
+    private var iridescenceParamsValid = false
+    private var lastIridFactor = 0f
+    private var lastIridIor = 1.3f
+    private var lastIridThickness = 0f
 
     private var subsurfaceParamsValid = false
     private var lastSubsurfaceThickness = 0f
@@ -177,6 +201,11 @@ internal class GlesDrawShadowState {
         gltfSpecularValid = false
         clearCoatParamsValid = false
         sheenParamsValid = false
+        extMapFlagsValid = false
+        lastExtMapFlipYMask = -1
+        extChannelParamsValid = false
+        anisotropyParamsValid = false
+        iridescenceParamsValid = false
         subsurfaceParamsValid = false
         subsurfaceColorValid = false
         transmissionParamsValid = false
@@ -742,6 +771,111 @@ internal class GlesDrawShadowState {
         return true
     }
 
+    fun shouldUploadExtMapFlags(
+        loc: Int,
+        hasClearcoat: Float,
+        hasClearcoatNormal: Float,
+        hasSheen: Float,
+        hasAnisotropy: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (extMapFlagsValid &&
+            lastExtHasClearcoat == hasClearcoat &&
+            lastExtHasClearcoatNormal == hasClearcoatNormal &&
+            lastExtHasSheen == hasSheen &&
+            lastExtHasAnisotropy == hasAnisotropy
+        ) {
+            return false
+        }
+        extMapFlagsValid = true
+        lastExtHasClearcoat = hasClearcoat
+        lastExtHasClearcoatNormal = hasClearcoatNormal
+        lastExtHasSheen = hasSheen
+        lastExtHasAnisotropy = hasAnisotropy
+        return true
+    }
+
+    fun shouldUploadExtMapFlipY(
+        loc: Int,
+        clearcoatFlipY: Boolean,
+        clearcoatNormalFlipY: Boolean,
+        sheenFlipY: Boolean,
+        anisotropyFlipY: Boolean,
+    ): Boolean {
+        if (loc < 0) return false
+        val mask =
+            (if (clearcoatFlipY) 1 else 0) or
+                (if (clearcoatNormalFlipY) 2 else 0) or
+                (if (sheenFlipY) 4 else 0) or
+                (if (anisotropyFlipY) 8 else 0)
+        if (mask == lastExtMapFlipYMask) return false
+        lastExtMapFlipYMask = mask
+        return true
+    }
+
+    fun shouldUploadExtChannelParams(
+        loc: Int,
+        clearcoatMask: Float,
+        sheenMask: Float,
+        clearcoatNormalScale: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (extChannelParamsValid &&
+            lastClearcoatChannelMask == clearcoatMask &&
+            lastSheenChannelMask == sheenMask &&
+            lastClearcoatNormalScale == clearcoatNormalScale
+        ) {
+            return false
+        }
+        extChannelParamsValid = true
+        lastClearcoatChannelMask = clearcoatMask
+        lastSheenChannelMask = sheenMask
+        lastClearcoatNormalScale = clearcoatNormalScale
+        return true
+    }
+
+    fun shouldUploadAnisotropyParams(
+        loc: Int,
+        strength: Float,
+        cosRot: Float,
+        sinRot: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (anisotropyParamsValid &&
+            lastAnisoStrength == strength &&
+            lastAnisoCosRot == cosRot &&
+            lastAnisoSinRot == sinRot
+        ) {
+            return false
+        }
+        anisotropyParamsValid = true
+        lastAnisoStrength = strength
+        lastAnisoCosRot = cosRot
+        lastAnisoSinRot = sinRot
+        return true
+    }
+
+    fun shouldUploadIridescenceParams(
+        loc: Int,
+        factor: Float,
+        ior: Float,
+        thickness: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (iridescenceParamsValid &&
+            lastIridFactor == factor &&
+            lastIridIor == ior &&
+            lastIridThickness == thickness
+        ) {
+            return false
+        }
+        iridescenceParamsValid = true
+        lastIridFactor = factor
+        lastIridIor = ior
+        lastIridThickness = thickness
+        return true
+    }
+
     companion object {
         const val KHR_SLOT_BASE = 0
         const val KHR_SLOT_NORMAL = 1
@@ -751,7 +885,11 @@ internal class GlesDrawShadowState {
         const val KHR_SLOT_SPECULAR = 5
         const val KHR_SLOT_TRANSMISSION = 6
         const val KHR_SLOT_THICKNESS = 7
-        const val KHR_SLOT_COUNT = 8
+        const val KHR_SLOT_CLEARCOAT = 8
+        const val KHR_SLOT_CLEARCOAT_NORMAL = 9
+        const val KHR_SLOT_SHEEN = 10
+        const val KHR_SLOT_ANISOTROPY = 11
+        const val KHR_SLOT_COUNT = 12
     }
 }
 
@@ -817,6 +955,12 @@ internal fun bindGlesShadowMaskedUniforms(
     elapsedSeconds: Float,
     nowNanos: Long,
     uvScratch: FloatArray,
+    camX: Float = Float.NaN,
+    camY: Float = Float.NaN,
+    camZ: Float = Float.NaN,
+    frameIndex: Long = 0L,
+    stepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
 ): Int {
     val texId = if (item.textureGlId != 0) item.textureGlId else whiteTextureId
     var nextBoundTex = boundTex
@@ -828,7 +972,18 @@ internal fun bindGlesShadowMaskedUniforms(
     val uvTransformLoc = prog.uUvTransformLoc
     val uvRotLoc = prog.uUvRotLoc
     if (evaluateAnimatedUv && item.textureAnim != null) {
-        evaluateDrawItemUv(item, elapsedSeconds, uvScratch, nowNanos = nowNanos)
+        evaluateDrawItemUv(
+            item = item,
+            elapsedSeconds = elapsedSeconds,
+            outUv = uvScratch,
+            nowNanos = nowNanos,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            frameIndex = frameIndex,
+            stepDivisor = stepDivisor,
+            maxDistanceMeters = maxDistanceMeters,
+        )
         val repU = uvScratch[DRAW_UV_REPEAT_U]
         val repV = uvScratch[DRAW_UV_REPEAT_V]
         val offU = uvScratch[DRAW_UV_OFFSET_U]

@@ -6,7 +6,7 @@ import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import java.util.Locale
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 /**
@@ -279,6 +279,7 @@ object InventoryHygieneScanner {
         }
 
         // Build duplicate groups with safety guards and Keep recommendation.
+        val stringComparator = LocaleCollation.stringComparator()
         val duplicateGroups = ArrayList<DuplicateAssetGroup>()
         for ((assetId, groupItems) in itemsByAssetId) {
             if (groupItems.size < 2) continue
@@ -289,8 +290,8 @@ object InventoryHygieneScanner {
                     .thenByDescending { outfitLinksByTarget[it.id]?.size ?: 0 }
                     .thenByDescending { !it.canCopy }
                     .thenByDescending { state.isInUserProtectedSubtree(it.parentId) }
-                    .thenBy { breadcrumbFor(it.parentId).lowercase(Locale.ROOT) }
-                    .thenBy { it.name.lowercase(Locale.ROOT) }
+                    .thenBy(stringComparator) { breadcrumbFor(it.parentId) }
+                    .thenBy(stringComparator) { it.name }
                     .thenBy { it.id.toString() },
             )
             val recommendedKeepId = sortedForKeep.first().id
@@ -334,7 +335,7 @@ object InventoryHygieneScanner {
         duplicateGroups.sortWith(
             compareByDescending<DuplicateAssetGroup> { it.trashableSurplusCount }
                 .thenByDescending { it.copyCount }
-                .thenBy { it.displayName.lowercase(Locale.ROOT) }
+                .thenBy(stringComparator) { it.displayName }
                 .thenBy { it.assetId.toString() },
         )
 
@@ -367,7 +368,7 @@ object InventoryHygieneScanner {
                 )
             }.sortedWith(
                 compareBy<EmptyFolderEntry> { it.isNestedUnderEmptyParent }
-                    .thenBy { it.folderBreadcrumb.lowercase(Locale.ROOT) }
+                    .thenBy(stringComparator) { it.folderBreadcrumb }
                     .thenBy { it.folder.id.toString() },
             )
         }
@@ -390,7 +391,7 @@ object InventoryHygieneScanner {
             .sortedWith(
                 compareByDescending<FolderBloatEntry> { it.totalDescendantItemCount }
                     .thenByDescending { it.totalDescendantFolderCount }
-                    .thenBy { it.folderBreadcrumb.lowercase(Locale.ROOT) }
+                    .thenBy(stringComparator) { it.folderBreadcrumb }
                     .thenBy { it.folder.id.toString() },
             )
             .take(bloatLimit.coerceAtLeast(1))
@@ -460,7 +461,7 @@ object InventoryHygieneScanner {
         demoEntries.sortWith(
             compareBy<DemoHygieneEntry> { it.isLockedFromTrash }
                 .thenByDescending { it.isFolder }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
+                .thenBy(stringComparator) { it.name }
                 .thenBy { it.id.toString() },
         )
 

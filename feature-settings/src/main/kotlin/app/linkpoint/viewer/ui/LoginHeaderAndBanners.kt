@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +67,23 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+
+internal fun pipBoyBannerSpokenLabel(rawBanner: String): String {
+    val unbracketed = rawBanner
+        .trim()
+        .removePrefix("[")
+        .removeSuffix("]")
+        .trim()
+    val segments = unbracketed
+        .split("//")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    return if (segments.isNotEmpty()) {
+        segments.joinToString(separator = " — ")
+    } else {
+        rawBanner.trim()
+    }
+}
 
 fun loginHeaderDotShape(
     headerStyle: LoginHeaderStyle,
@@ -201,6 +219,8 @@ fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.PIP_BOY_CONSOLE -> {
+            val bannerText = viewerStringResource("shell_login_linkpoint_os_sign_in", "[ LINKPOINT OS // SIGN IN ]")
+            val spokenBannerLabel = pipBoyBannerSpokenLabel(bannerText)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -213,12 +233,14 @@ fun ColumnScope.LoginBrandHeader(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("shell_login_linkpoint_os_sign_in", "[ LINKPOINT OS // SIGN IN ]"),
+                        text = bannerText,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { contentDescription = spokenBannerLabel },
                     )
                     Text(
                         text = stringResource(
@@ -309,7 +331,7 @@ fun ColumnScope.LoginBrandHeader(
                         .bevel3DFrame(sunken = false, doubleBevel = false)
                         .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("login_header_winamp_titlebar"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -327,18 +349,19 @@ fun ColumnScope.LoginBrandHeader(
                         color = winampHeaderColors.bitrateColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                     )
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("login_header_winamp_eq_well")
                         .background(cs.background)
                         .bevel3DFrame(sunken = true, doubleBevel = false)
                         .padding(
                             horizontal = LocalLinkpointDensity.current.compactSpacing,
                             vertical = LocalLinkpointDensity.current.microSpacing,
-                        )
-                        .testTag("login_header_winamp_eq_well"),
+                        ),
                 ) {
                     // Omitted levels is intentional here: offline login header renders a static theme preview.
                     WinampEqVisualizer(
@@ -622,6 +645,8 @@ fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.METRO_PIVOT -> {
+            val rawTitle = viewerStringResource("shell_login_tab_sign_in", "Sign In")
+            val formattedTitle = rawTitle.lowercase()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -635,10 +660,19 @@ fun ColumnScope.LoginBrandHeader(
                         .background(cs.primary),
                 )
                 Text(
-                    text = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    text = formattedTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
                     color = cs.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (formattedTitle != rawTitle) {
+                        Modifier.semantics { contentDescription = rawTitle }
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }
@@ -781,7 +815,7 @@ fun ColumnScope.LoginStatusBanners(
                     layout = app.linkpoint.viewer.ui.components.LinkpointLoadingLayout.Inline,
                     size = 16.dp,
                     label = reconnectDetail,
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded reconnect banner
+                    contentPadding = PaddingValues(),
                     labelColor = cs.onSecondaryContainer,
                     action = {
                         ThemedButton(

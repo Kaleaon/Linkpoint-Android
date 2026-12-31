@@ -14,6 +14,9 @@ var Prefs.masterMuted: Boolean
 var Prefs.masterVolume: Float
     get() = sp.getFloat("master_volume", 1.0f).coerceIn(0f, 1f)
     set(v) = editPrefs { putFloat("master_volume", v.coerceIn(0f, 1f)) }
+var Prefs.muteWhenMinimized: Boolean
+    get() = sp.getBoolean("mute_when_minimized", true)
+    set(v) = editPrefs { putBoolean("mute_when_minimized", v) }
 var Prefs.soundOn: Boolean
     get() = sp.getBoolean("sound_on", true)
     set(v) = editPrefs { putBoolean("sound_on", v) }
@@ -86,35 +89,71 @@ var Prefs.uiSoundMutedEventNames: Set<String>
         }
     }
 var Prefs.uiSoundCustomUuids: Map<String, String>
-    get() {
-        val raw = sp.getString("ui_sound_custom_uuids", null).orEmpty()
-        if (raw.isBlank()) return emptyMap()
-        val result = LinkedHashMap<String, String>()
-        for (line in raw.lineSequence()) {
-            val sep = line.indexOf('=')
-            if (sep <= 0) continue
-            val key = line.substring(0, sep).trim()
-            val value = line.substring(sep + 1).trim()
-            if (key.isNotEmpty() && value.isNotEmpty()) {
-                result[key] = value
-            }
-        }
-        return result
+    get() = loadUiSoundCustomUuids()
+    set(v) = saveUiSoundCustomUuids(v)
+
+fun Prefs.loadUiSoundCustomUuids(gridScope: String = activeGridCacheKey): Map<String, String> {
+    val scope = resolveGridScope(gridScope)
+    val canonicalKey = "${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$scope"
+    if (sp.contains(canonicalKey)) {
+        return decodeUiSoundCustomUuids(sp.getString(canonicalKey, null))
     }
-    set(v) = editPrefs {
-        val normalized = v.entries
-            .mapNotNull { (k, rawVal) ->
-                val key = k.trim()
-                val value = rawVal.trim()
-                if (key.isEmpty() || value.isEmpty()) null else "$key=$value"
+    if (sp.contains(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_LEGACY)) {
+        val decoded = decodeUiSoundCustomUuids(sp.getString(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_LEGACY, null))
+        editPrefs {
+            if (decoded.isNotEmpty()) {
+                putString(canonicalKey, encodeUiSoundCustomUuids(decoded))
             }
-            .sorted()
-        if (normalized.isEmpty()) {
-            remove("ui_sound_custom_uuids")
+            remove(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_LEGACY)
+        }
+        return decoded
+    }
+    return emptyMap()
+}
+
+fun Prefs.saveUiSoundCustomUuids(
+    uuids: Map<String, String>,
+    gridScope: String = activeGridCacheKey,
+) {
+    val scope = resolveGridScope(gridScope)
+    val canonicalKey = "${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$scope"
+    val serialized = encodeUiSoundCustomUuids(uuids)
+    editPrefs {
+        if (serialized.isEmpty()) {
+            remove(canonicalKey)
         } else {
-            putString("ui_sound_custom_uuids", normalized.joinToString("\n"))
+            putString(canonicalKey, serialized)
+        }
+        if (sp.contains(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_LEGACY)) {
+            remove(Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_LEGACY)
         }
     }
+}
+
+private fun decodeUiSoundCustomUuids(raw: String?): Map<String, String> {
+    val text = raw.orEmpty()
+    if (text.isBlank()) return emptyMap()
+    val result = LinkedHashMap<String, String>()
+    for (line in text.lineSequence()) {
+        val sep = line.indexOf('=')
+        if (sep <= 0) continue
+        val key = line.substring(0, sep).trim()
+        val value = line.substring(sep + 1).trim()
+        if (key.isNotEmpty() && value.isNotEmpty()) {
+            result[key] = value
+        }
+    }
+    return result
+}
+
+private fun encodeUiSoundCustomUuids(uuids: Map<String, String>): String = uuids.entries
+    .mapNotNull { (k, rawVal) ->
+        val key = k.trim()
+        val value = rawVal.trim()
+        if (key.isEmpty() || value.isEmpty()) null else "$key=$value"
+    }
+    .sorted()
+    .joinToString("\n")
 var Prefs.uiSoundImSplitMigrated: Boolean
     get() = sp.getBoolean(Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED, false)
     set(v) = editPrefs { putBoolean(Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED, v) }
@@ -253,6 +292,13 @@ var Prefs.sendImTypingIndicators: Boolean
 var Prefs.chatBarCommandLineEnabled: Boolean
     get() = sp.getBoolean("chat_bar_command_line_enabled", true)
     set(v) = editPrefs { putBoolean("chat_bar_command_line_enabled", v) }
+var Prefs.rezPlatformSizeMeters: Float
+    get() = Prefs.clampRezPlatformSizeMeters(
+        sp.getFloat(Prefs.KEY_REZ_PLATFORM_SIZE_METERS, Prefs.DEFAULT_REZ_PLATFORM_SIZE_METERS),
+    )
+    set(v) = editPrefs {
+        putFloat(Prefs.KEY_REZ_PLATFORM_SIZE_METERS, Prefs.clampRezPlatformSizeMeters(v))
+    }
 var Prefs.chatAllowMuPose: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, v) }

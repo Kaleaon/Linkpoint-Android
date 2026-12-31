@@ -834,7 +834,7 @@
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
     <string name="venue_profile_delete_cd">Delete venue profile</string>
-    <string name="venue_profile_device_caps_note">Active device data, battery, or thermal limits remain enforced as upper bounds.</string>
+    <string name="venue_profile_device_caps_note">Active device hardware tier, data, battery, or thermal limits remain enforced as upper bounds.</string>
     <string name="venue_profile_graphics_custom">Custom</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Draw</string>
     <string name="venue_profile_media_voice_value">%1$s · Voice: %2$s</string>

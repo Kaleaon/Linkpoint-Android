@@ -494,7 +494,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">将超过 1,023 字节的消息按词边界拆分为有序数据包</string>
     <string name="settings_chat_auto_split_long_messages_title">自动拆分长消息</string>
     <string name="settings_chat_bar_command_line_summary_off">聊天命令需要前导斜杠；普通词语将发送到本地聊天</string>
-    <string name="settings_chat_bar_command_line_summary_on">无需前导斜杠即可运行 Firestorm 命令（gth、gtp、flr、tp2cam、dd、cao、calc）</string>
+    <string name="settings_chat_bar_command_line_summary_on">无需前导斜杠即可运行 Firestorm 命令（gth、gtp、flr、tp2cam、rezplat、dd、cao、calc）</string>
     <string name="settings_chat_bar_command_line_title">聊天栏命令行</string>
     <string name="settings_chat_behavior_panel_title">聊天行为与输入</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">自动替换</string>
@@ -1538,7 +1538,7 @@
     <string name="sound_notif_dnd_rotation_guard_title">忽略勿扰模式将被重置</string>
     <string name="sound_notif_linden_sales_min_threshold_any">不限</string>
     <string name="sound_notif_linden_sales_min_threshold_label">最低 L$ 提醒阈值</string>
-    <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
+    <string name="sound_notif_panel_subtitle">15 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
     <string name="sound_notif_picker_title">为 %1$s 选择提示音</string>
     <string name="sound_notif_preview_cd">试听 %1$s</string>

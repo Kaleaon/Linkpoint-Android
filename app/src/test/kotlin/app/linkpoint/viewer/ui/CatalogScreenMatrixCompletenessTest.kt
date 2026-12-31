@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.UiSourceRootManifest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -204,16 +205,32 @@ class CatalogScreenMatrixCompletenessTest {
         )
     }
 
-    private fun resolveUiSourceDirectory(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error(
-                "Unable to locate UI source directory. Checked: " +
-                    candidates.joinToString { it.absolutePath },
-            )
+    private fun resolveRepoRoot(): File = UiSourceRootManifest.resolveRepoRoot()
+
+    private fun resolveUiSourceDirectories(repoRoot: File = resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
+
+    private fun collectUiScreenFileNames(uiDirs: List<File>): Set<String> = uiDirs.flatMap { uiDir ->
+        uiDir.listFiles { file -> file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen") }
+            ?.map { it.name }
+            .orEmpty()
+    }.toCollection(linkedSetOf())
+
+    private fun resolveOverlaySourceFile(
+        sourceFile: String,
+        repoRoot: File,
+        uiDirs: List<File>,
+    ): File? {
+        val direct = File(repoRoot, sourceFile)
+        if (direct.isFile) return direct
+        val normalized = sourceFile.replace('\\', '/')
+        for (relRoot in UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)) {
+            val prefix = "$relRoot/"
+            if (normalized.startsWith(prefix)) {
+                val relPath = normalized.removePrefix(prefix)
+                UiSourceRootManifest.findFileInRoots(relPath, uiDirs)?.let { return it }
+            }
+        }
+        return UiSourceRootManifest.findFileInRoots(normalized, uiDirs)
     }
 
     private fun validateMoreScreenParity(
@@ -419,7 +436,8 @@ class CatalogScreenMatrixCompletenessTest {
             overlayIds.toSet(),
             registeredOverlayIds.toSet(),
         )
-        val uiDir = resolveUiSourceDirectory()
+        val repoRoot = resolveRepoRoot()
+        val uiDirs = resolveUiSourceDirectories(repoRoot)
         for (overlay in catalog.androidOverlays) {
             val overlayEntry = requireNotNull(OverlayRegistry.CATALOG_BY_ID[overlay.id]) {
                 "Missing OverlayRegistry entry for '${overlay.id}'"
@@ -434,10 +452,14 @@ class CatalogScreenMatrixCompletenessTest {
                 overlay.androidSource,
                 File(overlayEntry.sourceFile).name,
             )
-            val relativePath = overlayEntry.sourceFile.removePrefix("app/src/main/kotlin/app/linkpoint/viewer/ui/")
+            val resolvedSource = resolveOverlaySourceFile(
+                sourceFile = overlayEntry.sourceFile,
+                repoRoot = repoRoot,
+                uiDirs = uiDirs,
+            )
             assertTrue(
                 "Overlay '${overlay.id}' sourceFile '${overlayEntry.sourceFile}' must exist on disk",
-                File(uiDir, relativePath).isFile,
+                resolvedSource?.isFile == true,
             )
         }
 
@@ -555,12 +577,9 @@ class CatalogScreenMatrixCompletenessTest {
     @Test
     fun uiScreenFilesMatchCatalogAndRegistryAgainstExplicitNonScreenAllowlist() {
         val bindings = loadAndroidBindings()
-        val uiDir = resolveUiSourceDirectory()
-        val screenFileNames = uiDir
-            .listFiles { file -> file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen") }
-            ?.mapTo(linkedSetOf()) { it.name }
-            .orEmpty()
-        assertTrue("Expected *Screen*.kt files in ${uiDir.path}", screenFileNames.isNotEmpty())
+        val uiDirs = resolveUiSourceDirectories()
+        val screenFileNames = collectUiScreenFileNames(uiDirs)
+        assertTrue("Expected *Screen*.kt files in manifest UI source roots", screenFileNames.isNotEmpty())
 
         val issues = validateUiScreenFileParity(
             screenFileNames = screenFileNames,
@@ -586,11 +605,8 @@ class CatalogScreenMatrixCompletenessTest {
             enumIssues.any { it.contains("UNREGISTERED_DUMMY_ROUTE") },
         )
 
-        val uiDir = resolveUiSourceDirectory()
-        val liveScreenFiles = uiDir
-            .listFiles { file -> file.isFile && file.name.endsWith(".kt") && file.name.contains("Screen") }
-            ?.mapTo(linkedSetOf()) { it.name }
-            .orEmpty()
+        val uiDirs = resolveUiSourceDirectories()
+        val liveScreenFiles = collectUiScreenFileNames(uiDirs)
         val fileIssues = validateUiScreenFileParity(
             screenFileNames = liveScreenFiles + "UnregisteredDummyScreen.kt",
             bindings = bindings,
@@ -667,9 +683,11 @@ class CatalogScreenMatrixCompletenessTest {
         val NON_SCREEN_FILE_ALLOWLIST: Set<String> = setOf(
             "ChatScreenTopBanners.kt",
             "InventoryScreenActionRunners.kt",
+            "LoginScreenLogic.kt",
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
             "MoreScreenResolvers.kt",
+            "PlanetScreenAccessibility.kt",
             "WorldScreenActiveContent.kt",
             "WorldScreenHudClusterLayout.kt",
             "WorldScreenSnapshot.kt",

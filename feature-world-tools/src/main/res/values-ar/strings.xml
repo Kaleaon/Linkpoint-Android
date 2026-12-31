@@ -48,7 +48,7 @@
     <string name="ar_inspector_action_retry_camera">تفعيل الكاميرا</string>
     <string name="ar_inspector_action_retry_camera_cd">اطلب إذن الكاميرا لتفعيل وضع الواقع المعزز</string>
     <string name="ar_inspector_close_cd">إغلاق الفاحص المكاني</string>
-    <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s م · تأثير الأرض %4$d</string>
+    <string name="ar_inspector_dimensions_with_li_format">&#x2066;%1$s × %2$s × %3$s&#x2069; م · تأثير الأرض %4$d</string>
     <string name="ar_inspector_fallback_badge_needs_install">عرض الاستوديو ثلاثي الأبعاد · يلزم تحديث ARCore</string>
     <string name="ar_inspector_fallback_badge_session_error">عرض الاستوديو ثلاثي الأبعاد · جلسة ARCore غير متاحة</string>
     <string name="ar_inspector_fallback_badge_unsupported">عرض الاستوديو ثلاثي الأبعاد · ARCore غير مدعوم</string>
@@ -117,16 +117,16 @@
     <string name="combat_settings_apply_button">تطبيق إعدادات القتال</string>
     <string name="combat_settings_apply_failed_status">فشل تحديث إعدادات القتال للمنطقة</string>
     <string name="combat_settings_damage_limit_error">أدخل حد ضرر بين 0 و10000.</string>
-    <string name="combat_settings_damage_limit_label">حد الضرر (0–10000)</string>
+    <string name="combat_settings_damage_limit_label">حد الضرر (&#x2066;0–10000&#x2069;)</string>
     <string name="combat_settings_dialog_title">إعدادات القتال</string>
     <string name="combat_settings_dps_format">%1$s ضرر/ث</string>
     <string name="combat_settings_dps_throttle_error">أدخل حد تقييد الضرر بين 0 و10000 ضرر/ث.</string>
-    <string name="combat_settings_dps_throttle_label">تقييد الضرر ضرر/ث (0–10000)</string>
+    <string name="combat_settings_dps_throttle_label">تقييد الضرر ضرر/ث (&#x2066;0–10000&#x2069;)</string>
     <string name="combat_settings_enable_combat">تفعيل القتال</string>
     <string name="combat_settings_hps_regen_error">أدخل معدل تجديد الصحة بين 0 و100 نقطة/ث.</string>
-    <string name="combat_settings_hps_regen_label">تجديد الصحة نقطة/ث (0–100)</string>
+    <string name="combat_settings_hps_regen_label">تجديد الصحة نقطة/ث (&#x2066;0–100&#x2069;)</string>
     <string name="combat_settings_invuln_time_error">أدخل مدة الحصانة بين 0 و300 ثانية.</string>
-    <string name="combat_settings_invuln_time_label">مدة الحصانة (0–300 ث)</string>
+    <string name="combat_settings_invuln_time_label">مدة الحصانة (&#x2066;0–300&#x2069; ث)</string>
     <string name="combat_settings_legacy_fallback_banner">قدرة القتال 2.0 غير متاحة في هذه المنطقة. يُطبّق خيار تفعيل القتال فقط عبر إعدادات المنطقة القديمة.</string>
     <string name="combat_settings_on_death_home">الانتقال إلى المنزل</string>
     <string name="combat_settings_on_death_label">عند الموت</string>
@@ -221,10 +221,10 @@
     <string name="commerce_mesh_upload_inventory_item_name">اسم المخزون</string>
     <string name="commerce_mesh_upload_next_owner_permissions">الرخصة التالية:</string>
     <string name="commerce_mesh_upload_photo_picker">منتقي الصور</string>
-    <string name="commerce_upload_animation_priority_range">أولوية الحركة (0–6)</string>
+    <string name="commerce_upload_animation_priority_range">أولوية الحركة (&#x2066;0–6&#x2069;)</string>
     <string name="commerce_upload_audio_bit_depth_value">%1$d بت</string>
     <string name="commerce_upload_balance_pill">الرصيد: %1$s</string>
-    <string name="commerce_upload_base_color_rgba">اللون الأساسي RGBA(%1$s, %2$s, %3$s, %4$s)</string>
+    <string name="commerce_upload_base_color_rgba">اللون الأساسي RGBA&#x2066;(%1$s, %2$s, %3$s, %4$s)&#x2069;</string>
     <plurals name="commerce_upload_chars_count">
         <item quantity="zero">%1$d حرف</item>
         <item quantity="one">حرف واحد (%1$d)</item>
@@ -342,12 +342,12 @@
     <string name="core_recovery_attempts_progress">المحاولة %1$d من %2$d</string>
     <string name="crowd_diet_active_badge">نشط</string>
     <plurals name="crowd_diet_active_summary">
-        <item quantity="zero">الهدف: %1$s / %2$s ARC · لا توجد عناصر مُزالة جاهزة للاستعادة (%3$d)</item>
-        <item quantity="one">الهدف: %1$s / %2$s ARC · عنصر واحد مُزال جاهز للاستعادة (%3$d)</item>
-        <item quantity="two">الهدف: %1$s / %2$s ARC · عنصران مُزالان جاهزان للاستعادة (%3$d)</item>
-        <item quantity="few">الهدف: %1$s / %2$s ARC · %3$d عناصر مُزالة جاهزة للاستعادة</item>
-        <item quantity="many">الهدف: %1$s / %2$s ARC · %3$d عنصراً مُزالاً جاهزاً للاستعادة</item>
-        <item quantity="other">الهدف: %1$s / %2$s ARC · %3$d عنصر مُزال جاهز للاستعادة</item>
+        <item quantity="zero">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · لا توجد عناصر مُزالة جاهزة للاستعادة (%3$d)</item>
+        <item quantity="one">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · عنصر واحد مُزال جاهز للاستعادة (%3$d)</item>
+        <item quantity="two">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · عنصران مُزالان جاهزان للاستعادة (%3$d)</item>
+        <item quantity="few">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · %3$d عناصر مُزالة جاهزة للاستعادة</item>
+        <item quantity="many">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · %3$d عنصراً مُزالاً جاهزاً للاستعادة</item>
+        <item quantity="other">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · %3$d عنصر مُزال جاهز للاستعادة</item>
     </plurals>
     <plurals name="crowd_diet_active_summary_no_arc">
         <item quantity="zero">لا توجد عناصر مُزالة جاهزة للاستعادة (%1$d)</item>
@@ -372,14 +372,14 @@
     <string name="crowd_diet_preset_arc">أقل من 80 ألف ARC</string>
     <string name="crowd_diet_preset_scripts">تقليص السكربتات الثقيلة</string>
     <plurals name="crowd_diet_preview_arc_summary">
-        <item quantity="zero">لن تُزال عناصر (%1$d) · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="one">سيُزال عنصر واحد (%1$d) · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="two">سيُزال عنصران (%1$d) · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="few">ستُزال %1$d عناصر · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="many">سيُزال %1$d عنصراً · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="other">سيُزال %1$d عنصر · الهدف: %2$s / %3$s ARC</item>
+        <item quantity="zero">لن تُزال عناصر (%1$d) · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="one">سيُزال عنصر واحد (%1$d) · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="two">سيُزال عنصران (%1$d) · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="few">ستُزال %1$d عناصر · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="many">سيُزال %1$d عنصراً · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="other">سيُزال %1$d عنصر · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
     </plurals>
-    <string name="crowd_diet_preview_on_target">الهدف: %1$s / %2$s ARC · ضمن الحد بالفعل</string>
+    <string name="crowd_diet_preview_on_target">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · ضمن الحد بالفعل</string>
     <plurals name="crowd_diet_preview_scripts_summary">
         <item quantity="zero">لن تُزال عناصر بسكربتات (%1$d) · التوفير التقديري %2$s كيلوبايت</item>
         <item quantity="one">سيُزال عنصر واحد بسكربت (%1$d) · التوفير التقديري %2$s كيلوبايت</item>
@@ -679,7 +679,7 @@
     <string name="offline_outbox_banner_review">مراجعة</string>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
-    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
+    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (&#x2066;L$&#x2069;)</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
     <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
     <string name="offline_outbox_discard_confirm_title">حذف العنصر المدرج؟</string>
@@ -689,13 +689,13 @@
     <string name="offline_outbox_im_dialog_edit_title">تعديل الرسالة الفورية المؤجلة</string>
     <string name="offline_outbox_im_dialog_recipient">المستلم: %1$s</string>
     <string name="offline_outbox_im_dialog_title">إضافة رد فوري للقائمة</string>
-    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: ⁦L$%2$d⁩</string>
+    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: &#x2066;L$%2$d&#x2069;</string>
     <string name="offline_outbox_item_build_subtitle_no_fee_cap">المنطقة: %1$s · الرفع المجاني فقط</string>
     <string name="offline_outbox_item_build_title">بناء · %1$s</string>
     <string name="offline_outbox_item_outfit_add">ارتداء الزي (إضافة)</string>
     <string name="offline_outbox_item_outfit_replace">ارتداء الزي (استبدال)</string>
     <string name="offline_outbox_notecard_body_label">المحتوى</string>
-    <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d بايت UTF-8</string>
+    <string name="offline_outbox_notecard_bytes_counter">&#x2066;%1$d / %2$d&#x2069; بايت UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">الوصف (اختياري)</string>
     <string name="offline_outbox_notecard_dialog_edit_title">تعديل مسودة الملاحظة</string>
     <string name="offline_outbox_notecard_dialog_title">مسودة ملاحظة دون اتصال</string>
@@ -714,7 +714,7 @@
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
     <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء. عدّل العنصر أو سوِّ التعارض يدويًا.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
-    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (&#x2066;L$%1$d&#x2069;) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
@@ -1049,7 +1049,7 @@
     <string name="settings_estate_telehub_none_connected_hint">اختر عنصرًا قريبًا أدناه واربطه كمركز نقل لهذه المنطقة.</string>
     <string name="settings_estate_telehub_remove_spawnpoint_cd">إزالة نقطة الظهور %1$s</string>
     <string name="settings_estate_telehub_search_placeholder">ابحث عن العناصر في المنطقة…</string>
-    <string name="settings_estate_telehub_spawnpoints_header">نقاط الظهور (%1$s / %2$s)</string>
+    <string name="settings_estate_telehub_spawnpoints_header">نقاط الظهور (&#x2066;%1$s / %2$s&#x2069;)</string>
     <string name="settings_estate_telehub_status_connected">تم طلب ربط مركز النقل بـ %1$s</string>
     <string name="settings_estate_telehub_status_disconnected">تم طلب فصل مركز النقل</string>
     <string name="settings_estate_telehub_status_spawnpoint_added">تم طلب إضافة نقطة ظهور من %1$s</string>
@@ -1141,7 +1141,7 @@
     <string name="settings_land_experiences_estate_helper_allowed">التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_blocked">التجارب المحظورة من تشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_key">التجارب الرئيسية المفعلة في هذا العقار.</string>
-    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">أدخل UUID صالحًا للتجربة (مثال: &#x2066;00000000-0000-0000-0000-000000000000&#x2069;).</string>
     <string name="settings_land_experiences_loading">جارٍ تحميل التجارب…</string>
     <string name="settings_land_experiences_owner_only">المالك: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">المالك: %1$s · %2$s</string>
@@ -1175,7 +1175,7 @@
 • إحداثيات UV المعكوسة: %2$d
 • التحجيم السالب / محدّد Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">معرّف الأصل: %1$s
-المقياس: (%2$s، %3$s، %4$s)%5$s</string>
+المقياس: &#x2066;(%2$s، %3$s، %4$s)&#x2069;%5$s</string>
     <string name="shell_bug_report_mesh_bind_shape_det">محدِّد شكل الربط: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="zero">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
@@ -1266,7 +1266,7 @@
         <item quantity="many">تم إرسال %1$d رابط SLURL غير متصل</item>
         <item quantity="other">تم إرسال %1$d رابط SLURL غير متصل</item>
     </plurals>
-    <string name="social_rally_progress_summary">وصل %1$d / %2$d</string>
+    <string name="social_rally_progress_summary">وصل &#x2066;%1$d / %2$d&#x2069;</string>
     <string name="social_script_caution_announcement">%1$s من %2$s، المالك %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">يسمح منح صلاحية السحب لهذا النص البرمجي بسحب &#x2066;L$&#x2069; مباشرة من حسابك دون السؤال مجدداً. اسمح فقط للكائنات التابعة لمالكين تثق بهم تماماً.</string>
     <string name="social_script_caution_debit_title">هل تسمح للنص البرمجي بسحب &#x2066;L$&#x2069;؟</string>
@@ -1407,7 +1407,7 @@
     <string name="texture_console_state_queued">في الانتظار</string>
     <string name="texture_console_state_stream">بث</string>
     <string name="texture_console_subtitle_format">%1$s مقيم · %2$s في الانتظار</string>
-    <string name="texture_console_vram_summary">ذاكرة الفيديو %1$s / %2$s ميجابايت (%3$s)</string>
+    <string name="texture_console_vram_summary">ذاكرة الفيديو &#x2066;%1$s / %2$s&#x2069; ميجابايت (%3$s)</string>
     <string name="upload_bulk_add_files">إضافة ملفات</string>
     <string name="upload_bulk_add_photos">إضافة صور</string>
     <string name="upload_bulk_clear">مسح</string>
@@ -1454,7 +1454,7 @@
         <item quantity="many">تسعير ورفع %1$d عنصرًا</item>
         <item quantity="other">تسعير ورفع %1$d عنصر</item>
     </plurals>
-    <string name="upload_bulk_quoting_progress">جارٍ تسعير %1$d / %2$d…</string>
+    <string name="upload_bulk_quoting_progress">جارٍ تسعير &#x2066;%1$d / %2$d&#x2069;…</string>
     <string name="upload_bulk_remove_cd">إزالة %1$s</string>
     <plurals name="upload_bulk_retry_failed">
         <item quantity="zero">إعادة محاولة %1$d عناصر فاشلة</item>
@@ -1473,7 +1473,7 @@
     <string name="upload_bulk_status_uploading">جارٍ الرفع…</string>
     <string name="upload_bulk_total_fee_label">إجمالي رسوم الرفع</string>
     <string name="upload_bulk_unsupported_format">تنسيق ملف غير مدعوم</string>
-    <string name="upload_bulk_uploading_progress">جارٍ الرفع %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_uploading_progress">جارٍ الرفع &#x2066;%1$d / %2$d&#x2069;: %3$s…</string>
     <string name="upload_bulk_user_skipped">تم التخطي بواسطة المستخدم</string>
     <string name="upload_capture_camera">التقاط بالكاميرا</string>
     <string name="upload_choose_file">اختر ملف %1$s…</string>
@@ -1748,7 +1748,7 @@
     <string name="world_avatar_health_scripts_loading">جارٍ تحميل ذاكرة سكربتات الملحقات…</string>
     <string name="world_avatar_health_scripts_refresh">تحديث</string>
     <string name="world_avatar_health_scripts_summary">الإجمالي: %1$s كيلوبايت · الروابط: %2$s</string>
-    <string name="world_avatar_health_scripts_summary_with_limit">الإجمالي: %1$s / %2$s كيلوبايت · الروابط: %3$s</string>
+    <string name="world_avatar_health_scripts_summary_with_limit">الإجمالي: &#x2066;%1$s / %2$s&#x2069; كيلوبايت · الروابط: %3$s</string>
     <string name="world_avatar_health_scripts_title">ذاكرة السكربتات المرتداة</string>
     <string name="world_avatar_health_scripts_unavailable">ذاكرة سكربتات الملحقات غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="world_avatar_health_skeleton_reset_status">تم مسح إزاحات الوضعيات واستعادة هيكل الصورة الرمزية</string>
@@ -1756,9 +1756,9 @@
     <string name="world_avatar_health_stop_anims_title">إيقاف حركات الصورة الرمزية</string>
     <string name="world_avatar_health_stop_revoke_subtitle">إيقاف الحركات وإلغاء صلاحيات النصوص البرمجية وتحرير عناصر التحكم</string>
     <string name="world_avatar_health_stop_revoke_title">إيقاف الحركات وإلغاء الصلاحيات</string>
-    <string name="world_build_studio_pbr_local_applied_status">تم تطبيق معاينة PBR المحلية: %1$s (⁦L$0⁩)</string>
+    <string name="world_build_studio_pbr_local_applied_status">تم تطبيق معاينة PBR المحلية: %1$s (&#x2066;L$0&#x2069;)</string>
     <string name="world_build_studio_pbr_local_apply_failed">تعذر تطبيق معاينة PBR المحلية على هذا الوجه.</string>
-    <string name="world_build_studio_pbr_local_badge">معاينة PBR محلية (⁦L$0⁩ — مرئية لك فقط)</string>
+    <string name="world_build_studio_pbr_local_badge">معاينة PBR محلية (&#x2066;L$0&#x2069; — مرئية لك فقط)</string>
     <string name="world_build_studio_pbr_local_preview_btn">معاينة</string>
     <string name="world_build_studio_pbr_local_revert_btn">تراجع</string>
     <string name="world_build_studio_pbr_local_reverted_status">تم التراجع عن معاينة PBR المحلية.</string>
@@ -1783,7 +1783,7 @@
     <string name="world_combat_health_bar_low_cd">صحة الأفاتار %1$d%%، صحة منخفضة</string>
     <string name="world_combat_health_chip_cd">صحة الأفاتار %1$d%%. انقر لفتح حالة القتال.</string>
     <string name="world_combat_health_chip_low_cd">صحة الأفاتار منخفضة %1$d%%. انقر لفتح حالة القتال.</string>
-    <string name="world_combat_health_fraction_format">%1$d / 100</string>
+    <string name="world_combat_health_fraction_format">&#x2066;%1$d / 100&#x2069;</string>
     <string name="world_combat_health_percent_format">%1$d%%</string>
     <string name="world_combat_log_damage_tag">ضرر</string>
     <string name="world_combat_log_death_tag">موت</string>
@@ -2153,7 +2153,7 @@
     <string name="world_parcel_budget_severity_low">منخفض</string>
     <string name="world_parcel_budget_severity_medium">متوسط</string>
     <string name="world_parcel_budget_subtitle_vram_note">تعكس ذاكرة VRAM خامات وحدة معالجة الرسوميات المقيمة بعد إزالة التكرار فقط (تقدير وحدة الرسوميات المقيم).</string>
-    <string name="world_parcel_budget_summary_li">تأثير الأرض %1$s / %2$s</string>
+    <string name="world_parcel_budget_summary_li">تأثير الأرض &#x2066;%1$s / %2$s&#x2069;</string>
     <plurals name="world_parcel_budget_summary_objects">
         <item quantity="zero">%1$d مجموعة مرتبطة</item>
         <item quantity="one">مجموعة مرتبطة واحدة (%1$d)</item>
@@ -2228,7 +2228,6 @@
     <string name="world_script_debug_command_input_cd">إدخال أمر قناة LSL</string>
     <string name="world_script_debug_command_placeholder">أمر على القناة %1$d…</string>
     <string name="world_script_debug_copied_feedback">تم النسخ إلى الحافظة</string>
-    <string name="world_script_debug_copy_line_cd">نسخ سطر الخطأ</string>
     <string name="world_script_debug_empty_body">تظهر أخطاء تشغيل LSL وتحذيرات DEBUG_CHANNEL هنا بدلاً من الدردشة المحلية.</string>
     <string name="world_script_debug_empty_filtered_body">لا توجد رسائل تطابق الفلتر المحدد.</string>
     <string name="world_script_debug_empty_title">لا توجد أخطاء في البرامج النصية</string>
@@ -2253,7 +2252,7 @@
     <string name="world_script_debug_mirror_local_chat">عكس في الدردشة المحلية</string>
     <string name="world_script_debug_mirror_object_chat">نسخ دردشة الكائنات إلى الدردشة المحلية</string>
     <string name="world_script_debug_out_of_scene_hint">لم يعد الكائن في المشهد النشط</string>
-    <string name="world_script_debug_outbound_prefix">أنت ← /%1$d</string>
+    <string name="world_script_debug_outbound_prefix">أنت ← &#x2066;/%1$d&#x2069;</string>
     <string name="world_script_debug_send_cd">إرسال أمر القناة</string>
     <string name="world_script_debug_tag_error">[خطأ]</string>
     <string name="world_script_debug_tag_object">[كائن]</string>
@@ -2322,7 +2321,7 @@
     <string name="world_sound_live_mixer_reset_all">إعادة تعيين الكل</string>
     <string name="world_sound_live_mixer_session_note">عناصر تحكم للجلسة فقط. يبقى الكتم الدائم في مستكشف الصوت أدناه.</string>
     <string name="world_sound_live_mixer_title">مازج الصوت المكاني المباشر</string>
-    <string name="world_sound_local_sounds">أصوات محلية: %1$s / %2$s</string>
+    <string name="world_sound_local_sounds">أصوات محلية: &#x2066;%1$s / %2$s&#x2069;</string>
     <string name="world_sound_music_volume_label">مستوى صوت بث الموسيقى</string>
     <string name="world_sound_no_music_stream_hint">لا تحتوي هذه القطعة على رابط بث موسيقي. أدخل رابطاً مخصصاً أدناه للاستماع في أي وقت.</string>
     <string name="world_sound_open_performance_deck">لوحة الأداء</string>
@@ -2342,7 +2341,7 @@
     <string name="world_sound_stream_status_off_muted">إيقاف / كتم الصوت</string>
     <string name="world_sound_stream_status_paused">متوقف مؤقتًا</string>
     <string name="world_sound_stream_status_playing">جارٍ التشغيل</string>
-    <string name="world_sound_streaming_media">الوسائط المتدفقة: %1$s / %2$s</string>
+    <string name="world_sound_streaming_media">الوسائط المتدفقة: &#x2066;%1$s / %2$s&#x2069;</string>
     <string name="world_sound_track_copy">نسخ المقطع</string>
     <string name="world_sound_track_copy_cd">نسخ %1$s</string>
     <string name="world_sound_track_more_cd">المزيد من الإجراءات لـ %1$s</string>

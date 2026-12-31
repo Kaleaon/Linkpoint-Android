@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
@@ -13,6 +15,7 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -26,8 +29,10 @@ import app.linkpoint.viewer.world.gles.GlesHudDrawOps
 import app.linkpoint.viewer.world.gles.GlesHudPass
 import app.linkpoint.viewer.world.gles.GlesHudUniformUploader
 import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
+import app.linkpoint.viewer.world.gles.GlesLocalProbeCapturePass
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
+import app.linkpoint.viewer.world.gles.GlesOffscreenGlHooks
 import app.linkpoint.viewer.world.gles.GlesOwnedGeometryTracker
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesPostPassTelemetrySnapshot
@@ -43,6 +48,7 @@ import app.linkpoint.viewer.world.gles.buildGles1HzWorldStats
 import app.linkpoint.viewer.world.gles.computeGlesEnvironmentGeometryBytes
 import app.linkpoint.viewer.world.gles.computeGlesShadowTargetBytes
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
+import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
@@ -1136,5 +1142,408 @@ class GlesDiagnosticsTelemetryTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test(timeout = 10_000L)
+    fun toRenderPipelineTelemetryPropagatesPboCountersDefaultsAndClampsNegatives() {
+        val snapshot = GlesPostPassTelemetrySnapshot()
+
+        val active = snapshot.toRenderPipelineTelemetry(
+            isEs3 = true,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = false,
+            pboStagingBytes = 1_048_576L,
+            pboUploadCount = 31L,
+            pboCpuFallbackCount = 2L,
+        )
+        assertEquals("OpenGL ES 3.0", active.backendLabel)
+        assertEquals(1_048_576L, active.pboStagingBytes)
+        assertEquals(31L, active.pboUploadCount)
+        assertEquals(2L, active.pboCpuFallbackCount)
+
+        val defaulted = snapshot.toRenderPipelineTelemetry(
+            isEs3 = false,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = false,
+        )
+        assertEquals("OpenGL ES 2.0", defaulted.backendLabel)
+        assertEquals(0L, defaulted.pboStagingBytes)
+        assertEquals(0L, defaulted.pboUploadCount)
+        assertEquals(0L, defaulted.pboCpuFallbackCount)
+
+        val clamped = snapshot.toRenderPipelineTelemetry(
+            isEs3 = true,
+            dynamicResolutionEnabled = false,
+            maxRenderScalePercent = 100,
+            auroraSkyActive = false,
+            pboStagingBytes = -512L,
+            pboUploadCount = -9L,
+            pboCpuFallbackCount = -3L,
+        )
+        assertEquals(0L, clamped.pboStagingBytes)
+        assertEquals(0L, clamped.pboUploadCount)
+        assertEquals(0L, clamped.pboCpuFallbackCount)
+    }
+
+    @Test(timeout = 10_000L)
+    fun buildGles1HzWorldStatsFallbackMatchesFilamentBytesToMbRoundingAcrossAllFourBuckets() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp, scope)
+            val texFetcher = TextureFetcher(stubHttp, scope, { null })
+            val frameTelemetry = FramePacingTelemetry()
+            val framePacing = SharedFramePacingCoordinator()
+
+            val breakdown = GpuMemoryBreakdown().update(
+                textureBytes = 1_600_000L, // 1.526 MiB -> rounds to 2 MB
+                geometryBytes = 1_500_000L, // 1.431 MiB -> rounds to 1 MB
+                passBufferBytes = 600_000L, // 0.572 MiB -> rounds to 1 MB
+            )
+            // Total = 3_700_000L -> 3.529 MiB -> rounds to 4 MB.
+            val fallbackStats = buildGles1HzWorldStats(
+                currentStats = WorldStats(),
+                frameCount = 60,
+                avgFrameMs = 16.6f,
+                nowNanos = 1_000_000_000L,
+                engineLabel = "GLES 3.0",
+                effectiveBatterySaver = false,
+                maxRenderScalePercent = 100,
+                vsyncStatus = "Adapt 60Hz",
+                targetFps = 60,
+                frameTelemetry = frameTelemetry,
+                framePacing = framePacing,
+                powerState = DevicePowerState(),
+                session = session,
+                textureFetcher = texFetcher,
+                texBytesUsed = breakdown.textureBytes,
+                gpuMemoryBreakdown = breakdown,
+            )
+            assertEquals(FramePacingTelemetry.bytesToMb(breakdown.totalBytes), fallbackStats.trackedGpuMemoryMb)
+            assertEquals(4, fallbackStats.trackedGpuMemoryMb)
+            assertEquals(4, fallbackStats.vramUsedMb)
+            assertEquals(2, fallbackStats.textureMemoryMb)
+            assertEquals(1, fallbackStats.geometryMemoryMb)
+            assertEquals(1, fallbackStats.shadowBufferMemoryMb)
+
+            // Legacy callers omitting gpuMemoryBreakdown still round texBytesUsed with bytesToMb (not truncate).
+            val legacyStats = buildGles1HzWorldStats(
+                currentStats = WorldStats(),
+                frameCount = 60,
+                avgFrameMs = 16.6f,
+                nowNanos = 2_000_000_000L,
+                engineLabel = "GLES 3.0",
+                effectiveBatterySaver = false,
+                maxRenderScalePercent = 100,
+                vsyncStatus = "Adapt 60Hz",
+                targetFps = 60,
+                frameTelemetry = frameTelemetry,
+                framePacing = framePacing,
+                powerState = DevicePowerState(),
+                session = session,
+                textureFetcher = texFetcher,
+                texBytesUsed = 1_600_000L,
+            )
+            assertEquals(2, legacyStats.trackedGpuMemoryMb)
+            assertEquals(2, legacyStats.vramUsedMb)
+            assertEquals(0, legacyStats.textureMemoryMb)
+            assertEquals(0, legacyStats.geometryMemoryMb)
+            assertEquals(0, legacyStats.shadowBufferMemoryMb)
+
+            // When FramePacingTelemetry already has a sampled snapshot (> 0 MB), snapshot values take precedence.
+            frameTelemetry.recordGpuMemory(
+                textureBytes = 10L * 1024L * 1024L,
+                geometryBytes = 5L * 1024L * 1024L,
+                shadowBufferBytes = 3L * 1024L * 1024L,
+            )
+            val sampledStats = buildGles1HzWorldStats(
+                currentStats = WorldStats(),
+                frameCount = 60,
+                avgFrameMs = 16.6f,
+                nowNanos = 3_000_000_000L,
+                engineLabel = "GLES 3.0",
+                effectiveBatterySaver = false,
+                maxRenderScalePercent = 100,
+                vsyncStatus = "Adapt 60Hz",
+                targetFps = 60,
+                frameTelemetry = frameTelemetry,
+                framePacing = framePacing,
+                powerState = DevicePowerState(),
+                session = session,
+                textureFetcher = texFetcher,
+                texBytesUsed = breakdown.textureBytes,
+                gpuMemoryBreakdown = breakdown,
+            )
+            assertEquals(18, sampledStats.trackedGpuMemoryMb)
+            assertEquals(18, sampledStats.vramUsedMb)
+            assertEquals(10, sampledStats.textureMemoryMb)
+            assertEquals(5, sampledStats.geometryMemoryMb)
+            assertEquals(3, sampledStats.shadowBufferMemoryMb)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test(timeout = 10_000L)
+    fun postBloomDrawGodRaysCountsHalfResAndCompositeQuadsWithoutDoubleCounting() {
+        var drawArrayCalls = 0
+        val pass = GlesPostBloomPass(
+            isEs3 = true,
+            glBindFramebuffer = { _, _ -> },
+            glViewport = { _, _, _, _ -> },
+            glActiveTexture = { _ -> },
+            glBindTexture = { _, _ -> },
+            glUniform1i = { _, _ -> },
+            glUniform1f = { _, _ -> },
+            glDrawArrays = { _, _, _ -> drawArrayCalls++ },
+            glEnable = { _ -> },
+            glDisable = { _ -> },
+            glDepthMask = { _ -> },
+        )
+        fun setPassField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+        setPassField("quadVbo", 1)
+        setPassField("sceneFbo", 2)
+        setPassField("activeOffscreen", true)
+        setPassField("fboWidth", 640)
+        setPassField("fboHeight", 360)
+        setPassField("godRaysFboAllocated", true)
+        setPassField("godRaysFbo", 3)
+        setPassField("godRaysTex", 4)
+        setPassField("godRaysWidth", 320)
+        setPassField("godRaysHeight", 180)
+
+        val program = GlesProgram(
+            id = GlesShaderProgramId.GOD_RAYS,
+            handle = 17,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val frame = AuroraAtmosphereFrame(
+            godRaysStrength = 0.75f,
+            sunScreenU = 0.5f,
+            sunScreenV = 0.5f,
+            godRaysColor = floatArrayOf(1f, 0.95f, 0.85f),
+            lightIsSun = true,
+            sunAlignment = 0.9f,
+            auroraStrength = 0f,
+            auroraPhase = 0f,
+            auroraPrimaryColor = floatArrayOf(0f, 1f, 0.5f),
+            auroraSecondaryColor = floatArrayOf(0.5f, 0f, 1f),
+            fogDensity = 0f,
+            fogHeightFalloff = 0f,
+            fogHorizonColor = floatArrayOf(0.5f, 0.6f, 0.7f),
+            fogInscatterColor = floatArrayOf(1f, 0.9f, 0.8f),
+            fogInscatterPower = 4f,
+            underwater = false,
+            bloomEnabled = false,
+            bloomStrength = 0f,
+            bloomThreshold = 1f,
+            exposure = 1f,
+        )
+        val counters = GlesFrameCounters()
+
+        // Half-res raymarch + additive composite = 2 quads (4 triangles).
+        val drewHalfRes = pass.drawGodRays(
+            program = program,
+            frame = frame,
+            timeSeconds = 1f,
+            aspect = 16f / 9f,
+            counters = counters,
+            allowHalfRes = true,
+        )
+        assertTrue(drewHalfRes)
+        assertEquals(2, drawArrayCalls)
+        assertEquals(2, counters.drawCalls)
+        assertEquals(4, counters.triangleCount)
+
+        // Single-pass fallback = 1 quad (2 triangles).
+        drawArrayCalls = 0
+        counters.reset()
+        val drewFullRes = pass.drawGodRays(
+            program = program,
+            frame = frame,
+            timeSeconds = 1f,
+            aspect = 16f / 9f,
+            counters = counters,
+            allowHalfRes = false,
+        )
+        assertTrue(drewFullRes)
+        assertEquals(1, drawArrayCalls)
+        assertEquals(1, counters.drawCalls)
+        assertEquals(2, counters.triangleCount)
+    }
+
+    @Test(timeout = 10_000L)
+    fun localProbeGgxPrefilterCountsOnlyExecutedFacesWithCompleteFramebuffers() {
+        val nextId = AtomicInteger(100)
+        var failCheckAtCall = Int.MAX_VALUE
+        var checkCalls = 0
+        val gl = GlesOffscreenGlHooks(
+            glGenFramebuffers = { count, arr, offset ->
+                for (i in 0 until count) arr[offset + i] = nextId.getAndIncrement()
+            },
+            glGenRenderbuffers = { count, arr, offset ->
+                for (i in 0 until count) arr[offset + i] = nextId.getAndIncrement()
+            },
+            glGenTextures = { count, arr, offset ->
+                for (i in 0 until count) arr[offset + i] = nextId.getAndIncrement()
+            },
+            glCheckFramebufferStatus = { _ ->
+                checkCalls++
+                if (checkCalls >= failCheckAtCall) {
+                    GLES20.GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+                } else {
+                    GLES20.GL_FRAMEBUFFER_COMPLETE
+                }
+            },
+            glBindFramebuffer = { _, _ -> },
+            glBindRenderbuffer = { _, _ -> },
+            glRenderbufferStorage = { _, _, _, _ -> },
+            glFramebufferRenderbuffer = { _, _, _, _ -> },
+            glFramebufferTexture2D = { _, _, _, _, _ -> },
+            glViewport = { _, _, _, _ -> },
+            glActiveTexture = { _ -> },
+            glBindTexture = { _, _ -> },
+            glTexParameteri = { _, _, _ -> },
+            glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+            glGenerateMipmap = { _ -> },
+            glDeleteFramebuffers = { _, _, _ -> },
+            glDeleteRenderbuffers = { _, _, _ -> },
+            glDeleteTextures = { _, _, _ -> },
+            glInvalidateFramebuffer = { _, _ -> },
+            glGetError = { GLES20.GL_NO_ERROR },
+        )
+
+        var ensureReadyResult = true
+        val prefilter = object : GlesLocalProbeCapturePass.GlesCubemapGgxPrefilterRenderer {
+            override fun ensureReady(): Boolean = ensureReadyResult
+            override fun drawFace(sourceCubemapTex: Int, faceIndex: Int, roughness: Float, sourceSize: Float) = Unit
+            override fun resetAfterContextLoss() = Unit
+            override fun destroy() = Unit
+        }
+        val pass = GlesLocalProbeCapturePass(
+            isEs3 = true,
+            enableGgxPrefilter = true,
+            gl = gl,
+            prefilterRenderer = prefilter,
+        )
+        val probe = ReflectionProbeParams(
+            ambiance = 1f,
+            clipDistance = 0.5f,
+        )
+        val center = Vec3(10f, 20f, 25f)
+        val mainCounters = GlesFrameCounters()
+        val offscreenCounters = GlesFrameCounters()
+
+        // Capture all 6 faces first (no prefilter draws yet).
+        for (face in 0 until 6) {
+            val _ = pass.stepAndRender(
+                probeLocalId = 77L,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.25f,
+                cameraFar = 256f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 640,
+                restoreHeight = 360,
+                counters = offscreenCounters,
+            ) { _, _, _ -> }
+        }
+        assertEquals(0, mainCounters.drawCalls)
+        assertEquals(0, offscreenCounters.drawCalls)
+
+        // Mip 0: all 6 faces complete -> 6 draw calls, 6 triangles on offscreenCounters only.
+        val _ = pass.stepAndRender(
+            probeLocalId = 77L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.25f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = true,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 640,
+            restoreHeight = 360,
+            counters = offscreenCounters,
+        ) { _, _, _ -> }
+        assertEquals(0, mainCounters.drawCalls)
+        assertEquals(6, offscreenCounters.drawCalls)
+        assertEquals(6, offscreenCounters.triangleCount)
+
+        // Mip 1: framebuffer incomplete on the 3rd face -> only the 2 executed faces are counted.
+        offscreenCounters.reset()
+        checkCalls = 0
+        failCheckAtCall = 3
+        val _ = pass.stepAndRender(
+            probeLocalId = 77L,
+            probeCenter = center,
+            probe = probe,
+            structuralVersion = 1L,
+            cameraNear = 0.25f,
+            cameraFar = 256f,
+            moderateLoad = false,
+            allowCapture = true,
+            allowDynamicRecapture = false,
+            wantHdrColorTarget = true,
+            restoreFbo = 0,
+            restoreViewportX = 0,
+            restoreViewportY = 0,
+            restoreWidth = 640,
+            restoreHeight = 360,
+            counters = offscreenCounters,
+        ) { _, _, _ -> }
+        assertEquals(2, offscreenCounters.drawCalls)
+        assertEquals(2, offscreenCounters.triangleCount)
+
+        // Unready prefilter renderer records 0 draws.
+        offscreenCounters.reset()
+        ensureReadyResult = false
+        failCheckAtCall = Int.MAX_VALUE
+        val unreadyPass = GlesLocalProbeCapturePass(
+            isEs3 = true,
+            enableGgxPrefilter = true,
+            gl = gl,
+            prefilterRenderer = prefilter,
+        )
+        for (step in 0 until 7) {
+            val _ = unreadyPass.stepAndRender(
+                probeLocalId = 88L,
+                probeCenter = center,
+                probe = probe,
+                structuralVersion = 1L,
+                cameraNear = 0.25f,
+                cameraFar = 256f,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = false,
+                wantHdrColorTarget = true,
+                restoreFbo = 0,
+                restoreViewportX = 0,
+                restoreViewportY = 0,
+                restoreWidth = 640,
+                restoreHeight = 360,
+                counters = offscreenCounters,
+            ) { _, _, _ -> }
+        }
+        assertEquals(0, offscreenCounters.drawCalls)
+        assertEquals(0, offscreenCounters.triangleCount)
     }
 }

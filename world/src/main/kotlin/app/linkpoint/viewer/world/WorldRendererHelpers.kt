@@ -949,10 +949,7 @@ internal fun resolveWorldViewHdrColorBufferQuality(
     if (baseline != FilamentQualityLevel.HIGH) {
         return baseline
     }
-    return if (
-        viewQuality.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
-        profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
-    ) {
+    return if (profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH) {
         FilamentQualityLevel.HIGH
     } else {
         FilamentQualityLevel.MEDIUM
@@ -1110,7 +1107,7 @@ internal fun resolveWorldViewSsaoOptions(
         )
     }
     val quality = when {
-        profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> FilamentQualityLevel.ULTRA
+        profile.ssaoQuality == SsaoQuality.HIGH && deviceTier == DeviceTier.HIGH_END -> FilamentQualityLevel.ULTRA
         profile.ssaoQuality == SsaoQuality.HIGH -> FilamentQualityLevel.HIGH
         profile.ssaoQuality == SsaoQuality.MEDIUM -> FilamentQualityLevel.MEDIUM
         else -> FilamentQualityLevel.LOW
@@ -1120,9 +1117,8 @@ internal fun resolveWorldViewSsaoOptions(
     } else {
         FilamentQualityLevel.LOW
     }
-    val bentNormals = profile.ssaoBentNormals && viewQuality.ssaoBentNormals
+    val bentNormals = profile.ssaoBentNormals
     val ssctEnabled = profile.ssaoSsctEnabled &&
-        viewQuality.ssaoSsctEnabled &&
         deviceTier != DeviceTier.CONSTRAINED &&
         !directionalContactShadowsActive
     return ResolvedWorldViewSsaoOptions(
@@ -1672,4 +1668,46 @@ internal inline fun teardownArCorePassthroughLifecycle(
     if (hasLightingOverride) {
         restoreLighting()
     }
+}
+
+/**
+ * Restores the full mono viewport, camera projection, and stereoscopic teardown state when
+ * returning to mono rendering after a panorama capture (`lastAppliedFov = -1.0`), FOV change, or
+ * stereoscopic preview (`lastStereoApplied = true`).
+ *
+ * Viewport restoration and stereo cleanup are intentionally decoupled from [arCoreSessionActive]
+ * so active ARCore sessions do not stay cropped or leak stereo GPU targets after panorama or
+ * stereo passes while preserving [arCoreCustomProjection].
+ *
+ * @return the updated `lastAppliedFov` value (`fovDegrees` when restored, otherwise [lastAppliedFov]).
+ */
+internal inline fun restoreMonoViewportAndProjectionIfNeeded(
+    arCoreSessionActive: Boolean,
+    arCoreCustomProjection: DoubleArray?,
+    lastStereoApplied: Boolean,
+    lastAppliedFov: Double,
+    fovDegrees: Double,
+    viewportWidth: Int,
+    viewportHeight: Int,
+    restoreViewport: (width: Int, height: Int) -> Unit,
+    applyPerspectiveProjection: () -> Unit,
+    applyArCoreCustomProjection: (DoubleArray) -> Unit,
+    cleanupStereoState: () -> Unit,
+): Double {
+    val needsMonoRestore = lastStereoApplied || abs(lastAppliedFov - fovDegrees) > 0.05
+    if (!needsMonoRestore) {
+        return lastAppliedFov
+    }
+    if (viewportWidth > 0 && viewportHeight > 0) {
+        restoreViewport(viewportWidth, viewportHeight)
+    }
+    if (arCoreSessionActive && arCoreCustomProjection != null) {
+        applyArCoreCustomProjection(arCoreCustomProjection)
+    } else {
+        applyPerspectiveProjection()
+    }
+    if (lastStereoApplied) {
+        cleanupStereoState()
+    }
+    return fovDegrees
 }

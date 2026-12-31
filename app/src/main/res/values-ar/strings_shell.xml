@@ -165,6 +165,8 @@
         <item quantity="many">&#x2066;+%1$d&#x2069; طلبًا في الانتظار</item>
         <item quantity="other">&#x2066;+%1$d&#x2069; طلب في الانتظار</item>
     </plurals>
+    <string name="mcp_bridge_error_background_start">تعذر تشغيل جسر MCP من الخلفية؛ افتح Linkpoint وأعد المحاولة.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">تعذر تشغيل خدمة الواجهة الأمامية لجسر MCP.</string>
     <string name="mcp_bridge_mode_lan">Wi-Fi / LAN TLS · %1$s</string>
     <string name="mcp_bridge_scope_remote_public">عام / نفق مباشر</string>
     <string name="more_area_search_label">البحث في المنطقة</string>
@@ -508,7 +510,7 @@
         <item quantity="many">%1$d عنصراً جاهزاً للمراجعة</item>
         <item quantity="other">%1$d عنصر جاهز للمراجعة</item>
     </plurals>
-    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: ⁦L$%1$d⁩</string>
+    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: &#x2066;L$%1$d&#x2069;</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_empty">لا توجد إجراءات في قائمة الانتظار لهذا الحساب. اكتب ملاحظة أو أضف رداً فورياً من سجل الدردشة أو اختر زياً للارتداء عند الدخول التالي.</string>
     <string name="offline_outbox_empty_content">أدخل محتوى قبل الحفظ.</string>
@@ -608,7 +610,7 @@
     <string name="parcel_ownership_group_owned">مملوك للمجموعة</string>
     <string name="parcel_ownership_group_set">تم تعيين المجموعة</string>
     <string name="parcel_ownership_owner_label">مالك القطعة</string>
-    <string name="parcel_ownership_sale_for_sale_price">للبيع · ⁦L$ %1$d⁩</string>
+    <string name="parcel_ownership_sale_for_sale_price">للبيع · &#x2066;L$ %1$d&#x2069;</string>
     <string name="parcel_ownership_sale_label">حالة البيع</string>
     <string name="parcel_ownership_sale_not_for_sale">ليس للبيع</string>
     <string name="parcel_ownership_snapshot_label">الوصول للقطات</string>
@@ -621,7 +623,7 @@
     <string name="parcel_prim_breakdown_owner">المالك</string>
     <string name="parcel_prim_breakdown_temp">مؤقت</string>
     <string name="parcel_prim_remaining_label">المتبقي %1$s</string>
-    <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
+    <string name="parcel_prim_usage_label">العناصر الأولية &#x2066;%1$s / %2$s&#x2069;</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
     <string name="parcel_traffic_label">الزيارات: %1$s</string>
@@ -795,12 +797,12 @@
     <string name="shell_bug_report_inspect_full_3d_scene_report">فحص تقرير المشهد ثلاثي الأبعاد الكامل</string>
     <string name="shell_bug_report_inspect_full_stack_trace">فحص تتبع المكدس الكامل</string>
     <plurals name="shell_bug_report_lod_face_s_v_t">
-        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
-        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · %4$sv / %5$st</item>
-        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · %4$sv / %5$st</item>
-        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
-        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · %4$sv / %5$st</item>
-        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · %4$sv / %5$st</item>
+        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · &#x2066;%4$sv / %5$st&#x2069;</item>
     </plurals>
     <string name="shell_bug_report_manual_general">عام</string>
     <plurals name="shell_bug_report_manual_scene_title">
@@ -1098,6 +1100,7 @@
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_crt_on">CRT:تشغيل</string>
     <string name="shell_login_custom_region_or_slurl">منطقة مخصصة أو رابط SLurl…</string>
+    <string name="shell_login_delete_active_custom_grid_error">اقطع الاتصال أو ألغِ إعادة الاتصال قبل حذف شبكة مخصصة نشطة.</string>
     <string name="shell_login_destination">الوجهة: %1$s</string>
     <string name="shell_login_grid">الشبكة</string>
     <string name="shell_login_home">البيت</string>
@@ -1128,6 +1131,7 @@
     <string name="shell_login_settings">الإعدادات</string>
     <string name="shell_login_sgc_dialing_console_grid_link">وحدة اتصال SGC // رابط الشبكة</string>
     <string name="shell_login_sound">الصوت</string>
+    <string name="shell_login_start_region_prefix">المنطقة: %1$s</string>
     <string name="shell_login_tab_sign_in">تسجيل الدخول</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // لوحة LINKPOINT</string>
     <string name="shell_login_world_display_name">اسم العرض</string>
@@ -1465,4 +1469,6 @@
     <string name="tab_transactions">المعاملات</string>
     <string name="tab_world">العالم</string>
     <string name="tab_world_rail">العالم ثلاثي الأبعاد</string>
+    <string name="time_picker_switch_to_dial_cd">التبديل إلى قرص الساعة</string>
+    <string name="time_picker_switch_to_input_cd">التبديل إلى الإدخال النصي</string>
 </resources>

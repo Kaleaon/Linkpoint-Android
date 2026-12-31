@@ -484,6 +484,9 @@ data class RenderPipelineTelemetry(
     val skipFrameSpuriousCount: Long = 0L,
     val skipFrameDisplayStuffedCount: Long = 0L,
     val skipFrameReclaimMemoryCount: Long = 0L,
+    val pboStagingBytes: Long = 0L,
+    val pboUploadCount: Long = 0L,
+    val pboCpuFallbackCount: Long = 0L,
 )
 
 data class FramePerformanceTelemetry(
@@ -643,6 +646,11 @@ data class AssetFetcherTelemetry(
     val misses: Long = 0L,
     val coalescedJoins: Long = 0L,
     val httpErrors: Long = 0L,
+    val httpErrors429: Long = 0L,
+    val httpErrors5xx: Long = 0L,
+    val httpErrors4xx: Long = 0L,
+    val httpTimeouts: Long = 0L,
+    val httpRetries: Long = 0L,
     val windowHttpErrorRate: Float = 0f,
     val windowHttpRequests: Long = 0L,
     val windowHttpErrors: Long = 0L,
@@ -650,10 +658,14 @@ data class AssetFetcherTelemetry(
     val pending: Int = 0,
     val decodeCount: Long = 0L,
     val decodeAvgMs: Float = 0f,
+    val decodeP50Ms: Float = 0f,
+    val decodeP95Ms: Float = 0f,
     val decodeMaxMs: Float = 0f,
     val decodeLastMs: Float = 0f,
     val httpFetchCount: Long = 0L,
     val httpFetchAvgMs: Float = 0f,
+    val httpFetchP50Ms: Float = 0f,
+    val httpFetchP95Ms: Float = 0f,
     val httpFetchMaxMs: Float = 0f,
     val httpFetchLastMs: Float = 0f,
     val httpBytesIn: Long = 0L,
@@ -725,6 +737,11 @@ data class AssetPipelineTelemetry(
     val totalMisses: Long get() = textures.misses + meshes.misses + materials.misses + sculpts.misses
     val totalCoalescedJoins: Long get() = textures.coalescedJoins + meshes.coalescedJoins + materials.coalescedJoins + sculpts.coalescedJoins
     val totalHttpErrors: Long get() = textures.httpErrors + meshes.httpErrors + materials.httpErrors + sculpts.httpErrors
+    val totalHttpErrors429: Long get() = textures.httpErrors429 + meshes.httpErrors429 + materials.httpErrors429 + sculpts.httpErrors429
+    val totalHttpErrors5xx: Long get() = textures.httpErrors5xx + meshes.httpErrors5xx + materials.httpErrors5xx + sculpts.httpErrors5xx
+    val totalHttpErrors4xx: Long get() = textures.httpErrors4xx + meshes.httpErrors4xx + materials.httpErrors4xx + sculpts.httpErrors4xx
+    val totalHttpTimeouts: Long get() = textures.httpTimeouts + meshes.httpTimeouts + materials.httpTimeouts + sculpts.httpTimeouts
+    val totalHttpRetries: Long get() = textures.httpRetries + meshes.httpRetries + materials.httpRetries + sculpts.httpRetries
     val totalActiveHttp: Int get() = textures.activeHttpRequests + meshes.activeHttpRequests + materials.activeHttpRequests + sculpts.activeHttpRequests
     val totalHttpBytesIn: Long get() = textures.httpBytesIn + meshes.httpBytesIn + materials.httpBytesIn + sculpts.httpBytesIn
     val totalHttpInKbps: Float get() = textures.httpInKbps + meshes.httpInKbps + materials.httpInKbps + sculpts.httpInKbps

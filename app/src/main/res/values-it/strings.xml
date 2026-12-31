@@ -52,6 +52,7 @@
     <string name="bedtime_wind_down_action_pause">Metti in pausa lo stream</string>
     <string name="bedtime_wind_down_cancel_timer">Annulla timer</string>
     <string name="bedtime_wind_down_extend_15m">+15 min</string>
+    <string name="camera_mode_flycam">Fotocamera libera</string>
     <string name="camera_mode_mouselook">Sguardo libero</string>
     <string name="camera_snap_reset_default">Ripristina predefinito</string>
     <string name="chat_clipboard_label_group_message">Messaggio di gruppo</string>
@@ -132,6 +133,16 @@
     <string name="core_appearance_success_synced_to_grid">Aspetto sincronizzato con la griglia</string>
     <string name="core_appearance_upload_shape">Caricamento forma sulla griglia…</string>
     <string name="core_appearance_upload_wearable">Caricamento %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Test personaggio bloccato dalle restrizioni RLVa attive.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Test personaggio bloccato da RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Test personaggio completato: applicato %1$s e aspetto rigenerato.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Test personaggio completato: salvato backup \"%2$s\", applicato %1$s e aspetto rigenerato.</string>
+    <string name="core_avatar_health_character_test_failed">Test personaggio non riuscito senza sostituire l\'outfit attuale.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Test personaggio non riuscito: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Ripristino dell\'avatar femminile predefinito…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Ripristino dell\'avatar maschile predefinito…</string>
+    <string name="core_avatar_health_character_test_missing_female">Impossibile trovare un avatar iniziale femminile predefinito in Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Impossibile trovare un avatar iniziale maschile predefinito in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Ripristino completo dell\'avatar completato.</string>
     <string name="core_avatar_health_no_animation_selected">Nessuna animazione selezionata.</string>
     <string name="core_avatar_health_offline">Offline — connettiti prima a una regione.</string>
@@ -313,6 +324,10 @@
         <item quantity="other">Sospesa %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Fino al riaccesso</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Gli elementi dell\'outfit attuale non possono essere allegati agli avvisi di gruppo.</string>
+    <string name="group_notice_attachment_blocked_library_item">Gli elementi della Libreria non possono essere allegati agli avvisi di gruppo. Copia prima l\'elemento nel tuo inventario.</string>
+    <string name="group_notice_attachment_blocked_link_item">I collegamenti di inventario non possono essere allegati agli avvisi di gruppo.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Sposta questo elemento fuori dal Cestino prima di allegarlo a un avviso di gruppo.</string>
     <string name="group_notice_attachment_picker_close_cd">Chiudi selettore allegato</string>
     <string name="group_notice_attachment_picker_title">Allega elemento dell’inventario</string>
     <string name="group_notice_load_failed">Impossibile caricare il testo dell’avviso.</string>
@@ -364,6 +379,10 @@
     <string name="group_role_title_section">Titolo ruolo attivo</string>
     <string name="group_roles_load_failed">Impossibile caricare i ruoli del gruppo.</string>
     <string name="group_roles_load_timeout">Tempo scaduto durante il caricamento dei ruoli del gruppo.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">L\'elemento dell\'inventario allegato non è più disponibile.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">ID allegato non valido.</string>
+    <string name="group_scheduled_notice_error_invalid_group">ID gruppo non valido.</string>
+    <string name="group_scheduled_notice_error_send_failed">Impossibile inviare l\'avviso di gruppo.</string>
     <string name="group_search_members_generic">Cerca membri…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Cerca %1$d membro…</item>
@@ -877,6 +896,11 @@
     <string name="notecard_asset_type_settings">Impostazioni</string>
     <string name="notecard_asset_type_sound">Suono</string>
     <string name="notecard_asset_type_texture">Trama</string>
+    <string name="notecard_attach_blocked_library_item">Gli elementi della Libreria non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_link_item">I collegamenti di inventario non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_no_copy">Gli elementi non copiabili non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_no_transfer">Gli elementi non trasferibili non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_trash_item">Gli elementi nel Cestino non possono essere incorporati nelle notecard.</string>
     <string name="notecard_attach_picker_attach">Allega</string>
     <string name="notecard_attach_picker_title">Allega elemento dell\'inventario</string>
     <string name="notecard_close_cd">Chiudi nota</string>
@@ -1021,6 +1045,13 @@
     <string name="outfits_search_clear_cd">Cancella ricerca abbigliamento</string>
     <string name="outfits_search_placeholder">Cerca abbigliamento ed elementi indossati…</string>
     <string name="outfits_slot_region_torso">Torso</string>
+    <string name="outfits_tag_editor_facet_label">Categoria tag</string>
+    <string name="outfits_tag_filter_group_cd">Filtra outfit per tag</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d altro tag</item>
+        <item quantity="many">%1$d altri tag</item>
+        <item quantity="other">%1$d altri tag</item>
+    </plurals>
     <string name="outfits_updating_folder_status">Aggiornamento di %1$s…</string>
     <string name="pay_price_load_failed">La regione non ha fornito opzioni di pagamento per questo oggetto.</string>
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>

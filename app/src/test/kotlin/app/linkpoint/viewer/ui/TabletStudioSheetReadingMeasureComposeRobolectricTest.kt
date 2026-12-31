@@ -6,12 +6,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,6 +35,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -1501,5 +1507,133 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
         } finally {
             app.host.prefs.placesLayoutMode = previousMode
         }
+    }
+
+    @Test
+    fun pipBoyMarketplaceListingsClampToReadingMeasureOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID(0L, 1L)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(
+                    id = rootId,
+                    parentId = null,
+                    name = "My Inventory",
+                    typeDefault = 8,
+                    version = 1,
+                ),
+            ),
+        )
+        val filterState = InventoryFilterState(tab = InventoryTab.MARKETPLACE)
+        val uiState = InventoryUiState(
+            initialLayoutMode = InventoryLayoutMode.LIST,
+            onPersistLayoutMode = {},
+            initialRecentsStripCollapsed = false,
+            onPersistRecentsStripCollapsed = {},
+            getLastFailedRefreshFolderId = { null },
+            setLastFailedRefreshFolderId = {},
+            getNotecardEditorMode = { null },
+            setNotecardEditorMode = {},
+            getLinkManagerRequest = { null },
+            setLinkManagerRequest = {},
+        )
+        val visible = InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = emptyList(),
+            items = emptyList(),
+            isRecentView = false,
+            unloadedFolderCount = 0,
+        )
+        var activePack by mutableStateOf(LayoutPacks.PIP_BOY)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                PipBoyInventoryTerminalBody(
+                    host = host,
+                    ctx = app,
+                    uiState = uiState,
+                    enableCrossPaneDrag = false,
+                    inv = inv,
+                    crawlProgress = InventoryCrawlProgress(),
+                    activeOutfitOperationFolderId = null,
+                    isOutfitSwapBusy = false,
+                    isOutfitMutationBusy = false,
+                    isConnected = false,
+                    uiScope = rememberCoroutineScope(),
+                    snack = remember { SnackbarHostState() },
+                    listState = rememberLazyListState(),
+                    gridState = rememberLazyGridState(),
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    path = listOf(rootId),
+                    libraryPath = emptyList(),
+                    onPathChange = {},
+                    onLibraryPathChange = {},
+                    filterQuery = "",
+                    onFilterQueryChange = {},
+                    nowEpochSec = 0L,
+                    isLibraryTab = false,
+                    filterState = filterState,
+                    hasActiveSearch = false,
+                    libraryRoot = null,
+                    activePath = listOf(rootId),
+                    libraryMissing = false,
+                    current = rootId,
+                    currentFolder = inv.folders[rootId],
+                    visible = visible,
+                    tabContext = InventoryActionLogic.resolveTabFolderContext(
+                        state = inv,
+                        tab = InventoryTab.MARKETPLACE,
+                        allTabFolderId = rootId,
+                        visible = visible,
+                    ),
+                    folders = emptyList(),
+                    items = emptyList(),
+                    totalCount = 0,
+                    indexedCount = 0,
+                    isLoaded = true,
+                    inventoryClipboard = emptyList(),
+                    selectedTargets = emptyList(),
+                    bulkCaps = InventoryBulkCapabilities(),
+                    activeSubView = "marketplace",
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    onPasteClipboard = {},
+                    onPasteClipboardAsLink = {},
+                    onClearClipboard = {},
+                    triggerManualRefresh = {},
+                    onRetryInventoryLoad = {},
+                    triggerUnloadedFoldersRefresh = {},
+                    runBulkOperation = { _, _, _ -> },
+                    handlePrimaryItemTap = {},
+                    showOutfitNotice = {},
+                    showOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pipBoyWidth = composeRule.onNodeWithTag("marketplace_listings_view", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Pip-Boy MarketplaceListingsView ($pipBoyWidth) to clamp to 760.dp reading measure on 1024dp tablet",
+            pipBoyWidth > 520.dp && pipBoyWidth <= 760.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle { activePack = pressPack }
+        composeRule.waitForIdle()
+
+        val pressWidth = composeRule.onNodeWithTag("marketplace_listings_view", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Pip-Boy MarketplaceListingsView under Press ($pressWidth) to clamp to 520.dp reading measure",
+            pressWidth <= 520.dp + 1.dp,
+        )
     }
 }

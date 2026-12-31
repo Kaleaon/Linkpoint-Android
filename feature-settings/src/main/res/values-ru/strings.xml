@@ -494,7 +494,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Разбивать сообщения длиннее 1 023 байт по границам слов на упорядоченные пакеты</string>
     <string name="settings_chat_auto_split_long_messages_title">Авторазбиение длинных сообщений</string>
     <string name="settings_chat_bar_command_line_summary_off">Требовать косую черту для команд чата; обычные слова отправляются в локальный чат</string>
-    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) без косой черты в начале</string>
+    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) без косой черты в начале</string>
     <string name="settings_chat_bar_command_line_title">Командная строка панели чата</string>
     <string name="settings_chat_behavior_panel_title">Поведение и ввод чата</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Автозамена</string>
@@ -1538,7 +1538,7 @@
     <string name="sound_notif_dnd_rotation_guard_title">Настройка «Игнорировать Не беспокоить» сбросится</string>
     <string name="sound_notif_linden_sales_min_threshold_any">Любая</string>
     <string name="sound_notif_linden_sales_min_threshold_label">Минимальный порог уведомлений L$</string>
-    <string name="sound_notif_panel_subtitle">5 единых каналов Android</string>
+    <string name="sound_notif_panel_subtitle">15 единых каналов Android</string>
     <string name="sound_notif_panel_title">Оповещения и звуки уведомлений</string>
     <string name="sound_notif_picker_title">Выбрать звук для «%1$s»</string>
     <string name="sound_notif_preview_cd">Прослушать %1$s</string>

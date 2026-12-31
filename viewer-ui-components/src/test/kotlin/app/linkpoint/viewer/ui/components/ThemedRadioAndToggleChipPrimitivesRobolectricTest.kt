@@ -1,0 +1,205 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Behavioral Robolectric Compose semantics tests verifying [ThemedRadioChipGroup] and
+ * [ThemedToggleChip] expose `SelectableGroup`, `Role.RadioButton`, `Selected`, `Role.Checkbox`,
+ * and `ToggleableState` across both chip-enabled (`M3_EXPRESSIVE`) and chip-disabled hairline
+ * (`METRO`) look packs.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ThemedRadioAndToggleChipPrimitivesRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun radioChipGroupExposesSelectableGroupAndRadioButtonSemanticsInChipAndHairlinePacks() {
+        val packs = listOf(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)
+        var activePack by mutableStateOf(packs.first())
+        var selectedOption by mutableStateOf("alpha")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                ThemedRadioChipGroup(
+                    modifier = Modifier.testTag("radio_group_container"),
+                ) {
+                    RadioChip(
+                        selected = selectedOption == "alpha",
+                        onClick = { selectedOption = "alpha" },
+                        label = { Text("Alpha") },
+                        modifier = Modifier.testTag("radio_chip_composable"),
+                    )
+                    RadioChip(
+                        label = "Beta",
+                        selected = selectedOption == "beta",
+                        onClick = { selectedOption = "beta" },
+                        modifier = Modifier.testTag("radio_chip_string"),
+                    )
+                    val swatchInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .audioSelectable(
+                                selected = selectedOption == "swatch",
+                                interactionSource = swatchInteraction,
+                                indication = LocalIndication.current,
+                                role = Role.RadioButton,
+                            ) {
+                                selectedOption = "swatch"
+                            }
+                            .semantics {
+                                contentDescription = "Custom Swatch"
+                            }
+                            .testTag("radio_chip_custom_swatch"),
+                    )
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                selectedOption = "alpha"
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("radio_group_container")
+                .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+            val _ = composeRule.onNodeWithTag("radio_chip_composable")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertIsSelected()
+
+            val _ = composeRule.onNodeWithTag("radio_chip_string")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertIsNotSelected()
+
+            val _ = composeRule.onNodeWithTag("radio_chip_custom_swatch")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertIsNotSelected()
+
+            val _ = composeRule.onNodeWithTag("radio_chip_string").performClick()
+            composeRule.waitForIdle()
+            assertEquals("beta", selectedOption)
+            val _ = composeRule.onNodeWithTag("radio_chip_composable").assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("radio_chip_string").assertIsSelected()
+
+            val _ = composeRule.onNodeWithTag("radio_chip_custom_swatch").performClick()
+            composeRule.waitForIdle()
+            assertEquals("swatch", selectedOption)
+            val _ = composeRule.onNodeWithTag("radio_chip_string").assertIsNotSelected()
+            val _ = composeRule.onNodeWithTag("radio_chip_custom_swatch").assertIsSelected()
+        }
+    }
+
+    @Test
+    fun toggleChipExposesCheckboxRoleAndToggleableStateInChipAndHairlinePacks() {
+        val packs = listOf(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)
+        var activePack by mutableStateOf(packs.first())
+        var flagA by mutableStateOf(true)
+        var flagB by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.testTag("toggle_container")) {
+                    ThemedToggleChip(
+                        checked = flagA,
+                        onClick = { flagA = !flagA },
+                        label = { Text("Flag A") },
+                        modifier = Modifier.testTag("toggle_chip_composable"),
+                    )
+                    ThemedToggleChip(
+                        label = "Flag B",
+                        checked = flagB,
+                        onClick = { flagB = !flagB },
+                        modifier = Modifier.testTag("toggle_chip_string"),
+                    )
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                flagA = true
+                flagB = false
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("toggle_container")
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.SelectableGroup))
+
+            val _ = composeRule.onNodeWithTag("toggle_chip_composable")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+                .assertIsOn()
+
+            val _ = composeRule.onNodeWithTag("toggle_chip_string")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+                .assertIsOff()
+
+            val _ = composeRule.onNodeWithTag("toggle_chip_composable").performClick()
+            val _ = composeRule.onNodeWithTag("toggle_chip_string").performClick()
+            composeRule.waitForIdle()
+
+            assertFalse(flagA)
+            assertTrue(flagB)
+            val _ = composeRule.onNodeWithTag("toggle_chip_composable").assertIsOff()
+            val _ = composeRule.onNodeWithTag("toggle_chip_string").assertIsOn()
+        }
+    }
+}

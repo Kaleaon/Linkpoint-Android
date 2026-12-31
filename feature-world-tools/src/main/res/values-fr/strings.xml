@@ -2075,7 +2075,6 @@
     <string name="world_script_debug_command_input_cd">Saisie de commande de canal LSL</string>
     <string name="world_script_debug_command_placeholder">Commande sur canal %1$d…</string>
     <string name="world_script_debug_copied_feedback">Copié dans le presse-papiers</string>
-    <string name="world_script_debug_copy_line_cd">Copier la ligne d\'erreur</string>
     <string name="world_script_debug_empty_body">Les erreurs d\'exécution LSL et avertissements DEBUG_CHANNEL apparaissent ici plutôt que dans le chat local.</string>
     <string name="world_script_debug_empty_filtered_body">Aucun message ne correspond au filtre sélectionné.</string>
     <string name="world_script_debug_empty_title">Aucune erreur de script</string>

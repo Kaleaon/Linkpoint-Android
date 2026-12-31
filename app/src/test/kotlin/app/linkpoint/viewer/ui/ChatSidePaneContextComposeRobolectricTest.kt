@@ -12,10 +12,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,13 +36,19 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupModerationFailureReason
+import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupSessionParticipant
+import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +59,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -361,6 +372,443 @@ class ChatSidePaneContextComposeRobolectricTest {
             setSessionFlow(session, "_groups", emptyList<GroupInfo>())
             setSessionFlow(session, "_groupSessionRosters", emptyMap<UUID, Map<UUID, GroupSessionParticipant>>())
             setSessionFlow(session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
+        }
+    }
+
+    @Test
+    fun chatDetailInspector_groupModerationDisablesButtonWhilePendingAndSurfacesSimulatorError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val groupId = UUID.fromString("00000000-0000-4000-8000-00000000bb01")
+        val speakerId = UUID.fromString("00000000-0000-4000-8000-00000000bb02")
+        val postStarted = AtomicBoolean(false)
+        val pendingResponse = CompletableDeferred<HttpResponse>()
+        val httpField = ViewerSession::class.java.getDeclaredField("http").apply { isAccessible = true }
+        val originalHttp = httpField.get(session) as Http
+        httpField.set(
+            session,
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    postStarted.set(true)
+                    return pendingResponse.await()
+                }
+            },
+        )
+
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            session,
+            "_capabilities",
+            mapOf("ChatSessionRequest" to "https://sim.example.test/cap/chat-session"),
+        )
+        setSessionFlow(
+            session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = groupId,
+                    name = "Builders Guild",
+                    acceptNotices = true,
+                    powers = GroupPowers.SESSION_MODERATE,
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_groupSessionRosters",
+            mapOf(
+                groupId to mapOf(
+                    speakerId to GroupSessionParticipant(
+                        agentId = speakerId,
+                        isModerator = false,
+                        isTextMuted = false,
+                        isVoiceMuted = false,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 10L,
+                        groupId = groupId,
+                        fromId = speakerId,
+                        fromName = "Kit Sandalwood",
+                        text = "Hello group",
+                        outgoing = false,
+                        timestampMs = 4000L,
+                    ),
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Group(groupId, "Builders Guild"))
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.CHAT,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        onToggleSidePaneVisible = {},
+                        selectionState = selectionState,
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("chat_primary_content")) {
+                            Text("Primary Chat")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val muteTag = "detail_chat_group_mute_$speakerId"
+            val _ = composeRule.onNodeWithTag(muteTag).assertIsDisplayed().assertIsEnabled()
+            val _ = composeRule.onNodeWithTag(muteTag).performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                postStarted.get()
+            }
+            val _ = composeRule.onNodeWithTag(muteTag).assertIsNotEnabled()
+
+            val _ = pendingResponse.complete(
+                HttpResponse(
+                    200,
+                    "<llsd><map><key>error</key><string>Moderator denied</string></map></llsd>".toByteArray(),
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("detail_inspector_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(GroupModerationFailureReason.SIMULATOR_REJECTED.formatLocalized(app))
+            val _ = composeRule.onNodeWithTag(muteTag).assertIsEnabled()
+        } finally {
+            val _ = pendingResponse.complete(HttpResponse(500, ByteArray(0)))
+            httpField.set(session, originalHttp)
+            setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            setSessionFlow(session, "_capabilities", emptyMap<String, String>())
+            setSessionFlow(session, "_groups", emptyList<GroupInfo>())
+            setSessionFlow(session, "_groupSessionRosters", emptyMap<UUID, Map<UUID, GroupSessionParticipant>>())
+            setSessionFlow(session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
+        }
+    }
+
+    @Test
+    fun chatDetailInspector_groupModerationSurfacesCapabilityUnavailableError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val groupId = UUID.fromString("00000000-0000-4000-8000-00000000cc01")
+        val speakerId = UUID.fromString("00000000-0000-4000-8000-00000000cc02")
+
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(session, "_capabilities", emptyMap<String, String>())
+        setSessionFlow(
+            session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = groupId,
+                    name = "Builders Guild",
+                    acceptNotices = true,
+                    powers = GroupPowers.SESSION_MODERATE,
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_groupSessionRosters",
+            mapOf(
+                groupId to mapOf(
+                    speakerId to GroupSessionParticipant(
+                        agentId = speakerId,
+                        isModerator = false,
+                        isTextMuted = false,
+                        isVoiceMuted = false,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 11L,
+                        groupId = groupId,
+                        fromId = speakerId,
+                        fromName = "Kit Sandalwood",
+                        text = "Hello group",
+                        outgoing = false,
+                        timestampMs = 5000L,
+                    ),
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Group(groupId, "Builders Guild"))
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.CHAT,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        onToggleSidePaneVisible = {},
+                        selectionState = selectionState,
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("chat_primary_content")) {
+                            Text("Primary Chat")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val muteTag = "detail_chat_group_mute_$speakerId"
+            val _ = composeRule.onNodeWithTag(muteTag).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("detail_inspector_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(GroupModerationFailureReason.CAPABILITY_UNAVAILABLE.formatLocalized(app))
+            val _ = composeRule.onNodeWithTag(muteTag).assertIsEnabled()
+        } finally {
+            setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            setSessionFlow(session, "_capabilities", emptyMap<String, String>())
+            setSessionFlow(session, "_groups", emptyList<GroupInfo>())
+            setSessionFlow(session, "_groupSessionRosters", emptyMap<UUID, Map<UUID, GroupSessionParticipant>>())
+            setSessionFlow(session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
+        }
+    }
+
+    @Test
+    fun chatDetailInspector_muteAndUnmuteErrorsSurfaceInStatusBannerAcrossThreads() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val peerId = UUID.fromString("00000000-0000-4000-8000-00000000dd01")
+        val groupId = UUID.fromString("00000000-0000-4000-8000-00000000dd02")
+        val confId = UUID.fromString("00000000-0000-4000-8000-00000000dd03")
+        val speakerId = UUID.fromString("00000000-0000-4000-8000-00000000dd04")
+        val notConnectedError = app.getString(UiComponentsR.string.core_notice_not_connected)
+        val fallbackBlockError = app.getString(R.string.social_profile_error_update_block_status)
+
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
+        setSessionFlow(session, "_mutedIds", emptySet<UUID>())
+        setSessionFlow(
+            session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = peerId,
+                    name = "Nyx Vaher",
+                    online = true,
+                    rightsGiven = 0,
+                    rightsHas = 0,
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_groups",
+            listOf(
+                GroupInfo(
+                    id = groupId,
+                    name = "Builders Guild",
+                    acceptNotices = true,
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_groupSessionRosters",
+            mapOf(
+                groupId to mapOf(
+                    speakerId to GroupSessionParticipant(
+                        agentId = speakerId,
+                        isModerator = false,
+                        isTextMuted = false,
+                        isVoiceMuted = false,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_groupChat",
+            mapOf(
+                groupId to listOf(
+                    GroupChatEntry(
+                        id = 12L,
+                        groupId = groupId,
+                        fromId = speakerId,
+                        fromName = "Kit Sandalwood",
+                        text = "Group hello",
+                        outgoing = false,
+                        timestampMs = 6000L,
+                    ),
+                ),
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_conferenceChat",
+            mapOf(
+                confId to listOf(
+                    ConferenceChatEntry(
+                        id = 13L,
+                        sessionId = confId,
+                        fromId = speakerId,
+                        fromName = "Kit Sandalwood",
+                        text = "Conference hello",
+                        outgoing = false,
+                        timestampMs = 7000L,
+                    ),
+                ),
+            ),
+        )
+
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerId, "Nyx Vaher"))
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.CHAT,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        onToggleSidePaneVisible = {},
+                        selectionState = selectionState,
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("chat_primary_content")) {
+                            Text("Primary Chat")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // IM muteEntity failure (no live agent/circuit) surfaces localized not-connected error and re-enables button.
+            val _ = composeRule.onNodeWithTag("detail_chat_action_mute").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("detail_inspector_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(notConnectedError)
+            val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsEnabled()
+
+            // IM unmuteEntity failure when peer is muted surfaces fallback block-status error and re-enables button.
+            setSessionFlow(session, "_mutedIds", setOf(peerId))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_chat_action_mute").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(fallbackBlockError)
+            val _ = composeRule.onNodeWithTag("detail_chat_action_mute").assertIsEnabled()
+
+            // Group non-moderator block button failure clears prior banner on switch, then shows localized error.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Group(groupId, "Builders Guild"))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_inspector_status_banner").assertDoesNotExist()
+            val groupBlockTag = "detail_chat_group_block_$speakerId"
+            val _ = composeRule.onNodeWithTag(groupBlockTag).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("detail_inspector_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(notConnectedError)
+            val _ = composeRule.onNodeWithTag(groupBlockTag).assertIsEnabled()
+
+            // Conference mute button failure clears prior banner on switch, then shows localized error.
+            composeRule.runOnUiThread {
+                selectionState.selectChatThread(ChatDetailSelection.Conference(confId, "Design Sync"))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_inspector_status_banner").assertDoesNotExist()
+            val confMuteTag = "detail_chat_conf_mute_$speakerId"
+            val _ = composeRule.onNodeWithTag(confMuteTag).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("detail_inspector_status_banner").fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule
+                .onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(notConnectedError)
+            val _ = composeRule.onNodeWithTag(confMuteTag).assertIsEnabled()
+        } finally {
+            setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            setSessionFlow(session, "_muteList", emptyList<MuteEntry>())
+            setSessionFlow(session, "_mutedIds", emptySet<UUID>())
+            setSessionFlow(session, "_friends", emptyList<Friend>())
+            setSessionFlow(session, "_groups", emptyList<GroupInfo>())
+            setSessionFlow(session, "_groupSessionRosters", emptyMap<UUID, Map<UUID, GroupSessionParticipant>>())
+            setSessionFlow(session, "_groupChat", emptyMap<UUID, List<GroupChatEntry>>())
+            setSessionFlow(session, "_conferenceChat", emptyMap<UUID, List<ConferenceChatEntry>>())
         }
     }
 }

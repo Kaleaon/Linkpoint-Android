@@ -23,23 +23,6 @@ data class PendingChatCommand(
     val message: String,
 )
 
-/** Typed origin of a Quick Routine trigger (`linkpoint://routine/<id>`). */
-sealed interface TriggerSource {
-    data object Uri : TriggerSource
-
-    data object Nfc : TriggerSource
-
-    data object VoiceAssistant : TriggerSource
-
-    data class Qr(
-        val title: String? = null,
-    ) : TriggerSource
-
-    data class Custom(
-        val label: String,
-    ) : TriggerSource
-}
-
 /** Pending `linkpoint://routine/<id>` trigger awaiting explicit user confirmation. */
 data class PendingRoutineTrigger(
     val routineId: String,

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -16,20 +17,27 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.NotificationChannelRotationCoordinator
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeFailureCode
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneUri
+import app.linkpoint.viewer.data.notifyScheduledGroupNotices
+import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
+import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.ui.GroupNoticeAttachmentBlockedReason
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -114,6 +122,9 @@ object ScheduledGroupNoticeCoordinator {
     private var cachedFallbackStore: GroupNoticeComposerStore? = null
 
     @Volatile
+    private var cachedFallbackRootDir: File? = null
+
+    @Volatile
     private var registeredHost: ViewerHost? = null
 
     @Volatile
@@ -138,14 +149,24 @@ object ScheduledGroupNoticeCoordinator {
         testStoreOverride?.let { return it }
         registeredHost?.groupNoticeComposerStore?.let { return it }
         ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
-        cachedFallbackStore?.let { return it }
+        val expectedRootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME)
+        val existingFallback = cachedFallbackStore
+        if (existingFallback != null && cachedFallbackRootDir == expectedRootDir) {
+            return existingFallback
+        }
         return synchronized(storeLock) {
             testStoreOverride?.let { return@synchronized it }
             registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
             ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
-            cachedFallbackStore ?: GroupNoticeComposerStore(
-                rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedFallbackStore = it }
+            val lockedFallback = cachedFallbackStore
+            if (lockedFallback != null && cachedFallbackRootDir == expectedRootDir) {
+                lockedFallback
+            } else {
+                GroupNoticeComposerStore(rootDir = expectedRootDir).also {
+                    cachedFallbackStore = it
+                    cachedFallbackRootDir = expectedRootDir
+                }
+            }
         }
     }
 
@@ -153,6 +174,7 @@ object ScheduledGroupNoticeCoordinator {
         synchronized(storeLock) {
             testStoreOverride = storeOverride
             cachedFallbackStore = null
+            cachedFallbackRootDir = null
         }
         synchronized(hostLock) {
             registeredHost = null
@@ -327,22 +349,48 @@ object ScheduledGroupNoticeCoordinator {
         nowMs: Long,
     ): Result<Unit> {
         val groupUuid = runCatching { UUID.fromString(notice.groupId) }.getOrNull()
-            ?: return failNotice(noticeStore, notice, "Invalid group ID")
+            ?: return failNotice(
+                noticeStore = noticeStore,
+                notice = notice,
+                failureCode = ScheduledNoticeFailureCode.INVALID_GROUP_ID,
+                diagnosticMessage = "Invalid group ID",
+            )
 
         val attachment: InventoryItem? = notice.attachmentItemId?.let { rawId ->
             if (session.rlvaBlocksShare) {
-                return failNotice(noticeStore, notice, "RLVa restricts sharing inventory attachments")
+                return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = ScheduledNoticeFailureCode.RLVA_RESTRICTED,
+                    diagnosticMessage = "RLVa restricts sharing inventory attachments",
+                )
             }
             val itemUuid = runCatching { UUID.fromString(rawId) }.getOrNull()
-                ?: return failNotice(noticeStore, notice, "Invalid attachment ID")
+                ?: return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = ScheduledNoticeFailureCode.INVALID_ATTACHMENT_ID,
+                    diagnosticMessage = "Invalid attachment ID",
+                )
             val found = session.findInventoryItem(itemUuid)
-                ?: return failNotice(noticeStore, notice, "Attached inventory item is no longer available")
+                ?: return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = ScheduledNoticeFailureCode.ATTACHMENT_NOT_FOUND,
+                    diagnosticMessage = "Attached inventory item is no longer available",
+                )
             InventoryActionLogic.groupNoticeAttachmentValidationError(
                 state = session.inventoryState,
                 item = found,
                 rlvaAllowsShare = !session.rlvaBlocksShare,
-            )?.let { validationError ->
-                return failNotice(noticeStore, notice, validationError)
+            )?.let { blockedReason ->
+                val (failureCode, diagnosticMessage) = blockedReason.toScheduledNoticeFailure()
+                return failNotice(
+                    noticeStore = noticeStore,
+                    notice = notice,
+                    failureCode = failureCode,
+                    diagnosticMessage = diagnosticMessage,
+                )
             }
             found
         }
@@ -358,6 +406,7 @@ object ScheduledGroupNoticeCoordinator {
                 current.copy(
                     status = ScheduledNoticeStatus.SENT,
                     lastError = null,
+                    lastErrorCode = null,
                     sentAtMs = nowMs,
                 )
             }
@@ -365,22 +414,49 @@ object ScheduledGroupNoticeCoordinator {
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            failNotice(noticeStore, notice, e.message ?: e::class.simpleName ?: "Send failed")
+            failNotice(
+                noticeStore = noticeStore,
+                notice = notice,
+                failureCode = ScheduledNoticeFailureCode.SEND_FAILED,
+                diagnosticMessage = e.message ?: e::class.simpleName ?: "Send failed",
+            )
         }
+    }
+
+    private fun GroupNoticeAttachmentBlockedReason.toScheduledNoticeFailure(): Pair<ScheduledNoticeFailureCode, String> = when (this) {
+        GroupNoticeAttachmentBlockedReason.RLVA_RESTRICTED ->
+            ScheduledNoticeFailureCode.RLVA_RESTRICTED to "Sharing inventory is blocked by RLVa restrictions."
+
+        GroupNoticeAttachmentBlockedReason.LIBRARY_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM to "Library items cannot be attached to group notices."
+
+        GroupNoticeAttachmentBlockedReason.CURRENT_OUTFIT_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_CURRENT_OUTFIT_ITEM to "Items in Current Outfit cannot be attached to group notices."
+
+        GroupNoticeAttachmentBlockedReason.TRASH_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_TRASH_ITEM to "Move this item out of Trash before attaching it to a group notice."
+
+        GroupNoticeAttachmentBlockedReason.LINK_ITEM ->
+            ScheduledNoticeFailureCode.ATTACHMENT_LINK_ITEM to "Inventory links cannot be attached to group notices."
+
+        GroupNoticeAttachmentBlockedReason.MISSING_COPY_OR_TRANSFER ->
+            ScheduledNoticeFailureCode.ATTACHMENT_MISSING_COPY_OR_TRANSFER to "Group notice attachments require Copy and Transfer permissions."
     }
 
     private fun failNotice(
         noticeStore: GroupNoticeComposerStore,
         notice: ScheduledGroupNotice,
-        message: String,
+        failureCode: ScheduledNoticeFailureCode,
+        diagnosticMessage: String,
     ): Result<Unit> {
         val _ = noticeStore.updateScheduledNotice(notice.accountScope, notice.id) { current ->
             current.copy(
                 status = ScheduledNoticeStatus.FAILED,
-                lastError = message,
+                lastError = diagnosticMessage,
+                lastErrorCode = failureCode,
             )
         }
-        return Result.failure(IllegalStateException(message))
+        return Result.failure(IllegalStateException(diagnosticMessage))
     }
 
     internal fun uniqueWorkName(noticeId: String): String = ScheduledGroupNoticeWorkScheduler.uniqueWorkName(noticeId)
@@ -444,7 +520,57 @@ object ScheduledGroupNoticeCoordinator {
         }
     }
 
-    internal fun ensureOfflineReminderChannel(context: Context): String {
+    private fun createOfflineReminderChannel(
+        nm: NotificationManager,
+        localized: Context,
+        channelId: String,
+        sourceChannel: NotificationChannel?,
+        preserveExistingSound: Boolean,
+        toneUri: String?,
+        resolveSound: (String?) -> Uri?,
+    ) {
+        val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
+        val created = NotificationChannel(
+            channelId,
+            localized.getString(channel.displayNameRes),
+            sourceChannel?.importance ?: channel.importance,
+        ).apply {
+            description = localized.getString(channel.descriptionRes)
+            if (sourceChannel != null) {
+                val shouldVibrate = sourceChannel.shouldVibrate()
+                enableVibration(shouldVibrate)
+                val pattern = sourceChannel.vibrationPattern
+                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
+                    vibrationPattern = pattern.copyOf()
+                }
+                lightColor = sourceChannel.lightColor
+                enableLights(sourceChannel.shouldShowLights())
+                lockscreenVisibility = sourceChannel.lockscreenVisibility
+                setShowBadge(sourceChannel.canShowBadge())
+                setAllowBubbles(sourceChannel.canBubble())
+            } else {
+                setShowBadge(channel.showBadge)
+            }
+            if (sourceChannel != null && preserveExistingSound) {
+                setSound(sourceChannel.sound, sourceChannel.audioAttributes)
+            } else {
+                AndroidBackgroundNotificationPoster.applyChannelSound(
+                    toneUri = toneUri,
+                    setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                    resolveSound = resolveSound,
+                    audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
+                )
+            }
+        }
+        val _ = runCatching { nm.createNotificationChannel(created) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+    }
+
+    internal fun ensureOfflineReminderChannel(
+        context: Context,
+        resolveSound: (String?) -> Uri? = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
+        reconcileSoundMismatch: Boolean = false,
+    ): String {
         val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
         val prefs = runCatching { Prefs(context) }
             .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
@@ -463,33 +589,87 @@ object ScheduledGroupNoticeCoordinator {
         val existing = runCatching { nm.getNotificationChannel(currentChannelId) }
             .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
             .getOrNull()
-        if (existing != null) {
-            val desiredName = localized.getString(channel.displayNameRes)
-            val desiredDesc = localized.getString(channel.descriptionRes)
-            if (existing.name?.toString() != desiredName || existing.description != desiredDesc) {
-                val updated = NotificationChannel(currentChannelId, desiredName, existing.importance).apply {
-                    description = desiredDesc
-                    setShowBadge(channel.showBadge)
-                }
-                val _ = runCatching { nm.createNotificationChannel(updated) }
-            }
-            return currentChannelId
-        }
-        val created = NotificationChannel(
-            currentChannelId,
-            localized.getString(channel.displayNameRes),
-            channel.importance,
-        ).apply {
-            description = localized.getString(channel.descriptionRes)
-            setShowBadge(channel.showBadge)
-            AndroidBackgroundNotificationPoster.applyChannelSound(
-                toneUri = storedToneUri,
-                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
-                resolveSound = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
-                audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
+        val soundMismatched = reconcileSoundMismatch &&
+            existing != null &&
+            !AndroidBackgroundNotificationPoster.channelSoundMatches(
+                existingSound = existing.sound,
+                expectedToneUri = storedToneUri,
+                resolveSound = resolveSound,
             )
+        if (soundMismatched) {
+            val host = ViewerHostBridge.hostOrNull(context)
+            val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                context = context,
+                prefs = prefs,
+                channel = channel,
+                previousRevision = revision,
+                toneUri = storedToneUri,
+                rotateChannel = { ch, prevRev, nextRev, uri ->
+                    val oldId = ch.versionedChannelId(prevRev)
+                    val nextId = ch.versionedChannelId(nextRev)
+                    createOfflineReminderChannel(
+                        nm = nm,
+                        localized = localized,
+                        channelId = nextId,
+                        sourceChannel = existing,
+                        preserveExistingSound = false,
+                        toneUri = uri,
+                        resolveSound = resolveSound,
+                    )
+                    RetiredNotificationChannelCleanupQueue.retireChannel(
+                        context = context,
+                        channelId = oldId,
+                        protectedChannelId = nextId,
+                        prefs = prefs,
+                    )
+                },
+                persistRevision = { nextRevision ->
+                    val _ = runCatching {
+                        prefs?.setNotificationChannelRevision(channel.channelId, nextRevision)
+                    }.onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                    }
+                },
+                onDndOverrideLost = { lost ->
+                    if (prefs != null) {
+                        val _ = runCatching {
+                            val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                                prefs = prefs,
+                                newlyLostChannelIds = lost,
+                            )
+                        }.onFailure { throwable ->
+                            if (throwable is CancellationException) throw throwable
+                        }
+                    }
+                    host?.refreshDndOverrideLostChannels()
+                },
+            )
+            host?.syncNotificationChannelRevision(
+                channel,
+                result.newRevision,
+            )
+            val rotatedChannelId = channel.versionedChannelId(result.newRevision)
+            val _ = RetiredNotificationChannelCleanupQueue.drain(
+                context = context,
+                protectedChannelIds = setOf(rotatedChannelId),
+                prefs = prefs,
+            )
+            return rotatedChannelId
         }
-        val _ = runCatching { nm.createNotificationChannel(created) }
+        createOfflineReminderChannel(
+            nm = nm,
+            localized = localized,
+            channelId = currentChannelId,
+            sourceChannel = existing,
+            preserveExistingSound = true,
+            toneUri = storedToneUri,
+            resolveSound = resolveSound,
+        )
+        val _ = RetiredNotificationChannelCleanupQueue.drain(
+            context = context,
+            protectedChannelIds = setOf(currentChannelId),
+            prefs = prefs,
+        )
         return currentChannelId
     }
 
@@ -497,6 +677,13 @@ object ScheduledGroupNoticeCoordinator {
         context: Context,
         notice: ScheduledGroupNotice,
     ): Boolean {
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val isEnabled = runCatching { prefs?.notifyScheduledGroupNotices ?: true }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrDefault(true)
+        if (!isEnabled) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -505,7 +692,15 @@ object ScheduledGroupNoticeCoordinator {
             if (!granted) return false
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val channelId = ensureOfflineReminderChannel(context)
+        val reconcileSoundMismatch = runCatching {
+            prefs?.pendingNotificationChannelRestoreReconcile == true
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) throw throwable
+        }.getOrDefault(false)
+        val channelId = ensureOfflineReminderChannel(
+            context = context,
+            reconcileSoundMismatch = reconcileSoundMismatch,
+        )
         val privacyPolicy = resolveOfflineReminderPrivacyPolicy(context)
         val shouldRedact = privacyPolicy.hideNames
         val launchIntent = buildOfflineReminderLaunchIntent(

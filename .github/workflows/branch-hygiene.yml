@@ -551,6 +551,7 @@ jobs:
               (
                   f"- **Archive-backed stale PR-less expiry:** `{str(prune_stale).lower()}` "
                   f"(`min_commits_behind={min_behind}`, `max_age_days=7` for PR-less orphans, "
+                  f"`conflict_drift={min_behind} behind + {orphan_min_age_days}d` for automated PR-less orphans, "
                   f"`orphan_severe_drift_commits={orphan_severe_drift_commits}`, "
                   f"`orphan_min_age_days={orphan_min_age_days}`, "
                   "`14` for conflicting/clean post-merge and closed-unmerged/SHA-mismatch branches)"

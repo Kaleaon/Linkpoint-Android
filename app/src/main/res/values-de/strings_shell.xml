@@ -141,6 +141,8 @@
         <item quantity="one">+%1$d in Warteschlange</item>
         <item quantity="other">+%1$d in Warteschlange</item>
     </plurals>
+    <string name="mcp_bridge_error_background_start">MCP-Bridge kann nicht im Hintergrund gestartet werden; öffne Linkpoint und versuche es erneut.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Vordergrunddienst der MCP-Bridge konnte nicht gestartet werden.</string>
     <string name="mcp_bridge_mode_lan">WLAN / LAN TLS · %1$s</string>
     <string name="mcp_bridge_scope_remote_public">Öffentlich / Direkter Tunnel</string>
     <string name="more_area_search_label">Flächensuche</string>
@@ -906,6 +908,7 @@
     <string name="shell_login_crt_off">CRT:AUS</string>
     <string name="shell_login_crt_on">CRT:EIN</string>
     <string name="shell_login_custom_region_or_slurl">Benutzerdefinierte Region oder SLurl…</string>
+    <string name="shell_login_delete_active_custom_grid_error">Trennen Sie die Verbindung oder brechen Sie die Wiederverbindung ab, bevor Sie ein aktives benutzerdefiniertes Grid löschen.</string>
     <string name="shell_login_destination">Bestimmungsort: %1$s</string>
     <string name="shell_login_grid">Netz</string>
     <string name="shell_login_home">Zuhause</string>
@@ -932,6 +935,7 @@
     <string name="shell_login_settings">Einstellungen</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC-WÄHLKONSOLE // GRID-VERBINDUNG</string>
     <string name="shell_login_sound">Ton</string>
+    <string name="shell_login_start_region_prefix">Startregion: %1$s</string>
     <string name="shell_login_tab_sign_in">Anmelden</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT-DECK</string>
     <string name="shell_login_world_display_name">Anzeigename</string>
@@ -1233,4 +1237,6 @@
     <string name="tab_transactions">Transaktionen</string>
     <string name="tab_world">Welt</string>
     <string name="tab_world_rail">3D-Welt</string>
+    <string name="time_picker_switch_to_dial_cd">Zur Zifferblattauswahl wechseln</string>
+    <string name="time_picker_switch_to_input_cd">Zur Texteingabe wechseln</string>
 </resources>

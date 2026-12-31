@@ -887,6 +887,7 @@ internal fun Materials.destroyImpl() {
     retiredAvatarSkinSssMaskInstances.clear()
     retiredUnlitInstances.clear()
     retiredMirrorInstances.clear()
+    retiredTerrainInstances.clear()
     staticBatchLitInstances.clear()
     staticBatchUnlitInstances.clear()
     particleInstances.clear()

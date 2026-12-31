@@ -116,8 +116,10 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedAudioSelectable
@@ -860,10 +862,21 @@ internal fun CommandPaletteSheetContent(
         }
     }
 
+    val headerFocusController = rememberMovableFocusController(unifiedScroll)
+    val currentHeaderFocusController = rememberUpdatedState(headerFocusController)
+    val bestMatchFocusController = rememberMovableFocusController(unifiedScroll)
+    val currentBestMatchFocusController = rememberUpdatedState(bestMatchFocusController)
+
     val latestHeaderContent by rememberUpdatedState(headerContent)
     val movableHeaderContent = remember {
-        movableContentOf<ColumnScope> { scope ->
-            with(scope) { latestHeaderContent() }
+        movableContentOf<ColumnScope> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .movableFocusPreserving(currentHeaderFocusController.value),
+            ) {
+                latestHeaderContent()
+            }
         }
     }
     val latestEmptyResultsContent by rememberUpdatedState(emptyResultsContent)
@@ -873,7 +886,13 @@ internal fun CommandPaletteSheetContent(
     val latestBestMatchSectionContent by rememberUpdatedState(bestMatchSectionContent)
     val movableBestMatchSectionContent = remember {
         movableContentOf<CommandPaletteMatch> { topMatch ->
-            latestBestMatchSectionContent(topMatch)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .movableFocusPreserving(currentBestMatchFocusController.value),
+            ) {
+                latestBestMatchSectionContent(topMatch)
+            }
         }
     }
     val latestRecentSectionContent by rememberUpdatedState(recentSectionContent)
@@ -944,7 +963,8 @@ internal fun CommandPaletteSheetContent(
                     movableEmptyResultsContent()
                 } else {
                     val listState = rememberLazyListState()
-                    LaunchedEffect(query, selectedCategory, bestMatch?.entry?.id) {
+                    val bestMatchEntryId = bestMatch?.entry?.id
+                    LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
                         listState.scrollToItem(0)
                     }
                     LazyColumn(

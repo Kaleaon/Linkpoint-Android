@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -29,17 +30,22 @@ import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.PipBoyBracketedLabel
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import java.util.Locale
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -55,6 +61,8 @@ fun QueuedChatBubble(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isQuietCard = look.look.card == CardStyle.QUIET
+    val isCommandPromptChrome = look.isCommandPromptChrome
+    val dyslexiaReadingModeEnabled = LocalDyslexiaReadingModeEnabled.current
     val isFailed = queued.status == QueuedChatStatus.FAILED
     val statusText = when (queued.status) {
         QueuedChatStatus.PENDING -> stringResource(ViewerResourceBridge.stringResByName("chat_queued_will_send_on_reconnect", "Queued · will send on reconnect"))
@@ -77,6 +85,135 @@ fun QueuedChatBubble(
     val locale = Locale.getDefault()
     val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale) {
         formatChatTimestamp(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale = locale)
+    }
+
+    if (isCommandPromptChrome) {
+        val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+            resolvePipBoyRuntimeContrastTokens(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+                highContrast = look.highContrast,
+            )
+        }
+        val rowShape = if (look.navChrome == NavChrome.PIP_BOY) RectangleShape else look.cardShape
+        val effectiveStatusColor = ColorContrast.ensureMinContrast(
+            fg = accentColor,
+            bg = rowSurfaceStyle.containerColor,
+            minRatio = ColorContrast.textFloor(look.highContrast),
+        )
+        val densityTokens = look.densityTokens
+        val bodyStyle = (
+            if (!dyslexiaReadingModeEnabled) {
+                MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
+            } else {
+                MaterialTheme.typography.bodyMedium
+            }
+            ).scaledBy(
+            chatFontSize = chatFontSize,
+            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("chat_queued_row_${queued.clientId}"),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = rowShape,
+                containerColor = rowSurfaceStyle.containerColor,
+                border = rowSurfaceStyle.border,
+                borderColor = rowSurfaceStyle.borderColor,
+                useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .testTag("chat_queued_surface_${queued.clientId}"),
+            ) {
+                val contentCs = MaterialTheme.colorScheme
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = densityTokens.listSpacing,
+                            vertical = densityTokens.compactSpacing,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {},
+                    ) {
+                        if (time != null) {
+                            PipBoyBracketedLabel(
+                                label = time,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = look.monoFontFamily,
+                                ),
+                                fontWeight = null,
+                                color = contrastTokens.timestampLiveColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                            )
+                        }
+                        Icon(
+                            imageVector = if (isFailed) LinkpointIcons.Status.SyncProblem else LinkpointIcons.Status.PresenceAway,
+                            contentDescription = null,
+                            tint = effectiveStatusColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = look.monoFontFamily,
+                            ),
+                            color = effectiveStatusColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    Text(
+                        text = queued.text,
+                        style = bodyStyle,
+                        color = contentCs.onSurface,
+                    )
+                    if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            ThemedButton(
+                                onClick = onCancel,
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(
+                                    horizontal = LocalLinkpointDensity.current.listSpacing,
+                                    vertical = LocalLinkpointDensity.current.microSpacing,
+                                ),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("chat_queued_cancel_${queued.clientId}"),
+                            ) {
+                                Text(
+                                    text = stringResource(ViewerResourceBridge.stringResByName("chat_queued_cancel", "Cancel")),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = look.monoFontFamily,
+                                    ),
+                                    color = effectiveStatusColor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
     }
 
     Column(
@@ -147,7 +284,7 @@ fun QueuedChatBubble(
                     text = queued.text,
                     style = MaterialTheme.typography.bodyMedium.scaledBy(
                         chatFontSize,
-                        dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
+                        dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
                     ),
                     color = contentCs.onSurface,
                 )

@@ -10,6 +10,7 @@ import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
@@ -29,7 +30,9 @@ import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.AdjacentTerrainHeights
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.NativeBufferPool
+import app.linkpoint.viewer.world.PreparedTerrainSliceKey
 import app.linkpoint.viewer.world.TerrainLodPolicy
+import app.linkpoint.viewer.world.TerrainPbrArrayFormatProfile
 import app.linkpoint.viewer.world.TerrainPbrArrayUploader
 import app.linkpoint.viewer.world.TerrainPbrLayerState
 import app.linkpoint.viewer.world.TerrainPbrSliceCache
@@ -38,6 +41,8 @@ import app.linkpoint.viewer.world.createTerrainPbrStagingPool
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.resolveTerrainPbrArrayDimension
 import app.linkpoint.viewer.world.resolveTerrainPbrSliceCacheMaxEntries
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -55,8 +60,9 @@ class GlesEnvironmentPasses(
     internal val terrainArrayGlOps: GlesTerrainArrayGlOps = DefaultGlesTerrainArrayGlOps,
     terrainSliceCacheOverride: TerrainPbrSliceCache? = null,
     internal val allowGpuMipmapGeneration: Boolean = true,
-    maxTerrainArrayDimension: Int = textures.maxTextureSize,
+    maxTerrainArrayDimension: Int = minOf(textures.maxTextureSize, textures.maxTextureDimension),
     internal val allowTerrainPbrArrays: Boolean = true,
+    blockCompressor: TextureBlockCompressor? = textures.blockCompressor,
 ) {
     internal var currentDeviceTier: DeviceTier = deviceTier
 
@@ -91,6 +97,7 @@ class GlesEnvironmentPasses(
     internal var terrainCompTex = 0
     internal var terrainCompTexSize = 0
     internal var terrainCompUploadBuffer: ByteBuffer? = null
+    internal var terrainCompositionGlOps: GlesTerrainCompositionGlOps = DefaultGlesTerrainCompositionGlOps
     internal val terrainUploadPool =
         NativeBufferPool(
             minSlabBytes = 4 * 1024,
@@ -148,36 +155,100 @@ class GlesEnvironmentPasses(
     internal val es2EmissiveFactors: Array<FloatArray> = Array(4) { floatArrayOf(0f, 0f, 0f) }
 
     // ---- Terrain PBR 2D-Array Pipeline (ES 3.0) ----
-    internal val terrainArrayMaxDimensionCap: Int =
+    internal var terrainArrayMaxDimensionCap: Int =
         minOf(textures.maxTextureSize, maxTerrainArrayDimension.coerceAtLeast(1))
+        private set
     internal var terrainPbrArrayDimension: Int =
         resolveTerrainPbrArrayDimension(deviceTier, terrainArrayMaxDimensionCap)
+        private set
+    internal var currentTerrainAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         private set
     internal val terrainPbrState: TerrainPbrLayerState = TerrainPbrLayerState()
     internal val secondaryTrimCooldown: TerrainSecondaryTrimCooldown = TerrainSecondaryTrimCooldown()
     internal var lastTerrainUpdateNanos: Long = 0L
     internal var hasTerrainUpdateNanos: Boolean = false
+    internal val terrainPbrFormatProfile: TerrainPbrArrayFormatProfile =
+        GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = isEs3 && allowTerrainPbrArrays,
+            supportsSrgb8A8 = supportsSrgb8A8,
+            compressionProfile = textures.compressionProfile,
+            compressorAvailable = blockCompressor != null,
+        )
+    internal val terrainPbrStagingPool: NativeBufferPool = createTerrainPbrStagingPool(deviceTier)
     internal val terrainSliceCache: TerrainPbrSliceCache =
         terrainSliceCacheOverride ?: TerrainPbrSliceCache(
             dim = terrainPbrArrayDimension,
             maxEntries = resolveTerrainPbrSliceCacheMaxEntries(deviceTier),
+            blockCompressor = blockCompressor,
+            stagingPool = terrainPbrStagingPool,
         )
     internal val terrainPbrUploader: TerrainPbrArrayUploader<Int> =
         TerrainPbrArrayUploader(
             dim = terrainPbrArrayDimension,
             supportsRgba8Mipmaps = isEs3 && allowGpuMipmapGeneration,
             supportsSrgb8A8Mipmaps = isEs3 && allowGpuMipmapGeneration,
-            stagingPool = createTerrainPbrStagingPool(deviceTier),
+            stagingPool = terrainPbrStagingPool,
+            formatProfile = terrainPbrFormatProfile,
             createTexture = { dim, mipPlan ->
-                terrainArrayGlOps.createArrayTexture(dim, mipPlan.levels, srgb = false)
+                terrainArrayGlOps.createArrayTexture(
+                    dim = dim,
+                    levels = mipPlan.levels,
+                    srgb = false,
+                    anisotropy = effectiveCreateTerrainArrayAnisotropy(mipPlan.levels),
+                )
             },
             createSrgbTexture = { dim, mipPlan ->
-                terrainArrayGlOps.createArrayTexture(dim, mipPlan.levels, srgb = supportsSrgb8A8)
+                terrainArrayGlOps.createArrayTexture(
+                    dim = dim,
+                    levels = mipPlan.levels,
+                    srgb = supportsSrgb8A8,
+                    anisotropy = effectiveCreateTerrainArrayAnisotropy(mipPlan.levels),
+                )
+            },
+            createCompressedTexture = { dim, levels, pixelFormat, srgb, srgbHardwareDecode ->
+                val colorSpace = if (srgb && srgbHardwareDecode) TextureColorSpace.SRGB else TextureColorSpace.LINEAR
+                val internalFormat = requireNotNull(
+                    GlesTextureCompressionPolicy.glCompressedInternalFormat(
+                        format = pixelFormat,
+                        colorSpace = colorSpace,
+                        isEs3 = isEs3,
+                    ),
+                ) { "Missing GLES compressed internal format for $pixelFormat ($colorSpace)" }
+                terrainArrayGlOps.createCompressedArrayTexture(
+                    dim = dim,
+                    levels = levels,
+                    internalFormat = internalFormat,
+                    anisotropy = effectiveCreateTerrainArrayAnisotropy(levels),
+                )
             },
             bindTexture = { _, _ -> },
             uploadSlice = { texId, layer, dim, buf, _, callback ->
                 try {
                     terrainArrayGlOps.uploadSlice(texId, layer, dim, buf)
+                } finally {
+                    callback.run()
+                }
+            },
+            uploadCompressedSlice = { texId, layer, level, width, height, buf, pixelFormat, srgb, srgbHardwareDecode, sizeInBytes, _, callback ->
+                try {
+                    val colorSpace = if (srgb && srgbHardwareDecode) TextureColorSpace.SRGB else TextureColorSpace.LINEAR
+                    val internalFormat = requireNotNull(
+                        GlesTextureCompressionPolicy.glCompressedInternalFormat(
+                            format = pixelFormat,
+                            colorSpace = colorSpace,
+                            isEs3 = isEs3,
+                        ),
+                    ) { "Missing GLES compressed internal format for $pixelFormat ($colorSpace)" }
+                    terrainArrayGlOps.uploadCompressedSlice(
+                        textureId = texId,
+                        layer = layer,
+                        level = level,
+                        width = width,
+                        height = height,
+                        internalFormat = internalFormat,
+                        sizeInBytes = sizeInBytes,
+                        buffer = buf,
+                    )
                 } finally {
                     callback.run()
                 }
@@ -191,6 +262,7 @@ class GlesEnvironmentPasses(
     internal var defaultEmissiveArrayTex = 0
     internal var lastTerrainTextureCapabilityUrl: String? = null
     internal val uploadedTerrainSliceIds = ArrayList<UUID>(16)
+    internal val uploadedTerrainPreparedKeys = HashSet<PreparedTerrainSliceKey>(16)
     internal var terrainTriplanarEnabled: Boolean = false
     internal var terrainTriplanarFadeStartMeters: Float = 0f
     internal var terrainTriplanarFadeEndMeters: Float = 0f
@@ -294,6 +366,11 @@ class GlesEnvironmentPasses(
             defaultNormalArrayTex != 0 ||
             defaultMrArrayTex != 0 ||
             defaultEmissiveArrayTex != 0
+    internal val hasAllocatedWaterRippleField: Boolean
+        get() {
+            val ripples: GlesWaterRippleField? = waterRippleField
+            return ripples != null && ripples.allocatedBytes > 0L
+        }
     val shadowTargetBytes: Long
         get() = computeGlesShadowTargetBytes(
             hasShadowDepthTexture = shadowDepthTex != 0,
@@ -329,9 +406,9 @@ class GlesEnvironmentPasses(
     /**
      * Resident GPU texture byte estimate for environment-owned textures: ES 3.0 4-layer terrain
      * PBR arrays (`terrainPbrUploader`), the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex` (4 KiB),
-     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_RGBA` `compTex` maps
-     * (4 Bpp). Zero-allocation when no neighbors are present and null-safe against
-     * `Unsafe.allocateInstance` fixtures.
+     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), neighbor `GL_LUMINANCE` `compTex` maps
+     * (1 Bpp), and the active `waterRippleField` RGBA texture. Zero-allocation when no neighbors
+     * are present and null-safe against `Unsafe.allocateInstance` fixtures.
      */
     val estimatedGpuTextureBytes: Long
         get() {
@@ -349,10 +426,12 @@ class GlesEnvironmentPasses(
                 for (nt in neighbors.values) {
                     if (nt.compTex != 0 && nt.compTexSize > 0) {
                         val dim = nt.compTexSize.toLong()
-                        total += dim * dim * 4L
+                        total += dim * dim
                     }
                 }
             }
+            val ripple: GlesWaterRippleField? = waterRippleField
+            total += ripple?.allocatedBytes ?: 0L
             return total
         }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
@@ -381,15 +460,50 @@ class GlesEnvironmentPasses(
     }
 
     /**
-     * Recomputes tier-scaled particle, beacon, weather, and terrain texture dimension capacities
-     * for [tier] and releases any resident effect/staging buffers or oversized terrain textures so
-     * the next active frame reallocates at the new tier's limits.
+     * Update hardware anisotropic filtering on all resident mipmapped ES 3.0 terrain PBR
+     * `GL_TEXTURE_2D_ARRAY` handles when the clamped level changes, without recreating the GL
+     * context. Returns `true` when the active anisotropy level changed.
      */
+    fun setAnisotropy(requestedLevel: Float): Boolean {
+        val clamped = GlesAnisotropyPolicy.clampAnisotropy(requestedLevel, textures.maxTextureAnisotropy)
+        if (clamped == currentTerrainAnisotropy) return false
+        currentTerrainAnisotropy = clamped
+        if (!textures.supportsAnisotropy || !useTerrainPbrArrays || (!allowGpuMipmapGeneration && !terrainPbrFormatProfile.isAnyCompressed)) return true
+        applyTerrainArrayAnisotropy(terrainPbrUploader.detailArrayTex, clamped)
+        applyTerrainArrayAnisotropy(terrainPbrUploader.normalArrayTex, clamped)
+        applyTerrainArrayAnisotropy(terrainPbrUploader.mrArrayTex, clamped)
+        applyTerrainArrayAnisotropy(terrainPbrUploader.emissiveArrayTex, clamped)
+        return true
+    }
+
+    private fun effectiveCreateTerrainArrayAnisotropy(levels: Int): Float = if (textures.supportsAnisotropy && levels > 1) {
+        currentTerrainAnisotropy
+    } else {
+        GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+    }
+
+    private fun applyTerrainArrayAnisotropy(
+        textureId: Int?,
+        anisotropy: Float,
+    ) {
+        if (textureId != null && textureId != 0) {
+            terrainArrayGlOps.setArrayTextureAnisotropy(textureId, anisotropy)
+        }
+    }
+
+    /**
+     * Recomputes tier-scaled particle, beacon, weather, and terrain texture dimension capacities
+     * for [tier] and [maxTextureDimension], releasing any resident effect/staging buffers or
+     * oversized terrain textures so the next active frame reallocates at the new limits.
+     */
+    @JvmOverloads
     fun updateDeviceTier(
         tier: DeviceTier,
         hasCurrentGlContext: Boolean = true,
+        maxTextureDimension: Int = terrainArrayMaxDimensionCap,
     ) {
         val wasUsingTerrainPbrArrays = useTerrainPbrArrays
+        val tierChanged = tier != currentDeviceTier
         val upgraded = tier.ordinal > currentDeviceTier.ordinal
         currentDeviceTier = tier
         val nowUsingTerrainPbrArrays = useTerrainPbrArrays
@@ -402,12 +516,17 @@ class GlesEnvironmentPasses(
         maxParticles = next.maxParticles
         maxBeacons = next.maxBeacons
         weatherDropCount = next.maxWeatherDrops
-        if (hasCurrentGlContext) {
+        if (hasCurrentGlContext && tierChanged) {
             releaseParticleBuffers()
             releaseWeatherBuffers()
         }
+        if (hasCurrentGlContext && tier == DeviceTier.CONSTRAINED) {
+            releaseWaterRippleField()
+        }
+        val effectiveMaxDimension = minOf(textures.maxTextureSize, maxTextureDimension.coerceAtLeast(1))
+        terrainArrayMaxDimensionCap = effectiveMaxDimension
         val prevDim = terrainPbrArrayDimension
-        val nextDim = resolveTerrainPbrArrayDimension(tier, terrainArrayMaxDimensionCap)
+        val nextDim = resolveTerrainPbrArrayDimension(tier, effectiveMaxDimension)
         terrainPbrArrayDimension = nextDim
         releaseTerrainStagingBuffers()
         if (wasUsingTerrainPbrArrays && !nowUsingTerrainPbrArrays) {
@@ -529,6 +648,12 @@ class GlesEnvironmentPasses(
 
     fun releaseTerrainPbrArrays() = releaseTerrainPbrArraysImpl()
 
+    /** Deletes the resident GL water ripple texture and releases its CPU/native staging buffers. */
+    fun releaseWaterRippleField() {
+        val ripples: GlesWaterRippleField? = waterRippleField
+        ripples?.destroy()
+    }
+
     fun updateEnvironment(
         sample: EnvSample,
         waterHeight: Float,
@@ -612,6 +737,10 @@ class GlesEnvironmentPasses(
         effectiveLodFactor: Float,
         budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
         maxChunksPerFrame: Int,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        memoryTrimSuppressed: Boolean = false,
     ) = updateNeighborTerrainsImpl(
         rootRegion = rootRegion,
         rootHeightmap = rootHeightmap,
@@ -624,6 +753,10 @@ class GlesEnvironmentPasses(
         effectiveLodFactor = effectiveLodFactor,
         budgetTier = budgetTier,
         maxChunksPerFrame = maxChunksPerFrame,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        memoryTrimSuppressed = memoryTrimSuppressed,
     )
 
     fun drawSky(
@@ -714,6 +847,12 @@ class GlesEnvironmentPasses(
         structuralVersion: Long = 0L,
         hasDynamicSceneMotion: Boolean = false,
         counters: GlesFrameCounters? = null,
+        cameraPosX: Float = Float.NaN,
+        cameraPosY: Float = Float.NaN,
+        cameraPosZ: Float = Float.NaN,
+        textureAnimFrameIndex: Long = 0L,
+        textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+        maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
     ) = renderSunShadowMapImpl(
         depthProgram = depthProgram,
         riggedDepthProgram = riggedDepthProgram,
@@ -742,6 +881,12 @@ class GlesEnvironmentPasses(
         structuralVersion = structuralVersion,
         hasDynamicSceneMotion = hasDynamicSceneMotion,
         counters = counters,
+        cameraPosX = cameraPosX,
+        cameraPosY = cameraPosY,
+        cameraPosZ = cameraPosZ,
+        textureAnimFrameIndex = textureAnimFrameIndex,
+        textureAnimStepDivisor = textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
     )
 
     fun renderProjectorShadowMap(
@@ -770,6 +915,12 @@ class GlesEnvironmentPasses(
         structuralVersion: Long = 0L,
         hasDynamicSceneMotion: Boolean = false,
         counters: GlesFrameCounters? = null,
+        cameraPosX: Float = Float.NaN,
+        cameraPosY: Float = Float.NaN,
+        cameraPosZ: Float = Float.NaN,
+        textureAnimFrameIndex: Long = 0L,
+        textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+        maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
     ) = renderProjectorShadowMapImpl(
         depthProgram = depthProgram,
         riggedDepthProgram = riggedDepthProgram,
@@ -796,6 +947,12 @@ class GlesEnvironmentPasses(
         structuralVersion = structuralVersion,
         hasDynamicSceneMotion = hasDynamicSceneMotion,
         counters = counters,
+        cameraPosX = cameraPosX,
+        cameraPosY = cameraPosY,
+        cameraPosZ = cameraPosZ,
+        textureAnimFrameIndex = textureAnimFrameIndex,
+        textureAnimStepDivisor = textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
     )
 
     fun updateWaterRipples(
@@ -837,6 +994,7 @@ class GlesEnvironmentPasses(
         regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
         counters: GlesFrameCounters? = null,
         underwaterCameraZ: Float = cameraPos[2],
+        waterPrimEffectsEnabled: Boolean = true,
     ) = drawWaterImpl(
         program = program,
         viewProj = viewProj,
@@ -860,6 +1018,7 @@ class GlesEnvironmentPasses(
         regionDisplacers = regionDisplacers,
         counters = counters,
         underwaterCameraZ = underwaterCameraZ,
+        waterPrimEffectsEnabled = waterPrimEffectsEnabled,
     )
 
     fun drawParticlesAndBeacon(
@@ -1045,10 +1204,10 @@ class GlesEnvironmentPasses(
         secondaryTrimCooldown.clear()
         // Context lost: detach handles without issuing glDeleteTextures, even if useTerrainPbrArrays is now false.
         val _ = terrainPbrUploader.detachArrays()
+        terrainSliceCache.trim()
         terrainPbrUploader.trimStagingPool()
         terrainPbrUploader.clearCpuSlices()
         terrainPbrState.clearAll()
-        terrainSliceCache.trim()
         defaultDetailArrayTex = 0
         defaultNormalArrayTex = 0
         defaultMrArrayTex = 0
@@ -1101,9 +1260,9 @@ class GlesEnvironmentPasses(
         terrainUploadPool.clear()
         secondaryTrimCooldown.clear()
         releaseTerrainPbrArrayTextures()
+        terrainSliceCache.clear()
         terrainPbrUploader.destroy()
         terrainPbrState.clearAll { textures.touch(it) }
-        terrainSliceCache.clear()
         releaseDefaultTerrainArrays()
         resetEs2TerrainDetailSlots(touchTextures = true)
         waterNormalId?.let { textures.touch(it) }

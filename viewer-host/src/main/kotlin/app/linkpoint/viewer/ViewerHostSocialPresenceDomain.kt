@@ -407,6 +407,7 @@ internal class ViewerHostSocialPresenceDomainImpl(
         isPrivacyShieldActive = { with(host) { privacyShieldState.value.isActive } },
         isHideLocationActive = { with(host) { privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation()) } },
         stringsProvider = { with(host) { CommuteBriefingStrings.fromContext(app) } },
+        sessionEpochProvider = { with(host) { chatIntelligenceController.sessionEpoch.value } },
     )
 
     override val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(

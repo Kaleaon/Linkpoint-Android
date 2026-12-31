@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -8,6 +9,8 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.STOPPED_TRIM_FLUSH_TIM
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
+import app.linkpoint.viewer.world.shared.NeighborTrimCooldown
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -83,7 +86,10 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+    fun drainPendingTrim(
+        fromStoppedHandler: Boolean = false,
+        nowNanos: Long = System.nanoTime(),
+    ) {
         with(host) {
             if (destroyed) return
             val tier = pendingTrim.consumeTier() ?: return
@@ -92,6 +98,7 @@ internal class WorldRendererDiagnosticsDelegate(
             destroyObjectUpdateBlipResources()
             physicsOverlayRenderer.clearGpuResources(engine, scene)
             arrayGhostOverlayRenderer.clearGpuResources(engine, scene)
+            parcelHighlightOverlayRenderer.clearGpuResources(engine, scene)
             renderMetadataOverlayRenderer.clearGpuResources(engine, scene)
             val parcelOverlayActive = isParcelOverlayActive(
                 showPropertyLines = showPropertyLines,
@@ -121,6 +128,13 @@ internal class WorldRendererDiagnosticsDelegate(
                 },
             )
             reflections.trimMemory(engine, aggressive)
+            val _ = runFilamentAggressiveNeighborTrimEviction(
+                tier = tier,
+                nowNanos = nowNanos,
+                neighborTrimCooldown = neighborTrimCooldown,
+                destroyAllNeighborTerrains = { destroyAllNeighborTerrains() },
+                destroyAllNeighborObjects = { destroyAllNeighborObjects() },
+            )
             gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
             if (splitSpecularGpuCacheLazy.isInitialized()) {
                 splitSpecularGpuCache.trimMemory(aggressive)
@@ -131,8 +145,7 @@ internal class WorldRendererDiagnosticsDelegate(
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.trimMemory(aggressive)
             }
-            terrain.trimMemory(tier)
-            for (nt in neighborTerrains.values) nt.trimMemory(tier)
+            terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
             geometryWorker.trimMemory(aggressive)
@@ -208,6 +221,8 @@ internal class WorldRendererDiagnosticsDelegate(
                         waterPlanarReflectionFramesSinceRedraw = 0
                     },
                     releaseWaterPlanarReflectionTarget = { waterPlanarReflectionPass.releaseTarget() },
+                    releaseGodRaysTarget = { godRaysPass.releaseTarget() },
+                    releaseWaterRipples = { environmentRenderer.releaseWaterRipples() },
                     hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!effectiveDynamicSkyIbl && ibl.installed),
                     restoreOutdoorReflections = { detachLocalProbeFromIbl() },
                     hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
@@ -217,10 +232,10 @@ internal class WorldRendererDiagnosticsDelegate(
                             onBeforeRetire = { materials.unbindLocalBoxProbeToWhiteCubemap() },
                         )
                     },
+                    releaseCubemapGgxPrefilter = { cubemapGgxPrefilterPass.releaseResources() },
                     teardownArCorePassthrough = ::teardownArCorePassthroughResources,
                 )
             }
-            cubemapGgxPrefilterPass.releaseResources()
             if (fromStoppedHandler) {
                 // Stopped trim executes outside beginFrame()/endFrame(), so RECLAIM_MEMORY is safe now.
                 pendingTrimReclaimMemorySkipFrame = false
@@ -235,11 +250,14 @@ internal class WorldRendererDiagnosticsDelegate(
                 val _ = flushStoppedTrimTexturesBounded(
                     timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
                     flushAndWait = { ns -> engine.flushAndWait(ns) },
-                    flushAllTextures = { textureDestroyer.flushAll() },
+                    flushAllTextures = {
+                        textureDestroyer.flushAll()
+                        cubemapGgxPrefilterPass.flushDeferredResources()
+                    },
                     onTimeout = { waitedNanos ->
                         android.util.Log.w(
                             "WorldRenderer",
-                            "Filament engine.flushAndWait($waitedNanos ns) timed out during stopped memory trim; deferring textureDestroyer.flushAll()",
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during stopped memory trim; deferring textureDestroyer.flushAll() and prefilter deferred flush",
                         )
                     },
                 )
@@ -289,6 +307,13 @@ internal class WorldRendererDiagnosticsDelegate(
             weatherRenderer.updateDeviceTier(nextTier)
             gpuTextures.updateDeviceTier(nextTier)
             val tierResult = framePacing.updateDeviceTier(nextTier)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = tierResult.workerConcurrencyDirty,
+                maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
+                powerConstrained = tierResult.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+            )
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = previousEffectiveArc,
                 userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
@@ -303,6 +328,7 @@ internal class WorldRendererDiagnosticsDelegate(
             val nextTierPolicy = RenderTierPolicy.forTier(nextTier)
             environmentRenderer.updateDeviceTier(nextTier)
             environmentRenderer.releaseDisabledOptionalMaterials(nextTierPolicy)
+            godRaysPass.releaseDisabledOptionalMaterials(nextTierPolicy)
             if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)) {
                 waterPrimRenderer.onWaterLitMaterialDetached()
             }
@@ -320,9 +346,9 @@ internal class WorldRendererDiagnosticsDelegate(
             val previousCoreLitGeneration = materials.coreLitMaterialGeneration
             materials.updateDeviceTier(nextTier)
             val coreLitMaterialSwapped = materials.coreLitMaterialGeneration != previousCoreLitGeneration
-            terrain.updateDeviceTier(nextTier, effectiveTerrainMaxTextureDimension())
+            terrainCoordinator.updateDeviceTier(nextTier, effectiveTerrainMaxTextureDimension())
             if (coreLitMaterialSwapped) {
-                terrain.replaceLitMaterial()
+                terrainCoordinator.replaceLitMaterial()
                 preparedStaticCandidateCache.clear()
             }
             val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
@@ -548,6 +574,16 @@ internal class WorldRendererDiagnosticsDelegate(
                         anyDrawnRemoved = true
                     }
                 }
+                val neighborIt = neighborDrawn.entries.iterator()
+                while (neighborIt.hasNext()) {
+                    val d = neighborIt.next().value
+                    if (matchesEvictedMeshString(d.meshAssetId)) {
+                        destroyDrawn(d)
+                        neighborIt.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
+                        anyDrawnRemoved = true
+                    }
+                }
                 val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
                 val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
                 if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
@@ -572,8 +608,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (ormRepackGpuCacheLazy.isInitialized()) {
                     ormRepackGpuCache.clear()
                 }
-                terrain.resetPbrCaches()
-                terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
+                terrainCoordinator.resetPbrCaches()
+                terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
             if (request.flushMedia) {
                 gpuTextures.clearMediaTextures()
@@ -594,6 +630,15 @@ internal class WorldRendererDiagnosticsDelegate(
                         readyAttachmentsVersion++
                     }
                 }
+                val neighborIt = neighborDrawn.entries.iterator()
+                while (neighborIt.hasNext()) {
+                    val d = neighborIt.next().value
+                    if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                        destroyDrawn(d)
+                        neighborIt.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
+                    }
+                }
                 meshCache.evictAll()
                 riggedMeshCache.evictAll()
                 sculptCache.evictAll()
@@ -612,14 +657,14 @@ internal class WorldRendererDiagnosticsDelegate(
 
     fun evictInactiveCachesOnRegionChange() {
         with(host) {
+            neighborTrimCooldown.clear()
             geometryWorker.invalidate()
             clearReadyFlexGeometry()
             cachedHeightmapSnapshot = null
             cachedHeightmapSnapshotVersion = -1
             preparedStaticCandidateCache.clear()
             materials.trimCaches(aggressive = true)
-            terrain.trimMemory(aggressive = true)
-            for (nt in neighborTerrains.values) nt.trimMemory(aggressive = true)
+            terrainCoordinator.trimMemory(aggressive = true)
             reclaimUnusedRetiredMaterials()
             gpuTextures.evictInactiveOnRegionChange()
             if (splitSpecularGpuCacheLazy.isInitialized()) {
@@ -700,8 +745,7 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)
-            terrain.collectActiveTextures(active)
-            for (nt in neighborTerrains.values) nt.collectActiveTextures(active)
+            terrainCoordinator.collectActiveTextures(active)
             for (d in neighborDrawn.values) {
                 for (id in d.applied) if (id != null) active += id
             }
@@ -757,8 +801,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
             }
             hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
-            terrain.collectActiveMaterialInstances(activeNativeObjects, rm)
-            for (nt in neighborTerrains.values) nt.collectActiveMaterialInstances(activeNativeObjects, rm)
+            terrainCoordinator.collectActiveMaterialInstances(activeNativeObjects, rm)
             for (d in neighborDrawn.values) {
                 WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
                     val ri = rm.getInstance(ent)
@@ -819,6 +862,8 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            parcelHighlightOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            cubemapGgxPrefilterPass.collectActiveMaterialInstances(activeNativeObjects, rm)
             materials.reclaimUnusedRetired(activeNativeObjects)
         }
     }
@@ -1111,4 +1156,26 @@ internal class WorldRendererDiagnosticsDelegate(
             vsyncDirty = true
         }
     }
+}
+
+/**
+ * Pure-Kotlin coordinator for aggressive neighbor eviction during Filament
+ * [WorldRendererDiagnosticsDelegate.drainPendingTrim].
+ *
+ * Tears down neighbor terrains and neighbor objects and activates [neighborTrimCooldown] before
+ * GPU texture, material, and geometry active-set sweeps run so evicted neighbor resources are not
+ * pinned across [MemoryTrimTier.AGGRESSIVE] trims.
+ */
+internal fun runFilamentAggressiveNeighborTrimEviction(
+    tier: MemoryTrimTier,
+    nowNanos: Long,
+    neighborTrimCooldown: NeighborTrimCooldown,
+    destroyAllNeighborTerrains: () -> Unit,
+    destroyAllNeighborObjects: () -> Unit,
+): Boolean {
+    if (!tier.isAggressive) return false
+    destroyAllNeighborTerrains()
+    destroyAllNeighborObjects()
+    neighborTrimCooldown.activate(nowNanos)
+    return true
 }

@@ -494,7 +494,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Split messages over 1,023 bytes on word boundaries into ordered packets</string>
     <string name="settings_chat_auto_split_long_messages_title">Auto-split long messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Require a leading slash for chat bar commands; bare words send to local chat</string>
-    <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash</string>
+    <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) without a leading slash</string>
     <string name="settings_chat_bar_command_line_title">Chat bar command line</string>
     <string name="settings_chat_behavior_panel_title">Chat Behavior &amp; Input</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Auto-replace</string>
@@ -1547,7 +1547,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="sound_notif_dnd_rotation_guard_title">Do Not Disturb override will reset</string>
     <string name="sound_notif_linden_sales_min_threshold_any">Any</string>
     <string name="sound_notif_linden_sales_min_threshold_label">Minimum L$ alert threshold</string>
-    <string name="sound_notif_panel_subtitle">5 unified Android channels</string>
+    <string name="sound_notif_panel_subtitle">15 unified Android channels</string>
     <string name="sound_notif_panel_title">Notification Alerts &amp; Tones</string>
     <string name="sound_notif_picker_title">Choose tone for %1$s</string>
     <string name="sound_notif_preview_cd">Preview %1$s</string>

@@ -139,7 +139,7 @@
     <string name="mcp_bridge_relay_validation_blocked_non_public_host">تم حظر مضيف مرحّل غير عام.</string>
     <string name="mcp_bridge_relay_validation_blocked_non_public_host_detail">تم حظر مضيف غير عام: %1$s</string>
     <string name="mcp_bridge_relay_validation_public_credentials">يجب ألا تتضمن URL العامة بيانات اعتماد مضمّنة.</string>
-    <string name="mcp_bridge_relay_validation_public_empty">أدخل URL نفق https:// العام أو الوكيل العكسي (ينتهي بـ /mcp أو النطاق).</string>
+    <string name="mcp_bridge_relay_validation_public_empty">أدخل URL نفق https:// العام أو الوكيل العكسي (ينتهي بـ &#x2066;/mcp&#x2069; أو النطاق).</string>
     <string name="mcp_bridge_relay_validation_public_host_missing">URL العامة تفتقد إلى اسم مضيف.</string>
     <string name="mcp_bridge_relay_validation_public_malformed">URL نقطة النهاية العامة غير صالحة.</string>
     <string name="mcp_bridge_relay_validation_public_plain_http">استخدم https:// للوصول العام عبر الإنترنت لحماية رموز Bearer أثناء النقل.</string>

@@ -32,10 +32,13 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderer
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.KotlinSoftwareOcclusionRasterizer
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import kotlinx.coroutines.CoroutineScope
@@ -475,15 +478,16 @@ class GlesSoftwareOcclusionCullingTest {
                 "buildDrawItems must skip hiddenByOcclusion objects",
                 renderer.scratchDrawItems.any { it.localId == 101L },
             )
-            val committed = mutableMapOf<Long, Int>()
+            val occludedKey = RegionObjectKey(0L, 101L)
+            val committed = mutableMapOf<RegionObjectKey, Int>()
             renderer.rebuildAffectedObjects(
                 tex = texCache,
-                affectedIds = setOf(101L),
+                affectedKeys = setOf(occludedKey),
                 abortWhenCacheDirty = false,
-            ) { id, items ->
-                committed[id] = items.size
+            ) { key, items ->
+                committed[key] = items.size
             }
-            assertEquals(0, committed[101L])
+            assertEquals(0, committed[occludedKey])
 
             // Retaining past OCCLUSION_BUFFER_RETENTION_FRAMES evicts the entry.
             hiddenDrawn.occludedFramesRetained = WorldRenderer.OCCLUSION_BUFFER_RETENTION_FRAMES
@@ -721,6 +725,82 @@ class GlesSoftwareOcclusionCullingTest {
             assertEquals("Terrain hill must cull hidden prim behind ridge", 1, terrainRes.occludedCount)
             assertTrue(301L in terrainRes.occludedLocalIds)
             assertTrue("Object resting on hill crest must remain visible", terrainRes.candidates.any { it.obj.localId == 302L })
+        } finally {
+            renderer.destroy()
+            sharedPool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun buildOcclusionConfigReturnsNullUnderThermalBatterySaverAndConserveLimits() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sharedPool = SharedRenderResourcePool()
+        val renderer = createRenderer(scope, sharedPool, deviceTier = DeviceTier.HIGH_END)
+        try {
+            renderer.viewportWidth = 1280
+            renderer.viewportHeight = 720
+            renderer.aspect = 1280f / 720f
+            renderer.updateSceneAndCamera(dt = 0.016f, nowNanos = 1_000_000L)
+            assertTrue("Mono frame should build a valid occlusionViewProj", renderer.occlusionViewProjValid)
+
+            val filter = RenderDebugFilter(enableOcclusionCulling = true)
+
+            // Normal thermal, Battery Saver off, FULL or BALANCED budget keeps occlusion enabled.
+            assertNotNull(
+                renderer.buildOcclusionConfig(
+                    filter = filter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+            assertNotNull(
+                renderer.buildOcclusionConfig(
+                    filter = filter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                ),
+            )
+
+            // PRE_THROTTLE and THROTTLED disable occlusion.
+            assertNull(
+                renderer.buildOcclusionConfig(
+                    filter = filter,
+                    thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+            assertNull(
+                renderer.buildOcclusionConfig(
+                    filter = filter,
+                    thermalTier = ThermalHeadroomTier.THROTTLED,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+
+            // Battery Saver disables occlusion.
+            assertNull(
+                renderer.buildOcclusionConfig(
+                    filter = filter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = true,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                ),
+            )
+
+            // CONSERVE budget disables occlusion.
+            assertNull(
+                renderer.buildOcclusionConfig(
+                    filter = filter,
+                    thermalTier = ThermalHeadroomTier.NORMAL,
+                    batterySaverEnabled = false,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                ),
+            )
         } finally {
             renderer.destroy()
             sharedPool.shutdown()

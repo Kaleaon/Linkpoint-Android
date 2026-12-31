@@ -292,6 +292,7 @@ def validate_macrobenchmark_candidate(
             require_run_provenance=True,
             require_max_spread=True,
             require_renderer_trace_baselines=True,
+            require_scene_rez_baselines=True,
         )
         manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
         report_benchmarks.validate_workload_contract(
@@ -356,7 +357,7 @@ def validate_pss_soak_candidate(
             validated.get("workloadContract"),
             manifest_path=manifest_path,
             allow_pending_calibration=False,
-            required_tiers=(report_pss_soak.EXPECTED_WORKLOAD_TIER_ID,),
+            required_tiers=report_pss_soak.REQUIRED_BASELINE_WORKLOAD_TIERS,
             source=str(candidate_path),
         )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
@@ -860,6 +861,19 @@ def apply_ci_ratchets(
             'JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1")
+        if _replace_ratchet_token(
+            guardrails_path,
+            (
+                r'(^\s*if kind == "jvm":\n'
+                r'\s+commit = data\.get\("commit"\) if isinstance\(data\.get\("commit"\), dict\) else \{\}\n'
+                r'\s+return any\(bool\(str\(commit\.get\(k\) or ""\)\.strip\(\)\) for k in )'
+                r'\("workflow", "runId"\)(\)$)'
+            ),
+            r'\1("workflow", "runId", "benchmarksSha256")\2',
+        ):
+            activated.append(
+                "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256"
+            )
 
     if "macrobenchmark" in promoted_keys:
         if _replace_ratchet_token(
@@ -946,6 +960,14 @@ def apply_ci_ratchets(
             'OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1")
+
+    if "app_test_shard_timings" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^APP_TEST_SHARD_TIMINGS_STRICT="\$\{APP_TEST_SHARD_TIMINGS_STRICT:-0\}"$',
+            'APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: APP_TEST_SHARD_TIMINGS_STRICT=1")
 
     return activated
 

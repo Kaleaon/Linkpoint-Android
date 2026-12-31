@@ -261,6 +261,13 @@ fun SoundScreen(host: ViewerHost) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            ThemedSwitchRow(
+                                title = stringResource(R.string.settings_audio_voice_mute_when_minimized_title),
+                                summary = stringResource(R.string.settings_audio_voice_mute_when_minimized_summary),
+                                checked = cfg.muteWhenMinimized,
+                                onCheckedChange = { muted -> host.setAudio { it.copy(muteWhenMinimized = muted) } },
+                                modifier = Modifier.testTag("sound_master_mute_when_minimized"),
+                            )
                         }
                     }
 

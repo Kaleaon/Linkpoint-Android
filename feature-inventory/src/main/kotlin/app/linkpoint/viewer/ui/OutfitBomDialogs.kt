@@ -334,7 +334,7 @@ fun AttachmentPointPickerDialog(
         title = stringResource(UiComponentsR.string.social_outfit_attach_item_title, itemName),
         onDismissRequest = onDismiss,
         scrollableBody = false,
-        compactBodyHeaderReserve = 190.dp,
+        compactBodyHeaderReserve = 280.dp,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,

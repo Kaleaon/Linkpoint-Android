@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.theme.R as ViewerThemeR
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 import app.linkpoint.viewer.uistate.R as ViewerUiStateR
 
 internal object AppViewerHostResources {
@@ -156,6 +157,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_LEFT -> R.string.enum_world_action_strafe_left
         ViewerHostStringKey.ENUM_WORLD_ACTION_STRAFE_RIGHT -> R.string.enum_world_action_strafe_right
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLY -> R.string.enum_world_action_toggle_fly
+        ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_FLYCAM -> R.string.enum_world_action_toggle_flycam
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MASTER_MUTE -> R.string.enum_world_action_toggle_master_mute
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MOUSELOOK -> R.string.enum_world_action_toggle_mouselook
         ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_RUN -> R.string.enum_world_action_toggle_run
@@ -196,6 +198,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_INVALID_TOKEN -> ViewerHostR.string.external_routine_intent_error_invalid_token
         ViewerHostStringKey.FRIEND_PRESENCE_OFFLINE -> R.string.friend_presence_offline
         ViewerHostStringKey.FRIEND_PRESENCE_ONLINE -> R.string.friend_presence_online
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_COPY_TRANSFER_REQUIRED -> ViewerUiComponentsR.string.inventory_share_group_notice_copy_transfer_required
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_CURRENT_OUTFIT_ITEM -> R.string.group_notice_attachment_blocked_current_outfit_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LIBRARY_ITEM -> R.string.group_notice_attachment_blocked_library_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LINK_ITEM -> R.string.group_notice_attachment_blocked_link_item
+        ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_TRASH_ITEM -> R.string.group_notice_attachment_blocked_trash_item
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_FOLDER_LINK -> ViewerHostR.string.inventory_asset_type_folder_link
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_ITEM_WITH_CODE -> R.string.inventory_asset_type_item_with_code
         ViewerHostStringKey.INVENTORY_ASSET_TYPE_LINK -> R.string.inventory_asset_type_link
@@ -255,6 +262,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.LOGIN_LOCAL_REGION_FOREGROUND_SERVICE_FAILED -> ViewerHostR.string.login_local_region_foreground_service_failed
         ViewerHostStringKey.MCP_APPROVAL_NOTIF_COMMAND_PREVIEW -> ViewerHostR.string.mcp_approval_notif_command_preview
         ViewerHostStringKey.MCP_BRIDGE_ACTION_KILL_SWITCH -> ViewerHostR.string.mcp_bridge_action_kill_switch
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_BACKGROUND_START -> R.string.mcp_bridge_error_background_start
+        ViewerHostStringKey.MCP_BRIDGE_ERROR_FOREGROUND_SERVICE_FAILED -> R.string.mcp_bridge_error_foreground_service_failed
         ViewerHostStringKey.MCP_BRIDGE_ERROR_NO_WIFI_IPV4 -> ViewerHostR.string.mcp_bridge_error_no_wifi_ipv4
         ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED -> ViewerHostR.string.mcp_bridge_error_session_not_initialized
         ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED -> ViewerHostR.string.mcp_bridge_error_start_failed
@@ -837,6 +846,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
         ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
         ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> ViewerHostR.string.relative_age_months_ago
+        ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> R.string.try_on_notice_crowd_diet_active
         ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR -> R.string.try_on_notice_partial_revert_pair
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected
@@ -1241,6 +1251,27 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW -> R.string.enum_graphics_preset_low
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL -> R.string.enum_graphics_preset_low_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY -> R.string.enum_graphics_preset_low_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID -> R.string.enum_graphics_preset_low_mid
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL -> R.string.enum_graphics_preset_low_mid_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY -> R.string.enum_graphics_preset_low_mid_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID -> R.string.enum_graphics_preset_mid
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL -> R.string.enum_graphics_preset_mid_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY -> R.string.enum_graphics_preset_mid_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH -> R.string.enum_graphics_preset_mid_high
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL -> R.string.enum_graphics_preset_mid_high_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY -> R.string.enum_graphics_preset_mid_high_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH -> R.string.enum_graphics_preset_high
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL -> R.string.enum_graphics_preset_high_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY -> R.string.enum_graphics_preset_high_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA -> R.string.enum_graphics_preset_high_ultra
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_high_ultra_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY -> R.string.enum_graphics_preset_high_ultra_summary
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA -> R.string.enum_graphics_preset_ultra
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_ultra_short_label
+        ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY -> R.string.enum_graphics_preset_ultra_summary
     }
 
     @PluralsRes

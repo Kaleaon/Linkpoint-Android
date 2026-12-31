@@ -31,6 +31,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -68,8 +69,11 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,6 +87,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -3231,6 +3236,194 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
                 isSeparating = true,
             ),
             expectBackdropVisible = false,
+        )
+    }
+
+    private fun assertPixelMatchesColor(
+        actualArgb: Int,
+        expected: Color,
+        rawOutlineVariant: Color,
+        label: String,
+    ) {
+        val expectedArgb = expected.toArgb()
+        val rawArgb = rawOutlineVariant.toArgb()
+        assertFalse(
+            "$label test requires resolved divider color (${Integer.toHexString(expectedArgb)}) to differ from raw outlineVariant (${Integer.toHexString(rawArgb)})",
+            expectedArgb == rawArgb,
+        )
+        val dr = abs(android.graphics.Color.red(actualArgb) - android.graphics.Color.red(expectedArgb))
+        val dg = abs(android.graphics.Color.green(actualArgb) - android.graphics.Color.green(expectedArgb))
+        val db = abs(android.graphics.Color.blue(actualArgb) - android.graphics.Color.blue(expectedArgb))
+        assertTrue(
+            "$label pixel=0x${Integer.toHexString(actualArgb)} should match resolved divider color 0x${Integer.toHexString(expectedArgb)} (raw outlineVariant=0x${Integer.toHexString(rawArgb)})",
+            dr <= 2 && dg <= 2 && db <= 2,
+        )
+    }
+
+    private fun assertNonWorldSplitTabletopHingeDividerColor(
+        layout: LayoutPack,
+        highContrastOverride: Boolean?,
+        label: String,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val posture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+            isSeparating = true,
+        )
+        var capturedView: View? = null
+        var expectedDividerColor = Color.Unspecified
+        var rawOutlineVariant = Color.Unspecified
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            capturedView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = layout,
+                    highContrastOverride = highContrastOverride,
+                ) {
+                    expectedDividerColor = resolveThemedDividerStyle(
+                        look = LocalLinkpointLook.current,
+                        highContrast = LocalHighContrastEnabled.current,
+                    ).color
+                    rawOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.FRIENDS,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 411f,
+                        containerHeightPx = 891f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        pumpFrames()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        val bitmap = renderNodeToBitmap(requireNotNull(capturedView), "posture_hinge_spacer")
+        try {
+            val midX = bitmap.width / 2
+            assertPixelMatchesColor(
+                actualArgb = bitmap.getPixel(midX, 0),
+                expected = expectedDividerColor,
+                rawOutlineVariant = rawOutlineVariant,
+                label = "$label top hinge divider",
+            )
+            assertPixelMatchesColor(
+                actualArgb = bitmap.getPixel(midX, bitmap.height - 1),
+                expected = expectedDividerColor,
+                rawOutlineVariant = rawOutlineVariant,
+                label = "$label bottom hinge divider",
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun assertLoginBookHingeDividerColor(
+        layout: LayoutPack,
+        highContrastOverride: Boolean?,
+        label: String,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val posture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 524, bottom = 768),
+            isSeparating = true,
+        )
+        var capturedView: View? = null
+        var expectedDividerColor = Color.Unspecified
+        var rawOutlineVariant = Color.Unspecified
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = layout,
+                    highContrastOverride = highContrastOverride,
+                ) {
+                    expectedDividerColor = resolveThemedDividerStyle(
+                        look = LocalLinkpointLook.current,
+                        highContrast = LocalHighContrastEnabled.current,
+                    ).color
+                    rawOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+                    LoginScreen(host = app.host)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        val bitmap = renderNodeToBitmap(requireNotNull(capturedView), "posture_hinge_spacer")
+        try {
+            val midY = bitmap.height / 2
+            assertPixelMatchesColor(
+                actualArgb = bitmap.getPixel(0, midY),
+                expected = expectedDividerColor,
+                rawOutlineVariant = rawOutlineVariant,
+                label = "$label left hinge divider",
+            )
+            assertPixelMatchesColor(
+                actualArgb = bitmap.getPixel(bitmap.width - 1, midY),
+                expected = expectedDividerColor,
+                rawOutlineVariant = rawOutlineVariant,
+                label = "$label right hinge divider",
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeUsesResolvedDividerColorUnderTerminal() {
+        assertNonWorldSplitTabletopHingeDividerColor(
+            layout = LayoutPacks.TERMINAL,
+            highContrastOverride = false,
+            label = "NonWorldSplitHost tabletop TERMINAL",
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun nonWorldSplitHost_tabletopHingeUsesResolvedDividerColorInHighContrast() {
+        assertNonWorldSplitTabletopHingeDividerColor(
+            layout = LayoutPacks.TERMINAL,
+            highContrastOverride = true,
+            label = "NonWorldSplitHost tabletop TERMINAL HIGH_CONTRAST",
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun loginScreen_bookHingeUsesResolvedDividerColorUnderTerminal() {
+        assertLoginBookHingeDividerColor(
+            layout = LayoutPacks.TERMINAL,
+            highContrastOverride = false,
+            label = "LoginScreen book TERMINAL",
+        )
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun loginScreen_bookHingeUsesResolvedDividerColorInHighContrast() {
+        assertLoginBookHingeDividerColor(
+            layout = LayoutPacks.TERMINAL,
+            highContrastOverride = true,
+            label = "LoginScreen book TERMINAL HIGH_CONTRAST",
         )
     }
 }

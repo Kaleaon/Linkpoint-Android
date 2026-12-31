@@ -275,6 +275,7 @@
     <string name="inventory_smart_collection_deleted_notice">스마트 컬렉션 \"%1$s\"을(를) 삭제했습니다.</string>
     <string name="inventory_smart_collection_limit_reached">계정당 최대 %1$d개의 스마트 컬렉션을 저장할 수 있습니다.</string>
     <string name="inventory_smart_collection_manage_action">프리셋 이름 바꾸기 또는 삭제</string>
+    <string name="inventory_smart_collection_manage_cd">스마트 컬렉션 %1$s 관리</string>
     <string name="inventory_smart_collection_manage_title">스마트 컬렉션 관리</string>
     <string name="inventory_smart_collection_name_label">프리셋 이름</string>
     <string name="inventory_smart_collection_name_placeholder">예: 롤플레이 의상</string>
@@ -297,6 +298,9 @@
     <string name="inventory_tags_editor_title">태그 및 라벨: %1$s</string>
     <string name="inventory_tags_input_label">새 태그</string>
     <string name="inventory_tags_input_placeholder">예: formal, cyber, mesh</string>
+    <plurals name="inventory_tags_overflow_cd">
+        <item quantity="other">태그 %1$d개 더</item>
+    </plurals>
     <string name="inventory_tags_overflow_count">+%1$d</string>
     <string name="inventory_tags_remove_cd">태그 %1$s 제거</string>
     <string name="inventory_tags_section_color_label">색상 라벨</string>

@@ -93,6 +93,7 @@ interface ViewerHostNotificationsDomain {
     val notifyRadarAlerts: MutableStateFlow<Boolean>
     val notifyMcpApprovals: MutableStateFlow<Boolean>
     val notifyEventReminders: MutableStateFlow<Boolean>
+    val notifyScheduledGroupNotices: MutableStateFlow<Boolean>
     val radarAlertChatRange: MutableStateFlow<Boolean>
     val radarAlertRegion: MutableStateFlow<Boolean>
     val radarAlertLocalChat: MutableStateFlow<Boolean>
@@ -176,6 +177,7 @@ interface ViewerHostNotificationsDomain {
     fun setNotifyRadarAlerts(on: Boolean)
     fun setNotifyMcpApprovals(on: Boolean)
     fun setNotifyEventReminders(on: Boolean)
+    fun setNotifyScheduledGroupNotices(on: Boolean)
     fun setRadarAlertChatRange(on: Boolean)
     fun setRadarAlertRegion(on: Boolean)
     fun setRadarAlertLocalChat(on: Boolean)
@@ -507,6 +509,14 @@ internal class ViewerHostNotificationsDomainImpl(
                 )
             }
         },
+        canOpenInventory = { with(host) { !rlvaEnabled.value || session.rlva.canOpenInventory() } },
+        formatInventoryLockedNotice = {
+            with(host) {
+                LocalizedContextProvider.wrap(app).getString(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE),
+                )
+            }
+        },
     )
 
     /** Unified rolling-window GriefGuard anomaly detector writing session-only temporary quarantines. */
@@ -552,6 +562,8 @@ internal class ViewerHostNotificationsDomainImpl(
     override val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
 
     override val notifyEventReminders = MutableStateFlow(prefs.notifyEventReminders)
+
+    override val notifyScheduledGroupNotices = MutableStateFlow(prefs.notifyScheduledGroupNotices)
 
     override val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
 
@@ -1233,6 +1245,13 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.notifyEventReminders = on
             notifyEventReminders.value = on
+        }
+    }
+
+    override fun setNotifyScheduledGroupNotices(on: Boolean) {
+        with(host) {
+            prefs.notifyScheduledGroupNotices = on
+            notifyScheduledGroupNotices.value = on
         }
     }
 

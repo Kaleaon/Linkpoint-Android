@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -147,7 +148,7 @@ fun ThemedLabeledSlider(
     precisionStep: Float? = null,
     defaultValue: Float? = null,
     allowDirectInput: Boolean = false,
-    worldInput: WorldInputController? = null,
+    worldInput: TextInputFocusController? = null,
     testTagPrefix: String? = null,
     numericInputConfig: SliderNumericInputConfig? = null,
     onResetToBaseline: (() -> Unit)? = null,
@@ -283,23 +284,19 @@ fun ThemedLabeledSlider(
                                     }
                                 },
                         ) {
-                            val pillColors = rememberSliderNumericValueChipColors(
-                                enabled = enabled,
-                                colorScheme = cs,
-                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
-                                containerColor = cs.surfaceContainerLowest,
-                            )
+                            val pillBorder = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
-                                containerColor = pillColors.containerColor,
-                                contentColor = pillColors.contentColor,
-                                border = pillColors.border,
+                                containerColor = cs.surfaceContainerLowest,
+                                contentColor = cs.onSurface,
+                                border = pillBorder,
+                                enabled = enabled,
                             ) {
                                 val contentCs = MaterialTheme.colorScheme
                                 Text(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (enabled) contentCs.primary else pillColors.contentColor,
+                                    color = if (enabled) contentCs.primary else LocalContentColor.current,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
@@ -683,6 +680,7 @@ private fun SteppedSkinSlider(
                 containerColor = cs.surfaceContainer,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
+                enabled = canDecrease,
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 ThemedIconButton(
@@ -730,6 +728,7 @@ private fun SteppedSkinSlider(
                 containerColor = cs.surfaceContainer,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
+                enabled = canIncrease,
             ) {
                 val frostedCs = MaterialTheme.colorScheme
                 ThemedIconButton(
@@ -849,18 +848,13 @@ private fun SliderNumericValueChip(
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(UiComponentsR.string.shell_slider_reset_default_action, label)
         val chipInteractionSource = remember { MutableInteractionSource() }
-        val resolvedChipColors = rememberSliderNumericValueChipColors(
-            enabled = enabled,
-            colorScheme = cs,
-            border = chipBorder,
-            containerColor = chipContainerColor,
-        )
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
-            containerColor = resolvedChipColors.containerColor,
-            contentColor = resolvedChipColors.contentColor,
-            border = resolvedChipColors.border,
+            containerColor = chipContainerColor,
+            contentColor = cs.onSurface,
+            border = chipBorder,
+            enabled = enabled,
             modifier = Modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -974,7 +968,7 @@ private fun SliderNumericEntryDialog(
     currentValue: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     inputScale: Float,
-    worldInput: WorldInputController?,
+    worldInput: TextInputFocusController?,
     testTagPrefix: String?,
     onDismiss: () -> Unit,
     onConfirm: (Float) -> Unit,

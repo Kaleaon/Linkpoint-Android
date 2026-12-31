@@ -68,7 +68,7 @@
     <string name="bom_layer_refresh_cd">تحديث الطبقات وحالة BoM</string>
     <string name="bom_layer_sketch_bom">رسم BoM</string>
     <string name="bom_layer_sketch_channel_action">ارسم على %1$s</string>
-    <string name="bom_layer_sketch_channel_subtitle">معاينة BoM محلية مباشرة على %1$s · %2$d×%3$d بكسل (الحد %4$d بكسل)</string>
+    <string name="bom_layer_sketch_channel_subtitle">معاينة BoM محلية مباشرة على %1$s · &#x2066;%2$d×%3$d&#x2069; بكسل (الحد %4$d بكسل)</string>
     <string name="bom_layer_slot_category_bakes">%1$s · القنوات: %2$s</string>
     <string name="bom_layer_status_added_layer">تمت إضافة الطبقة %1$s</string>
     <string name="bom_layer_status_cleared_slot">تم مسح %1$s</string>
@@ -849,7 +849,7 @@
     <string name="world_gesture_editor_field_name">اسم الإيماءة</string>
     <string name="world_gesture_editor_field_replace_with">استبدال المشغّل بـ (اختياري)</string>
     <string name="world_gesture_editor_field_shortcut">اختصار لوحة المفاتيح</string>
-    <string name="world_gesture_editor_field_trigger">مشغّل الدردشة (مثل /wave)</string>
+    <string name="world_gesture_editor_field_trigger">مشغّل الدردشة (مثل &#x2066;/wave&#x2069;)</string>
     <string name="world_gesture_editor_gesture_fallback_title">إيماءة</string>
     <string name="world_gesture_editor_live_preview_summary_live">بث مباشر — سيرى الأفاتار القريبون المعاينة ويسمعونها</string>
     <string name="world_gesture_editor_live_preview_summary_local">معاينة محلية فقط — تبقى الدردشة والصوت على هذا الجهاز</string>
@@ -925,7 +925,7 @@
         <item quantity="many">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
         <item quantity="other">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
     </plurals>
-    <string name="world_gesture_editor_wait_seconds_label">الثواني (0–30)</string>
+    <string name="world_gesture_editor_wait_seconds_label">الثواني (&#x2066;0–30&#x2069;)</string>
     <string name="world_gesture_editor_wait_seconds_template">%1$s ث</string>
     <string name="world_gesture_editor_wait_time_summary">إيقاف مؤقت بين 0 و30 ثانية</string>
     <string name="world_gesture_editor_wait_time_title">الانتظار لمدة زمنية</string>

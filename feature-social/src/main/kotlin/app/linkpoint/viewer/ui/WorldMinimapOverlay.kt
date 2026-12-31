@@ -43,7 +43,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -91,7 +90,6 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -434,7 +432,10 @@ fun WorldMinimapOverlay(
     var selectedPipId by remember { mutableStateOf<UUID?>(null) }
     var longPressCoords by remember { mutableStateOf<Pair<Float, Float>?>(null) }
 
-    val backdropUrl = remember(region?.handle, region?.gridX, region?.gridY, mapServerUrl) {
+    val regionHandle = region?.handle
+    val regionGridX = region?.gridX
+    val regionGridY = region?.gridY
+    val backdropUrl = remember(regionHandle, regionGridX, regionGridY, mapServerUrl) {
         if (region != null && region.handle != 0L) {
             MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
         } else {
@@ -457,11 +458,11 @@ fun WorldMinimapOverlay(
     val heightConstraintModifier = if (maxHeightDp.isSpecified) Modifier.heightIn(max = maxHeightDp) else Modifier
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
-    val miniMapLabel = stringResource(ViewerResourceBridge.stringResByName("world_tools_minimap", "Mini-Map"))
-    val panNorthLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_north_cd", "Pan north"))
-    val panSouthLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_south_cd", "Pan south"))
-    val panEastLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_east_cd", "Pan east"))
-    val panWestLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_west_cd", "Pan west"))
+    val miniMapLabel = stringResource(ViewerResourceBridge.stringResByName("world_tools_minimap"))
+    val panNorthLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_north_cd"))
+    val panSouthLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_south_cd"))
+    val panEastLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_east_cd"))
+    val panWestLabel = stringResource(ViewerResourceBridge.stringResByName("world_map_pan_west_cd"))
     val maskedResidentName = stringResource(FeatureSocialR.string.world_minimap_masked_resident_name)
     val stepPan: (stepRight: Float, stepUp: Float) -> Unit = { stepRight, stepUp ->
         val (nextX, nextY) = MiniMapNavigation.applyStepPan(
@@ -1033,7 +1034,23 @@ fun WorldMinimapOverlay(
                     }
                     val forSaleFillColor = lp.warn.copy(alpha = 0.34f)
                     val auctionFillColor = cs.tertiary.copy(alpha = 0.34f)
-                    val trackingColor = lp.warn
+                    val resolvedRegionPinColors = remember(state.regionPins, haloColor, highContrast) {
+                        if (state.regionPins.isEmpty()) {
+                            emptyList()
+                        } else {
+                            val byArgb = HashMap<Int, SpatialPinMarkerColors>(4)
+                            List(state.regionPins.size) { index ->
+                                val argb = state.regionPins[index].colorArgb
+                                byArgb.getOrPut(argb) {
+                                    resolveSpatialPinMarkerColors(
+                                        pinColorArgb = argb,
+                                        haloBackdrop = haloColor,
+                                        highContrast = highContrast,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val shoutDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f) }
                     val whisperDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(3f, 3f), 0f) }
                     val shoutHaloStroke = remember(shoutDashEffect) { Stroke(width = 3.25f, pathEffect = shoutDashEffect) }
@@ -1044,6 +1061,8 @@ fun WorldMinimapOverlay(
                     val whisperStroke = remember(whisperDashEffect) { Stroke(width = 1.25f, pathEffect = whisperDashEffect) }
                     val fovConeHaloStroke = remember { Stroke(width = 3.25f) }
                     val fovConeOutlineStroke = remember { Stroke(width = 1.4f) }
+                    val trackingReticleHaloStroke = remember { Stroke(width = 3.6f) }
+                    val trackingReticleStroke = remember { Stroke(width = 2f) }
                     val scratchForSaleQuadPath = remember { Path() }
                     val scratchConePath = remember { Path() }
                     val scratchPipHaloPath = remember { Path() }
@@ -1272,7 +1291,8 @@ fun WorldMinimapOverlay(
 
                         // Persistent 3D Spatial Pin markers
                         if (state.regionPins.isNotEmpty()) {
-                            for (pin in state.regionPins) {
+                            for (index in state.regionPins.indices) {
+                                val pin = state.regionPins[index]
                                 val (pu, pv) = MiniMapNavigation.projectToNormalized(
                                     worldX = pin.x,
                                     worldY = pin.y,
@@ -1284,10 +1304,10 @@ fun WorldMinimapOverlay(
                                 )
                                 if (pu !in 0.02f..0.98f || pv !in 0.02f..0.98f) continue
                                 val pinPt = Offset(pu * w, pv * h)
-                                val pinColor = Color(pin.colorArgb)
-                                drawCircle(color = haloColor, radius = 6.2f, center = pinPt)
-                                drawCircle(color = pinColor, radius = 4.6f, center = pinPt)
-                                drawCircle(color = ColorContrast.WHITE.copy(alpha = 0.85f), radius = 1.6f, center = pinPt)
+                                val pinColors = resolvedRegionPinColors[index]
+                                drawCircle(color = pinColors.haloColor, radius = 6.2f, center = pinPt)
+                                drawCircle(color = pinColors.fillColor, radius = 4.6f, center = pinPt)
+                                drawCircle(color = pinColors.innerDotColor, radius = 1.6f, center = pinPt)
                             }
                         }
 
@@ -1305,16 +1325,28 @@ fun WorldMinimapOverlay(
                             )
                             val clampedTrackPt = Offset(tu.coerceIn(0.05f, 0.95f) * w, tv.coerceIn(0.05f, 0.95f) * h)
                             drawLine(
-                                color = trackingColor.copy(alpha = 0.85f),
+                                color = radarColors.trackingLineHalo,
+                                start = selfPt,
+                                end = clampedTrackPt,
+                                strokeWidth = 3.6f,
+                            )
+                            drawLine(
+                                color = radarColors.trackingLineColor,
                                 start = selfPt,
                                 end = clampedTrackPt,
                                 strokeWidth = 2f,
                             )
                             drawCircle(
-                                color = trackingColor,
+                                color = radarColors.trackingLineHalo,
                                 radius = 9f,
                                 center = clampedTrackPt,
-                                style = Stroke(width = 2f),
+                                style = trackingReticleHaloStroke,
+                            )
+                            drawCircle(
+                                color = radarColors.trackingLineColor,
+                                radius = 9f,
+                                center = clampedTrackPt,
+                                style = trackingReticleStroke,
                             )
                         }
 
@@ -1391,7 +1423,7 @@ fun WorldMinimapOverlay(
 
                 if (showHintLine) {
                     Text(
-                        text = stringResource(ViewerResourceBridge.stringResByName("world_world_minimap_tap_walk_hold_tp", "Tap: Walk · Hold: TP")),
+                        text = stringResource(ViewerResourceBridge.stringResByName("world_world_minimap_tap_walk_hold_tp")),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,

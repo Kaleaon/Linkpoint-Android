@@ -84,12 +84,12 @@
     <string name="bubble_chat_title_default">دردشة Linkpoint</string>
     <string name="bubble_chat_unavailable">الجلسة غير متوفرة. افتح Linkpoint للاتصال.</string>
     <plurals name="debug_settings_filtered_count">
-        <item quantity="zero">%1$d / %2$d دون مفاتيح</item>
-        <item quantity="one">%1$d / %2$d مفتاح واحد</item>
-        <item quantity="two">%1$d / %2$d مفتاحان</item>
-        <item quantity="few">%1$d / %2$d مفاتيح</item>
-        <item quantity="many">%1$d / %2$d مفتاحًا</item>
-        <item quantity="other">%1$d / %2$d مفتاح</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; دون مفاتيح</item>
+        <item quantity="one">&#x2066;%1$d / %2$d&#x2069; مفتاح واحد</item>
+        <item quantity="two">&#x2066;%1$d / %2$d&#x2069; مفتاحان</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; مفاتيح</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; مفتاحًا</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; مفتاح</item>
     </plurals>
     <plurals name="debug_settings_key_count">
         <item quantity="zero">لا مفاتيح (%1$d)</item>
@@ -242,6 +242,7 @@
     <string name="enum_world_action_strafe_left">خطوة جانبية لليسار</string>
     <string name="enum_world_action_strafe_right">خطوة جانبية لليمين</string>
     <string name="enum_world_action_toggle_fly">تبديل الطيران</string>
+    <string name="enum_world_action_toggle_flycam">تبديل الكاميرا الحرة</string>
     <string name="enum_world_action_toggle_master_mute">كتم / إلغاء كتم كل الصوت</string>
     <string name="enum_world_action_toggle_mouselook">تبديل منظور الماوس</string>
     <string name="enum_world_action_toggle_run">تبديل الجري الدائم</string>
@@ -252,7 +253,7 @@
     <string name="enum_world_action_zoom_in">تكبير</string>
     <string name="enum_world_action_zoom_out">تصغير</string>
     <string name="external_routine_intent_card_summary">جسر بث صريح اختياري (app.linkpoint.viewer.action.RUN_ROUTINE) لتطبيقات Tasker وMacroDroid وADB. معطّل افتراضيًا ومحمي برمز تشغيل مشفّر خاص بكل تثبيت.</string>
-    <string name="external_routine_intent_card_title">جسر روتين النوايا الخارجية (API 29–35)</string>
+    <string name="external_routine_intent_card_title">جسر روتين النوايا الخارجية (API &#x2066;29–35&#x2069;)</string>
     <string name="external_routine_intent_copy_token">نسخ الرمز</string>
     <string name="external_routine_intent_rotate_token">تدوير الرمز</string>
     <string name="external_routine_intent_toggle_label">السماح بنوايا الروتين الخارجية</string>
@@ -322,6 +323,8 @@
     <string name="settings_appearance_preview_chip_friends">الأصدقاء</string>
     <string name="settings_appearance_preview_chip_groups">المجموعات</string>
     <string name="settings_appearance_preview_chip_nearby">بالقرب</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">كتم صوت العالم ثلاثي الأبعاد وموسيقى القطعة ووسائطها عند التبديل بين التطبيقات</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">كتم الصوت عند التصغير</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
     <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
     <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>
@@ -386,12 +389,12 @@
         <item quantity="other"> · %1$d عنصر</item>
     </plurals>
     <plurals name="settings_cache_bucket_usage_entries">
-        <item quantity="few">%1$s / %2$s · %3$d إدخالات</item>
-        <item quantity="many">%1$s / %2$s · %3$d إدخالًا</item>
-        <item quantity="one">%1$s / %2$s · إدخال واحد (%3$d)</item>
-        <item quantity="other">%1$s / %2$s · %3$d إدخال</item>
-        <item quantity="two">%1$s / %2$s · إدخالان (%3$d)</item>
-        <item quantity="zero">%1$s / %2$s · %3$d إدخال</item>
+        <item quantity="few">&#x2066;%1$s / %2$s&#x2069; · %3$d إدخالات</item>
+        <item quantity="many">&#x2066;%1$s / %2$s&#x2069; · %3$d إدخالًا</item>
+        <item quantity="one">&#x2066;%1$s / %2$s&#x2069; · إدخال واحد (%3$d)</item>
+        <item quantity="other">&#x2066;%1$s / %2$s&#x2069; · %3$d إدخال</item>
+        <item quantity="two">&#x2066;%1$s / %2$s&#x2069; · إدخالان (%3$d)</item>
+        <item quantity="zero">&#x2066;%1$s / %2$s&#x2069; · %3$d إدخال</item>
     </plurals>
     <string name="settings_cache_cached_grids_clear_inactive_body">سيؤدي هذا إلى حذف الملفات المخزنة مؤقتًا وصور اللقطات المصغرة على القرص لشبكة %1$s (%2$s). ستبقى إدخالات سجل السفر ودبابيس صور خريطة العالم وشبكتك النشطة والشبكات الأخرى المخزنة مؤقتًا دون تغيير.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -488,6 +491,8 @@
     <string name="settings_chat_ai_title">ذكاء الدردشة على الجهاز</string>
     <string name="settings_chat_display_preview_message">مرحبا بك في قرية ليندن! نلتقي عند النافورة.</string>
     <string name="settings_chat_font_size_large">كبير</string>
+    <string name="settings_chat_rez_platform_size_summary">العرض الافتراضي بالأمتار المستخدم مع &#x2066;/rezplat&#x2069; و Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">الحجم الافتراضي للمنصة</string>
     <string name="settings_chat_text_colors_reset">إعادة تعيين إلى افتراضيات السمة</string>
     <plurals name="settings_chat_translation_subtitle">
         <item quantity="zero">الهدف: %1$s · لا توجد حزم غير متصلة مثبتة (%2$d)</item>
@@ -560,6 +565,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
     <string name="settings_connection_subtitle_exact_alarm_allowed">التنبيهات مسموحة</string>
     <string name="settings_connection_subtitle_exact_alarm_restricted">التنبيهات مقيّدة</string>
+    <string name="settings_controller_action_short_toggle_flycam">كاميرا حرة</string>
     <string name="settings_controller_action_short_toggle_mouselook">النظر بالفأرة</string>
     <string name="settings_controller_button_r1_sl_hint">SL النظر بالفأرة</string>
     <string name="settings_controller_button_y">Y / مثلث</string>
@@ -570,6 +576,8 @@
     <string name="settings_controller_mapping_state_pressed">مضغوط</string>
     <string name="settings_controller_mapping_unbound">غير معيّن</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">اضغط مطولاً على القفز على الأرض لبدء الطيران، أو على الجلوس أثناء الطيران للهبوط</string>
+    <string name="settings_controls_automatic_fly_title">الضغط المطوّل على القفز أو الجلوس للطيران</string>
     <string name="settings_controls_binding_add_alt">+ بديل</string>
     <string name="settings_controls_binding_bound">مرتبط</string>
     <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
@@ -585,6 +593,8 @@
     <string name="settings_controls_rebind_alternate_action">إعادة تعيين المفتاح البديل لـ %1$s</string>
     <string name="settings_controls_rebind_controller_action">إعادة تعيين زر وحدة التحكم لـ %1$s</string>
     <string name="settings_controls_rebind_primary_action">إعادة تعيين المفتاح الأساسي لـ %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">انقر مرتين مع الاستمرار على التقدم في لوحة المفاتيح أو وحدة التحكم للركض مؤقتاً</string>
+    <string name="settings_controls_tap_tap_hold_run_title">النقر المزدوج مع الاستمرار للجري</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_developer_badge_3d_hud_off">واجهة ثلاثية الأبعاد: متوقفة</string>
@@ -628,20 +638,20 @@
     <string name="settings_estate_admin_terrain_material_picker_empty">لم يتم العثور على مواد PBR في المخزون.</string>
     <string name="settings_estate_admin_terrain_start_m">البداية (م)</string>
     <plurals name="settings_estate_admin_terrain_status_invalid_raw_size">
-        <item quantity="zero">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
-        <item quantity="one">حجم ملف RAW غير صالح (بايت واحد، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
-        <item quantity="two">حجم ملف RAW غير صالح (بايتان، %1$d). المتوقع %2$d بايت لمنطقة 256×256.</item>
-        <item quantity="few">حجم ملف RAW غير صالح (%1$d بايتات). المتوقع %2$d بايت لمنطقة 256×256.</item>
-        <item quantity="many">حجم ملف RAW غير صالح (%1$d بايتًا). المتوقع %2$d بايت لمنطقة 256×256.</item>
-        <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
+        <item quantity="zero">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="one">حجم ملف RAW غير صالح (بايت واحد، %1$d). المتوقع %2$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="two">حجم ملف RAW غير صالح (بايتان، %1$d). المتوقع %2$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="few">حجم ملف RAW غير صالح (%1$d بايتات). المتوقع %2$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="many">حجم ملف RAW غير صالح (%1$d بايتًا). المتوقع %2$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
     </plurals>
     <plurals name="settings_estate_admin_terrain_status_raw_too_large">
-        <item quantity="zero">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
-        <item quantity="one">ملف تضاريس RAW كبير جدًا. المتوقع بايت واحد (%1$d) لمنطقة 256×256.</item>
-        <item quantity="two">ملف تضاريس RAW كبير جدًا. المتوقع بايتان (%1$d) لمنطقة 256×256.</item>
-        <item quantity="few">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتات لمنطقة 256×256.</item>
-        <item quantity="many">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتًا لمنطقة 256×256.</item>
-        <item quantity="other">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
+        <item quantity="zero">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="one">ملف تضاريس RAW كبير جدًا. المتوقع بايت واحد (%1$d) لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="two">ملف تضاريس RAW كبير جدًا. المتوقع بايتان (%1$d) لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="few">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتات لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="many">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتًا لمنطقة &#x2066;256×256&#x2069;.</item>
+        <item quantity="other">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة &#x2066;256×256&#x2069;.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_uv_offset_u">إزاحة U</string>
     <string name="settings_estate_admin_terrain_uv_offset_v">إزاحة V</string>
@@ -794,9 +804,14 @@
     <string name="settings_graphics_xr_runtime_pico">بيئة تشغيل PICO OpenXR</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_highlight_primary">أساسي</string>
+    <string name="settings_land_experiences_add_failed">تعذرت إضافة هذه التجربة. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_land_experiences_parcel_helper_allowed">التجارب المسموح لها بتشغيل البرامج النصية في هذه القطعة.</string>
     <string name="settings_land_experiences_parcel_helper_blocked">التجارب المحظورة من تشغيل البرامج النصية في هذه القطعة.</string>
     <string name="settings_land_experiences_read_only_notice">عرض للقراءة فقط. يمكن لمالك الأرض أو المدير المخوّل فقط تعديل التجارب.</string>
+    <string name="settings_land_experiences_remove_confirm_body">هل تريد إزالة \"%1$s\" من هذه القائمة؟ لن تستخدم البرامج النصية التابعة لهذه التجربة هذا الإدخال بعد الآن.</string>
+    <string name="settings_land_experiences_remove_confirm_title">هل تريد إزالة التجربة؟</string>
+    <string name="settings_land_experiences_remove_failed">تعذرت إزالة هذه التجربة. يُرجى المحاولة مرة أخرى.</string>
+    <string name="settings_land_experiences_search_failed">تعذر البحث في التجارب. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_language_selected_cd">محدد</string>
     <string name="settings_local_region_access_device_only">هذا الجهاز فقط</string>
     <string name="settings_local_region_access_share_lan">مشاركة عبر Wi-Fi والشبكة المحلية</string>
@@ -868,14 +883,51 @@
     <string name="settings_mcp_appfunctions_master_switch_title">تفعيل AppFunctions على الجهاز</string>
     <string name="settings_mcp_appfunctions_requires_api36">يتطلب Android 16+ (API 36+) لاكتشاف وكلاء النظام؛ تبقى الأذونات متزامنة وجاهزة.</string>
     <plurals name="settings_mcp_appfunctions_synced_badge">
-        <item quantity="zero">%1$d / %2$d أداة متزامنة</item>
-        <item quantity="one">%1$d / %2$d أداة متزامنة</item>
-        <item quantity="two">%1$d / %2$d أداتان متزامنتان</item>
-        <item quantity="few">%1$d / %2$d أدوات متزامنة</item>
-        <item quantity="many">%1$d / %2$d أداة متزامنة</item>
-        <item quantity="other">%1$d / %2$d أداة متزامنة</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; أداة متزامنة</item>
+        <item quantity="one">&#x2066;%1$d / %2$d&#x2069; أداة متزامنة</item>
+        <item quantity="two">&#x2066;%1$d / %2$d&#x2069; أداتان متزامنتان</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; أدوات متزامنة</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; أداة متزامنة</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; أداة متزامنة</item>
     </plurals>
     <string name="settings_mcp_appfunctions_title">وكلاء الذكاء الاصطناعي على الجهاز (AppFunctions)</string>
+    <string name="settings_mcp_audit_action_kill_switch">مفتاح الإيقاف الطارئ</string>
+    <string name="settings_mcp_audit_action_kill_switch_reset">إعادة تفعيل MCP</string>
+    <string name="settings_mcp_audit_action_permission_profile">ملف الأذونات</string>
+    <string name="settings_mcp_audit_action_resource_read">قراءة %1$s</string>
+    <string name="settings_mcp_audit_action_routine_blocked">تم حظر الروتين</string>
+    <string name="settings_mcp_audit_action_routine_cancelled">تم إلغاء الروتين</string>
+    <string name="settings_mcp_audit_action_routine_trigger">مشغّل الروتين</string>
+    <string name="settings_mcp_audit_action_routine_undo">التراجع عن الروتين</string>
+    <string name="settings_mcp_audit_action_rule_blocked">تم حظر القاعدة</string>
+    <string name="settings_mcp_audit_action_rule_loop_guard">حماية حلقة القاعدة</string>
+    <string name="settings_mcp_audit_actor_app_functions">وظائف التطبيق AppFunctions</string>
+    <string name="settings_mcp_audit_actor_app_functions_package">وظائف التطبيق (%1$s)</string>
+    <string name="settings_mcp_audit_actor_auto_rule">قاعدة تلقائية</string>
+    <string name="settings_mcp_audit_actor_command_palette">لوحة الأوامر</string>
+    <string name="settings_mcp_audit_actor_external_intent">نية خارجية</string>
+    <string name="settings_mcp_audit_actor_external_intent_source">نية خارجية (%1$s)</string>
+    <string name="settings_mcp_audit_actor_launcher_shortcut">اختصار المشغّل</string>
+    <string name="settings_mcp_audit_actor_nfc">وسم NFC</string>
+    <string name="settings_mcp_audit_actor_quick_routine">روتين سريع</string>
+    <string name="settings_mcp_audit_actor_uri">رابط URI</string>
+    <string name="settings_mcp_audit_actor_voice_assistant">المساعد الصوتي</string>
+    <string name="settings_mcp_audit_no_arguments">(بلا وسائط)</string>
+    <string name="settings_mcp_audit_summary_app_function_blocked_kill_switch">تم الحظر بواسطة مفتاح الإيقاف الطارئ</string>
+    <string name="settings_mcp_audit_summary_app_function_disallowed_tool">تم حظر الخطوة غير المسموح بها \'%1$s\' في الروتين \'%2$s\'</string>
+    <string name="settings_mcp_audit_summary_external_intent_disabled">تم حظر نية الروتين الخارجية أثناء تعطيل مفتاح التفعيل الاختياري</string>
+    <string name="settings_mcp_audit_summary_external_intent_invalid_token">تم رفض نية الروتين الخارجية بسبب رمز مشغّل مفقود أو غير صالح</string>
+    <string name="settings_mcp_audit_summary_kill_switch_engaged">تم إيقاف إجراءات الوكيل وحركة الأفاتار</string>
+    <string name="settings_mcp_audit_summary_kill_switch_reset">تمت إعادة ضبط مفتاح الإيقاف الطارئ</string>
+    <string name="settings_mcp_audit_summary_permission_profile_applied">تم تطبيق ملف الأذونات: %1$s</string>
+    <string name="settings_mcp_audit_summary_routine_blocked">تم حظر %1$s بواسطة مفتاح الإيقاف الطارئ</string>
+    <string name="settings_mcp_audit_summary_routine_cancelled">تم إلغاء %1$s عند الخطوة %2$d/%3$d</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_blocked">تم حظر الروتين \'%1$s\' أثناء تفعيل مفتاح الإيقاف الطارئ</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_disallowed_tool">تم حظر الأداة غير المسموح بها \'%1$s\' في الروتين \'%2$s\'</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_not_found">تم تجاهل الروتين غير المعروف \'%1$s\'</string>
+    <string name="settings_mcp_audit_summary_routine_undo">تمت استعادة لقطة إعدادات العارض من قبل الروتين السريع</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_disallowed_tool">تم حظر القاعدة التلقائية \'%1$s\': الأداة \'%2$s\' غير مسموح بها.</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_teleport_loop">تم حظر القاعدة التلقائية \'%1$s\': أداة teleport_to_slurl غير مسموح بها مع مشغّلات %2$s.</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="zero">سيؤدي هذا إلى إزالة %1$d إدخال تدقيق مسجل لأدوات MCP نهائيًا.</item>
         <item quantity="one">سيؤدي هذا إلى إزالة إدخال تدقيق مسجل واحد (%1$d) لأدوات MCP نهائيًا.</item>
@@ -887,6 +939,20 @@
     <string name="settings_mcp_confirm_clear_audit_title">مسح سجل تدقيق MCP؟</string>
     <string name="settings_mcp_confirm_rotate_token_message">سيؤدي هذا إلى إبطال رمز Bearer الحالي فوراً، وسيحتاج عملاء MCP المتصلون إلى الرمز الجديد لإعادة الاتصال.</string>
     <string name="settings_mcp_confirm_rotate_token_title">تدوير رمز MCP؟</string>
+    <string name="settings_mcp_connection_block_http_header">اتصال Linkpoint MCP - الصق هذه الكتلة بالكامل لأي وكيل</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">كيفية الاتصال: أرسل طلب POST بصيغة JSON-RPC 2.0 إلى نقطة النهاية مع ترويسة Authorization أعلاه. أرسل طلب MCP initialize أولاً (بروتوكول &#x2066;2025-03-26&#x2069;)، ثم tools/list.</string>
+    <string name="settings_mcp_connection_block_http_rules_line">القواعد: يعمل هذا فقط أثناء تمكين MCP في Linkpoint. قد تُطبّق أذونات الأدوات وطلبات الموافقة على هذا الجهاز؛ مفتاح الإيقاف الطارئ يوقف كل شيء. عامل الرمز مثل كلمة مرور: لا تشاركه ولا تسجّله.</string>
+    <string name="settings_mcp_connection_block_http_token_lifecycle_line">يتجدد رمز Bearer في كل مرة يتم فيها تشغيل MCP؛ إيقاف MCP يبطل هذه الكتلة.</string>
+    <string name="settings_mcp_connection_block_problem_local_only_endpoint">نقطة النهاية هذه قابلة للوصول فقط على هذا الجهاز أو شبكة Wi-Fi المنزلية وليس عبر الإنترنت - اختر نطاق مرحّل WSS عبر الإنترنت (يتصل الجهاز بالمرحّل دون حاجة لحاسوب) أو نفق https عام</string>
+    <string name="settings_mcp_connection_block_problem_missing_bearer_token">لم يتم تحميل رمز Bearer بعد - أعد فتح مركز تحكم MCP</string>
+    <string name="settings_mcp_connection_block_problem_placeholder_endpoint">نقطة النهاية أدناه ما زالت نصاً بديلاً - في Linkpoint اختر نطاق وصول واضبط عنوان URL حقيقياً أولاً</string>
+    <string name="settings_mcp_connection_block_problem_relay_scope_not_selected">اختر نطاق مرحّل WSS عبر الإنترنت في Linkpoint حتى يتصل هذا الجهاز بعنوان المرحّل هذا</string>
+    <string name="settings_mcp_connection_block_problem_server_not_started">لم يبدأ خادم MCP بعد - شغّله من مركز تحكم MCP</string>
+    <string name="settings_mcp_connection_block_relay_footer_line">أرسل initialize أولاً، ثم tools/list. تظل أذونات كل أداة وطلبات الموافقة على هذا الجهاز سارية؛ مفتاح الإيقاف الطارئ يوقف كل شيء. عامل الرمز مثل كلمة مرور: لا تشاركه ولا تسجّله.</string>
+    <string name="settings_mcp_connection_block_relay_header">اتصال MCP — Linkpoint</string>
+    <string name="settings_mcp_connection_block_relay_protocol_line">البروتوكول: MCP JSON-RPC 2.0 عبر WebSocket. اتصل باستخدام ?role=client و Authorization: Bearer &lt;Token&gt;. صالح فقط أثناء تشغيل عناصر تحكم MCP في Linkpoint على هذا الجهاز؛ إيقافها يبطله.</string>
+    <string name="settings_mcp_connection_block_status_not_ready_prefix">"الحالة: غير جاهز بعد - "</string>
+    <string name="settings_mcp_connection_block_status_ready_line">الحالة: جاهز</string>
     <string name="settings_mcp_control_center_applied_preset">تم تطبيق الإعداد المسبق: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">تطبيق الرابط العام</string>
     <string name="settings_mcp_control_center_apply_relay_url">تطبيق رابط الترحيل</string>
@@ -977,6 +1043,13 @@
     <string name="settings_mcp_hud_kill_switch">قتل الساحرة</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">واسم العملاء المكرر غير مثبت - وهو يؤكد الإجراء والحجج بعناية.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s يريد تشغيل %2$s (%3$s)</string>
+    <string name="settings_mcp_kill_switch_source_approval_card">بطاقة الموافقة</string>
+    <string name="settings_mcp_kill_switch_source_control_center">مركز التحكم</string>
+    <string name="settings_mcp_kill_switch_source_global_app_overlay">تراكب التطبيق العام</string>
+    <string name="settings_mcp_kill_switch_source_notification">الإشعار</string>
+    <string name="settings_mcp_kill_switch_source_user">المستخدم</string>
+    <string name="settings_mcp_kill_switch_source_world_hud">واجهة العالم</string>
+    <string name="settings_mcp_kill_switch_source_world_tools">أدوات العالم</string>
     <plurals name="settings_nav_layout_announce_compact_slots">
         <item quantity="zero">تم ضبط الشريط المضغوط على %1$d خانة</item>
         <item quantity="one">تم ضبط الشريط المضغوط على خانة واحدة (%1$d)</item>
@@ -986,6 +1059,7 @@
         <item quantity="other">تم ضبط الشريط المضغوط على %1$d خانة</item>
     </plurals>
     <string name="settings_nav_layout_announce_reset_restored">تمت استعادة تخطيط التنقل السابق</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">معاينة الشريط السفلي</string>
     <string name="settings_nav_layout_compact_preview_title">معاينة الشريط المضغوط</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="zero">%1$d خانة</item>
@@ -1012,9 +1086,14 @@
     <string name="settings_nav_layout_preset_social">اجتماعي</string>
     <string name="settings_nav_layout_reset_undo">تمت إعادة تعيين تخطيط التنقل إلى الإعدادات الافتراضية</string>
     <string name="settings_nav_layout_saved_preview_title">معاينة التخطيط المحفوظ لغير سطح المكتب</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
     <string name="settings_nav_layout_status_pivot_bar">الشريط المحوري والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_pivot_only">الشريط المحوري فقط</string>
     <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
@@ -1022,7 +1101,11 @@
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">الشريط المحوري العلوي والجانبي العريض</string>
+    <string name="settings_nav_layout_status_top_pivot_only">الشريط المحوري العلوي فقط</string>
+    <string name="settings_nav_layout_status_visible">مرئي</string>
     <string name="settings_nav_layout_status_wide_rail">الشريط الجانبي العريض</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">معاينة الشريط المحوري العلوي</string>
     <string name="settings_nav_layout_wide_rail_preview_title">معاينة الشريط الجانبي العريض</string>
     <plurals name="settings_notifications_panel_subtitle">
         <item quantity="zero">%1$d من %2$d قناة نشطة</item>
@@ -1155,7 +1238,7 @@
     <string name="settings_parcel_admin_ban_duration_always_summary">حظر دائم حتى تتم إزالته يدوياً</string>
     <string name="settings_parcel_admin_ban_duration_expired">منتهي الصلاحية</string>
     <string name="settings_parcel_admin_ban_duration_hours_invalid">أدخل عدداً صحيحاً من الساعات من 1 إلى 8766.</string>
-    <string name="settings_parcel_admin_ban_duration_hours_label">الساعات (1–8766)</string>
+    <string name="settings_parcel_admin_ban_duration_hours_label">الساعات (&#x2066;1–8766&#x2069;)</string>
     <string name="settings_parcel_admin_ban_duration_preset_1h">1 س</string>
     <string name="settings_parcel_admin_ban_duration_preset_24h">24 س</string>
     <string name="settings_parcel_admin_ban_duration_preset_7d">7 أيام</string>
@@ -1174,6 +1257,7 @@
     <string name="settings_parcel_admin_brush_radius">نصف قطر الفرشاة</string>
     <string name="settings_parcel_admin_brush_size">حجم الفرشاة: %1$s</string>
     <string name="settings_parcel_admin_brush_small">صغير</string>
+    <string name="settings_parcel_admin_clear_highlight">مسح التمييز</string>
     <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع العناصر المملوكة للمجموعة أو المعيّنة لها في قطعة الأرض هذه إلى مخزون مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
     <string name="settings_parcel_admin_confirm_return_others_message">يُعيد جميع الكائنات على هذه القطعة المملوكة لمقيمين آخرين إلى مخازن مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
@@ -1188,9 +1272,14 @@
     <string name="settings_parcel_admin_deny_anonymous_title">رفض السكان دون معلومات دفع</string>
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
-    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: &#x2066;00000000-0000-0000-0000-000000000000&#x2069;).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
+    <string name="settings_parcel_admin_hide_owner_cd">مسح التمييز ثلاثي الأبعاد لـ %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
+    <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
+    <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d ملاك</string>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
     <string name="settings_parcel_admin_land_and_parcel">الأرض والقطعة</string>
@@ -1199,7 +1288,7 @@
     <string name="settings_parcel_admin_landing_blocked">محظور</string>
     <string name="settings_parcel_admin_landing_clear">مسح</string>
     <string name="settings_parcel_admin_landing_confirmed">تم تحديث نقطة الهبوط وتوجيه الانتقال للقطعة (بتأكيد المحاكي).</string>
-    <string name="settings_parcel_admin_landing_coords">نقطة الهبوط: (%1$s, %2$s, %3$s)</string>
+    <string name="settings_parcel_admin_landing_coords">نقطة الهبوط: &#x2066;(%1$s, %2$s, %3$s)&#x2069;</string>
     <string name="settings_parcel_admin_landing_not_set">نقطة الهبوط: غير محددة</string>
     <string name="settings_parcel_admin_landing_point">نقطة الهبوط</string>
     <string name="settings_parcel_admin_landing_position_unavailable">موقع الصورة الرمزية غير متوفر بعد.</string>
@@ -1264,6 +1353,10 @@
     <string name="settings_parcel_admin_see_avatars_title">يمكن للصور الرمزية في القطع الأخرى رؤية الصور الرمزية في هذه القطعة والدردشة معها</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">لا تدعم هذه المنطقة خصوصية الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
+    <string name="settings_parcel_admin_show_group">إظهار المجموعة</string>
+    <string name="settings_parcel_admin_show_others">إظهار الآخرين</string>
+    <string name="settings_parcel_admin_show_owner">إظهار</string>
+    <string name="settings_parcel_admin_show_owner_cd">تمييز كائنات %1$s بشكل ثلاثي الأبعاد</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>
@@ -1279,7 +1372,7 @@
     <string name="settings_parcel_bounds_confirm_subdivide_message">تقسيم المساحة المحددة %1$s م² (غرب %2$dm، جنوب %3$dm، شرق %4$dm، شمال %5$dm) إلى قطعة أرض منفصلة؟ قد تحتاج حدود القطعة وإعدادات الوسائط والوصول في القطعة الجديدة إلى مراجعة.</string>
     <string name="settings_parcel_bounds_confirm_subdivide_title">تقسيم قطعة الأرض؟</string>
     <string name="settings_parcel_bounds_coords">غرب %1$dm · جنوب %2$dm · شرق %3$dm · شمال %4$dm</string>
-    <string name="settings_parcel_bounds_invalid">حدد مستطيلاً صالحاً بمحاذاة 4م ضمن 0م–256م أولاً.</string>
+    <string name="settings_parcel_bounds_invalid">حدد مستطيلاً صالحاً بمحاذاة 4م ضمن &#x2066;0م–256م&#x2069; أولاً.</string>
     <string name="settings_parcel_bounds_join">دمج</string>
     <string name="settings_parcel_bounds_join_confirmed">تم دمج قطع الأرض (بتأكيد المحاكي).</string>
     <string name="settings_parcel_bounds_joining">جارٍ إرسال طلب الدمج…</string>
@@ -1554,6 +1647,7 @@
     <string name="theme_studio_contrast_warn_bg">لون التحذير على الخلفية</string>
     <string name="theme_studio_contrast_warn_surf">لون التحذير على السطح</string>
     <string name="theme_studio_contrast_warn_surf2">لون التحذير على السطح البارز</string>
+    <string name="theme_studio_low_contrast_adjusted_note">يقوم Linkpoint بضبط الألوان المعروضة لحماية التباين.</string>
     <string name="theme_studio_name_placeholder">سمتي في Linkpoint</string>
     <string name="theme_studio_token_bg">الخلفية</string>
     <string name="theme_studio_token_err">خطر</string>

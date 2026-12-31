@@ -108,7 +108,24 @@ private class InMemorySharedPreferences : SharedPreferences {
 
 class DeveloperSettingsTest {
 
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
+    private fun resolveAppFile(relativePath: String): File {
+        val modules = listOf(
+            "app",
+            "viewer-ui-components",
+            "viewer-host-ui",
+            "feature-settings",
+            "feature-build-studio",
+            "viewer-host",
+            "viewer-ui-state",
+            "viewer-theme",
+            "viewer-data",
+            "media-audio",
+        )
+        val candidates = listOf(File(relativePath)) + modules.flatMap { module ->
+            listOf(File("$module/$relativePath"), File("../$module/$relativePath"))
+        }
+        return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
+    }
 
     private fun readAppSources(vararg relativePaths: String): String = relativePaths.joinToString("\n") {
         resolveAppFile(it).readText()
@@ -284,6 +301,9 @@ class DeveloperSettingsTest {
         val perfOverlaySrc = readAppSources("src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt")
         val moreSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
         )

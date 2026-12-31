@@ -32,7 +32,9 @@ import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.panelHeaderColors
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
+import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarDrawColor
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipColors
 import app.linkpoint.viewer.ui.resolveLayoutPackTileTypography
@@ -1614,6 +1616,91 @@ class ThemeAndLayoutTest {
         assertEquals(0.dp, look.cardAccentBarWidth)
         assertEquals(2.dp, look.cardAccentOutlineWidth)
         assertNotEquals(Color.Transparent, look.cardAccentOutlineColor)
+    }
+
+    @Test
+    fun softCardPacksResolveFourDpStartAccentBarWithTransparentDefaultAndContrastCalibration() {
+        val softPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.MAC_AQUA,
+        )
+        val palettes = listOf(
+            Palettes.byKey("ink"),
+            Palettes.byKey("paper"),
+            Palettes.byKey("aero"),
+        )
+        val epsilon = 0.01
+
+        for (pack in softPacks) {
+            assertEquals("${pack.key} must use CardStyle.SOFT", CardStyle.SOFT, pack.look.card)
+            for (palette in palettes) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val tag = "${pack.key}x${palette.key}"
+
+                assertEquals("$tag cardAccentBarWidth must be 4.dp", 4.dp, look.cardAccentBarWidth)
+                assertEquals("$tag cardAccentBarColor must stay Transparent", Color.Transparent, look.cardAccentBarColor)
+                assertEquals("$tag cardAccentOutlineWidth must stay 0.dp", 0.dp, look.cardAccentOutlineWidth)
+                assertEquals("$tag cardTopRuleWidth must stay 0.dp", 0.dp, look.cardTopRuleWidth)
+                assertEquals("$tag cardBottomRuleWidth must stay 0.dp", 0.dp, look.cardBottomRuleWidth)
+
+                assertEquals(
+                    "$tag unaccented soft card must resolve Transparent draw color",
+                    Color.Transparent,
+                    resolveThemedCardAccentBarDrawColor(
+                        accentColor = look.cardAccentBarColor,
+                        look = look,
+                        containerColor = look.cardSurface,
+                        colorScheme = scheme,
+                    ),
+                )
+
+                val lowContrastSeed = look.cardContrastSurface
+                val calibratedStandard = resolveThemedCardAccentBarDrawColor(
+                    accentColor = lowContrastSeed,
+                    look = look,
+                    containerColor = look.cardSurface,
+                    colorScheme = scheme,
+                )
+                assertNotEquals("$tag standard accent draw color must not be Transparent", Color.Transparent, calibratedStandard)
+                val standardBg = if (look.cardSurface.alpha < 1f) {
+                    ColorContrast.compositeOver(look.cardSurface, scheme.surface)
+                } else {
+                    look.cardSurface.copy(alpha = 1f)
+                }
+                val standardRatio = ColorContrast.contrastRatio(calibratedStandard, standardBg)
+                assertTrue(
+                    "$tag standard soft card accent bar contrast ($standardRatio) must meet chromeFloor (${look.chromeFloor})",
+                    standardRatio >= look.chromeFloor - epsilon,
+                )
+
+                val frostedSpec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = look.cardSurface,
+                    isLight = extra.isLight,
+                    colorScheme = scheme,
+                    minTextContrast = look.textFloor,
+                    minChromeContrast = look.chromeFloor,
+                )
+                val calibratedFrosted = resolveThemedCardAccentBarDrawColor(
+                    accentColor = lowContrastSeed,
+                    look = look,
+                    containerColor = look.cardSurface,
+                    colorScheme = scheme,
+                    frostedCardSpec = frostedSpec,
+                )
+                assertNotEquals("$tag frosted accent draw color must not be Transparent", Color.Transparent, calibratedFrosted)
+                for (bg in frostedSpec.compositeEnvelope) {
+                    val frostedRatio = ColorContrast.contrastRatio(calibratedFrosted, bg)
+                    assertTrue(
+                        "$tag frosted soft card accent bar contrast ($frostedRatio) must meet chromeFloor (${look.chromeFloor})",
+                        frostedRatio >= look.chromeFloor - epsilon,
+                    )
+                }
+            }
+        }
     }
 
     @Test

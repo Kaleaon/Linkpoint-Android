@@ -228,7 +228,11 @@ private fun CacheStackedUsageChart(
         }
     }
 
-    val breakdownChartCd = stringResource(FeatureSettingsR.string.settings_cache_breakdown_chart_cd, AssetCacheManager.formatBytes(plottedTotal), AssetCacheManager.formatBytes(totalLimitBytes))
+    val breakdownChartCd = stringResource(
+        FeatureSettingsR.string.settings_cache_breakdown_chart_cd,
+        AssetCacheManager.formatBytes(plottedTotal),
+        AssetCacheManager.formatBytes(totalLimitBytes),
+    )
     ThemedStackedTrack(
         segments = segments,
         modifier =
@@ -353,7 +357,12 @@ fun LazyListScope.storageAndCacheSettingsItems(
                         overview.cachedGridCount,
                     )
                 } else {
-                    stringResource(FeatureSettingsR.string.settings_cache_storage_panel_subtitle, activeGridLabel, AssetCacheManager.formatBytes(overview.enforcedGlobalBytesUsed), AssetCacheManager.formatMbBudget(sliderMb))
+                    stringResource(
+                        FeatureSettingsR.string.settings_cache_storage_panel_subtitle,
+                        activeGridLabel,
+                        AssetCacheManager.formatBytes(overview.enforcedGlobalBytesUsed),
+                        AssetCacheManager.formatMbBudget(sliderMb),
+                    )
                 },
                 accentColor = storageAccent,
                 headerActions = {
@@ -804,11 +813,17 @@ private fun CacheBudgetAndLocationControls(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            stringResource(FeatureSettingsR.string.settings_cache_settings_max_total_limit, AssetCacheManager.formatMbBudget(sliderMb)),
+            stringResource(
+                FeatureSettingsR.string.settings_cache_settings_max_total_limit,
+                AssetCacheManager.formatMbBudget(sliderMb),
+            ),
             style = MaterialTheme.typography.labelMedium,
         )
         Text(
-            stringResource(FeatureSettingsR.string.settings_cache_settings_free_space, AssetCacheManager.formatBytes(overview.freeDiskBytes)),
+            stringResource(
+                FeatureSettingsR.string.settings_cache_settings_free_space,
+                AssetCacheManager.formatBytes(overview.freeDiskBytes),
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -1070,7 +1085,10 @@ private fun CacheSharedAppStoragePanel(
         }
     ThemedToolPanel(
         title = stringResource(FeatureSettingsR.string.settings_cache_shared_storage_title),
-        subtitle = stringResource(FeatureSettingsR.string.settings_cache_shared_storage_subtitle, AssetCacheManager.formatBytes(overview.sharedExternalBytesUsed)),
+        subtitle = stringResource(
+            FeatureSettingsR.string.settings_cache_shared_storage_subtitle,
+            AssetCacheManager.formatBytes(overview.sharedExternalBytesUsed),
+        ),
         accentColor = storageAccent,
         modifier = Modifier.testTag("settings_cache_shared_storage_panel"),
     ) {
@@ -1142,7 +1160,10 @@ private fun CacheBackgroundMaintenancePanel(
         )
         ThemedHorizontalDivider()
         Text(
-            stringResource(FeatureSettingsR.string.settings_cache_settings_minimum_free_disk_space_headroom, AssetCacheManager.formatMbBudget(minFreeMb)),
+            stringResource(
+                FeatureSettingsR.string.settings_cache_settings_minimum_free_disk_space_headroom,
+                AssetCacheManager.formatMbBudget(minFreeMb),
+            ),
             style = MaterialTheme.typography.labelMedium,
         )
         FlowRow(
@@ -1166,9 +1187,15 @@ private fun CacheBackgroundMaintenancePanel(
         ThemedInlineStatusBanner(
             message =
             if (overview.diskPressureActive) {
-                stringResource(FeatureSettingsR.string.settings_cache_disk_pressure_low, AssetCacheManager.formatBytes(overview.freeDiskBytes))
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_disk_pressure_low,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
             } else {
-                stringResource(FeatureSettingsR.string.settings_cache_disk_pressure_healthy, AssetCacheManager.formatBytes(overview.freeDiskBytes))
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_disk_pressure_healthy,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
             },
             tone =
             if (overview.diskPressureActive) {
@@ -1245,7 +1272,7 @@ private fun CacheBackgroundMaintenancePanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.ClearList, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(FeatureSettingsR.string.settings_cache_settings_purge_older_assets_now))
         }
     }
@@ -1419,7 +1446,7 @@ private fun CacheSavedPasswordsCard(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.System.LockReset, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(FeatureSettingsR.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
         }
     }

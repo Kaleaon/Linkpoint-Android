@@ -274,7 +274,7 @@ fun ColumnScope.PlacesRegionTrackerTabContent(
             }
         }
     } else {
-        val listSpacing = look.densityTokens.listSpacing
+        val cardStackSpacing = look.cardStackSpacing
         val bottomPadding = density.cardPadding
         val renderCard = remember(canTeleport, onTeleportRegion, onOpenOnMap, onRemoveRegion) {
             movableContentOf<TrackedRegionItem> { item ->
@@ -294,7 +294,7 @@ fun ColumnScope.PlacesRegionTrackerTabContent(
                     .fillMaxWidth()
                     .padding(bottom = bottomPadding)
                     .testTag("region_tracker_list"),
-                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
             ) {
                 state.items.forEach { item ->
                     renderCard(item)
@@ -306,7 +306,7 @@ fun ColumnScope.PlacesRegionTrackerTabContent(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag("region_tracker_list"),
-                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
                 contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
                 items(
@@ -397,7 +397,7 @@ private fun TrackedRegionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = if (isOffline) density.cardPadding + offlineAccentWidth else density.cardPadding,
+                        start = if (isOffline) density.cardPadding + density.compactSpacing else density.cardPadding,
                         top = density.cardPadding,
                         end = density.cardPadding,
                         bottom = density.cardPadding,

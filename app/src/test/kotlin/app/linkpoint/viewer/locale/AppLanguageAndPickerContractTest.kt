@@ -29,7 +29,14 @@ import java.util.Locale
 class AppLanguageAndPickerContractTest {
 
     private fun readAppFile(relPath: String): String {
-        val file = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }
+        val file = listOf(
+            File(relPath),
+            File("app", relPath),
+            File("../feature-settings", relPath),
+            File("feature-settings", relPath),
+            File("../viewer-host", relPath),
+            File("viewer-host", relPath),
+        ).first { it.exists() }
         val files = if (file.name == "ViewerHost.kt") {
             file.parentFile?.listFiles { f -> f.isFile && f.name.startsWith("ViewerHost") && f.name.endsWith(".kt") }
                 ?.sortedBy { it.name }
@@ -376,7 +383,10 @@ class AppLanguageAndPickerContractTest {
         assertFalse(loginSrc.contains("configuration.locales.isEmpty"))
         assertTrue(loginSrc.contains("remember(appLanguageTag, systemLocale)"))
         assertTrue(loginSrc.contains("AppLanguages.pillCode(appLanguageTag, systemLocale)"))
-        assertTrue(loginSrc.contains("R.string.shell_login_language_cd"))
+        assertTrue(
+            loginSrc.contains("R.string.shell_login_language_cd") ||
+                loginSrc.contains("\"shell_login_language_cd\""),
+        )
         assertTrue(loginSrc.contains(".semantics { contentDescription = languageButtonCd }"))
         assertTrue(loginSrc.contains("host.currentLoginFormDraft(initialAccountKey)"))
         assertTrue(loginSrc.contains("host.updateLoginFormDraft("))
@@ -396,8 +406,13 @@ class AppLanguageAndPickerContractTest {
         assertTrue(pickerSrc.contains("displayLocale = activeLocale"))
         assertTrue(pickerSrc.contains("secondaryLabel = language.localizedSubtitle(activeLocale)"))
 
-        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val moreSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt",
+        ).joinToString("\n") { readAppFile(it) }
         assertTrue(moreSrc.contains("LocalConfiguration.current"))
         assertTrue(moreSrc.contains("AppLocaleController.resolveSystemLocale("))
         assertTrue(moreSrc.contains("AppLanguages.systemDefaultNativeName(systemLocale)"))

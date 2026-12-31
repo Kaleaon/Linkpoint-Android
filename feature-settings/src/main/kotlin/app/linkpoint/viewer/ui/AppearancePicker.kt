@@ -133,9 +133,17 @@ fun AppearanceBottomSheet(
     val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
     val highContrast = LocalHighContrastEnabled.current
+    val colorVisionMode = LocalColorVisionMode.current
     val activePalette = Palettes.byKey(paletteKey)
     val rawDynamicScheme = if (activePalette.isDynamicPalette()) rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme) else null
-    val resolvedActivePalette = remember(activePalette.key, activeLayout.key, systemDarkTheme, rawDynamicScheme, highContrast) {
+    val resolvedActivePalette = remember(
+        activePalette.key,
+        activeLayout.key,
+        systemDarkTheme,
+        rawDynamicScheme,
+        highContrast,
+        colorVisionMode,
+    ) {
         if (!activePalette.isDynamicPalette()) {
             activePalette
         } else if (rawDynamicScheme != null) {
@@ -144,6 +152,7 @@ fun AppearanceBottomSheet(
                 isLight = !systemDarkTheme,
                 layout = activeLayout,
                 highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
             val dynamicExtra = buildLinkpointExtraColors(
                 dynamicScheme = rawDynamicScheme,
@@ -151,6 +160,7 @@ fun AppearanceBottomSheet(
                 layout = activeLayout,
                 scheme = dynamicScheme,
                 highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
             CustomThemeCodec.paletteFromDynamicColors(
                 scheme = dynamicScheme,
@@ -299,19 +309,19 @@ fun AppearanceBottomSheet(
             fallbackLight = resolvedActivePalette.light,
         )
     }
-    val contrastWarnings = remember(
+    val contrastAudit = remember(
         draftTheme.colors,
+        resolvedActivePalette,
         fallbackColors,
-        useVoidBackground,
-        resolvedActivePalette.light,
+        activeLayout,
         highContrast,
     ) {
-        CustomThemeCodec.auditCustomThemeContrast(
-            colors = draftTheme.colors,
+        CustomThemeCodec.auditRenderedThemeContrast(
+            draftColors = draftTheme.colors,
+            basePalette = resolvedActivePalette,
             fallbackColors = fallbackColors,
-            minRatio = ColorContrast.textFloor(highContrast),
-            useVoidBackground = useVoidBackground,
-            fallbackLight = resolvedActivePalette.light,
+            layout = activeLayout,
+            highContrast = highContrast,
         )
     }
 
@@ -418,7 +428,7 @@ fun AppearanceBottomSheet(
         paneTitleText = sheetTitle,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = if (activeTab == ThemeStudioTab.CUSTOMIZE) 280.dp else 120.dp,
+        compactBodyHeaderReserve = if (activeTab == ThemeStudioTab.CUSTOMIZE) 320.dp else 120.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
@@ -472,7 +482,8 @@ fun AppearanceBottomSheet(
                             CustomThemeStudioTabContent(
                                 draftTheme = draftTheme,
                                 fallbackColors = fallbackColors,
-                                contrastWarnings = contrastWarnings,
+                                contrastWarnings = contrastAudit.renderedWarnings,
+                                adjustedContrastWarnings = contrastAudit.adjustedUserEditWarnings,
                                 errorMessage = resolvedErrorMessage,
                                 statusMessage = statusMessage,
                                 onDismissError = {
@@ -868,7 +879,7 @@ private fun AppearanceStudioTwoPaneTab(
     MovableTwoPaneLayout(
         primaryContent = previewContent,
         secondaryContent = packsContent,
-        layoutKey = twoColumn,
+        layoutKey = Pair(unifiedScroll, twoColumn),
     ) { movablePreview, movablePacks ->
         if (unifiedScroll) {
             // Unified scroll: the sheet itself scrolls, so panes render

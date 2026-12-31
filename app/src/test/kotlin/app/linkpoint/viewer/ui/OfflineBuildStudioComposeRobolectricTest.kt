@@ -47,6 +47,7 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.AssetStreamingTier
@@ -2537,5 +2538,116 @@ class OfflineBuildStudioComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, meshDecodeCalls.get())
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertTextContains("Standalone .dae", substring = true)
+    }
+
+    @Test
+    fun offlineCreateTabShowsMarqueeFiltersAndDefaultPermissionsAndPersistsViaHost() {
+        host.updateDefaultCreationPermissions { DefaultCreationPermissions.DEFAULT }
+        val state = OfflineBuildStudioState()
+        val existingPrim = state.createPrim()
+        val existingMaskBefore = state.inspectInfoFor(existingPrim.localId)!!.nextOwnerMask
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state, host = host)
+            }
+        }
+
+        val createTab = composeRule.onNodeWithTag("offline_build_tab_create")
+        val _ = createTab.performScrollTo()
+        val _ = createTab.performClick()
+
+        val ownedChip = composeRule.onNodeWithTag("build_filter_owned_only_chip")
+        val _ = ownedChip.performScrollTo()
+        val _ = ownedChip.assertIsDisplayed()
+        val _ = ownedChip.assertHeightIsAtLeast(48.dp)
+
+        val movableChip = composeRule.onNodeWithTag("build_filter_movable_only_chip")
+        val _ = movableChip.performScrollTo()
+        val _ = movableChip.assertIsDisplayed()
+        val _ = movableChip.assertHeightIsAtLeast(48.dp)
+
+        val limitDistChip = composeRule.onNodeWithTag("build_filter_limit_distance_chip")
+        val _ = limitDistChip.performScrollTo()
+        val _ = limitDistChip.assertIsDisplayed()
+        val _ = limitDistChip.assertHeightIsAtLeast(48.dp)
+
+        val defaultPermsChip = composeRule.onNodeWithTag("build_default_permissions_chip")
+        val _ = defaultPermsChip.performScrollTo()
+        val _ = defaultPermsChip.assertIsDisplayed()
+        val _ = defaultPermsChip.assertHeightIsAtLeast(48.dp)
+
+        // Toggle selection filter chips and confirm state.gridSettings updates immediately.
+        assertFalse(state.gridSettings.selectOwnedOnly)
+        assertFalse(state.gridSettings.selectMovableOnly)
+        assertTrue(state.gridSettings.limitSelectDistance)
+
+        val _ = ownedChip.performScrollTo().performClick()
+        val _ = movableChip.performScrollTo().performClick()
+        val _ = limitDistChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(state.gridSettings.selectOwnedOnly)
+        assertTrue(state.gridSettings.selectMovableOnly)
+        assertFalse(state.gridSettings.limitSelectDistance)
+
+        // Open Default Permissions dialog, configure Copy-only + Share Group for Objects, and Save.
+        val _ = defaultPermsChip.performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("default_creation_permissions_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("default_perms_next_modify").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("default_perms_next_transfer").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("default_perms_share_group").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("default_perms_save").performClick()
+        composeRule.waitForIdle()
+
+        val savedHostObjects = host.defaultCreationPermissions.value.objects
+        assertFalse(savedHostObjects.nextOwnerModify)
+        assertTrue(savedHostObjects.nextOwnerCopy)
+        assertFalse(savedHostObjects.nextOwnerTransfer)
+        assertTrue(savedHostObjects.shareWithGroup)
+        assertEquals(host.defaultCreationPermissions.value, state.defaultCreationPermissions)
+
+        // Rez a new Box in offline Create tab and verify it receives the updated default permissions.
+        val _ = composeRule.onNodeWithTag("build_rez_box").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val newPrim = state.primarySelectedPrim()!!
+        assertTrue(newPrim.localId != existingPrim.localId)
+        val newPrimInfo = state.inspectInfoFor(newPrim.localId)!!
+        assertEquals(savedHostObjects.nextOwnerMask, newPrimInfo.nextOwnerMask)
+        assertEquals(savedHostObjects.groupMask, newPrimInfo.groupMask)
+        assertEquals(savedHostObjects.everyoneMask, newPrimInfo.everyoneMask)
+
+        // Existing prim retains its original creation-time permissions.
+        assertEquals(existingMaskBefore, state.inspectInfoFor(existingPrim.localId)!!.nextOwnerMask)
+    }
+
+    @Test
+    fun offlineCreateTabDefaultPermissionsWorksWithNullHostFallback() {
+        val state = OfflineBuildStudioState()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state, host = null)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_create").performScrollTo().performClick()
+        val defaultPermsChip = composeRule.onNodeWithTag("build_default_permissions_chip")
+        val _ = defaultPermsChip.performScrollTo().assertIsDisplayed().performClick()
+
+        val _ = composeRule.onNodeWithTag("default_creation_permissions_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("default_perms_everyone_copy").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("default_perms_save").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(state.defaultCreationPermissions.objects.allowEveryoneCopy)
+
+        val _ = composeRule.onNodeWithTag("build_rez_box").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val createdPrim = state.primarySelectedPrim()!!
+        val createdInfo = state.inspectInfoFor(createdPrim.localId)!!
+        assertEquals(ObjectPermissionsLogic.PERM_COPY, createdInfo.everyoneMask)
     }
 }

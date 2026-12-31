@@ -97,10 +97,12 @@
         <item quantity="one">%1$d verfügbar</item>
         <item quantity="other">%1$d verfügbar</item>
     </plurals>
+    <string name="wear_offer_accept_cd">%1$s von %2$s annehmen</string>
     <string name="wear_offer_confirm_group_fee_body">%1$s für L$%2$d beitreten?</string>
     <string name="wear_offer_confirm_group_fee_title">Kostenpflichtiger Gruppe beitreten?</string>
     <string name="wear_offer_confirm_lure_body">Teleport-Einladung von %1$s annehmen?</string>
     <string name="wear_offer_confirm_lure_title">Teleport annehmen?</string>
+    <string name="wear_offer_decline_cd">%1$s von %2$s ablehnen</string>
     <string name="wear_offer_kind_conference">Konferenz</string>
     <string name="wear_offer_kind_friend">Freund</string>
     <string name="wear_offer_kind_group">Gruppe</string>

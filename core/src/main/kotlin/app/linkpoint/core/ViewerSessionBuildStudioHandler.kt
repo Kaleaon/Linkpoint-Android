@@ -240,6 +240,116 @@ internal fun ViewerSession.rezPrimImpl(preset: PrimPreset, addFlags: Long): Vec3
     return rezTarget
 }
 
+/** Minimum platform width in meters (Second Life prim scale minimum). */
+const val REZ_PLATFORM_MIN_WIDTH_METERS: Float = 0.01f
+
+/** Maximum platform width in meters (Second Life prim scale maximum). */
+const val REZ_PLATFORM_MAX_WIDTH_METERS: Float = 64f
+
+/** Default platform width in meters (matches Firestorm FSCmdLinePlatformSize default). */
+const val REZ_PLATFORM_DEFAULT_WIDTH_METERS: Float = 5f
+
+/** Platform box thickness along Z in meters. */
+const val REZ_PLATFORM_THICKNESS_METERS: Float = 0.5f
+
+/**
+ * Rez a solid walkable box platform scaled to `([widthMeters], [widthMeters], 0.5)` centered
+ * horizontally at the avatar's X/Y position and directly beneath the avatar's feet along Z,
+ * clamped to valid region bounds (`0..256` X/Y, `0..4096` Z).
+ *
+ * Enforces [requireConnected], RLVa `@rez=n` restrictions (emitting
+ * [SessionNoticeReason.RlvaRezRestricted] and returning `null` when restricted), and
+ * [defaultCreationPermissions] for newly rezzed objects.
+ */
+internal fun ViewerSession.rezPlatformImpl(
+    widthMeters: Float = REZ_PLATFORM_DEFAULT_WIDTH_METERS,
+    addFlags: Long = 0L,
+): Vec3? {
+    requireConnected()
+    if (!rlva.canRez()) {
+        _notices.tryEmit(
+            ViewerNotice.Error(
+                "Rezzing objects is blocked by RLVa restrictions.",
+                typedReason = SessionNoticeReason.RlvaRezRestricted,
+            ),
+        )
+        return null
+    }
+    val clampedWidth = (if (widthMeters.isFinite()) widthMeters else REZ_PLATFORM_DEFAULT_WIDTH_METERS)
+        .coerceIn(REZ_PLATFORM_MIN_WIDTH_METERS, REZ_PLATFORM_MAX_WIDTH_METERS)
+    val p = _agentPosition.value
+    val ox = p?.x ?: 128f
+    val oy = p?.y ?: 128f
+    val oz = p?.z ?: 30f
+    val avatarHeight = selfAvatarBoundingSize().z
+    val feetZ = oz - (avatarHeight * 0.5f)
+    val platformCenterZ = feetZ - (REZ_PLATFORM_THICKNESS_METERS * 0.5f)
+    val targetX = ox.coerceIn(0f, 256f)
+    val targetY = oy.coerceIn(0f, 256f)
+    val targetZ = platformCenterZ.coerceIn(0f, 4096f)
+    val rezTarget = Vec3(targetX, targetY, targetZ)
+    val activeGroup = _activeGroupId.value ?: UUID(0, 0)
+    val activeCircuit = circuit!!
+    val objectDefaults = defaultCreationPermissions().objects
+    if (objectDefaults.needsPostRezPermissionsUpdate()) {
+        val knownIds = HashSet<Long>()
+        scene.forEachObject { obj ->
+            if (obj.pcode == PCode.PRIM && obj.parentId == 0L) {
+                val _ = knownIds.add(obj.localId)
+            }
+        }
+        val nowMs = monotonicClock()
+        synchronized(worldState.pendingPostRezLock) {
+            while (worldState.pendingPostRezPermissions.size >= ViewerSessionBuildStudioHandler.MAX_PENDING_POST_REZ_ENTRIES) {
+                val _ = worldState.pendingPostRezPermissions.removeFirst()
+            }
+            worldState.pendingPostRezPermissions.addLast(
+                PendingPostRezPermissions(
+                    circuit = activeCircuit,
+                    rezTarget = rezTarget,
+                    preset = PrimPreset.BOX,
+                    permissions = objectDefaults,
+                    knownLocalIds = knownIds,
+                    createdAtMs = nowMs,
+                ),
+            )
+        }
+    }
+    activeCircuit.send(
+        Messages.objectAdd(
+            agentId = agentId,
+            sessionId = sessionId,
+            groupId = activeGroup,
+            addFlags = addFlags,
+            pathCurve = PrimPreset.BOX.pathCurve,
+            profileCurve = PrimPreset.BOX.profileCurve,
+            pathScaleX = PrimPreset.BOX.pathScaleX,
+            pathScaleY = PrimPreset.BOX.pathScaleY,
+            bypassRaycast = true,
+            rayStartX = targetX,
+            rayStartY = targetY,
+            rayStartZ = oz.coerceIn(0f, 4096f),
+            rayEndX = rezTarget.x,
+            rayEndY = rezTarget.y,
+            rayEndZ = rezTarget.z,
+            scaleX = clampedWidth,
+            scaleY = clampedWidth,
+            scaleZ = REZ_PLATFORM_THICKNESS_METERS,
+        ),
+    )
+    val widthText = formatPlatformDimension(clampedWidth)
+    system("Rezzed ${widthText}m platform beneath avatar")
+    return rezTarget
+}
+
+private fun formatPlatformDimension(widthMeters: Float): String {
+    val rounded = kotlin.math.round(widthMeters * 100f) / 100f
+    return if (rounded == rounded.toInt().toFloat()) {
+        rounded.toInt().toString()
+    } else {
+        String.format(java.util.Locale.ROOT, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    }
+}
 internal fun ViewerSession.rezFoliageImpl(
     pcode: Int,
     speciesId: Int?,

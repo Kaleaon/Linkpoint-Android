@@ -134,6 +134,17 @@ fun WorldCameraControlsSheetContent(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("world_cam_mode_mouselook"),
         )
+        ThemedChip(
+            selected = camMode == CameraMode.FLYCAM,
+            onClick = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                renderer.cameraRig.selectMode(CameraMode.FLYCAM, host.session.bodyYawRadians)
+            },
+            label = { Text(stringResource(ViewerResourceBridge.stringResByName("camera_mode_flycam", "Flycam"))) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("world_cam_mode_flycam"),
+        )
     }
 
     // Angle Snap Presets & Custom Angle

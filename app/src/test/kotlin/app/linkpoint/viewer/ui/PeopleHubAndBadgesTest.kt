@@ -118,11 +118,19 @@ class PeopleHubAndBadgesTest {
 
     @Test
     fun linkpointBadgeUsesThemeTokensWithZeroHardcodedHexColors() {
-        val badgeSrc = File(uiDir(), "ui/components/LinkpointBadge.kt").readText()
+        val badgeFile = listOf(
+            File("viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointBadge.kt"),
+            File("../viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointBadge.kt"),
+        ).first { it.isFile }
+        val badgeSrc = badgeFile.readText()
         assertTrue("LocalLinkpoint.current" in badgeSrc)
+        assertTrue("LocalLinkpointLook.current" in badgeSrc)
+        assertTrue("LocalHighContrastEnabled.current" in badgeSrc)
+        assertTrue("ThemedSurfaceRole.BADGE" in badgeSrc)
+        assertTrue("scaledAvatarSize(" in badgeSrc)
         assertTrue(".badge" in badgeSrc)
         assertTrue(".onBadge" in badgeSrc)
-        assertTrue("SettingsThemeStyle.badgeShape" in badgeSrc)
+        assertTrue("look.badgeShape" in badgeSrc)
         assertFalse("LinkpointBadge must not hardcode hex colors", "Color(0x" in badgeSrc)
     }
 
@@ -130,10 +138,15 @@ class PeopleHubAndBadgesTest {
     fun allShellFilesWireDestinationBadgesAndBadgeComponents() {
         val rootSrc = listOf(
             "ui/Root.kt",
+            "ui/RootMainEffects.kt",
+            "ui/RootMainActiveContent.kt",
+            "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootModalAndOverlayHosts.kt",
             "ui/RootDestinationRouting.kt",
             "ui/RootNavChromeShells.kt",
+            "ui/RootNavMetroAndRuleShells.kt",
+            "ui/RootNavEditorialAndDockShells.kt",
             "ui/CompactDockShell.kt",
             "ui/RootLcarsShell.kt",
             "ui/RootOrbitalShell.kt",
@@ -155,7 +168,7 @@ class PeopleHubAndBadgesTest {
             "ui/ShellChromePrimitives.kt",
             "ui/ShellTabLabelsAndBadges.kt",
             "ui/ShellMetroCompactChrome.kt",
-        ).joinToString("\n") { File(uiDir(), it).readText() }
+        ).joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/$it") }
         assertTrue("fun ShellBadgedTabIcon" in shellChromeSrc)
         assertTrue("LinkpointBadge(" in shellChromeSrc)
         assertTrue("state.badgeCount(dest)" in designPacksSrc)
@@ -174,6 +187,9 @@ class PeopleHubAndBadgesTest {
         val mainActivitySrc = File(uiDir(), "MainActivity.kt").readText()
         val rootSrc = listOf(
             "ui/Root.kt",
+            "ui/RootMainEffects.kt",
+            "ui/RootMainActiveContent.kt",
+            "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootDestinationRouting.kt",
         ).joinToString("\n") { File(uiDir(), it).readText() }

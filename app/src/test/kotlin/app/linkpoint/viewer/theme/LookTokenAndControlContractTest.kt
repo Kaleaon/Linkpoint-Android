@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedBorderStroke
 import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedChipAccentLook
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedLinearProgressStyle
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
@@ -1459,7 +1461,12 @@ class LookTokenAndControlContractTest {
         assertTrue("ThemedToolChrome must use LocalLinkpointLook", chrome.contains("LocalLinkpointLook"))
         assertTrue("ThemedToolChrome must delegate to LookResolver", chrome.contains("LookResolver."))
 
-        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val more = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
+        ).joinToString("\n") { readAppSource(it) }
         assertTrue("MoreScreens must use LocalLinkpointLook", more.contains("LocalLinkpointLook"))
 
         val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
@@ -1552,10 +1559,15 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicPspXmbShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicMacAquaShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainEffects.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainActiveContent.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainShellHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavMetroAndRuleShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavEditorialAndDockShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CompactDockShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
@@ -3493,16 +3505,32 @@ class LookTokenAndControlContractTest {
                     }
                 }
 
-                // Low-alpha tinted ThemedSurface must not activate shader backdrop or force opaque alpha
+                // Low-alpha tinted ThemedSurface must not activate shader backdrop; Brutalist composites
+                // translucent containers onto opaque surface, while other chrome profiles preserve tint alpha.
                 val tintedColor = scheme.primary.copy(alpha = 0.12f)
-                val (_, tintedPolicy) = resolveThemedSurfacePolicy(
+                val (tintedStyle, tintedPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = true,
                     containerColor = tintedColor,
                 )
                 assertFalse("$tag low-alpha ThemedSurface must not activate shader backdrop", tintedPolicy.useShaderBackdrop)
-                assertEquals("$tag low-alpha ThemedSurface must preserve tint alpha", tintedColor, tintedPolicy.surfaceColor)
+                if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+                    val expectedBackdrop = if (
+                        look.cardSurface != Color.Transparent &&
+                        look.cardSurface != Color.Unspecified &&
+                        look.cardSurface.alpha > 0f
+                    ) {
+                        look.cardSurface.copy(alpha = 1f)
+                    } else {
+                        scheme.surface.copy(alpha = 1f)
+                    }
+                    val expectedBrutalist = ColorContrast.compositeOver(tintedColor, expectedBackdrop).copy(alpha = 1f)
+                    assertEquals("$tag brutalist low-alpha ThemedSurface must composite onto opaque surface", expectedBrutalist, tintedStyle.containerColor)
+                    assertEquals("$tag brutalist low-alpha ThemedSurface backdrop must match opaque container", expectedBrutalist, tintedPolicy.surfaceColor)
+                } else {
+                    assertEquals("$tag low-alpha ThemedSurface must preserve tint alpha", tintedColor, tintedPolicy.surfaceColor)
+                }
 
                 // 2. ThemedDropdownMenu & ThemedExposedDropdownMenu
                 val (dropdownStyle, dropdownPolicy) = resolveThemedDropdownSurfacePolicy(
@@ -4833,97 +4861,228 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag ThemedCard with useDefaultBorder=false suppresses bottom rule", 0.dp, themedCardWithoutDefaultBorder.bottomRuleWidth)
                 assertEquals("$tag ThemedCard with useDefaultBorder=false clears ruleColor", Color.Transparent, themedCardWithoutDefaultBorder.ruleColor)
 
-                // 3. ThemedCard default contentPadding in CardStyle.RULE and CardStyle.QUIET vs other card styles
-                val resolvedPadding = resolveThemedCardContentPadding(look = look, contentPadding = null)
-                when (pack.look.card) {
-                    CardStyle.RULE -> {
-                        assertEquals(2.dp, resolvedPadding.calculateStartPadding(LayoutDirection.Ltr))
-                        assertEquals(2.dp, resolvedPadding.calculateEndPadding(LayoutDirection.Ltr))
-                        assertEquals(
-                            look.densityTokens.cardContentPadding.calculateTopPadding(),
-                            resolvedPadding.calculateTopPadding(),
-                        )
-                        assertEquals(
-                            look.densityTokens.cardContentPadding.calculateBottomPadding(),
-                            resolvedPadding.calculateBottomPadding(),
-                        )
-                    }
-
-                    CardStyle.QUIET -> {
-                        assertEquals(
-                            "$tag CardStyle.QUIET transparent start padding must be flush 0.dp",
-                            0.dp,
-                            resolvedPadding.calculateStartPadding(LayoutDirection.Ltr),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET transparent end padding must be flush 0.dp",
-                            0.dp,
-                            resolvedPadding.calculateEndPadding(LayoutDirection.Ltr),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET transparent top padding must be 4.dp",
-                            4.dp,
-                            resolvedPadding.calculateTopPadding(),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET transparent bottom padding must match density cardContentPadding",
-                            look.densityTokens.cardContentPadding.calculateBottomPadding(),
-                            resolvedPadding.calculateBottomPadding(),
-                        )
-                        val zeroAlphaPadding = resolveThemedCardContentPadding(
-                            look = look,
-                            contentPadding = null,
-                            containerColor = scheme.primary.copy(alpha = 0f),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET zero-alpha start padding must be flush 0.dp",
-                            0.dp,
-                            zeroAlphaPadding.calculateStartPadding(LayoutDirection.Ltr),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET zero-alpha end padding must be flush 0.dp",
-                            0.dp,
-                            zeroAlphaPadding.calculateEndPadding(LayoutDirection.Ltr),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET zero-alpha top padding must be 4.dp",
-                            4.dp,
-                            zeroAlphaPadding.calculateTopPadding(),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET opaque filled card must keep density cardContentPadding",
-                            look.densityTokens.cardContentPadding,
-                            resolveThemedCardContentPadding(
-                                look = look,
-                                contentPadding = null,
-                                containerColor = scheme.errorContainer,
-                            ),
-                        )
-                        assertEquals(
-                            "$tag CardStyle.QUIET translucent filled card must keep density cardContentPadding",
-                            look.densityTokens.cardContentPadding,
-                            resolveThemedCardContentPadding(
-                                look = look,
-                                contentPadding = null,
-                                containerColor = scheme.primaryContainer.copy(alpha = 0.35f),
-                            ),
-                        )
-                    }
-
-                    else -> {
-                        assertEquals(
-                            "$tag non-RULE/non-QUIET card padding must stay unchanged",
-                            look.densityTokens.cardContentPadding,
-                            resolvedPadding,
-                        )
-                    }
-                }
+                // 3. ThemedCard default contentPadding, horizontal padding, and neutral fill normalization
+                // in CardStyle.RULE and CardStyle.QUIET vs other card styles under both standard and high contrast
                 val explicitPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                assertEquals(
-                    "$tag explicit contentPadding override must be preserved",
-                    explicitPadding,
-                    resolveThemedCardContentPadding(look = look, contentPadding = explicitPadding),
-                )
+                for (highContrast in listOf(false, true)) {
+                    val modeTag = "$tag[hc=$highContrast]"
+                    val modeScheme = if (highContrast) {
+                        buildLinkpointColorScheme(palette, pack, highContrast = true)
+                    } else {
+                        scheme
+                    }
+                    val modeExtra = if (highContrast) {
+                        buildLinkpointExtraColors(palette, pack, modeScheme, highContrast = true)
+                    } else {
+                        extra
+                    }
+                    val modeLook = if (highContrast) {
+                        LookResolver.resolve(pack, modeScheme, modeExtra, highContrast = true)
+                    } else {
+                        look
+                    }
+                    val defaultHorizontal = modeLook.densityTokens.cardPadding
+                    val resolvedPadding = resolveThemedCardContentPadding(look = modeLook, contentPadding = null)
+                    val resolvedHorizontal = resolveThemedCardHorizontalPadding(
+                        look = modeLook,
+                        defaultHorizontal = defaultHorizontal,
+                    )
+                    when (pack.look.card) {
+                        CardStyle.RULE -> {
+                            if (highContrast) {
+                                assertEquals(
+                                    "$modeTag CardStyle.RULE high-contrast cardSurface must stay opaque",
+                                    modeScheme.surface.copy(alpha = 1f),
+                                    modeLook.cardSurface,
+                                )
+                            }
+                            assertEquals(2.dp, resolvedPadding.calculateStartPadding(LayoutDirection.Ltr))
+                            assertEquals(2.dp, resolvedPadding.calculateEndPadding(LayoutDirection.Ltr))
+                            assertEquals(
+                                modeLook.densityTokens.cardContentPadding.calculateTopPadding(),
+                                resolvedPadding.calculateTopPadding(),
+                            )
+                            assertEquals(
+                                modeLook.densityTokens.cardContentPadding.calculateBottomPadding(),
+                                resolvedPadding.calculateBottomPadding(),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.RULE resolveThemedCardHorizontalPadding must preserve defaultHorizontal",
+                                defaultHorizontal,
+                                resolvedHorizontal,
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.RULE semantic card fill must keep density cardContentPadding",
+                                modeLook.densityTokens.cardContentPadding,
+                                resolveThemedCardContentPadding(
+                                    look = modeLook,
+                                    contentPadding = null,
+                                    containerColor = modeScheme.errorContainer,
+                                ),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.RULE neutral CARD fill must normalize to cardSurface",
+                                modeLook.cardSurface,
+                                resolveThemedSurfaceContainerColor(
+                                    look = modeLook,
+                                    colorScheme = modeScheme,
+                                    role = ThemedSurfaceRole.CARD,
+                                    containerColor = modeScheme.surfaceContainerLow,
+                                ),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.RULE neutral TILE fill must normalize to tileSurface",
+                                modeLook.tileSurface,
+                                resolveThemedSurfaceContainerColor(
+                                    look = modeLook,
+                                    colorScheme = modeScheme,
+                                    role = ThemedSurfaceRole.TILE,
+                                    containerColor = modeScheme.surfaceContainerLow,
+                                ),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.RULE semantic CARD fill must stay unchanged",
+                                modeScheme.errorContainer,
+                                resolveThemedSurfaceContainerColor(
+                                    look = modeLook,
+                                    colorScheme = modeScheme,
+                                    role = ThemedSurfaceRole.CARD,
+                                    containerColor = modeScheme.errorContainer,
+                                ),
+                            )
+                        }
+
+                        CardStyle.QUIET -> {
+                            if (highContrast) {
+                                assertEquals(
+                                    "$modeTag CardStyle.QUIET high-contrast cardSurface must stay opaque",
+                                    modeScheme.surface.copy(alpha = 1f),
+                                    modeLook.cardSurface,
+                                )
+                            }
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET default start padding must be flush 0.dp",
+                                0.dp,
+                                resolvedPadding.calculateStartPadding(LayoutDirection.Ltr),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET default end padding must be flush 0.dp",
+                                0.dp,
+                                resolvedPadding.calculateEndPadding(LayoutDirection.Ltr),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET default top padding must be 4.dp",
+                                4.dp,
+                                resolvedPadding.calculateTopPadding(),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET default bottom padding must match density cardContentPadding",
+                                modeLook.densityTokens.cardContentPadding.calculateBottomPadding(),
+                                resolvedPadding.calculateBottomPadding(),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET default horizontal padding must be flush 0.dp",
+                                0.dp,
+                                resolvedHorizontal,
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET semantic horizontal padding must preserve defaultHorizontal",
+                                defaultHorizontal,
+                                resolveThemedCardHorizontalPadding(
+                                    look = modeLook,
+                                    defaultHorizontal = defaultHorizontal,
+                                    containerColor = modeScheme.errorContainer,
+                                ),
+                            )
+                            val zeroAlphaPadding = resolveThemedCardContentPadding(
+                                look = modeLook,
+                                contentPadding = null,
+                                containerColor = modeScheme.primary.copy(alpha = 0f),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET zero-alpha start padding must be flush 0.dp",
+                                0.dp,
+                                zeroAlphaPadding.calculateStartPadding(LayoutDirection.Ltr),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET zero-alpha end padding must be flush 0.dp",
+                                0.dp,
+                                zeroAlphaPadding.calculateEndPadding(LayoutDirection.Ltr),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET zero-alpha top padding must be 4.dp",
+                                4.dp,
+                                zeroAlphaPadding.calculateTopPadding(),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET opaque filled card must keep density cardContentPadding",
+                                modeLook.densityTokens.cardContentPadding,
+                                resolveThemedCardContentPadding(
+                                    look = modeLook,
+                                    contentPadding = null,
+                                    containerColor = modeScheme.errorContainer,
+                                ),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET translucent filled card must keep density cardContentPadding",
+                                modeLook.densityTokens.cardContentPadding,
+                                resolveThemedCardContentPadding(
+                                    look = modeLook,
+                                    contentPadding = null,
+                                    containerColor = modeScheme.primaryContainer.copy(alpha = 0.35f),
+                                ),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET neutral CARD fill must normalize to cardSurface",
+                                modeLook.cardSurface,
+                                resolveThemedSurfaceContainerColor(
+                                    look = modeLook,
+                                    colorScheme = modeScheme,
+                                    role = ThemedSurfaceRole.CARD,
+                                    containerColor = modeScheme.surfaceContainerLow,
+                                ),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET neutral TILE fill must stay excluded from card normalization",
+                                modeScheme.surfaceContainerHigh,
+                                resolveThemedSurfaceContainerColor(
+                                    look = modeLook,
+                                    colorScheme = modeScheme,
+                                    role = ThemedSurfaceRole.TILE,
+                                    containerColor = modeScheme.surfaceContainerHigh,
+                                ),
+                            )
+                            assertEquals(
+                                "$modeTag CardStyle.QUIET semantic CARD fill must stay unchanged",
+                                modeScheme.errorContainer,
+                                resolveThemedSurfaceContainerColor(
+                                    look = modeLook,
+                                    colorScheme = modeScheme,
+                                    role = ThemedSurfaceRole.CARD,
+                                    containerColor = modeScheme.errorContainer,
+                                ),
+                            )
+                        }
+
+                        else -> {
+                            assertEquals(
+                                "$modeTag non-RULE/non-QUIET card padding must stay unchanged",
+                                modeLook.densityTokens.cardContentPadding,
+                                resolvedPadding,
+                            )
+                            assertEquals(
+                                "$modeTag non-RULE/non-QUIET horizontal padding must stay unchanged",
+                                defaultHorizontal,
+                                resolvedHorizontal,
+                            )
+                        }
+                    }
+                    assertEquals(
+                        "$modeTag explicit contentPadding override must be preserved",
+                        explicitPadding,
+                        resolveThemedCardContentPadding(look = modeLook, contentPadding = explicitPadding),
+                    )
+                }
 
                 // 4. AppearancePicker previewCardBorder and previewCardTopRuleWidth
                 val previewBorder = previewCardBorder(look, scheme, pack)
@@ -9547,27 +9706,43 @@ class LookTokenAndControlContractTest {
                     )
                 }
 
-                // High contrast mode keeps explicit neutral containerColor
-                val hcStyle = resolveThemedSurfaceStyle(
-                    look = highContrastLook,
-                    colorScheme = scheme,
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = scheme.surfaceContainerLow,
-                )
-                assertEquals(
-                    "$tag highContrast=true must preserve explicit neutral CARD containerColor",
-                    scheme.surfaceContainerLow,
-                    hcStyle.containerColor,
-                )
-                val (hcPolicyStyle, hcBackdropPolicy) = resolveThemedSurfacePolicy(
-                    look = highContrastLook,
-                    colorScheme = scheme,
-                    glassEnabled = true,
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = scheme.surfaceContainerLow,
-                )
-                assertEquals(scheme.surfaceContainerLow, hcPolicyStyle.containerColor)
-                assertEquals(scheme.surfaceContainerLow, hcBackdropPolicy.surfaceColor)
+                // High contrast mode normalizes explicit neutral CARD fills to opaque cardSurface
+                // while keeping CardStyle.QUIET TILE neutral overrides excluded from card normalization.
+                if (scheme.surfaceContainerLow.copy(alpha = 1f) !in semanticContainers) {
+                    val hcStyle = resolveThemedSurfaceStyle(
+                        look = highContrastLook,
+                        colorScheme = scheme,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = scheme.surfaceContainerLow,
+                    )
+                    assertEquals(
+                        "$tag highContrast=true must normalize explicit neutral CARD containerColor to cardSurface",
+                        highContrastLook.cardSurface,
+                        hcStyle.containerColor,
+                    )
+                    val (hcPolicyStyle, hcBackdropPolicy) = resolveThemedSurfacePolicy(
+                        look = highContrastLook,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = scheme.surfaceContainerLow,
+                    )
+                    assertEquals(highContrastLook.cardSurface, hcPolicyStyle.containerColor)
+                    assertEquals(highContrastLook.cardSurface, hcBackdropPolicy.surfaceColor)
+                }
+                if (pack.look.card == CardStyle.QUIET && scheme.surfaceContainerHigh.copy(alpha = 1f) !in semanticContainers) {
+                    val hcQuietTileStyle = resolveThemedSurfaceStyle(
+                        look = highContrastLook,
+                        colorScheme = scheme,
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = scheme.surfaceContainerHigh,
+                    )
+                    assertEquals(
+                        "$tag highContrast=true CardStyle.QUIET TILE must preserve explicit neutral containerColor",
+                        scheme.surfaceContainerHigh,
+                        hcQuietTileStyle.containerColor,
+                    )
+                }
 
                 // Explicit opt-out keeps neutral containerColor
                 val optOutStyle = resolveThemedSurfaceStyle(

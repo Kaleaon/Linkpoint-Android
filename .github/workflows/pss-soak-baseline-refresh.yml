@@ -17,8 +17,10 @@ on:
         default: '50'
         type: string
 
-# Read-only permissions: this workflow produces a downloadable candidate baseline artifact
-# for manual review and PR promotion; it never auto-commits directly to main.
+# Least-privilege default: top-level permissions stay read-only.
+# Stage 1 runs emulator builds/tests with contents: read only; Stage 2 requests
+# scoped contents: write and pull-requests: write only after re-validating the
+# downloaded artifact to open/update a single deduplicated PR targeting main.
 permissions:
   contents: read
 
@@ -30,7 +32,9 @@ jobs:
   refresh-pss-soak-baseline:
     name: Generate Candidate PSS Soak Baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,111 +98,29 @@ jobs:
 
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests
-        timeout-minutes: 55
+        timeout-minutes: 90
         run: |
           set -euo pipefail
-          mkdir -p build/reports
-          rm -rf build/reports/pss-soak-gradle.log build/reports/pss-soak-slices
-          mkdir -p build/reports/pss-soak-slices
-
-          JUNIT_DIR="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"
-          HTML_DIR="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"
-          ADDL_DIR="app/build/outputs/managed_device_android_test_additional_output"
           TEST_CLASS="app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest"
+          UNIT_METHODS="${TEST_CLASS}#soakTextureWorkloadExceedsStandardGpuBudgetAndUiHiddenEnforcesCacheDropAcrossTiers,${TEST_CLASS}#soakFramingIncludesEveryFixturePrimAndMeshAtPortraitAndSquareAspects,${TEST_CLASS}#simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice,${TEST_CLASS}#soakEvaluatorDetectsSimulatedGpuHandleLeakAcrossTeleports,${TEST_CLASS}#trimVerifierDetectsBypassedTrimAndDrain"
 
-          run_gmd_setup() {
-            ./gradlew \
-              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-              :app:pixel6Api34AtdSetup \
-              -Plinkpoint.debugAbis=x86_64 \
-              -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
-              -Plinkpoint.enableSpotless=false \
-              --dependency-verification=strict \
-              --build-cache \
-              -Dorg.gradle.unsafe.isolated-projects=false \
-              --no-configuration-cache \
-              --no-daemon \
-              --stacktrace
-          }
-
-          wipe_and_reinstall_gmd() {
-            ./tools/ci/reinstall_gmd_system_image.sh "pss-soak"
-          }
-
-          preserve_slice_outputs() {
-            local slice="$1"
-            local slice_root="build/reports/pss-soak-slices/${slice}"
-            mkdir -p "${slice_root}/junit" "${slice_root}/html" "${slice_root}/additional"
-            if [ -d "$JUNIT_DIR" ]; then
-              cp -a "${JUNIT_DIR}/." "${slice_root}/junit/" 2>/dev/null || true
-            fi
-            if [ -d "$HTML_DIR" ]; then
-              cp -a "${HTML_DIR}/." "${slice_root}/html/" 2>/dev/null || true
-            fi
-            if [ -d "$ADDL_DIR" ]; then
-              cp -a "${ADDL_DIR}/." "${slice_root}/additional/" 2>/dev/null || true
-            fi
-          }
-
-          run_soak_slice() {
-            local slice="$1"
-            local class_arg="$2"
-            local slice_rc=0
-            echo "===== [pss-soak] Running isolated slice: ${slice} (${class_arg}) ====="
-            ./gradlew \
-              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-              :app:pixel6Api34AtdDebugAndroidTest \
-              "-Pandroid.testInstrumentationRunnerArguments.class=${class_arg}" \
-              -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
-              -Plinkpoint.debugAbis=x86_64 \
-              -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
-              -Plinkpoint.enableSpotless=false \
-              --dependency-verification=strict \
-              --build-cache \
-              -Dorg.gradle.unsafe.isolated-projects=false \
-              --no-configuration-cache \
-              --no-daemon \
-              --stacktrace || slice_rc=$?
-            preserve_slice_outputs "$slice"
-            echo "===== [pss-soak] Finished slice: ${slice} (rc=${slice_rc}) ====="
-            return "$slice_rc"
-          }
-
-          {
-            OVERALL_RC=0
-            if ! run_gmd_setup; then
-              wipe_and_reinstall_gmd
-              run_gmd_setup
-            fi
-
-            UNIT_METHODS="${TEST_CLASS}#soakTextureWorkloadExceedsStandardGpuBudgetAndUiHiddenEnforcesCacheDropAcrossTiers,${TEST_CLASS}#soakFramingIncludesEveryFixturePrimAndMeshAtPortraitAndSquareAspects,${TEST_CLASS}#simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice,${TEST_CLASS}#soakEvaluatorDetectsSimulatedGpuHandleLeakAcrossTeleports,${TEST_CLASS}#trimVerifierDetectsBypassedTrimAndDrain"
-
-            run_soak_slice "unit" "$UNIT_METHODS" || OVERALL_RC=$?
-            run_soak_slice "filament" "${TEST_CLASS}#filamentMultiTeleportPssSoakAndTrimReclamation" || OVERALL_RC=$?
-            run_soak_slice "gles" "${TEST_CLASS}#glesMultiTeleportPssSoakAndTrimReclamation" || OVERALL_RC=$?
-
-            # Rehydrate combined per-slice outputs into canonical AGP directories so downstream
-            # JUnit, baseline-candidate, and artifact-upload steps see every backend's outputs.
-            rm -rf "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            mkdir -p "$JUNIT_DIR" "$HTML_DIR" "$ADDL_DIR"
-            for slice in unit filament gles; do
-              slice_root="build/reports/pss-soak-slices/${slice}"
-              if [ -d "${slice_root}/junit" ]; then
-                mkdir -p "${JUNIT_DIR}/${slice}"
-                cp -a "${slice_root}/junit/." "${JUNIT_DIR}/${slice}/" 2>/dev/null || true
-              fi
-              if [ -d "${slice_root}/html" ]; then
-                mkdir -p "${HTML_DIR}/${slice}"
-                cp -a "${slice_root}/html/." "${HTML_DIR}/${slice}/" 2>/dev/null || true
-              fi
-              if [ -d "${slice_root}/additional" ]; then
-                mkdir -p "${ADDL_DIR}/${slice}"
-                cp -a "${slice_root}/additional/." "${ADDL_DIR}/${slice}/" 2>/dev/null || true
-              fi
-            done
-
-            exit "$OVERALL_RC"
-          } 2>&1 | tee build/reports/pss-soak-gradle.log
+          python3 tools/ci/run_gmd_slices.py \
+            --suite pss-soak \
+            --gradlew ./gradlew \
+            --setup-task :app:pixel6Api34AtdSetup \
+            --test-task :app:pixel6Api34AtdDebugAndroidTest \
+            --slice "unit=${UNIT_METHODS}" \
+            --slice "filament=${TEST_CLASS}#filamentMultiTeleportPssSoakAndTrimReclamation" \
+            --slice "gles=${TEST_CLASS}#glesMultiTeleportPssSoakAndTrimReclamation" \
+            --slice "filament-region-crossing=${TEST_CLASS}#filamentRegionCrossingPssSoakAndTrimReclamation" \
+            --slice "gles-region-crossing=${TEST_CLASS}#glesRegionCrossingPssSoakAndTrimReclamation" \
+            -- \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
+            --dependency-verification=strict \
+            --build-cache \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
+            --no-daemon
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -215,7 +137,8 @@ jobs:
             --step-outcome "$STEP_OUTCOME" \
             --log-file build/reports/pss-soak-gradle.log \
             --log-title "PSS Soak Gradle Console Log (tail)" \
-            --log-on-failure-only
+            --log-on-failure-only \
+            --slices-dir build/reports/pss-soak-slices
 
       - name: Upload instrumentation JUnit XML, Gradle logs, and diagnostic reports
         if: always() && !cancelled()
@@ -272,6 +195,7 @@ jobs:
           path: |
             build/reports/pss_soak_baseline_candidate.json
             app/build/outputs/managed_device_android_test_additional_output/**/multi-teleport-pss-soak-report-*.json
+            app/build/outputs/managed_device_android_test_additional_output/**/region-crossing-pss-soak-report-*.json
           if-no-files-found: ignore
 
       - name: Check local ccache (app-instrumentation)
@@ -292,3 +216,192 @@ jobs:
         with:
           path: ~/.cache/ccache
           key: ${{ steps.restore-ccache.outputs.cache-key }}
+
+  promote-pss-soak-baseline:
+    name: Promote Validated PSS Soak Baseline PR
+    needs: [refresh-pss-soak-baseline]
+    if: >-
+      success() &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main'
+    environment: pr-automation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Download candidate PSS soak baseline artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pss-soak-baseline-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/promotion-candidates
+
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Re-validate candidate PSS soak baseline and stage promotion changes
+        id: promote
+        env:
+          RUN_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_WORKFLOW: ${{ github.workflow }}
+        run: |
+          set -euo pipefail
+          CANDIDATE_PATH="$(python3 - "${RUNNER_TEMP}/promotion-candidates" "${RUN_SHA}" "${RUN_ID}" "${RUN_WORKFLOW}" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          root, expected_sha, expected_run_id, expected_workflow = sys.argv[1:]
+          matches = sorted(Path(root).rglob("pss_soak_baseline_candidate.json"))
+          if len(matches) != 1:
+              raise SystemExit(f"ERROR: Expected exactly 1 pss_soak_baseline_candidate.json, found {len(matches)}")
+          candidate = matches[0]
+          if candidate.is_symlink() or not candidate.is_file():
+              raise SystemExit(f"ERROR: Candidate must be a regular non-symlink file: {candidate}")
+          doc = json.loads(candidate.read_text(encoding="utf-8"))
+          prov = doc.get("provenance") or {}
+          if (
+              prov.get("commitSha") != expected_sha
+              or str(prov.get("runId")) != expected_run_id
+              or prov.get("workflow") != expected_workflow
+          ):
+              raise SystemExit("ERROR: Downloaded PSS soak candidate provenance does not match current run.")
+          print(str(candidate))
+          PY
+          )"
+          python3 tools/ci/report_pss_soak.py \
+            --validate-baseline "${CANDIDATE_PATH}" \
+            --require-run-provenance \
+            --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+          mkdir -p build/reports
+          python3 tools/ci/promote_device_baselines.py \
+            --scope pss-soak \
+            --artifacts-dir "${RUNNER_TEMP}/promotion-candidates" \
+            --summary-out build/reports/promotion-summary.md
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "has_changes=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "has_changes=false" >> "${GITHUB_OUTPUT}"
+            echo "No PSS soak baseline changes detected." >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Mint and verify PR automation token
+        id: pr-token
+        if: steps.promote.outputs.has_changes == 'true'
+        uses: ./.github/actions/mint-pr-automation-token
+        with:
+          app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
+          app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          default-github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          fail-on-verification-error: 'true'
+          context-label: PSS soak baseline refresh promotion
+
+      - name: Push promotion branch and open or update pull request
+        if: steps.promote.outputs.has_changes == 'true'
+        env:
+          DEFAULT_GITHUB_TOKEN: ${{ github.token }}
+          PROMOTION_TOKEN: ${{ steps.pr-token.outputs.token }}
+          PROMOTION_HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          GH_TOKEN=""
+          HAS_CUSTOM_TOKEN="false"
+          if [ "${PROMOTION_HAS_CUSTOM_TOKEN:-false}" = "true" ] && [ -n "${PROMOTION_TOKEN:-}" ]; then
+            GH_TOKEN="${PROMOTION_TOKEN}"
+            HAS_CUSTOM_TOKEN="true"
+          else
+            GH_TOKEN="${DEFAULT_GITHUB_TOKEN:-}"
+          fi
+          export GH_TOKEN
+          unset PROMOTION_TOKEN DEFAULT_GITHUB_TOKEN
+
+          BRANCH="chore/promote-device-baselines-pss-soak"
+          EXISTING_PR="$(gh pr list \
+            --repo "${REPO}" \
+            --base main \
+            --head "${BRANCH}" \
+            --state open \
+            --json number \
+            --jq '.[0].number // ""')"
+
+          if [ -z "${EXISTING_PR}" ] && [ "${HAS_CUSTOM_TOKEN}" != "true" ]; then
+            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git add -- tools/ci/pss_soak_baseline.json tools/ci/check_repo_guardrails.sh
+          git commit -m "chore(ci): refresh calibrated PSS soak baseline"
+
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing PSS soak baseline promotion authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/pss-soak-promote-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
+          NEEDS_PUSH="true"
+          if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            if git diff --quiet "refs/remotes/origin/${BRANCH}" HEAD && git merge-base --is-ancestor "${GITHUB_SHA}" "refs/remotes/origin/${BRANCH}"; then
+              NEEDS_PUSH="false"
+            elif ! git merge-base --is-ancestor "refs/remotes/origin/${BRANCH}" HEAD; then
+              git merge --no-edit --no-ff -s ours "refs/remotes/origin/${BRANCH}" \
+                -m "chore(ci): update ${BRANCH} with latest calibrated PSS soak baseline"
+            fi
+          fi
+          if [ "${NEEDS_PUSH}" = "true" ]; then
+            git push origin "HEAD:refs/heads/${BRANCH}"
+          fi
+
+          PR_TITLE="chore(ci): promote calibrated device baselines (pss-soak)"
+          PR_BODY_FILE="build/reports/promotion-pr-body.md"
+          {
+            cat build/reports/promotion-summary.md
+            echo ""
+            echo "Generated automatically by \`.github/workflows/pss-soak-baseline-refresh.yml\` (run \`${RUN_ID}\`)."
+            echo "Validated with \`--require-run-provenance\` in an isolated promotion job; never auto-merged."
+          } > "${PR_BODY_FILE}"
+
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" \
+              --repo "${REPO}" \
+              --title "${PR_TITLE}" \
+              --body-file "${PR_BODY_FILE}"
+            echo "Updated existing promotion PR #${EXISTING_PR} on branch '${BRANCH}'." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            PR_URL="$(gh pr create \
+              --repo "${REPO}" \
+              --base main \
+              --head "${BRANCH}" \
+              --title "${PR_TITLE}" \
+              --draft \
+              --body-file "${PR_BODY_FILE}")"
+            echo "Opened promotion PR: ${PR_URL}" >> "${GITHUB_STEP_SUMMARY}"
+          fi

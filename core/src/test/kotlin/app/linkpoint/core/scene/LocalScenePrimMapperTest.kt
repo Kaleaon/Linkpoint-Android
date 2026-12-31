@@ -604,4 +604,67 @@ class LocalScenePrimMapperTest {
         )
         assertEquals(setOf(specTexId, specColorTexId, transTexId, thickTexId), bundled.keys)
     }
+
+    @Test
+    fun toLocalScenePrimToSimObjectAndRestoreSceneSnapshotPreserveFoliageTreeSpecies() {
+        val pineTree = SimObject(
+            localId = 5001L,
+            fullId = UUID(0L, 5001L),
+            pcode = PCode.TREE,
+            treeSpecies = 0,
+            position = Vec3(120f, 128f, 25f),
+            scale = Vec3(3f, 3f, 6f),
+        )
+        val oakNewTree = SimObject(
+            localId = 5002L,
+            fullId = UUID(0L, 5002L),
+            pcode = PCode.NEW_TREE,
+            treeSpecies = 4,
+            position = Vec3(124f, 128f, 25f),
+            scale = Vec3(4f, 4f, 7f),
+        )
+        val tallGrass = SimObject(
+            localId = 5003L,
+            fullId = UUID(0L, 5003L),
+            pcode = PCode.GRASS,
+            treeSpecies = 2,
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(2f, 2f, 1f),
+        )
+        val standardPrim = SimObject(
+            localId = 5004L,
+            fullId = UUID(0L, 5004L),
+            pcode = PCode.PRIM,
+            position = Vec3(132f, 128f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+
+        val mapped = listOf(
+            pineTree.toLocalScenePrim(name = "Pine Tree"),
+            oakNewTree.toLocalScenePrim(name = "Oak Tree"),
+            tallGrass.toLocalScenePrim(name = "Tall Grass"),
+            standardPrim.toLocalScenePrim(name = "Stone Block"),
+        )
+        assertEquals(0, mapped[0].treeSpecies)
+        assertEquals(4, mapped[1].treeSpecies)
+        assertEquals(2, mapped[2].treeSpecies)
+        assertNull(mapped[3].treeSpecies)
+
+        val directRestored = mapped.map { it.toSimObject() }
+        assertEquals(PCode.TREE, directRestored[0].pcode)
+        assertEquals(0, directRestored[0].treeSpecies)
+        assertEquals(PCode.NEW_TREE, directRestored[1].pcode)
+        assertEquals(4, directRestored[1].treeSpecies)
+        assertEquals(PCode.GRASS, directRestored[2].pcode)
+        assertEquals(2, directRestored[2].treeSpecies)
+        assertEquals(PCode.PRIM, directRestored[3].pcode)
+        assertNull(directRestored[3].treeSpecies)
+
+        val snapshot = LocalScenePrimMapper.restoreSceneSnapshot(mapped)
+        val byId = snapshot.objects.associateBy { it.localId }
+        assertEquals(0, byId.getValue(5001L).treeSpecies)
+        assertEquals(4, byId.getValue(5002L).treeSpecies)
+        assertEquals(2, byId.getValue(5003L).treeSpecies)
+        assertNull(byId.getValue(5004L).treeSpecies)
+    }
 }

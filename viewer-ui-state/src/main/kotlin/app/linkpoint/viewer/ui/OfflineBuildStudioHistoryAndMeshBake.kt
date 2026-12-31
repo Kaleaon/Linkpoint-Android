@@ -16,6 +16,7 @@ import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import java.util.IdentityHashMap
 import java.util.UUID
 
 /** Basic parametric prim shape presets for offline prototyping. */
@@ -67,7 +68,8 @@ sealed class ConvertEditableMeshResult {
     data object RiggedUnsupported : ConvertEditableMeshResult()
 
     data class UnsupportedGeometry(
-        val reason: String,
+        val reason: String = "",
+        @param:StringRes val reasonRes: Int? = null,
     ) : ConvertEditableMeshResult()
 }
 
@@ -225,6 +227,9 @@ class OfflineSceneHistory(
 }
 
 private const val SCULPT_TYPE_MESH_BYTE: Int = 5
+internal const val DEFAULT_BAKED_MESH_NAME: String = "editable_mesh"
+
+internal fun canonicalBakedMeshName(primName: String?): String = primName?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_BAKED_MESH_NAME
 
 /**
  * Bakes any active [EditableStudioMesh] entries in [editableMeshes] into bundled
@@ -237,17 +242,24 @@ fun bakeEditableMeshesForProject(
 ): Pair<List<LocalScenePrim>, Map<UUID, PfsBundledAsset>> {
     if (editableMeshes.isEmpty()) return prims to emptyMap()
     val bakedAssets = LinkedHashMap<UUID, PfsBundledAsset>()
+    val encodedByMesh = IdentityHashMap<EditableStudioMesh, HashMap<String, UUID>>()
     val bakedPrims = prims.map { prim ->
         val editable = editableMeshes[prim.localId] ?: return@map prim
-        val meshName = prim.name.takeIf { it.isNotBlank() } ?: "prim_${prim.localId}"
-        val llMeshBytes = editable.encodeToLlMesh(name = meshName)
-        val assetId = UUID.nameUUIDFromBytes(llMeshBytes)
-        bakedAssets[assetId] = PfsBundledAsset(
-            id = assetId,
-            extension = PfsAssetKind.MESH.defaultExtension,
-            bytes = llMeshBytes,
-            kind = PfsAssetKind.MESH,
-        )
+        val meshName = canonicalBakedMeshName(prim.name)
+        val byName = encodedByMesh.getOrPut(editable) { HashMap() }
+        val assetId = byName.getOrPut(meshName) {
+            val llMeshBytes = editable.encodeToLlMesh(name = meshName)
+            val id = UUID.nameUUIDFromBytes(llMeshBytes)
+            if (id !in bakedAssets) {
+                bakedAssets[id] = PfsBundledAsset(
+                    id = id,
+                    extension = PfsAssetKind.MESH.defaultExtension,
+                    bytes = llMeshBytes,
+                    kind = PfsAssetKind.MESH,
+                )
+            }
+            id
+        }
         prim.copy(sculpt = SculptInfo(assetId = assetId, type = SCULPT_TYPE_MESH_BYTE))
     }
     return bakedPrims to bakedAssets
@@ -294,5 +306,60 @@ fun sampleOfflineBuildStudioFaceSwatch(
             message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
             isError = true,
         )
+    }
+}
+
+internal fun classifyOfflineSceneChange(
+    beforeObjects: Map<Long, SimObject>,
+    afterObjects: Map<Long, SimObject>,
+    beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
+    afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
+    beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+    afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+): OfflineBuildStudioState.SceneChangeKind {
+    if (beforeObjects.keys != afterObjects.keys) {
+        return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+    }
+    val overrideIds = beforeOverrides.keys + afterOverrides.keys
+    if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
+        return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+    }
+    val legacyMaterialIds = beforeLegacyMaterials.keys + afterLegacyMaterials.keys
+    if (legacyMaterialIds.any { id -> beforeLegacyMaterials[id].orEmpty() != afterLegacyMaterials[id].orEmpty() }) {
+        return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+    }
+    var transformChanged = false
+    for ((id, afterObj) in afterObjects) {
+        val beforeObj = beforeObjects[id] ?: return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+        if (beforeObj == afterObj) continue
+        val geometryChanged =
+            beforeObj.params != afterObj.params ||
+                beforeObj.sculpt != afterObj.sculpt ||
+                beforeObj.textures != afterObj.textures ||
+                beforeObj.materialIds != afterObj.materialIds ||
+                beforeObj.mediaEntries != afterObj.mediaEntries ||
+                beforeObj.parentId != afterObj.parentId ||
+                beforeObj.light != afterObj.light ||
+                beforeObj.lightImage != afterObj.lightImage ||
+                beforeObj.hasFlexible != afterObj.hasFlexible ||
+                beforeObj.flexible != afterObj.flexible ||
+                beforeObj.reflectionProbe != afterObj.reflectionProbe ||
+                beforeObj.isAnimesh != afterObj.isAnimesh ||
+                beforeObj.updateFlags != afterObj.updateFlags
+        if (geometryChanged) {
+            return OfflineBuildStudioState.SceneChangeKind.GEOMETRY
+        }
+        if (
+            beforeObj.position != afterObj.position ||
+            beforeObj.rotation != afterObj.rotation ||
+            beforeObj.scale != afterObj.scale
+        ) {
+            transformChanged = true
+        }
+    }
+    return if (transformChanged) {
+        OfflineBuildStudioState.SceneChangeKind.TRANSFORM
+    } else {
+        OfflineBuildStudioState.SceneChangeKind.NONE
     }
 }

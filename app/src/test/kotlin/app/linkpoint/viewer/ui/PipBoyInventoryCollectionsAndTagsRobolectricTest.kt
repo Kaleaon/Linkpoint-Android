@@ -6,11 +6,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -213,6 +218,129 @@ class PipBoyInventoryCollectionsAndTagsRobolectricTest {
 
         assertEquals(listOf(starterPreset.id), toggled)
         assertEquals(listOf(customPreset.id), managed)
+    }
+
+    @Test
+    fun pipBoyTerminalSmartCollectionsStripReflectsReconciledActivePresetId() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleState()
+        val starterPreset = InventorySmartCollectionStore.STARTER_PRESETS.first()
+        val customPreset = InventorySmartCollection(
+            id = "custom_cyber_gear",
+            name = "Cyber Gear",
+            isStarter = false,
+        )
+        val uiState = createUiState(presets = listOf(starterPreset, customPreset)).apply {
+            activeSmartCollectionId = starterPreset.id
+        }
+        val visible = InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = listOf(gearFolder),
+            items = listOf(jacketItem),
+            isRecentView = false,
+            unloadedFolderCount = 0,
+        )
+        var effectiveActivePresetId by mutableStateOf<String?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryTerminalBody(
+                    host = host,
+                    ctx = app,
+                    uiState = uiState,
+                    enableCrossPaneDrag = false,
+                    inv = inv,
+                    crawlProgress = InventoryCrawlProgress(),
+                    activeOutfitOperationFolderId = null,
+                    isOutfitSwapBusy = false,
+                    isOutfitMutationBusy = false,
+                    isConnected = true,
+                    uiScope = rememberCoroutineScope(),
+                    snack = remember { SnackbarHostState() },
+                    listState = rememberLazyListState(),
+                    gridState = rememberLazyGridState(),
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    path = listOf(rootId),
+                    libraryPath = emptyList(),
+                    onPathChange = {},
+                    onLibraryPathChange = {},
+                    filterQuery = "",
+                    onFilterQueryChange = {},
+                    nowEpochSec = 0L,
+                    isLibraryTab = false,
+                    filterState = InventoryFilterState(tab = InventoryTab.ALL),
+                    hasActiveSearch = false,
+                    libraryRoot = null,
+                    activePath = listOf(rootId),
+                    libraryMissing = false,
+                    current = rootId,
+                    currentFolder = inv.folders[rootId],
+                    visible = visible,
+                    tabContext = InventoryActionLogic.resolveTabFolderContext(
+                        state = inv,
+                        tab = InventoryTab.ALL,
+                        allTabFolderId = rootId,
+                        visible = visible,
+                    ),
+                    folders = listOf(gearFolder),
+                    items = listOf(jacketItem),
+                    totalCount = 2,
+                    indexedCount = 2,
+                    isLoaded = true,
+                    inventoryClipboard = emptyList(),
+                    selectedTargets = emptyList(),
+                    bulkCaps = InventoryBulkCapabilities(),
+                    activeSubView = "all",
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    onPasteClipboard = {},
+                    onPasteClipboardAsLink = {},
+                    onClearClipboard = {},
+                    triggerManualRefresh = {},
+                    onRetryInventoryLoad = {},
+                    triggerUnloadedFoldersRefresh = {},
+                    runBulkOperation = { _, _, _ -> },
+                    handlePrimaryItemTap = {},
+                    showOutfitNotice = {},
+                    showOutfitError = {},
+                    effectiveActiveSmartCollectionId = effectiveActivePresetId,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Raw uiState.activeSmartCollectionId is set, but reconciled effectiveActiveSmartCollectionId is null.
+        composeRule.onNodeWithTag("inventory_smart_collection_chip_${starterPreset.id}")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+        composeRule.onNodeWithTag("inventory_smart_collection_chip_${customPreset.id}")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+
+        // When reconciled ID matches the preset, that chip becomes selected.
+        composeRule.runOnIdle {
+            effectiveActivePresetId = starterPreset.id
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_smart_collection_chip_${starterPreset.id}")
+            .assertIsSelected()
+        composeRule.onNodeWithTag("inventory_smart_collection_chip_${customPreset.id}")
+            .assertIsNotSelected()
+
+        // When reconciled ID clears again after filter/search/sort divergence, selection clears too.
+        composeRule.runOnIdle {
+            effectiveActivePresetId = null
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_smart_collection_chip_${starterPreset.id}")
+            .assertIsNotSelected()
     }
 
     @Test

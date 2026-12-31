@@ -54,8 +54,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -79,40 +82,58 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 const val SPATIAL_PIN_BADGE_FILL_ALPHA: Float = 0.18f
 
 /**
- * Pure-JVM WCAG 2.1 AA non-text contrast (`3.0:1`) calibration for spatial pin category badges.
+ * Pure-JVM WCAG non-text contrast (`look.chromeFloor`: `3.0:1` standard, `4.5:1` High Contrast)
+ * calibration for spatial pin category badges.
  *
  * Calibrates [pinColor] against [containerSurface] (falling back to [colorScheme]'s `surface`
- * when transparent), the peak Frutiger Aero gloss-composited surface when [isGloss] is `true`,
- * and the 18% tinted badge fill composited over each surface. Preserves dark-surface presets
- * unchanged whenever the raw [SpatialPinColor] already meets [ColorContrast.WCAG_AA_CHROME].
+ * when transparent), the peak Frutiger Aero gloss-composited surface when [look.surfaceTreatment]
+ * is [SurfaceTreatment.GLOSS], the active [frostedEnvelope] when [look.surfaceTreatment] is
+ * [SurfaceTreatment.FROSTED], and the 18% tinted badge fill composited over each surface.
+ * Preserves dark-surface presets unchanged whenever the raw [SpatialPinColor] already meets
+ * [ResolvedLook.chromeFloor].
  */
 fun resolveSpatialPinBadgeAccentColor(
     pinColor: SpatialPinColor,
     containerSurface: Color,
     colorScheme: ColorScheme,
-    isGloss: Boolean,
+    look: ResolvedLook,
+    frostedEnvelope: List<Color> = look.frostedCardEnvelope,
 ): Color {
     val baseSurface = if (containerSurface == Color.Transparent || containerSurface.alpha <= 0f) {
         colorScheme.surface.copy(alpha = 1f)
     } else {
         containerSurface.copy(alpha = 1f)
     }
-    val containerSurfaces = if (isGloss) {
-        val highlight = ColorContrast.specularHighlightFor(colorScheme)
-        listOf(baseSurface, ColorContrast.aeroGlossCompositedSurface(baseSurface, highlight))
-    } else {
-        listOf(baseSurface)
-    }
+    val containerSurfaces = buildList {
+        add(baseSurface)
+        when (look.surfaceTreatment) {
+            SurfaceTreatment.GLOSS -> {
+                val highlight = ColorContrast.specularHighlightFor(colorScheme)
+                add(ColorContrast.aeroGlossCompositedSurface(baseSurface, highlight))
+            }
+
+            SurfaceTreatment.FROSTED -> {
+                frostedEnvelope.forEach { surface ->
+                    if (surface != Color.Transparent && surface.alpha > 0f) {
+                        add(surface.copy(alpha = 1f))
+                    }
+                }
+            }
+
+            else -> Unit
+        }
+    }.distinct()
+    val minRatio = look.chromeFloor
     val rawAccent = Color(pinColor.argb).copy(alpha = 1f)
     var resolved = rawAccent
-    repeat(4) {
+    repeat(12) {
         val tintedFills = containerSurfaces.map { surface ->
             ColorContrast.blend(surface, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
         }
         val candidate = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawAccent,
             backgrounds = containerSurfaces + tintedFills,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = minRatio,
         )
         if (candidate == resolved) {
             return resolved
@@ -155,16 +176,6 @@ fun SpatialPinDetailSheet(
     onDelete: (SpatialPin) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val accent = remember(pin.color, cs, look.surfaceTreatment) {
-        resolveSpatialPinBadgeAccentColor(
-            pinColor = pin.color,
-            containerSurface = cs.surfaceContainerHigh,
-            colorScheme = cs,
-            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
-        )
-    }
     var confirmDelete by remember(pin.id) { mutableStateOf(false) }
 
     ThemedBottomSheet(
@@ -175,6 +186,18 @@ fun SpatialPinDetailSheet(
         modifier = Modifier.testTag("spatial_pin_detail_sheet"),
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val frostedEnvelope = if (glassEnabled) look.frostedCardEnvelope else emptyList()
+        val accent = remember(pin.color, contentCs, look, frostedEnvelope) {
+            resolveSpatialPinBadgeAccentColor(
+                pinColor = pin.color,
+                containerSurface = contentCs.surfaceContainerHigh,
+                colorScheme = contentCs,
+                look = look,
+                frostedEnvelope = frostedEnvelope,
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,7 +217,13 @@ fun SpatialPinDetailSheet(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(look.badgeShape)
-                            .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                            .background(
+                                contentCs.themedSurfaceTint(
+                                    tint = accent,
+                                    alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
+                                    opaqueFallback = ColorContrast.blend(contentCs.surfaceContainerHigh, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
+                                ),
+                            )
                             .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -666,19 +695,21 @@ fun UriSpatialPinImportSheet(
 
 @Composable
 private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
-    val accent = remember(entry.color, cardSurface, cs, look.surfaceTreatment) {
-        resolveSpatialPinBadgeAccentColor(
-            pinColor = entry.color,
-            containerSurface = cardSurface,
-            colorScheme = cs,
-            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
-        )
-    }
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         val contentCs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val cardSurface = if (look.cardSurface == Color.Transparent) contentCs.surface else look.cardSurface
+        val frostedEnvelope = if (glassEnabled) look.frostedCardEnvelope else emptyList()
+        val accent = remember(entry.color, cardSurface, contentCs, look, frostedEnvelope) {
+            resolveSpatialPinBadgeAccentColor(
+                pinColor = entry.color,
+                containerSurface = cardSurface,
+                colorScheme = contentCs,
+                look = look,
+                frostedEnvelope = frostedEnvelope,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -688,7 +719,13 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
                 modifier = Modifier
                     .size(32.dp)
                     .clip(look.badgeShape)
-                    .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                    .background(
+                        contentCs.themedSurfaceTint(
+                            tint = accent,
+                            alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
+                            opaqueFallback = ColorContrast.blend(cardSurface, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
+                        ),
+                    )
                     .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
                 contentAlignment = Alignment.Center,
             ) {

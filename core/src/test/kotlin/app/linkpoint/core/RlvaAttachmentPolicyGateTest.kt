@@ -3455,4 +3455,124 @@ class RlvaAttachmentPolicyGateTest {
             }
         }
     }
+
+    @Test
+    fun `attachment detach paths dispatch single notify clear without identity alias duplicates`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val relayId = UUID.randomUUID()
+        val selfLocalId = 1L
+
+        val decodeChats: (MiniSim) -> List<Pair<Int, String>> = { sim ->
+            sim.receivedPackets
+                .filter { (msgId, _) -> msgId == Msg.ChatFromViewer }
+                .map { (_, body) ->
+                    val r = WireReader(body)
+                    val _ = r.uuid()
+                    val _ = r.uuid()
+                    val msg = r.str2()
+                    val _ = r.u8()
+                    val ch = r.s32()
+                    ch to msg
+                }
+        }
+
+        MiniSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        attachmentPoint = 0,
+                    ),
+                )
+
+                val item1Id = UUID.randomUUID()
+                val scene1FullId = UUID.randomUUID()
+                val item2Id = UUID.randomUUID()
+                val scene2FullId = UUID.randomUUID()
+                val item3Id = UUID.randomUUID()
+                val scene3FullId = UUID.randomUUID()
+
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(
+                            InventoryItem(item1Id, rootId, "Bracelet 1", 6, 6, "", UUID.randomUUID()),
+                            InventoryItem(item2Id, rootId, "Bracelet 2", 6, 6, "", UUID.randomUUID()),
+                            InventoryItem(item3Id, rootId, "Bracelet 3", 6, 6, "", UUID.randomUUID()),
+                        ),
+                        cofId to emptyList(),
+                    ),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                session.scene.putForTest(
+                    SimObject(localId = 101L, fullId = scene1FullId, parentId = selfLocalId, pcode = PCode.PRIM, attachmentPoint = 5, attachItemId = item1Id),
+                )
+                session.scene.putForTest(
+                    SimObject(localId = 102L, fullId = scene2FullId, parentId = selfLocalId, pcode = PCode.PRIM, attachmentPoint = 6, attachItemId = item2Id),
+                )
+                session.scene.putForTest(
+                    SimObject(localId = 103L, fullId = scene3FullId, parentId = selfLocalId, pcode = PCode.PRIM, attachmentPoint = 7, attachItemId = item3Id),
+                )
+                session.reconcileAttachmentLifecycle()
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(relayId, "Relay", "@notify:6300=add")
+
+                // 1. User detach of an attachment holding locks under BOTH itemId and sceneFullId emits one /clear.
+                val _ = session.rlva.processCommand(item1Id, "Bracelet 1", "@fly=n")
+                val _ = session.rlva.processCommand(scene1FullId, "Bracelet 1", "@tplm=n")
+                val detachRes = session.detachInventoryItemResult(item1Id)
+                assertTrue("Expected Success detaching Bracelet 1, got $detachRes", detachRes is OutfitActionResult.Success)
+                sim.activitySignal.awaitCondition(what = "notify /clear on user detach") {
+                    decodeChats(sim).count { it == (6300 to "/clear") } >= 1
+                }
+                assertEquals(
+                    "User detach across multiple identity aliases must emit exactly one /clear",
+                    1,
+                    decodeChats(sim).count { it == (6300 to "/clear") },
+                )
+
+                // 2. Simulator KillObject detach holding locks under BOTH attachItemId and fullId emits one /clear.
+                val _ = session.rlva.processCommand(item2Id, "Bracelet 2", "@fly=n")
+                val _ = session.rlva.processCommand(scene2FullId, "Bracelet 2", "@tplm=n")
+                session.onMessage(
+                    app.linkpoint.core.net.Received(Msg.KillObject, WireWriter().u8(1).u32(102L).toByteArray()),
+                )
+                sim.activitySignal.awaitCondition(what = "notify /clear on simulator detach") {
+                    decodeChats(sim).count { it == (6300 to "/clear") } >= 2
+                }
+                assertEquals(
+                    "Simulator detach across multiple identity aliases must emit exactly one /clear",
+                    2,
+                    decodeChats(sim).count { it == (6300 to "/clear") },
+                )
+
+                // 3. @detachme=force releases the attachment and emits one /clear.
+                val _ = session.rlva.processCommand(scene3FullId, "Bracelet 3", "@fly=n")
+                val detachMeEffects = session.rlva.processCommand(scene3FullId, "Bracelet 3", "@detachme=force")
+                session.dispatchRlvaEffects(detachMeEffects)
+                sim.activitySignal.awaitCondition(what = "notify /clear on @detachme=force") {
+                    decodeChats(sim).count { it == (6300 to "/clear") } >= 3
+                }
+                assertEquals(
+                    "@detachme=force must emit exactly one /clear",
+                    3,
+                    decodeChats(sim).count { it == (6300 to "/clear") },
+                )
+                assertTrue(session.rlva.canFly())
+                assertTrue(session.rlva.canTeleportLandmark())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

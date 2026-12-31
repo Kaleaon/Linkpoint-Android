@@ -615,4 +615,68 @@ class NavigationLayoutProjectionMapperTest {
         assertEquals(NavDestination.WORLD, withoutMore.wideSelectionFor(NavDestination.GROUPS))
         assertEquals(NavDestination.WORLD, withoutMore.wideSelectionFor(NavDestination.OUTFITS))
     }
+
+    @Test
+    fun resolveHomeDestinationFollowsFirstVisibleNonMoreTabAndFallsBackToWorld() {
+        val defaultProjection = NavigationLayoutPreset.DEFAULT.toSettings().toProjection()
+        val socialProjection = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
+        val builderProjection = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val explorerProjection = NavigationLayoutPreset.EXPLORER.toSettings().toProjection()
+        val hiddenChatProjection = NavigationLayoutSettings.DEFAULT
+            .withHidden(NavigationLayoutSettings.KEY_CHAT, true)
+            .toProjection()
+        val onlyProtectedVisible = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+            hiddenDestinationKeys = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.toSet(),
+        ).toProjection()
+        val moreOnlySynthetic = NavigationLayoutProjection(
+            compactItems = listOf(NavDestination.MORE),
+            wideItems = listOf(NavDestination.MORE),
+            pivotItems = emptyList(),
+            overflowItems = listOf(NavDestination.MORE),
+        )
+
+        assertEquals(NavDestination.CHAT, resolveHomeDestination(defaultProjection))
+        assertEquals(NavDestination.CHAT, resolveHomeDestination(socialProjection))
+        assertEquals(NavDestination.WORLD, resolveHomeDestination(builderProjection))
+        assertEquals(NavDestination.WORLD, resolveHomeDestination(explorerProjection))
+        assertEquals(NavDestination.FRIENDS, resolveHomeDestination(hiddenChatProjection))
+        assertEquals(NavDestination.WORLD, resolveHomeDestination(onlyProtectedVisible))
+        assertEquals(NavDestination.WORLD, resolveHomeDestination(moreOnlySynthetic))
+
+        for (mode in RenderedNavChromeMode.entries) {
+            assertEquals(NavDestination.CHAT, resolveHomeDestination(defaultProjection, mode))
+            assertEquals(NavDestination.FRIENDS, resolveHomeDestination(hiddenChatProjection, mode))
+            assertEquals(NavDestination.WORLD, resolveHomeDestination(onlyProtectedVisible, mode))
+        }
+    }
+
+    @Test
+    fun resolveWorldViewportExitDestinationNeverReturnsWorldAndFallsBackToMore() {
+        val defaultProjection = NavigationLayoutPreset.DEFAULT.toSettings().toProjection()
+        val socialProjection = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
+        val builderProjection = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val explorerProjection = NavigationLayoutPreset.EXPLORER.toSettings().toProjection()
+        val hiddenChatProjection = NavigationLayoutSettings.DEFAULT
+            .withHidden(NavigationLayoutSettings.KEY_CHAT, true)
+            .toProjection()
+        val onlyProtectedVisible = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+            hiddenDestinationKeys = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.toSet(),
+        ).toProjection()
+
+        assertEquals(NavDestination.CHAT, resolveWorldViewportExitDestination(defaultProjection))
+        assertEquals(NavDestination.CHAT, resolveWorldViewportExitDestination(socialProjection))
+        assertEquals(NavDestination.INVENTORY, resolveWorldViewportExitDestination(builderProjection))
+        assertEquals(NavDestination.MAP, resolveWorldViewportExitDestination(explorerProjection))
+        assertEquals(NavDestination.FRIENDS, resolveWorldViewportExitDestination(hiddenChatProjection))
+        assertEquals(NavDestination.MORE, resolveWorldViewportExitDestination(onlyProtectedVisible))
+
+        for (mode in RenderedNavChromeMode.entries) {
+            assertEquals(NavDestination.INVENTORY, resolveWorldViewportExitDestination(builderProjection, mode))
+            assertEquals(NavDestination.MAP, resolveWorldViewportExitDestination(explorerProjection, mode))
+            assertEquals(NavDestination.FRIENDS, resolveWorldViewportExitDestination(hiddenChatProjection, mode))
+            assertEquals(NavDestination.MORE, resolveWorldViewportExitDestination(onlyProtectedVisible, mode))
+        }
+    }
 }

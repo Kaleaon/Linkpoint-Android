@@ -86,10 +86,12 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d件利用可能</item>
     </plurals>
+    <string name="wear_offer_accept_cd">%2$sからの%1$sを承認</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$dで%1$sに参加しますか？</string>
     <string name="wear_offer_confirm_group_fee_title">有料グループに参加しますか？</string>
     <string name="wear_offer_confirm_lure_body">%1$sからのテレポート招待を承認しますか？</string>
     <string name="wear_offer_confirm_lure_title">テレポートを承認しますか？</string>
+    <string name="wear_offer_decline_cd">%2$sからの%1$sを辞退</string>
     <string name="wear_offer_kind_conference">会議チャット</string>
     <string name="wear_offer_kind_friend">フレンド</string>
     <string name="wear_offer_kind_group">グループ</string>

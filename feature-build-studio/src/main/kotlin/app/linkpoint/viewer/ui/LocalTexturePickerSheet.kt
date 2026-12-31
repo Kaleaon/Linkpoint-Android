@@ -336,7 +336,7 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_pick_photo_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_pick_photo))
                     }
                     ThemedButton(
@@ -358,7 +358,7 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_capture_camera_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_capture_camera))
                     }
                     ThemedButton(
@@ -376,7 +376,7 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_sketchpad_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_sketchpad))
                     }
                 }
@@ -413,7 +413,10 @@ fun LocalTexturePickerSheet(
 
                 pendingRemoval?.let { removedEntry ->
                     ThemedInlineStatusBanner(
-                        message = stringResource(BuildStudioR.string.world_build_studio_local_texture_removed_pending, removedEntry.displayName),
+                        message = stringResource(
+                            BuildStudioR.string.world_build_studio_local_texture_removed_pending,
+                            removedEntry.displayName,
+                        ),
                         tone = StatusBadgeTone.NEUTRAL,
                         icon = null,
                         liveRegionMode = null,

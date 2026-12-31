@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -123,6 +125,7 @@ fun DofTapFocusReticleOverlay(
     modifier: Modifier = Modifier,
     safeAreaInsets: WindowInsets = WindowInsets.safeDrawing,
     shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
 ) {
     val tapTarget = cinematicLook.dofTapFocusTarget
     val rack = cinematicLook.dofRackFocus
@@ -310,7 +313,7 @@ fun DofTapFocusReticleOverlay(
             val badgeText = if (isPointALabeled) {
                 stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_point_a_badge, displayDist)
             } else {
-                stringResource(ViewerResourceBridge.stringResByName("world_phototools_dof_distance_meters", "%1\$.1f m"), displayDist)
+                stringResource(ViewerResourceBridge.stringResByName("world_phototools_dof_distance_meters"), displayDist)
             }
 
             Column(
@@ -484,9 +487,9 @@ fun DofTapFocusReticleOverlay(
                             Text(
                                 text = stringResource(
                                     if (isTracking) {
-                                        ViewerResourceBridge.stringResByName("world_phototools_dof_track_subject", "Tracking")
+                                        ViewerResourceBridge.stringResByName("world_phototools_dof_track_subject")
                                     } else {
-                                        ViewerResourceBridge.stringResByName("world_phototools_dof_track_subject_cd", "Track focus subject")
+                                        ViewerResourceBridge.stringResByName("world_phototools_dof_track_subject_cd")
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
@@ -502,91 +505,108 @@ fun DofTapFocusReticleOverlay(
 
         // Top frosted instruction pill while Tap Focus picking mode is active.
         val motion = rememberEffectiveLinkpointMotion()
-        AnimatedVisibility(
-            visible = tapFocusPickMode,
-            enter = motion.bannerEnterTransition(),
-            exit = motion.bannerExitTransition(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            val promptPillColors = resolveHudOverlayBadgeColors(
-                look = look,
-                colorScheme = cs,
-                extra = lp,
-                preferredContentColor = cs.onSurface,
-                preferredBorderColor = cs.outlineVariant,
-                glassEnabled = glassEnabled,
-            )
-            val doneButtonColors = resolveHudOverlayBadgeColors(
-                look = look,
-                colorScheme = cs,
-                extra = lp,
-                preferredContentColor = cs.onSurface,
-                preferredBorderColor = cs.outlineVariant,
-                containerTint = cs.onSurface,
-                containerTintAlpha = 0.14f,
-                parentContainerColor = promptPillColors.containerColor,
-                glassEnabled = glassEnabled,
-            )
-            ThemedSurface(
-                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                shape = look.badgeShape,
-                containerColor = promptPillColors.containerColor,
-                contentColor = promptPillColors.contentColor,
-                borderColor = promptPillColors.borderColor,
-                shadowElevation = look.cardElevation,
-                modifier = Modifier
-                    .safeTopBarPadding()
-                    .padding(top = densityTokens.listSpacing, start = densityTokens.screenPadding, end = densityTokens.screenPadding)
-                    .testTag("dof_tap_focus_prompt_pill"),
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            horizontalAnchor = horizontalAnchor,
+            paneContentAlignment = Alignment.TopCenter,
+            paneTestTag = "dof_tap_focus_prompt_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
+        ) { overlayMetrics ->
+            val constrainedWidthModifier = if (overlayMetrics.isConstrained) {
+                Modifier.widthIn(
+                    max = (overlayMetrics.paneWidthDp - densityTokens.screenPadding * 2).coerceAtLeast(0.dp),
+                )
+            } else {
+                Modifier
+            }
+            AnimatedVisibility(
+                visible = tapFocusPickMode,
+                enter = motion.bannerEnterTransition(),
+                exit = motion.bannerExitTransition(),
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.padding(
-                        start = densityTokens.screenPadding,
-                        end = densityTokens.microSpacing,
-                        top = densityTokens.microSpacing,
-                        bottom = densityTokens.microSpacing,
-                    ),
+                val promptPillColors = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = lp,
+                    preferredContentColor = cs.onSurface,
+                    preferredBorderColor = cs.outlineVariant,
+                    glassEnabled = glassEnabled,
+                )
+                val doneButtonColors = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = lp,
+                    preferredContentColor = cs.onSurface,
+                    preferredBorderColor = cs.outlineVariant,
+                    containerTint = cs.onSurface,
+                    containerTintAlpha = 0.14f,
+                    parentContainerColor = promptPillColors.containerColor,
+                    glassEnabled = glassEnabled,
+                )
+                ThemedSurface(
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    shape = look.badgeShape,
+                    containerColor = promptPillColors.containerColor,
+                    contentColor = promptPillColors.contentColor,
+                    borderColor = promptPillColors.borderColor,
+                    shadowElevation = look.cardElevation,
+                    modifier = Modifier
+                        .safeTopBarPadding()
+                        .padding(top = densityTokens.listSpacing, start = densityTokens.screenPadding, end = densityTokens.screenPadding)
+                        .then(constrainedWidthModifier)
+                        .testTag("dof_tap_focus_prompt_pill"),
                 ) {
-                    val promptRes = when (captureSlot) {
-                        DofTapFocusCaptureSlot.ACTIVE -> FeatureWorldToolsR.string.world_phototools_dof_tap_focus_prompt
-                        DofTapFocusCaptureSlot.POINT_A -> FeatureWorldToolsR.string.world_phototools_dof_tap_focus_prompt_a
-                        DofTapFocusCaptureSlot.POINT_B -> FeatureWorldToolsR.string.world_phototools_dof_tap_focus_prompt_b
-                    }
-                    Text(
-                        text = stringResource(promptRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ThemedSurface(
-                        onClick = onDoneTapFocus,
-                        role = ThemedSurfaceRole.BADGE,
-                        shape = look.buttonShape,
-                        containerColor = doneButtonColors.containerColor,
-                        contentColor = doneButtonColors.contentColor,
-                        borderColor = doneButtonColors.borderColor,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                            .testTag("dof_tap_focus_done_button"),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        modifier = Modifier.padding(
+                            start = densityTokens.screenPadding,
+                            end = densityTokens.microSpacing,
+                            top = densityTokens.microSpacing,
+                            bottom = densityTokens.microSpacing,
+                        ),
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(
-                                horizontal = densityTokens.controlHorizontalPadding,
-                                vertical = densityTokens.microSpacing,
-                            ),
+                        val promptRes = when (captureSlot) {
+                            DofTapFocusCaptureSlot.ACTIVE -> FeatureWorldToolsR.string.world_phototools_dof_tap_focus_prompt
+                            DofTapFocusCaptureSlot.POINT_A -> FeatureWorldToolsR.string.world_phototools_dof_tap_focus_prompt_a
+                            DofTapFocusCaptureSlot.POINT_B -> FeatureWorldToolsR.string.world_phototools_dof_tap_focus_prompt_b
+                        }
+                        Text(
+                            text = stringResource(promptRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        ThemedSurface(
+                            onClick = onDoneTapFocus,
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = look.buttonShape,
+                            containerColor = doneButtonColors.containerColor,
+                            contentColor = doneButtonColors.contentColor,
+                            borderColor = doneButtonColors.borderColor,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                                .testTag("dof_tap_focus_done_button"),
                         ) {
-                            Text(
-                                text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_done),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(
+                                    horizontal = densityTokens.controlHorizontalPadding,
+                                    vertical = densityTokens.microSpacing,
+                                ),
+                            ) {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_done),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

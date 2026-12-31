@@ -140,6 +140,8 @@
         <item quantity="one">+%1$d queued</item>
         <item quantity="other">+%1$d queued</item>
     </plurals>
+    <string name="mcp_bridge_error_background_start">Unable to start MCP bridge from the background; open Linkpoint and retry.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Unable to start MCP bridge foreground service.</string>
     <string name="mcp_bridge_mode_lan">Wi-Fi / LAN TLS · %1$s</string>
     <string name="mcp_bridge_scope_remote_public">Public / Tunnel Direct</string>
     <string name="more_area_search_label">Area search</string>
@@ -909,6 +911,7 @@
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_crt_on">CRT:ON</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
+    <string name="shell_login_delete_active_custom_grid_error">Disconnect or cancel reconnect before deleting an active custom grid.</string>
     <string name="shell_login_destination">Destination: %1$s</string>
     <string name="shell_login_grid">Grid</string>
     <string name="shell_login_home">Home</string>
@@ -935,6 +938,7 @@
     <string name="shell_login_settings">Settings</string>
     <string name="shell_login_sgc_dialing_console_grid_link">SGC DIALING CONSOLE // GRID LINK</string>
     <string name="shell_login_sound">Sound</string>
+    <string name="shell_login_start_region_prefix">Region: %1$s</string>
     <string name="shell_login_tab_sign_in">Sign In</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT DECK</string>
     <string name="shell_login_world_display_name">Display name</string>
@@ -1240,4 +1244,6 @@
     <string name="tab_transactions">Transactions</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
+    <string name="time_picker_switch_to_dial_cd">Switch to clock dial</string>
+    <string name="time_picker_switch_to_input_cd">Switch to text input</string>
 </resources>

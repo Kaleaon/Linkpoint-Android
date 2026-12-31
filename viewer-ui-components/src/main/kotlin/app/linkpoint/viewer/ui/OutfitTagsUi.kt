@@ -3,12 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.util.LocaleCollation
@@ -34,9 +37,15 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedOverflowCountBadge
+import app.linkpoint.viewer.ui.components.ThemedRemovableTagChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSelectableChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
@@ -75,16 +84,17 @@ fun OutfitTagFilterChipsRow(
     modifier: Modifier = Modifier,
 ) {
     if (availableTags.isEmpty()) return
-    FlowRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${testTagPrefix}_tag_filter_row"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSelectableChipGroup(
+        modifier = modifier.testTag("${testTagPrefix}_tag_filter_row"),
+        groupContentDescription = stringResource(ViewerResourceBridge.stringResByName("outfits_tag_filter_group_cd")),
+        horizontalSpacing = density.compactSpacing,
+        verticalSpacing = density.microSpacing,
     ) {
         if (selectedTag != null) {
             ThemedChip(
                 selected = false,
+                role = Role.RadioButton,
                 onClick = { onSelectTag(null) },
                 label = { Text(stringResource(UiComponentsR.string.outfits_tag_filter_all), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = {
@@ -104,6 +114,7 @@ fun OutfitTagFilterChipsRow(
             val facetLabel = stringResource(outfitTagFacetLabelRes(tag.facet))
             ThemedChip(
                 selected = isSelected,
+                role = Role.RadioButton,
                 onClick = { onSelectTag(if (isSelected) null else tag) },
                 label = {
                     Text(
@@ -148,13 +159,14 @@ fun OutfitTagBadgesRow(
 ) {
     if (tags.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val badgeShape = LocalLinkpointLook.current.badgeShape
     val visible = tags.take(maxVisible)
     val overflow = (tags.size - visible.size).coerceAtLeast(0)
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    ThemedFlowActionRow(
+        modifier = modifier,
+        horizontalSpacing = density.microSpacing,
+        verticalSpacing = density.microSpacing,
     ) {
         visible.forEach { tag ->
             val facetLabel = stringResource(outfitTagFacetLabelRes(tag.facet))
@@ -170,27 +182,25 @@ fun OutfitTagBadgesRow(
                     color = cs.onSecondaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
                 )
             }
         }
         if (overflow > 0) {
-            ThemedSurface(
+            ThemedOverflowCountBadge(
+                text = "+$overflow",
+                contentDescription = pluralStringResource(
+                    ViewerResourceBridge.pluralResByName("outfits_tags_overflow_cd"),
+                    overflow,
+                    overflow,
+                ),
                 shape = badgeShape,
                 containerColor = cs.surfaceContainerHigh,
                 contentColor = cs.onSurfaceVariant,
                 useDefaultBorder = false,
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Text(
-                    text = "+$overflow",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
+                horizontalPadding = density.microSpacing,
+                modifier = Modifier.testTag("outfit_tag_badge_overflow"),
+            )
         }
     }
 }
@@ -236,7 +246,7 @@ fun OutfitTagEditorDialog(
                 },
                 modifier = Modifier.testTag("outfit_tag_editor_save"),
             ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("outfits_save_in_place", "Save")))
+                Text(stringResource(ViewerResourceBridge.stringResByName("outfits_save_in_place")))
             }
         },
         dismissButton = {
@@ -245,23 +255,32 @@ fun OutfitTagEditorDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.testTag("outfit_tag_editor_cancel"),
             ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel")))
+                Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel")))
             }
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val density = LocalLinkpointLook.current.densityTokens
+        val facetGroupLabel = stringResource(ViewerResourceBridge.stringResByName("outfits_tag_editor_facet_label"))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ThemedSectionTitle(
+                title = facetGroupLabel,
+                fillMaxWidth = true,
+            )
+            ThemedSelectableChipGroup(
+                modifier = Modifier.testTag("outfit_tag_facet_group"),
+                groupContentDescription = facetGroupLabel,
+                horizontalSpacing = density.compactSpacing,
+                verticalSpacing = density.microSpacing,
             ) {
                 OutfitTagFacet.entries.forEach { facet ->
                     val selected = selectedFacet == facet
                     ThemedChip(
                         selected = selected,
+                        role = Role.RadioButton,
                         onClick = { selectedFacet = facet },
                         label = { Text(stringResource(outfitTagFacetLabelRes(facet)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier
@@ -272,7 +291,7 @@ fun OutfitTagEditorDialog(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedTextField(
@@ -282,6 +301,8 @@ fun OutfitTagEditorDialog(
                     },
                     singleLine = true,
                     enabled = !atTagLimit,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { addDraftTag() }),
                     accessibilityLabel = stringResource(UiComponentsR.string.outfits_tag_editor_placeholder),
                     placeholder = {
                         Text(
@@ -316,36 +337,33 @@ fun OutfitTagEditorDialog(
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentCs.onSurfaceVariant,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("outfit_tag_editor_count"),
             )
             if (workingTags.isEmpty()) {
                 Text(
                     text = stringResource(UiComponentsR.string.outfits_tag_editor_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("outfit_tag_editor_empty"),
                 )
             } else {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ThemedFlowActionRow(
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.microSpacing,
                 ) {
                     workingTags.forEach { tag ->
                         val facetLabel = stringResource(outfitTagFacetLabelRes(tag.facet))
-                        ThemedChip(
-                            selected = true,
-                            onClick = {
+                        ThemedRemovableTagChip(
+                            label = "$facetLabel: ${tag.value}",
+                            removeContentDescription = stringResource(UiComponentsR.string.outfits_tag_editor_remove_cd, tag.value),
+                            onRemove = {
                                 workingTags = workingTags.filterNot { it.matchesTag(tag) }
                             },
-                            label = { Text("$facetLabel: ${tag.value}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(UiComponentsR.string.outfits_tag_editor_remove_cd, tag.value),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("outfit_tag_editor_item_${tag.canonicalKey}"),
+                            modifier = Modifier.testTag("outfit_tag_editor_item_${tag.canonicalKey}"),
                         )
                     }
                 }

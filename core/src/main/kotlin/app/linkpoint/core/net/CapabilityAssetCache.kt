@@ -19,12 +19,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.Arrays
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.ceil
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun <T> Deferred<Result<T>>.completedValueOrNull(): T? = if (isCompleted && !isCancelled) getCompleted().getOrNull() else null
@@ -68,6 +72,11 @@ internal class AssetTelemetryCounters(
     private val misses = AtomicLong(0L)
     private val coalescedJoins = AtomicLong(0L)
     private val httpErrors = AtomicLong(0L)
+    private val httpErrors429 = AtomicLong(0L)
+    private val httpErrors5xx = AtomicLong(0L)
+    private val httpErrors4xx = AtomicLong(0L)
+    private val httpTimeouts = AtomicLong(0L)
+    private val httpRetries = AtomicLong(0L)
     private val activeHttpRequests = AtomicInteger(0)
     private val decodeCount = AtomicLong(0L)
     private val decodeTotalMicros = AtomicLong(0L)
@@ -78,6 +87,16 @@ internal class AssetTelemetryCounters(
     private val httpFetchMaxMicros = AtomicLong(0L)
     private val httpFetchLastMicros = AtomicLong(0L)
     private val httpBytesIn = AtomicLong(0L)
+
+    /** Fixed-size circular latency sample rings and scratch buffer (zero per-request allocations) for rolling p50/p95 percentiles. */
+    private val latencyLock = Any()
+    private val decodeSamplesMicros = LongArray(LATENCY_WINDOW_SIZE)
+    private var decodeSampleHead: Int = 0
+    private var decodeSampleCount: Int = 0
+    private val httpFetchSamplesMicros = LongArray(LATENCY_WINDOW_SIZE)
+    private var httpFetchSampleHead: Int = 0
+    private var httpFetchSampleCount: Int = 0
+    private val sortScratchMicros = LongArray(LATENCY_WINDOW_SIZE)
 
     /** Fixed-size circular bucket ring buffer (zero per-request allocations) for sliding-window HTTP error rate and bandwidth. */
     private val windowLock = Any()
@@ -132,6 +151,38 @@ internal class AssetTelemetryCounters(
         recordWindowSample(nowMs, errors = 1L)
     }
 
+    fun recordHttpStatusError(status: Int, nowMs: Long = clockMs()) {
+        recordHttpError(nowMs)
+        when {
+            status == 429 -> {
+                val _ = httpErrors429.incrementAndGet()
+            }
+
+            status == 408 -> {
+                val _ = httpTimeouts.incrementAndGet()
+            }
+
+            status in 400..499 -> {
+                val _ = httpErrors4xx.incrementAndGet()
+            }
+
+            status in 500..599 -> {
+                val _ = httpErrors5xx.incrementAndGet()
+            }
+        }
+    }
+
+    fun recordHttpTransportError(error: Throwable, nowMs: Long = clockMs()) {
+        recordHttpError(nowMs)
+        if (isTimeoutThrowable(error)) {
+            val _ = httpTimeouts.incrementAndGet()
+        }
+    }
+
+    fun recordHttpRetry() {
+        val _ = httpRetries.incrementAndGet()
+    }
+
     fun beginHttpRequest() {
         val _ = activeHttpRequests.incrementAndGet()
     }
@@ -148,6 +199,11 @@ internal class AssetTelemetryCounters(
         var prev = decodeMaxMicros.get()
         while (micros > prev && !decodeMaxMicros.compareAndSet(prev, micros)) {
             prev = decodeMaxMicros.get()
+        }
+        synchronized(latencyLock) {
+            decodeSamplesMicros[decodeSampleHead] = micros
+            decodeSampleHead = (decodeSampleHead + 1) % LATENCY_WINDOW_SIZE
+            if (decodeSampleCount < LATENCY_WINDOW_SIZE) decodeSampleCount++
         }
     }
 
@@ -168,6 +224,11 @@ internal class AssetTelemetryCounters(
         if (clampedBytes > 0L) {
             val _ = httpBytesIn.addAndGet(clampedBytes)
         }
+        synchronized(latencyLock) {
+            httpFetchSamplesMicros[httpFetchSampleHead] = micros
+            httpFetchSampleHead = (httpFetchSampleHead + 1) % LATENCY_WINDOW_SIZE
+            if (httpFetchSampleCount < LATENCY_WINDOW_SIZE) httpFetchSampleCount++
+        }
         recordWindowSample(nowMs, attempts = 1L, bytesIn = clampedBytes)
     }
 
@@ -179,6 +240,11 @@ internal class AssetTelemetryCounters(
         misses.set(0L)
         coalescedJoins.set(0L)
         httpErrors.set(0L)
+        httpErrors429.set(0L)
+        httpErrors5xx.set(0L)
+        httpErrors4xx.set(0L)
+        httpTimeouts.set(0L)
+        httpRetries.set(0L)
         activeHttpRequests.set(0)
         decodeCount.set(0L)
         decodeTotalMicros.set(0L)
@@ -189,6 +255,15 @@ internal class AssetTelemetryCounters(
         httpFetchMaxMicros.set(0L)
         httpFetchLastMicros.set(0L)
         httpBytesIn.set(0L)
+        synchronized(latencyLock) {
+            decodeSampleHead = 0
+            decodeSampleCount = 0
+            httpFetchSampleHead = 0
+            httpFetchSampleCount = 0
+            Arrays.fill(decodeSamplesMicros, 0L)
+            Arrays.fill(httpFetchSamplesMicros, 0L)
+            Arrays.fill(sortScratchMicros, 0L)
+        }
         synchronized(windowLock) {
             firstHttpBytesAtMs = Long.MIN_VALUE
             for (i in 0 until HTTP_ERROR_WINDOW_BUCKETS) {
@@ -265,6 +340,32 @@ internal class AssetTelemetryCounters(
         } else {
             0f
         }
+        val decodeP50Ms: Float
+        val decodeP95Ms: Float
+        val httpFetchP50Ms: Float
+        val httpFetchP95Ms: Float
+        synchronized(latencyLock) {
+            val decodeN = decodeSampleCount
+            if (decodeN > 0) {
+                System.arraycopy(decodeSamplesMicros, 0, sortScratchMicros, 0, decodeN)
+                Arrays.sort(sortScratchMicros, 0, decodeN)
+                decodeP50Ms = percentileMicrosToMs(sortScratchMicros, decodeN, 0.50)
+                decodeP95Ms = percentileMicrosToMs(sortScratchMicros, decodeN, 0.95)
+            } else {
+                decodeP50Ms = 0f
+                decodeP95Ms = 0f
+            }
+            val fetchN = httpFetchSampleCount
+            if (fetchN > 0) {
+                System.arraycopy(httpFetchSamplesMicros, 0, sortScratchMicros, 0, fetchN)
+                Arrays.sort(sortScratchMicros, 0, fetchN)
+                httpFetchP50Ms = percentileMicrosToMs(sortScratchMicros, fetchN, 0.50)
+                httpFetchP95Ms = percentileMicrosToMs(sortScratchMicros, fetchN, 0.95)
+            } else {
+                httpFetchP50Ms = 0f
+                httpFetchP95Ms = 0f
+            }
+        }
         return AssetFetcherTelemetry(
             ramHits = ramHits.get(),
             diskHits = diskHits.get(),
@@ -273,6 +374,11 @@ internal class AssetTelemetryCounters(
             misses = misses.get(),
             coalescedJoins = coalescedJoins.get(),
             httpErrors = httpErrors.get(),
+            httpErrors429 = httpErrors429.get(),
+            httpErrors5xx = httpErrors5xx.get(),
+            httpErrors4xx = httpErrors4xx.get(),
+            httpTimeouts = httpTimeouts.get(),
+            httpRetries = httpRetries.get(),
             windowHttpErrorRate = winErrRate,
             windowHttpRequests = winAttempts,
             windowHttpErrors = winErrors,
@@ -280,10 +386,14 @@ internal class AssetTelemetryCounters(
             pending = pending,
             decodeCount = count,
             decodeAvgMs = avgMs,
+            decodeP50Ms = decodeP50Ms,
+            decodeP95Ms = decodeP95Ms,
             decodeMaxMs = decodeMaxMicros.get() / 1_000f,
             decodeLastMs = decodeLastMicros.get() / 1_000f,
             httpFetchCount = fetchCount,
             httpFetchAvgMs = fetchAvgMs,
+            httpFetchP50Ms = httpFetchP50Ms,
+            httpFetchP95Ms = httpFetchP95Ms,
             httpFetchMaxMs = httpFetchMaxMicros.get() / 1_000f,
             httpFetchLastMs = httpFetchLastMicros.get() / 1_000f,
             httpBytesIn = httpBytesIn.get(),
@@ -299,11 +409,27 @@ internal class AssetTelemetryCounters(
         } else {
             0f
         }
+        val mergedDecodeP50Ms: Float
+        val mergedDecodeP95Ms: Float
+        synchronized(decodeSource.latencyLock) {
+            val decodeN = decodeSource.decodeSampleCount
+            if (decodeN > 0) {
+                System.arraycopy(decodeSource.decodeSamplesMicros, 0, decodeSource.sortScratchMicros, 0, decodeN)
+                Arrays.sort(decodeSource.sortScratchMicros, 0, decodeN)
+                mergedDecodeP50Ms = percentileMicrosToMs(decodeSource.sortScratchMicros, decodeN, 0.50)
+                mergedDecodeP95Ms = percentileMicrosToMs(decodeSource.sortScratchMicros, decodeN, 0.95)
+            } else {
+                mergedDecodeP50Ms = 0f
+                mergedDecodeP95Ms = 0f
+            }
+        }
         return base.copy(
             ramHits = base.ramHits + decodeSource.ramHits.get(),
             coalescedJoins = base.coalescedJoins + decodeSource.coalescedJoins.get(),
             decodeCount = count,
             decodeAvgMs = avgMs,
+            decodeP50Ms = mergedDecodeP50Ms,
+            decodeP95Ms = mergedDecodeP95Ms,
             decodeMaxMs = decodeSource.decodeMaxMicros.get() / 1_000f,
             decodeLastMs = decodeSource.decodeLastMicros.get() / 1_000f,
         )
@@ -312,6 +438,26 @@ internal class AssetTelemetryCounters(
     companion object {
         internal const val HTTP_ERROR_WINDOW_BUCKETS: Int = 10
         internal const val HTTP_ERROR_BUCKET_MS: Long = 1_000L
+        internal const val LATENCY_WINDOW_SIZE: Int = 128
+
+        private fun percentileMicrosToMs(sortedMicros: LongArray, count: Int, quantile: Double): Float {
+            if (count <= 0) return 0f
+            val rank = ceil(quantile * count).toInt().coerceIn(1, count) - 1
+            return (sortedMicros[rank] / 1_000.0).toFloat().coerceAtLeast(0f)
+        }
+
+        private fun isTimeoutThrowable(error: Throwable): Boolean {
+            var cur: Throwable? = error
+            var depth = 0
+            while (cur != null && depth < 16) {
+                if (cur is SocketTimeoutException || cur is TimeoutException) return true
+                val next = cur.cause
+                if (next === cur) break
+                cur = next
+                depth++
+            }
+            return false
+        }
     }
 }
 
@@ -834,7 +980,7 @@ internal class CapabilityAssetCache<T>(
                             throw e
                         } catch (e: Throwable) {
                             telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
-                            telemetry.recordHttpError()
+                            telemetry.recordHttpTransportError(e)
                             throw e
                         } finally {
                             telemetry.endHttpRequest()
@@ -843,7 +989,7 @@ internal class CapabilityAssetCache<T>(
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
                         if (!r.ok) {
-                            telemetry.recordHttpError()
+                            telemetry.recordHttpStatusError(r.status)
                             throw HttpStatusException(r.status, "$label $id: HTTP ${r.status}")
                         }
                         if (r.body.size > responseLimit) {

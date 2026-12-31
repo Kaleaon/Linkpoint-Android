@@ -320,7 +320,7 @@ fun ObjectBackupExportDialog(
                     )
                     Text(
                         text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }
@@ -384,7 +384,10 @@ fun ObjectBackupExportDialog(
                     if (report.inventoryLoadFailures.isNotEmpty()) {
                         val failedPrimNames = report.inventoryLoadFailures.joinToString(", ") { it.primName }
                         ThemedInlineStatusBanner(
-                            message = stringResource(BuildStudioR.string.world_oxp_backup_inventory_load_warning, failedPrimNames),
+                            message = stringResource(
+                                BuildStudioR.string.world_oxp_backup_inventory_load_warning,
+                                failedPrimNames,
+                            ),
                             tone = StatusBadgeTone.WARNING,
                             modifier = Modifier.testTag("oxp_backup_inventory_warning_banner"),
                         )
@@ -604,7 +607,12 @@ private fun OxpBackupProgressCard(progress: OxpExportProgress) {
             stringResource(BuildStudioR.string.world_oxp_backup_phase_inventory, progress.activeLabel)
 
         OxpExportPhase.DOWNLOADING_ASSETS ->
-            stringResource(BuildStudioR.string.world_oxp_backup_phase_downloading, progress.downloadedAssetsCount.coerceAtLeast(1), progress.totalAssetsCount.coerceAtLeast(1), progress.activeLabel)
+            stringResource(
+                BuildStudioR.string.world_oxp_backup_phase_downloading,
+                progress.downloadedAssetsCount.coerceAtLeast(1),
+                progress.totalAssetsCount.coerceAtLeast(1),
+                progress.activeLabel,
+            )
 
         OxpExportPhase.WRITING_ARCHIVE ->
             stringResource(BuildStudioR.string.world_oxp_backup_phase_writing)
@@ -708,7 +716,11 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
             is OxpExportOutcome.LimitExceeded -> {
                 val maxMb = (outcome.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                 val message = if (outcome.isEntryLimit) {
-                    stringResource(BuildStudioR.string.world_oxp_backup_entry_limit_exceeded_summary, outcome.assetLabel.orEmpty().ifBlank { "—" }, maxMb)
+                    stringResource(
+                        BuildStudioR.string.world_oxp_backup_entry_limit_exceeded_summary,
+                        outcome.assetLabel.orEmpty().ifBlank { "—" },
+                        maxMb,
+                    )
                 } else {
                     viewerStringResource(
                         "world_oxp_backup_limit_exceeded_summary",

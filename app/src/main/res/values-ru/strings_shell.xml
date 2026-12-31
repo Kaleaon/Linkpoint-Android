@@ -153,6 +153,8 @@
         <item quantity="many">+%1$d в очереди</item>
         <item quantity="other">+%1$d в очереди</item>
     </plurals>
+    <string name="mcp_bridge_error_background_start">Не удалось запустить мост MCP в фоновом режиме; откройте Linkpoint и повторите попытку.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Не удалось запустить службу переднего плана моста MCP.</string>
     <string name="mcp_bridge_mode_lan">Wi-Fi / LAN TLS · %1$s</string>
     <string name="mcp_bridge_scope_remote_public">Публичный / прямой туннель</string>
     <string name="more_area_search_label">Поиск в области</string>
@@ -1002,6 +1004,7 @@
     <string name="shell_login_crt_off">CRT:ВЫКЛ</string>
     <string name="shell_login_crt_on">CRT:ВКЛ</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
+    <string name="shell_login_delete_active_custom_grid_error">Отключитесь или отмените переподключение перед удалением активного пользовательского грида.</string>
     <string name="shell_login_destination">Назначение: %1$s</string>
     <string name="shell_login_grid">Грид</string>
     <string name="shell_login_home">Дом</string>
@@ -1030,6 +1033,7 @@
     <string name="shell_login_settings">Настройки</string>
     <string name="shell_login_sgc_dialing_console_grid_link">КОНСОЛЬ SGC // КАНАЛ ГРИДА</string>
     <string name="shell_login_sound">Звук</string>
+    <string name="shell_login_start_region_prefix">Регион: %1$s</string>
     <string name="shell_login_tab_sign_in">Вход</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // ДЕКА LINKPOINT</string>
     <string name="shell_login_world_display_name">Отображаемое имя</string>
@@ -1349,4 +1353,6 @@
     <string name="tab_transactions">Транзакции</string>
     <string name="tab_world">Мир</string>
     <string name="tab_world_rail">3D-мир</string>
+    <string name="time_picker_switch_to_dial_cd">Переключиться на циферблат</string>
+    <string name="time_picker_switch_to_input_cd">Переключиться на текстовый ввод</string>
 </resources>

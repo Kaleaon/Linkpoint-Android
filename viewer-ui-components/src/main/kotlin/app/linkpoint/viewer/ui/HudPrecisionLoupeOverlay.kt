@@ -265,9 +265,21 @@ fun HudPrecisionLoupeOverlay(
         (filteredSafeAreaInsets?.getLeft(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topSafeAreaPx = filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f
+    val topLeadingClearanceExtraPx = if (topLeadingClearance.isActive) {
+        with(density) {
+            topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
     val safeInsetTopPx = (
-        (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
-            with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
+        topSafeAreaPx +
+            maxOf(
+                with(density) { shellOverlayInsets.calculateTopPadding().toPx() },
+                topLeadingClearanceExtraPx,
+            )
         ).coerceAtLeast(0f)
     val safeInsetRightPx = (
         (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +

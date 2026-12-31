@@ -628,6 +628,7 @@ fun NotificationAlertsAndTonesPanel(
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsStateWithLifecycle()
     val notifyMcpApprovals by host.notifyMcpApprovals.collectAsStateWithLifecycle()
     val notifyEventReminders by host.notifyEventReminders.collectAsStateWithLifecycle()
+    val notifyScheduledGroupNotices by host.notifyScheduledGroupNotices.collectAsStateWithLifecycle()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsStateWithLifecycle()
     val notifyMissedVoiceCalls by host.notifyMissedVoiceCalls.collectAsStateWithLifecycle()
@@ -1008,6 +1009,13 @@ fun NotificationAlertsAndTonesPanel(
             enabled = notifyEventReminders,
             onEnabledChange = host::setNotifyEventReminders,
         ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
+            titleRes = ViewerResourceBridge.stringResByName("notif_channel_scheduled_group_notices_name", "Scheduled Group Notices"),
+            descRes = ViewerResourceBridge.stringResByName("notif_channel_scheduled_group_notices_desc", "Offline reminders for scheduled group notices ready to send after reconnecting"),
+            enabled = notifyScheduledGroupNotices,
+            onEnabledChange = host::setNotifyScheduledGroupNotices,
+        ),
     )
 
     val incomingVoiceTitle = viewerStringResource("sound_notif_channel_voice_incoming_call_title", "Incoming Voice Calls")
@@ -1367,7 +1375,11 @@ private fun NotificationToneChannelRow(
     ) {
         ThemedSwitchRow(
             title = title,
-            summary = stringResource(FeatureSettingsR.string.sound_notif_channel_summary_with_tone, description, resolvedToneTitle),
+            summary = stringResource(
+                FeatureSettingsR.string.sound_notif_channel_summary_with_tone,
+                description,
+                resolvedToneTitle,
+            ),
             checked = enabled,
             onCheckedChange = onEnabledChange,
             modifier = Modifier.testTag("sound_notif_${channelId}_switch"),

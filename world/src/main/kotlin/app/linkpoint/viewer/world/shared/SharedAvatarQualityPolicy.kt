@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
 
 /**
@@ -109,17 +110,38 @@ object SharedAvatarQualityPolicy {
         val secondaryMapsClampedBySafetyCeiling = userWantsAvatarSecondaryMaps && !safetyAllowsSecondaryMaps
         val avatarPbrExtendedPassesAllowed = avatarPbrEnabled && avatarSecondaryMapsAllowed
 
-        // 3. Effective remote avatar draw distance (clamped by world draw distance & intersected with RLVa).
+        // 3. Effective remote avatar draw distance (scaled by budget.avatarDrawDistanceScale & intersected with RLVa).
         val clampedWorldDraw = if (worldDrawDistanceMeters.isFinite() && worldDrawDistanceMeters > 0f) {
             worldDrawDistanceMeters
         } else {
             RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS
         }
+        val safeAvatarDrawScale = if (budget.avatarDrawDistanceScale.isNaN()) {
+            1.0f
+        } else {
+            budget.avatarDrawDistanceScale.coerceIn(0.1f, 1.0f)
+        }
+        val safeWorldDrawScale = if (budget.drawDistanceScale.isNaN()) {
+            1.0f
+        } else {
+            budget.drawDistanceScale.coerceIn(0.1f, 1.0f)
+        }
         val clampedUserAvatarDraw = RenderSettingBounds.clampAvatarDrawDistance(userAvatarDrawDistanceMeters)
         val userAvatarDrawLimit = if (clampedUserAvatarDraw > RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
-            minOf(clampedUserAvatarDraw, clampedWorldDraw)
-        } else {
+            val requestedAvatarDraw = minOf(clampedUserAvatarDraw, clampedWorldDraw)
+            if (safeAvatarDrawScale >= 0.999f) {
+                requestedAvatarDraw
+            } else {
+                val explicitFloor = minOf(requestedAvatarDraw, RenderSettingBounds.MIN_AVATAR_DRAW_DISTANCE_METERS)
+                (requestedAvatarDraw * safeAvatarDrawScale).coerceAtLeast(explicitFloor)
+            }
+        } else if (safeAvatarDrawScale >= 0.999f && safeWorldDrawScale >= 0.999f) {
             null
+        } else {
+            WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                userDrawDistanceMeters = clampedWorldDraw,
+                drawDistanceScale = safeAvatarDrawScale,
+            )
         }
         val rlvaLimit = rlvaMaxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }
         val effectiveAvatarDrawDistanceMeters = when {

@@ -157,12 +157,17 @@ class PspXmbShellAccessibilityRobolectricTest {
             )
 
             val contentDescriptions = node.config.getOrNull(SemanticsProperties.ContentDescription)
+            val stateDescription = node.config.getOrNull(SemanticsProperties.StateDescription)
             val fullLabel = app.getString(dest.labelRes)
             if (dest == NavDestination.CHAT) {
-                assertEquals(
-                    "Inactive tab with unread badge must expose unread count without duplicating tab label",
-                    listOf(expectedUnreadSemantics),
+                assertNull(
+                    "Inactive non-abbreviated tab with unread badge must not set ContentDescription",
                     contentDescriptions,
+                )
+                assertEquals(
+                    "Inactive tab with unread badge must expose unread count via StateDescription",
+                    expectedUnreadSemantics,
+                    stateDescription,
                 )
             } else if (
                 dest in setOf(
@@ -177,11 +182,13 @@ class PspXmbShellAccessibilityRobolectricTest {
                     listOf(fullLabel),
                     contentDescriptions,
                 )
+                assertNull(stateDescription)
             } else {
                 assertNull(
                     "Inactive tab ${dest.name} must not set duplicate contentDescription when Text label is visible",
                     contentDescriptions,
                 )
+                assertNull(stateDescription)
             }
         }
     }
@@ -324,9 +331,8 @@ class PspXmbShellAccessibilityRobolectricTest {
         val dockedChatNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").fetchSemanticsNode()
         val chatLabel = app.getString(NavDestination.CHAT.railLabelRes)
         assertEquals(listOf(chatLabel), dockedChatNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
-        val dockedDescriptions = dockedChatNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-        assertTrue(dockedDescriptions.contains(expectedUnreadSemantics))
-        assertFalse(dockedDescriptions.contains(chatLabel))
+        assertNull(dockedChatNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals(expectedUnreadSemantics, dockedChatNode.config.getOrNull(SemanticsProperties.StateDescription))
     }
 
     @Test
@@ -694,23 +700,27 @@ class PspXmbShellAccessibilityRobolectricTest {
             )
             val count = badges[dest] ?: 0
             val contentDescriptions = node.config.getOrNull(SemanticsProperties.ContentDescription)
+            val stateDescription = node.config.getOrNull(SemanticsProperties.StateDescription)
+            assertNull(
+                "Pivot tab ${dest.name} must not set ContentDescription when full label Text is visible",
+                contentDescriptions,
+            )
             if (count > 0) {
                 val expectedUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, count, count)
                 assertEquals(
-                    "Badged pivot tab ${dest.name} must expose localized unread plural without duplicating tab label",
-                    listOf(expectedUnread),
-                    contentDescriptions,
+                    "Badged pivot tab ${dest.name} must expose localized unread plural via StateDescription",
+                    expectedUnread,
+                    stateDescription,
                 )
-                assertFalse(contentDescriptions.orEmpty().contains(expectedLabel))
             } else {
                 assertNull(
-                    "Unbadged pivot tab ${dest.name} must not set duplicate contentDescription",
-                    contentDescriptions,
+                    "Unbadged pivot tab ${dest.name} must not set StateDescription",
+                    stateDescription,
                 )
             }
         }
 
-        // Clearing badge counts hides all pivot badges and clears unread ContentDescription.
+        // Clearing badge counts hides all pivot badges and clears unread StateDescription.
         badges = emptyMap()
         composeRule.waitForIdle()
 
@@ -718,6 +728,7 @@ class PspXmbShellAccessibilityRobolectricTest {
             composeRule.onNodeWithTag("xmb_pivot_badge_${dest.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
             val node = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}").fetchSemanticsNode()
             assertNull(node.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertNull(node.config.getOrNull(SemanticsProperties.StateDescription))
         }
     }
 

@@ -7,6 +7,8 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.Quat
@@ -341,4 +343,459 @@ class RlvaPrivacyRedactorTest {
         assertEquals(1, complexity.nearbyAvatarCount)
         assertEquals(listOf(selfId), complexity.topHeaviestAvatars.map { it.avatarId })
     }
+
+    @Test
+    fun redactChatEntryEnforcesShowNamesAndShowLocIndependently() {
+        val selfId = UUID(0L, 100L)
+        val aliceId = UUID(0L, 200L)
+        val objectId = UUID(0L, 300L)
+
+        val localChat = ChatEntry(
+            id = 1L,
+            kind = ChatKind.LOCAL,
+            fromId = aliceId,
+            fromName = "Alice Resident",
+            text = "Meet me at secondlife://Secret%20Sanctuary/128/128/30 in Secret Sanctuary!",
+            timestampMs = 1_000L,
+        )
+        val selfChat = ChatEntry(
+            id = 2L,
+            kind = ChatKind.LOCAL,
+            fromId = selfId,
+            fromName = "You",
+            text = "On my way",
+            outgoing = true,
+            timestampMs = 1_001L,
+        )
+        val objectChat = ChatEntry(
+            id = 3L,
+            kind = ChatKind.OBJECT_IM,
+            fromId = objectId,
+            fromName = "Collar",
+            text = "Lock engaged",
+            timestampMs = 1_002L,
+        )
+        val systemLure = ChatEntry(
+            id = 4L,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = "Alice Resident offered you a teleport: Secret Sanctuary (128, 128, 30)",
+            timestampMs = 1_003L,
+        )
+        val systemRegion = ChatEntry(
+            id = 5L,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = "Teleporting to Secret Sanctuary (128, 128, 30)",
+            timestampMs = 1_004L,
+        )
+
+        // Unrestricted passes everything through unchanged.
+        val openLocal = RlvaPrivacyRedactor.redactChatEntry(
+            entry = localChat,
+            policy = RlvaPrivacyPolicy.UNRESTRICTED,
+            selfId = selfId,
+            regionName = "Secret Sanctuary",
+        )
+        assertEquals("Alice Resident", openLocal.from)
+        assertEquals(localChat.text, openLocal.text)
+
+        // @shownames=n redacts other resident senders and resident-derived system text, preserving self/object/System.
+        val hideNames = RlvaPrivacyPolicy(canShowLocation = true, canShowNames = false)
+        val localHideNames = RlvaPrivacyRedactor.redactChatEntry(localChat, hideNames, selfId = selfId)
+        assertEquals(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, localHideNames.from)
+        assertEquals(localChat.text, localHideNames.text)
+
+        val selfHideNames = RlvaPrivacyRedactor.redactChatEntry(selfChat, hideNames, selfId = selfId)
+        assertEquals("You", selfHideNames.from)
+
+        val objectHideNames = RlvaPrivacyRedactor.redactChatEntry(objectChat, hideNames, selfId = selfId)
+        assertEquals("Collar", objectHideNames.from)
+
+        val lureHideNames = RlvaPrivacyRedactor.redactChatEntry(systemLure, hideNames, selfId = selfId)
+        assertEquals("System", lureHideNames.from)
+        assertFalse(lureHideNames.text.contains("Alice Resident"))
+        assertTrue(lureHideNames.text.startsWith(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME))
+
+        // @showloc=n redacts SLURLs, region/parcel names, and location system notices while keeping sender names.
+        val hideLoc = RlvaPrivacyPolicy(canShowLocation = false, canShowNames = true)
+        val localHideLoc = RlvaPrivacyRedactor.redactChatEntry(
+            entry = localChat,
+            policy = hideLoc,
+            selfId = selfId,
+            regionName = "Secret Sanctuary",
+        )
+        assertEquals("Alice Resident", localHideLoc.from)
+        assertFalse(localHideLoc.text.contains("secondlife://"))
+        assertFalse(localHideLoc.text.contains("Secret Sanctuary"))
+        assertTrue(localHideLoc.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+
+        val regionHideLoc = RlvaPrivacyRedactor.redactChatEntry(systemRegion, hideLoc, selfId = selfId)
+        assertEquals(RlvaPrivacyRedactor.REDACTED_LOCATION, regionHideLoc.text)
+
+        // Combined @shownames=n + @showloc=n redacts both sender and location details.
+        val hideBoth = RlvaPrivacyPolicy(canShowLocation = false, canShowNames = false)
+        val lureHideBoth = RlvaPrivacyRedactor.redactChatEntry(
+            entry = systemLure,
+            policy = hideBoth,
+            selfId = selfId,
+            regionName = "Secret Sanctuary",
+        )
+        assertFalse(lureHideBoth.text.contains("Alice Resident"))
+        assertFalse(lureHideBoth.text.contains("Secret Sanctuary"))
+        assertTrue(lureHideBoth.text.contains(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME))
+        assertTrue(lureHideBoth.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+    }
+
+    @Test
+    fun resolveCoversShowNearbyAndHoverTextRestrictions() {
+        val collarId = UUID.randomUUID()
+        val engine = RlvaEngine(enabled = true)
+
+        val open = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = engine)
+        assertTrue(open.canShowNearby)
+        assertTrue(open.canShowHoverTextWorld)
+        assertTrue(open.canShowHoverTextHud)
+        assertFalse(open.hideNearby)
+        assertFalse(open.hideHoverTextWorld)
+        assertFalse(open.hideHoverTextHud)
+
+        val _ = engine.processCommand(collarId, "Collar", "@shownearby=n")
+        val nearbyHidden = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = engine)
+        assertFalse(nearbyHidden.canShowNearby)
+        assertTrue(nearbyHidden.hideNearby)
+        assertTrue(nearbyHidden.isRedacting)
+        assertEquals(RlvaPrivacyPolicy.UNRESTRICTED, RlvaPrivacyRedactor.resolve(rlvaEnabled = false, rlva = engine))
+
+        val _ = engine.processCommand(collarId, "Collar", "@shownearby=y,showhovertextworld=n")
+        val worldHoverHidden = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = engine)
+        assertTrue(worldHoverHidden.canShowNearby)
+        assertFalse(worldHoverHidden.canShowHoverTextWorld)
+        assertTrue(worldHoverHidden.canShowHoverTextHud)
+        assertTrue(worldHoverHidden.isRedacting)
+
+        val _ = engine.processCommand(collarId, "Collar", "@showhovertextworld=y,showhovertexthud=n")
+        val hudHoverHidden = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = engine)
+        assertTrue(hudHoverHidden.canShowHoverTextWorld)
+        assertFalse(hudHoverHidden.canShowHoverTextHud)
+        assertTrue(hudHoverHidden.isRedacting)
+
+        val _ = engine.processCommand(collarId, "Collar", "@showhovertexthud=y,showhovertextall=n")
+        val allHoverHidden = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = engine)
+        assertFalse(allHoverHidden.canShowHoverTextWorld)
+        assertFalse(allHoverHidden.canShowHoverTextHud)
+        assertTrue(allHoverHidden.isRedacting)
+    }
+
+    @Test
+    fun redactDiagnosticsSnapshotOmitsOtherAvatarsAndAttachmentsUnderShowNearby() {
+        val selfId = UUID(0L, 1L)
+        val nearbyId = UUID(0L, 2L)
+        val snapshot = SceneDiagnosticsSnapshot(
+            regionName = "Public Plaza",
+            cameraEye = Vec3(100f, 100f, 25f),
+            cameraLookAt = Vec3(105f, 100f, 25f),
+            cameraMode = "Filament",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            filter = RenderDebugFilter(),
+            drawnCount = 4,
+            inSightTotalCount = 5,
+            regionObjectCount = 5,
+            avatarsCount = 2,
+            attachmentsCount = 2,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = emptyList(),
+            objects = listOf(
+                sampleObject(
+                    localId = 1L,
+                    fullId = selfId.toString(),
+                    displayName = "You (Self Resident)",
+                    rawSimName = "Self Resident",
+                    category = SceneObjectCategory.SELF_AVATAR,
+                    renderState = "DRAWN",
+                ),
+                sampleObject(
+                    localId = 2L,
+                    fullId = UUID(0L, 11L).toString(),
+                    displayName = "Worn [Chest]: My Jacket",
+                    rawSimName = "My Jacket",
+                    category = SceneObjectCategory.SELF_ATTACHMENT,
+                    renderState = "DRAWN",
+                    attachmentPointName = "Chest",
+                    ownerName = "Self Resident",
+                ),
+                sampleObject(
+                    localId = 3L,
+                    fullId = nearbyId.toString(),
+                    displayName = "Avatar: Alice Resident",
+                    rawSimName = "Alice Resident",
+                    category = SceneObjectCategory.OTHER_AVATAR,
+                    renderState = "DRAWN",
+                    ownerName = "Alice Resident",
+                ),
+                sampleObject(
+                    localId = 4L,
+                    fullId = UUID(0L, 22L).toString(),
+                    displayName = "Alice Resident · [Chest]: Alice Coat",
+                    rawSimName = "Alice Coat",
+                    category = SceneObjectCategory.OTHER_ATTACHMENT,
+                    renderState = "DRAWN",
+                    attachmentPointName = "Chest",
+                    ownerName = "Alice Resident",
+                ),
+                sampleObject(
+                    localId = 5L,
+                    fullId = UUID(0L, 33L).toString(),
+                    displayName = "Mesh: Fountain",
+                    rawSimName = "Fountain",
+                    category = SceneObjectCategory.WORLD_MESH,
+                    renderState = "FRUSTUM_CULLED",
+                ),
+            ),
+            missingNameRequests = listOf(3L to nearbyId, 5L to UUID(0L, 33L)),
+            avatarComplexity = AvatarComplexitySummary(
+                nearbyAvatarCount = 1,
+                totalNearbyArc = 42_000L,
+                selfArc = 12_000,
+                jellyDollCount = 1,
+                overLimitCount = 1,
+                topHeaviestAvatars = listOf(
+                    AvatarComplexityEntry(
+                        avatarId = nearbyId,
+                        score = 42_000,
+                        attachmentCount = 8,
+                        triangleEstimate = 35_000,
+                        isJellyDoll = true,
+                        isOverLimit = true,
+                        isSelf = false,
+                    ),
+                    AvatarComplexityEntry(
+                        avatarId = selfId,
+                        score = 12_000,
+                        attachmentCount = 3,
+                        triangleEstimate = 9_000,
+                        isJellyDoll = false,
+                        isOverLimit = false,
+                        isSelf = true,
+                    ),
+                ),
+            ),
+        )
+
+        val redacted = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(
+            snapshot = snapshot,
+            policy = RlvaPrivacyPolicy(canShowNearby = false),
+        )
+
+        assertEquals(listOf(1L, 2L, 5L), redacted.objects.map { it.localId })
+        assertEquals(1, redacted.avatarsCount)
+        assertEquals(1, redacted.attachmentsCount)
+        assertEquals(3, redacted.inSightTotalCount)
+        assertEquals(3, redacted.regionObjectCount)
+        assertEquals(2, redacted.drawnCount)
+        assertEquals(listOf(5L to UUID(0L, 33L)), redacted.missingNameRequests)
+
+        val complexity = redacted.avatarComplexity!!
+        assertEquals(0, complexity.nearbyAvatarCount)
+        assertEquals(0L, complexity.totalNearbyArc)
+        assertEquals(0, complexity.jellyDollCount)
+        assertEquals(0, complexity.overLimitCount)
+        assertEquals(12_000, complexity.selfArc)
+        assertEquals(listOf(selfId), complexity.topHeaviestAvatars.map { it.avatarId })
+    }
+
+    @Test
+    fun redactDiagnosticsSnapshotStripsRestrictedHoverTextAndSanitizesDisplayName() {
+        val worldObjId = UUID(0L, 100L)
+        val worldLockedId = UUID(0L, 101L)
+        val hudObjId = UUID(0L, 200L)
+        val snapshot = SceneDiagnosticsSnapshot(
+            regionName = "Sandbox",
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 134f, 25f),
+            cameraMode = "Filament",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            filter = RenderDebugFilter(),
+            drawnCount = 2,
+            inSightTotalCount = 3,
+            regionObjectCount = 3,
+            avatarsCount = 0,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = emptyList(),
+            objects = listOf(
+                sampleObject(
+                    localId = 100L,
+                    fullId = worldObjId.toString(),
+                    displayName = "Secret World Hint",
+                    rawSimName = null,
+                    hoverText = "Secret World Hint",
+                    category = SceneObjectCategory.WORLD_PRIM,
+                    renderState = "DRAWN",
+                ),
+                sampleObject(
+                    localId = 101L,
+                    fullId = worldLockedId.toString(),
+                    displayName = "Vault Door",
+                    rawSimName = "Vault Door",
+                    hoverText = "PIN: 9876",
+                    category = SceneObjectCategory.WORLD_PRIM,
+                    renderState = "DRAWN",
+                ),
+                sampleObject(
+                    localId = 200L,
+                    fullId = hudObjId.toString(),
+                    displayName = "Worn [Top]: Secret HUD Status",
+                    rawSimName = null,
+                    hoverText = "Secret HUD Status",
+                    category = SceneObjectCategory.SELF_ATTACHMENT,
+                    renderState = "HUD_ATTACHMENT",
+                    attachmentPointName = "Top",
+                ),
+            ),
+        )
+
+        // World hovertext blocked only -> world stripped, HUD preserved.
+        val worldBlocked = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(
+            snapshot = snapshot,
+            policy = RlvaPrivacyPolicy(canShowHoverTextWorld = false, canShowHoverTextHud = true),
+        )
+        assertNull(worldBlocked.objects[0].hoverText)
+        assertFalse(worldBlocked.objects[0].displayName.contains("Secret World Hint"))
+        assertEquals("Prim #100", worldBlocked.objects[0].displayName)
+        assertNull(worldBlocked.objects[1].hoverText)
+        assertEquals("Vault Door", worldBlocked.objects[1].displayName)
+        assertEquals("Secret HUD Status", worldBlocked.objects[2].hoverText)
+        assertEquals("Worn [Top]: Secret HUD Status", worldBlocked.objects[2].displayName)
+
+        // HUD hovertext blocked only -> HUD stripped, world preserved.
+        val hudBlocked = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(
+            snapshot = snapshot,
+            policy = RlvaPrivacyPolicy(canShowHoverTextWorld = true, canShowHoverTextHud = false),
+        )
+        assertEquals("Secret World Hint", hudBlocked.objects[0].hoverText)
+        assertEquals("PIN: 9876", hudBlocked.objects[1].hoverText)
+        assertNull(hudBlocked.objects[2].hoverText)
+        assertFalse(hudBlocked.objects[2].displayName.contains("Secret HUD Status"))
+        assertEquals("Worn [Top] #200", hudBlocked.objects[2].displayName)
+
+        // Per-object lock via RlvaEngine predicate -> only worldLockedId stripped.
+        val engine = RlvaEngine(enabled = true)
+        val _ = engine.processCommand(UUID.randomUUID(), "Lock", "@showhovertext:$worldLockedId=n")
+        val perObject = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(
+            snapshot = snapshot,
+            policy = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = engine),
+            canShowHoverTextForObject = { id, isHud -> engine.canShowHoverTextForObject(id, isHud) },
+        )
+        assertEquals("Secret World Hint", perObject.objects[0].hoverText)
+        assertNull(perObject.objects[1].hoverText)
+        assertEquals("Vault Door", perObject.objects[1].displayName)
+        assertEquals("Secret HUD Status", perObject.objects[2].hoverText)
+    }
+
+    @Test
+    fun filterMissingNameRequestsSkipsOtherAvatarsWhenNamesOrNearbyHidden() {
+        val selfId = UUID(0L, 1L)
+        val otherId = UUID(0L, 2L)
+        val primId = UUID(0L, 3L)
+        val snapshot = SceneDiagnosticsSnapshot(
+            regionName = "Sandbox",
+            cameraEye = Vec3.ZERO,
+            cameraLookAt = Vec3.ZERO,
+            cameraMode = "Filament",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            filter = RenderDebugFilter(),
+            drawnCount = 0,
+            inSightTotalCount = 3,
+            regionObjectCount = 3,
+            avatarsCount = 2,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = emptyList(),
+            objects = listOf(
+                sampleObject(1L, selfId.toString(), "You", null, category = SceneObjectCategory.SELF_AVATAR),
+                sampleObject(2L, otherId.toString(), "Avatar: #2", null, category = SceneObjectCategory.OTHER_AVATAR),
+                sampleObject(3L, primId.toString(), "Prim #3", null, category = SceneObjectCategory.WORLD_PRIM),
+            ),
+            missingNameRequests = listOf(1L to selfId, 2L to otherId, 3L to primId),
+        )
+
+        assertEquals(
+            listOf(1L to selfId, 2L to otherId, 3L to primId),
+            RlvaPrivacyRedactor.filterMissingNameRequests(snapshot, RlvaPrivacyPolicy.UNRESTRICTED),
+        )
+        assertEquals(
+            listOf(1L to selfId, 3L to primId),
+            RlvaPrivacyRedactor.filterMissingNameRequests(snapshot, RlvaPrivacyPolicy(canShowNames = false)),
+        )
+        assertEquals(
+            listOf(1L to selfId, 3L to primId),
+            RlvaPrivacyRedactor.filterMissingNameRequests(snapshot, RlvaPrivacyPolicy(canShowNearby = false)),
+        )
+    }
+
+    private fun sampleObject(
+        localId: Long,
+        fullId: String?,
+        displayName: String,
+        rawSimName: String?,
+        hoverText: String? = null,
+        category: SceneObjectCategory = SceneObjectCategory.WORLD_PRIM,
+        renderState: String = "DRAWN",
+        attachmentPointName: String? = null,
+        ownerName: String? = null,
+    ): SceneObjectDiagnostics = SceneObjectDiagnostics(
+        localId = localId,
+        fullId = fullId,
+        displayName = displayName,
+        rawSimName = rawSimName,
+        hoverText = hoverText,
+        category = category,
+        renderState = renderState,
+        ownerAvatarId = null,
+        ownerName = ownerName,
+        attachmentPointName = attachmentPointName,
+        worldPos = Vec3(120f, 130f, 25f),
+        worldRot = Quat.IDENTITY,
+        scale = Vec3(1f, 1f, 1f),
+        boundingRadius = 1f,
+        distanceMeters = 5f,
+        screenFillPercent = 10f,
+        inFrustum = true,
+        cameraInsideBounds = false,
+        geometryKind = "Prim",
+        assetId = null,
+        lod = null,
+        skinningMode = "Static",
+        meshAnomalySummary = null,
+        labels = emptyList(),
+        suspectScore = 0,
+        faces = emptyList(),
+    )
 }

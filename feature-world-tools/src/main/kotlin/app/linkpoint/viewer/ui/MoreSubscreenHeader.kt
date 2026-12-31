@@ -21,9 +21,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -56,11 +54,7 @@ fun MoreSubscreenInlineHeader(
         resolvedLook = look,
         glassEnabled = LocalGlassEffectsEnabled.current,
     )
-    val titleStyle = if (layout.look.head == HeadStyle.PIVOT) {
-        panelChrome.titleStyle.copy(letterSpacing = layout.headerLetterSpacing.sp)
-    } else {
-        panelChrome.titleStyle
-    }
+    val titleStyle = panelChrome.titleStyle
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -75,7 +69,7 @@ fun MoreSubscreenInlineHeader(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag(backButtonTestTag),
             ) {
-                Icon(LinkpointIcons.Nav.Back, stringResource(ViewerResourceBridge.stringResByName("shell_more_back_cd", "Back")))
+                Icon(LinkpointIcons.Nav.Back, stringResource(ViewerResourceBridge.stringResByName("shell_more_back_cd")))
             }
             val formattedTitle = panelChrome.formatTitle(title)
             Text(

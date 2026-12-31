@@ -50,6 +50,7 @@
     <string name="bedtime_wind_down_action_pause">ストリームを一時停止</string>
     <string name="bedtime_wind_down_cancel_timer">タイマーをキャンセル</string>
     <string name="bedtime_wind_down_extend_15m">+15分</string>
+    <string name="camera_mode_flycam">フライカム</string>
     <string name="camera_mode_mouselook">マウスルック</string>
     <string name="camera_snap_reset_default">デフォルトリセット</string>
     <string name="chat_clipboard_label_group_message">グループメッセージ</string>
@@ -126,6 +127,16 @@
     <string name="core_appearance_success_synced_to_grid">アピアランスをグリッドと同期しました</string>
     <string name="core_appearance_upload_shape">シェイプをグリッドへアップロード中…</string>
     <string name="core_appearance_upload_wearable">%1$sをアップロード中…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">有効なRLVa制限によりキャラクターテストがブロックされました。</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVaによりキャラクターテストがブロックされました: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">キャラクターテスト完了: %1$s を適用し外観を再ベイクしました。</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">キャラクターテスト完了: バックアップ「%2$s」を保存し、%1$s を適用して外観を再ベイクしました。</string>
+    <string name="core_avatar_health_character_test_failed">現在のアウトフィットを置き換えずにキャラクターテストに失敗しました。</string>
+    <string name="core_avatar_health_character_test_failed_detail">キャラクターテストに失敗しました: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">デフォルトの女性アバターにリセット中…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">デフォルトの男性アバターにリセット中…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits にデフォルトの女性スターターアバターが見つかりませんでした。</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits にデフォルトの男性スターターアバターが見つかりませんでした。</string>
     <string name="core_avatar_health_full_reset_complete">アバターの完全リセットが完了しました。</string>
     <string name="core_avatar_health_no_animation_selected">アニメーションが選択されていません。</string>
     <string name="core_avatar_health_offline">オフライン — 先にリージョンへ接続してください。</string>
@@ -289,6 +300,10 @@
         <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">現在のアウトフィット内のアイテムはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_library_item">ライブラリアイテムはグループ通知に添付できません。先にインベントリへコピーしてください。</string>
+    <string name="group_notice_attachment_blocked_link_item">インベントリリンクはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_trash_item">グループ通知に添付する前にこのアイテムをごみ箱から移動してください。</string>
     <string name="group_notice_attachment_picker_close_cd">添付ファイルピッカーを閉じる</string>
     <string name="group_notice_attachment_picker_title">インベントリアイテムを添付</string>
     <string name="group_notice_load_failed">お知らせの本文を読み込めませんでした。</string>
@@ -332,6 +347,10 @@
     <string name="group_role_title_section">アクティブ・ロール・タイトル</string>
     <string name="group_roles_load_failed">グループロールを読み込めませんでした。</string>
     <string name="group_roles_load_timeout">グループロールの読み込みがタイムアウトしました。</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">添付されたインベントリアイテムは利用できなくなりました。</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">添付ファイルのIDが無効です。</string>
+    <string name="group_scheduled_notice_error_invalid_group">グループIDが無効です。</string>
+    <string name="group_scheduled_notice_error_send_failed">グループ通知を送信できませんでした。</string>
     <string name="group_search_members_generic">会員検索</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">%1$dメンバーを検索する…</item>
@@ -793,6 +812,11 @@
     <string name="notecard_asset_type_settings">環境設定</string>
     <string name="notecard_asset_type_sound">サウンド</string>
     <string name="notecard_asset_type_texture">テクスチャ</string>
+    <string name="notecard_attach_blocked_library_item">ライブラリアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_link_item">インベントリリンクはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_copy">コピー不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_transfer">譲渡不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_trash_item">ごみ箱内のアイテムはノートカードに埋め込めません。</string>
     <string name="notecard_attach_picker_attach">添付</string>
     <string name="notecard_attach_picker_title">インベントリアイテムを添付</string>
     <string name="notecard_close_cd">ノートカードを閉じる</string>
@@ -931,6 +955,11 @@
     <string name="outfits_search_clear_cd">アウトフィット検索をクリア</string>
     <string name="outfits_search_placeholder">アウトフィットや装着アイテムを検索…</string>
     <string name="outfits_slot_region_torso">胴体</string>
+    <string name="outfits_tag_editor_facet_label">タグカテゴリ</string>
+    <string name="outfits_tag_filter_group_cd">タグでアウトフィットを絞り込む</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">他 %1$d 件のタグ</item>
+    </plurals>
     <string name="outfits_updating_folder_status">%1$s を更新中…</string>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>

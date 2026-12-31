@@ -30,6 +30,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -745,6 +747,7 @@ fun ThemedModalDialog(
         SoftKeyAction(
             label = defaultDialogCloseLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
     } else {
@@ -775,6 +778,8 @@ fun ThemedModalDialog(
         CompositionLocalProvider(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalInsideModalWindow provides true,
+            LocalEmbeddedInPanelSpine provides false,
+            LocalPanelSpineHeaderHeightReporter provides null,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
@@ -1251,6 +1256,7 @@ fun ThemedDialog(
         app.linkpoint.viewer.ui.SoftKeyAction(
             label = defaultDialogCloseLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = handleDismiss,
         )
     } else {
@@ -1276,6 +1282,8 @@ fun ThemedDialog(
         CompositionLocalProvider(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalInsideModalWindow provides true,
+            LocalEmbeddedInPanelSpine provides false,
+            LocalPanelSpineHeaderHeightReporter provides null,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 var panelHasFocus by remember { mutableStateOf(false) }
@@ -1418,16 +1426,43 @@ fun ThemedDialog(
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
                         val hasFooter = dismissButton != null || confirmButton != null
+                        val parentHeaderHeightReporter = LocalPanelSpineHeaderHeightReporter.current
                         var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+                        var childReportedHeaderHeightPx by remember { mutableStateOf<Int?>(null) }
                         var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
                         val bodyScrollState = rememberScrollState()
+                        val childHeaderHeightReporter: ((Int) -> Unit)? = remember(parentHeaderHeightReporter) {
+                            parentHeaderHeightReporter?.let { parentReporter ->
+                                { heightPx ->
+                                    if (heightPx > 0) {
+                                        childReportedHeaderHeightPx = heightPx
+                                        parentReporter(heightPx)
+                                    } else {
+                                        childReportedHeaderHeightPx = null
+                                        parentReporter(measuredHeaderHeightPx)
+                                    }
+                                }
+                            }
+                        }
+                        SideEffect {
+                            parentHeaderHeightReporter?.invoke(childReportedHeaderHeightPx ?: measuredHeaderHeightPx)
+                        }
                         val measuredHeaderSlot: @Composable () -> Unit = {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onSizeChanged { measuredHeaderHeightPx = it.height },
+                                    .onSizeChanged { size ->
+                                        measuredHeaderHeightPx = size.height
+                                        if (childReportedHeaderHeightPx == null) {
+                                            parentHeaderHeightReporter?.invoke(size.height)
+                                        }
+                                    },
                             ) {
-                                headerContent(style, headerFocusRequester, handleDismiss)
+                                CompositionLocalProvider(
+                                    LocalPanelSpineHeaderHeightReporter provides childHeaderHeightReporter,
+                                ) {
+                                    headerContent(style, headerFocusRequester, handleDismiss)
+                                }
                             }
                         }
                         val measuredFooterSlot: (@Composable () -> Unit)? = if (hasFooter) {
@@ -1562,8 +1597,9 @@ fun ThemedDialog(
                                     hasBoundedHeight &&
                                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                                 CompositionLocalProvider(
-                                    LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
+                                    LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome),
                                 ) {
                                     // Keep a single stable Column slot so IME-induced height changes
                                     // crossing shouldUnpinChrome never detach dialog text fields.
@@ -1614,13 +1650,17 @@ fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        CompositionLocalProvider(LocalTonalContainerTier provides dialogTonalTier) {
+                        val decorationKind = resolveChromeSurfaceDecorationKind(
+                            pack = pack,
+                            glassEnabled = glassEnabled,
+                            highContrast = resolvedLook.highContrast,
+                        )
+                        CompositionLocalProvider(
+                            LocalTonalContainerTier provides dialogTonalTier,
+                            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
+                        ) {
                             FrostedBackdropScope(
-                                active = resolveChromeSurfaceDecorationKind(
-                                    pack = pack,
-                                    glassEnabled = glassEnabled,
-                                    highContrast = resolvedLook.highContrast,
-                                ) == ChromeSurfaceDecorationKind.FROSTED,
+                                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
                                 containerTint = cs.surfaceContainerHigh,
                                 rawContentColor = resolvedContentColor,
                                 glassAlpha = 0.88f,

@@ -213,6 +213,7 @@
     <string name="enum_world_action_strafe_left">Strafe Left</string>
     <string name="enum_world_action_strafe_right">Strafe Right</string>
     <string name="enum_world_action_toggle_fly">Toggle Fly</string>
+    <string name="enum_world_action_toggle_flycam">Toggle Flycam</string>
     <string name="enum_world_action_toggle_master_mute">Mute / Unmute All Audio</string>
     <string name="enum_world_action_toggle_mouselook">Toggle Mouselook</string>
     <string name="enum_world_action_toggle_run">Toggle Always Run</string>
@@ -293,6 +294,8 @@
     <string name="settings_appearance_preview_chip_friends">Friends</string>
     <string name="settings_appearance_preview_chip_groups">Groups</string>
     <string name="settings_appearance_preview_chip_nearby">Nearby</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Mute 3D world audio, parcel music, and parcel media when switching apps</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Mute audio when minimized</string>
     <string name="settings_audio_voice_open_mixer_button">Open Live Sound Mixer</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Open UI Sounds &amp; Previews</string>
     <string name="settings_audio_voice_open_voice_button">Open Voice Mixer &amp; Routing</string>
@@ -411,6 +414,8 @@
     <string name="settings_chat_ai_title">On-Device Chat AI</string>
     <string name="settings_chat_display_preview_message">Welcome to Linden Village! Meet by the fountain.</string>
     <string name="settings_chat_font_size_large">Large</string>
+    <string name="settings_chat_rez_platform_size_summary">Default width in meters used by /rezplat and Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Default platform size</string>
     <string name="settings_chat_text_colors_reset">Reset to Theme Defaults</string>
     <plurals name="settings_chat_translation_subtitle">
         <item quantity="one">Target: %1$s · %2$d offline pack installed</item>
@@ -455,6 +460,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Battery Unrestricted</string>
     <string name="settings_connection_subtitle_exact_alarm_allowed">Alarms allowed</string>
     <string name="settings_connection_subtitle_exact_alarm_restricted">Alarms restricted</string>
+    <string name="settings_controller_action_short_toggle_flycam">Flycam</string>
     <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
     <string name="settings_controller_button_r1_sl_hint">SL Mouselook</string>
     <string name="settings_controller_button_y">Y / Triangle</string>
@@ -465,6 +471,8 @@
     <string name="settings_controller_mapping_state_pressed">Pressed</string>
     <string name="settings_controller_mapping_unbound">Unbound</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s Alternate Key</string>
+    <string name="settings_controls_automatic_fly_summary">Hold Jump while grounded to start flying, or hold Crouch while flying to land</string>
+    <string name="settings_controls_automatic_fly_title">Hold jump or crouch to fly</string>
     <string name="settings_controls_binding_add_alt">+ Alt</string>
     <string name="settings_controls_binding_bound">Bound</string>
     <string name="settings_controls_binding_pad_none">Pad —</string>
@@ -480,6 +488,8 @@
     <string name="settings_controls_rebind_alternate_action">Rebind %1$s Alternate Key</string>
     <string name="settings_controls_rebind_controller_action">Rebind %1$s Controller Button</string>
     <string name="settings_controls_rebind_primary_action">Rebind %1$s Primary Key</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Double-tap and hold Forward on keyboard or controller to sprint temporarily</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Tap-tap-hold to run</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_developer_badge_3d_hud_off">3D HUD: OFF</string>
@@ -657,9 +667,14 @@
     <string name="settings_graphics_xr_runtime_pico">PICO OpenXR Runtime</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_highlight_primary">Primary</string>
+    <string name="settings_land_experiences_add_failed">Could not add this Experience. Please try again.</string>
     <string name="settings_land_experiences_parcel_helper_allowed">Experiences allowed to run scripts on this parcel.</string>
     <string name="settings_land_experiences_parcel_helper_blocked">Experiences blocked from running scripts on this parcel.</string>
     <string name="settings_land_experiences_read_only_notice">Read-only view. Only the land owner or an authorized manager can modify Experiences.</string>
+    <string name="settings_land_experiences_remove_confirm_body">Remove \"%1$s\" from this list? Scripts belonging to this Experience will no longer use this list entry.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Remove Experience?</string>
+    <string name="settings_land_experiences_remove_failed">Could not remove this Experience. Please try again.</string>
+    <string name="settings_land_experiences_search_failed">Could not search Experiences. Please try again.</string>
     <string name="settings_language_selected_cd">Selected</string>
     <string name="settings_local_region_access_device_only">Device only</string>
     <string name="settings_local_region_access_share_lan">Share on Wi-Fi/LAN</string>
@@ -715,6 +730,43 @@
         <item quantity="other">%1$d / %2$d tools synced</item>
     </plurals>
     <string name="settings_mcp_appfunctions_title">On-Device AI Agents (AppFunctions)</string>
+    <string name="settings_mcp_audit_action_kill_switch">Emergency Kill Switch</string>
+    <string name="settings_mcp_audit_action_kill_switch_reset">Re-arm MCP</string>
+    <string name="settings_mcp_audit_action_permission_profile">Permission profile</string>
+    <string name="settings_mcp_audit_action_resource_read">Read %1$s</string>
+    <string name="settings_mcp_audit_action_routine_blocked">Routine blocked</string>
+    <string name="settings_mcp_audit_action_routine_cancelled">Routine cancelled</string>
+    <string name="settings_mcp_audit_action_routine_trigger">Routine trigger</string>
+    <string name="settings_mcp_audit_action_routine_undo">Undo routine</string>
+    <string name="settings_mcp_audit_action_rule_blocked">Rule blocked</string>
+    <string name="settings_mcp_audit_action_rule_loop_guard">Rule loop guard</string>
+    <string name="settings_mcp_audit_actor_app_functions">AppFunctions</string>
+    <string name="settings_mcp_audit_actor_app_functions_package">AppFunctions (%1$s)</string>
+    <string name="settings_mcp_audit_actor_auto_rule">Auto Rule</string>
+    <string name="settings_mcp_audit_actor_command_palette">Command Palette</string>
+    <string name="settings_mcp_audit_actor_external_intent">External Intent</string>
+    <string name="settings_mcp_audit_actor_external_intent_source">External Intent (%1$s)</string>
+    <string name="settings_mcp_audit_actor_launcher_shortcut">Launcher Shortcut</string>
+    <string name="settings_mcp_audit_actor_nfc">NFC tag</string>
+    <string name="settings_mcp_audit_actor_quick_routine">Quick Routine</string>
+    <string name="settings_mcp_audit_actor_uri">URI link</string>
+    <string name="settings_mcp_audit_actor_voice_assistant">Voice Assistant</string>
+    <string name="settings_mcp_audit_no_arguments">(no arguments)</string>
+    <string name="settings_mcp_audit_summary_app_function_blocked_kill_switch">Blocked by Emergency Kill Switch</string>
+    <string name="settings_mcp_audit_summary_app_function_disallowed_tool">Blocked disallowed step \'%1$s\' in routine \'%2$s\'</string>
+    <string name="settings_mcp_audit_summary_external_intent_disabled">Blocked external routine intent while opt-in toggle is disabled</string>
+    <string name="settings_mcp_audit_summary_external_intent_invalid_token">Rejected external routine intent with missing or invalid trigger token</string>
+    <string name="settings_mcp_audit_summary_kill_switch_engaged">Halted agent actions &amp; avatar movement</string>
+    <string name="settings_mcp_audit_summary_kill_switch_reset">Emergency Kill Switch reset</string>
+    <string name="settings_mcp_audit_summary_permission_profile_applied">Applied permission profile: %1$s</string>
+    <string name="settings_mcp_audit_summary_routine_blocked">%1$s blocked by Emergency Kill Switch</string>
+    <string name="settings_mcp_audit_summary_routine_cancelled">%1$s cancelled at step %2$d/%3$d</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_blocked">Blocked routine \'%1$s\' while Emergency Kill Switch is engaged</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_disallowed_tool">Blocked disallowed tool \'%1$s\' in routine \'%2$s\'</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_not_found">Ignored unknown routine \'%1$s\'</string>
+    <string name="settings_mcp_audit_summary_routine_undo">Restored viewer settings snapshot from before Quick Routine</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_disallowed_tool">Blocked automatic rule \'%1$s\': tool \'%2$s\' is not permitted.</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_teleport_loop">Blocked automatic rule \'%1$s\': teleport_to_slurl is disallowed on %2$s triggers.</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Permanently removes %1$d recorded MCP tool-call audit entry.</item>
         <item quantity="other">Permanently removes all %1$d recorded MCP tool-call audit entries.</item>
@@ -722,6 +774,20 @@
     <string name="settings_mcp_confirm_clear_audit_title">Clear MCP Audit Log?</string>
     <string name="settings_mcp_confirm_rotate_token_message">Immediately invalidates the current Bearer token. Connected MCP clients will need the new token to reconnect.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rotate MCP Bearer Token?</string>
+    <string name="settings_mcp_connection_block_http_header">Linkpoint MCP connection - paste this whole block to any agent</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">How to connect: POST JSON-RPC 2.0 to the endpoint with the Authorization header above. Send an MCP initialize request first (protocol 2025-03-26), then tools/list.</string>
+    <string name="settings_mcp_connection_block_http_rules_line">Rules: this only works while MCP is enabled in Linkpoint. Tool permissions and approval prompts on this device may apply; the Emergency Kill Switch stops everything. Treat the token like a password: do not share or log it.</string>
+    <string name="settings_mcp_connection_block_http_token_lifecycle_line">The Bearer token is fresh every time MCP is switched on; switching MCP off revokes this block.</string>
+    <string name="settings_mcp_connection_block_problem_local_only_endpoint">this endpoint is only reachable on this device or home Wi-Fi, not over the internet - select the Internet WSS Relay scope (device dials out to the relay, no PC needed) or a public https tunnel</string>
+    <string name="settings_mcp_connection_block_problem_missing_bearer_token">no Bearer token is loaded yet - reopen the MCP Control Center</string>
+    <string name="settings_mcp_connection_block_problem_placeholder_endpoint">the endpoint below is still a placeholder - in Linkpoint, pick an access scope and set a real URL first</string>
+    <string name="settings_mcp_connection_block_problem_relay_scope_not_selected">select the Internet WSS Relay scope in Linkpoint so this device connects out to this relay address</string>
+    <string name="settings_mcp_connection_block_problem_server_not_started">the MCP server is not started yet - start it in the MCP Control Center</string>
+    <string name="settings_mcp_connection_block_relay_footer_line">Send initialize first, then tools/list. Per-tool permissions and approval prompts on this device still apply; the Emergency Kill Switch stops everything. Treat the token like a password: do not share or log it.</string>
+    <string name="settings_mcp_connection_block_relay_header">MCP connection — Linkpoint</string>
+    <string name="settings_mcp_connection_block_relay_protocol_line">Protocol: MCP JSON-RPC 2.0 over WebSocket. Connect with ?role=client and Authorization: Bearer &lt;Token&gt;. Valid only while MCP controls are switched on in Linkpoint on this device; switching off revokes it.</string>
+    <string name="settings_mcp_connection_block_status_not_ready_prefix">"Status: NOT READY YET - "</string>
+    <string name="settings_mcp_connection_block_status_ready_line">Status: READY</string>
     <string name="settings_mcp_control_center_applied_preset">Applied preset: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Apply Public URL</string>
     <string name="settings_mcp_control_center_apply_relay_url">Apply Relay URL</string>
@@ -798,11 +864,19 @@
     <string name="settings_mcp_hud_kill_switch">Kill Switch</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">Relay-supplied client name is unverified — confirm the action and arguments carefully.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s wants to run %2$s (%3$s)</string>
+    <string name="settings_mcp_kill_switch_source_approval_card">Approval Card</string>
+    <string name="settings_mcp_kill_switch_source_control_center">Control Center</string>
+    <string name="settings_mcp_kill_switch_source_global_app_overlay">Global App Overlay</string>
+    <string name="settings_mcp_kill_switch_source_notification">Notification</string>
+    <string name="settings_mcp_kill_switch_source_user">User</string>
+    <string name="settings_mcp_kill_switch_source_world_hud">World HUD</string>
+    <string name="settings_mcp_kill_switch_source_world_tools">World Tools</string>
     <plurals name="settings_nav_layout_announce_compact_slots">
         <item quantity="one">Compact bar set to %1$d slot</item>
         <item quantity="other">Compact bar set to %1$d slots</item>
     </plurals>
     <string name="settings_nav_layout_announce_reset_restored">Restored previous navigation layout</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Bottom Bar Preview</string>
     <string name="settings_nav_layout_compact_preview_title">Compact Bar Preview</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d slot</item>
@@ -821,9 +895,14 @@
     <string name="settings_nav_layout_preset_social">Social</string>
     <string name="settings_nav_layout_reset_undo">Navigation layout reset to defaults</string>
     <string name="settings_nav_layout_saved_preview_title">Saved Non-Desktop Layout Preview</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
+    <string name="settings_nav_layout_status_pivot_only">Pivot bar only</string>
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
@@ -831,7 +910,11 @@
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Top pivot &amp; wide rail</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Top pivot only</string>
+    <string name="settings_nav_layout_status_visible">Visible</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Top Pivot Preview</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Wide Rail Preview</string>
     <plurals name="settings_notifications_panel_subtitle">
         <item quantity="one">%1$d of %2$d channel active</item>
@@ -959,6 +1042,7 @@
     <string name="settings_parcel_admin_brush_radius">Brush Radius</string>
     <string name="settings_parcel_admin_brush_size">Brush Size: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Small</string>
+    <string name="settings_parcel_admin_clear_highlight">Clear Highlight</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Returns all group-owned or group-set objects on this parcel back to their owners\' inventories. This cannot be undone.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Return Group Objects?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Returns all objects on this parcel owned by other residents back to their owners\' inventories. This cannot be undone.</string>
@@ -976,6 +1060,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Group</string>
+    <string name="settings_parcel_admin_highlight_others_label">Others</string>
+    <string name="settings_parcel_admin_highlight_selected">Highlight Selected (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d owners</string>
     <string name="settings_parcel_admin_keep_editing">Keep editing</string>
     <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parcel</string>
@@ -1049,6 +1138,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Avatars on other parcels can see and chat with avatars on this parcel</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">This region does not support parcel avatar privacy.</string>
     <string name="settings_parcel_admin_selected_resident">Selected: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Show Group</string>
+    <string name="settings_parcel_admin_show_others">Show Others</string>
+    <string name="settings_parcel_admin_show_owner">Show</string>
+    <string name="settings_parcel_admin_show_owner_cd">Highlight objects owned by %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Keeps gesture and object sounds inside parcel borders</string>
     <string name="settings_parcel_admin_sound_local_title">Restrict sound to this parcel</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -1328,6 +1421,7 @@
     <string name="theme_studio_contrast_warn_bg">Warning on background</string>
     <string name="theme_studio_contrast_warn_surf">Warning on surface</string>
     <string name="theme_studio_contrast_warn_surf2">Warning on raised surface</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint adjusts rendered colors to protect contrast.</string>
     <string name="theme_studio_name_placeholder">My Linkpoint theme</string>
     <string name="theme_studio_token_bg">Background</string>
     <string name="theme_studio_token_err">Danger</string>

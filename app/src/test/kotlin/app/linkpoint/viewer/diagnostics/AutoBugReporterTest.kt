@@ -257,9 +257,10 @@ class AutoBugReporterTest {
             )
             assertNotNull(crash)
 
-            // Attach a large snapshot file to the crash and re-trigger cap via a fresh loadFromDisk.
+            // Attach a large snapshot file to the crash (alone equal to capBytes so crash.json + snapshot
+            // strictly exceeds capBytes even after oldUserReport is evicted) and re-trigger cap via loadFromDisk.
             val crashSnap = File(reportsDir, "${crash!!.id}.snapshot.jpg")
-            crashSnap.writeBytes(ByteArray(14_000) { 0x7F })
+            crashSnap.writeBytes(ByteArray(capBytes.toInt()) { 0x7F })
 
             val reloaded = AutoBugReporter(
                 context = null,

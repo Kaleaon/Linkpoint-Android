@@ -2024,7 +2024,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_command_input_cd">LSL-Kanalbefehl eingeben</string>
     <string name="world_script_debug_command_placeholder">Befehl auf Kan. %1$d…</string>
     <string name="world_script_debug_copied_feedback">In die Zwischenablage kopiert</string>
-    <string name="world_script_debug_copy_line_cd">Fehlerzeile kopieren</string>
     <string name="world_script_debug_empty_body">LSL-Laufzeitfehler und DEBUG_CHANNEL-Warnungen erscheinen hier statt im lokalen Chat.</string>
     <string name="world_script_debug_empty_filtered_body">Keine Nachrichten für den gewählten Filter.</string>
     <string name="world_script_debug_empty_title">Keine Skriptfehler</string>

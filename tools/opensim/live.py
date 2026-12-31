@@ -205,6 +205,37 @@ def load_canonical_workloads(path=None):
                 f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define strictly ascending "
                 f"positive power-of-two 'textureDimensions' (got {dims!r})"
             )
+        transition_mode = tier.get("transitionMode", "none")
+        if not isinstance(transition_mode, str) or transition_mode not in ("none", "border-crossing"):
+            raise ValueError(
+                f"canonical workloads tier {tier['id']!r} in {manifest_path!r} has unsupported "
+                f"'transitionMode' (got {transition_mode!r})"
+            )
+        crossing_cycles = tier.get("crossingCycles", 0)
+        crossing_budget_ms = tier.get("crossingBudgetMs", 0)
+        if isinstance(crossing_cycles, bool) or not isinstance(crossing_cycles, int) or crossing_cycles < 0:
+            raise ValueError(
+                f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define non-negative "
+                f"integer 'crossingCycles' (got {crossing_cycles!r})"
+            )
+        if isinstance(crossing_budget_ms, bool) or not isinstance(crossing_budget_ms, int) or crossing_budget_ms < 0:
+            raise ValueError(
+                f"canonical workloads tier {tier['id']!r} in {manifest_path!r} must define non-negative "
+                f"integer 'crossingBudgetMs' (got {crossing_budget_ms!r})"
+            )
+        if transition_mode == "border-crossing":
+            region_count = tier.get("regionCount")
+            if isinstance(region_count, bool) or not isinstance(region_count, int) or region_count < 2:
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} in {manifest_path!r} with transitionMode='border-crossing' "
+                    f"requires regionCount >= 2 (got {region_count!r})"
+                )
+            if crossing_cycles < 1 or crossing_budget_ms <= 0:
+                raise ValueError(
+                    f"canonical workloads tier {tier['id']!r} in {manifest_path!r} with transitionMode='border-crossing' "
+                    f"requires crossingCycles >= 1 and crossingBudgetMs > 0 "
+                    f"(got cycles={crossing_cycles!r}, budgetMs={crossing_budget_ms!r})"
+                )
     return data
 
 

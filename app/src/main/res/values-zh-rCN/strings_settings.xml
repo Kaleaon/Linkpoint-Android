@@ -207,6 +207,7 @@
     <string name="enum_world_action_strafe_left">向左平移</string>
     <string name="enum_world_action_strafe_right">向右平移</string>
     <string name="enum_world_action_toggle_fly">切换飞行</string>
+    <string name="enum_world_action_toggle_flycam">切换飞行相机</string>
     <string name="enum_world_action_toggle_master_mute">静音 / 取消静音全部音频</string>
     <string name="enum_world_action_toggle_mouselook">切换第一人称视角</string>
     <string name="enum_world_action_toggle_run">切换始终奔跑</string>
@@ -282,6 +283,8 @@
     <string name="settings_appearance_preview_chip_friends">好友</string>
     <string name="settings_appearance_preview_chip_groups">群组</string>
     <string name="settings_appearance_preview_chip_nearby">附近</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">切换应用时静音 3D 世界音效、地块音乐和地块媒体</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化时静音</string>
     <string name="settings_audio_voice_open_mixer_button">打开实时混音器</string>
     <string name="settings_audio_voice_open_ui_sounds_button">打开界面音效与预览</string>
     <string name="settings_audio_voice_open_voice_button">打开语音混音与路由</string>
@@ -388,6 +391,8 @@
     <string name="settings_chat_ai_title">设备端聊天 AI</string>
     <string name="settings_chat_display_preview_message">欢迎来到林登村！我们在喷泉旁见。</string>
     <string name="settings_chat_font_size_large">大</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat 和 Build Studio 使用的默认宽度（米）</string>
+    <string name="settings_chat_rez_platform_size_title">默认平台尺寸</string>
     <string name="settings_chat_text_colors_reset">重置为主题默认</string>
     <plurals name="settings_chat_translation_subtitle">
         <item quantity="other">目标语言：%1$s · 已安装 %2$d 个离线包</item>
@@ -425,6 +430,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
     <string name="settings_connection_subtitle_exact_alarm_allowed">闹钟已允许</string>
     <string name="settings_connection_subtitle_exact_alarm_restricted">闹钟受限</string>
+    <string name="settings_controller_action_short_toggle_flycam">飞行相机</string>
     <string name="settings_controller_action_short_toggle_mouselook">鼠标视角</string>
     <string name="settings_controller_button_r1_sl_hint">SL 鼠标视角</string>
     <string name="settings_controller_button_y">Y / 三角</string>
@@ -435,6 +441,8 @@
     <string name="settings_controller_mapping_state_pressed">已按下</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_automatic_fly_summary">在地面长按跳跃开始飞行，或在飞行时长按下蹲降落</string>
+    <string name="settings_controls_automatic_fly_title">长按跳跃或下蹲以飞行</string>
     <string name="settings_controls_binding_add_alt">+ 备选</string>
     <string name="settings_controls_binding_bound">已绑定</string>
     <string name="settings_controls_binding_pad_none">手柄 —</string>
@@ -450,6 +458,8 @@
     <string name="settings_controls_rebind_alternate_action">重新绑定 %1$s 备用按键</string>
     <string name="settings_controls_rebind_controller_action">重新绑定 %1$s 手柄按钮</string>
     <string name="settings_controls_rebind_primary_action">重新绑定 %1$s 主按键</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">在键盘或手柄上双击并按住前进键以临时冲刺</string>
+    <string name="settings_controls_tap_tap_hold_run_title">双击并按住以奔跑</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_developer_badge_3d_hud_off">3D 抬头显示：关</string>
@@ -619,9 +629,14 @@
     <string name="settings_graphics_xr_runtime_pico">PICO OpenXR 运行时</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_highlight_primary">主色</string>
+    <string name="settings_land_experiences_add_failed">无法添加此体验。请重试。</string>
     <string name="settings_land_experiences_parcel_helper_allowed">允许在此地块上运行脚本的体验。</string>
     <string name="settings_land_experiences_parcel_helper_blocked">禁止在此地块上运行脚本的体验。</string>
     <string name="settings_land_experiences_read_only_notice">只读视图。只有土地所有者或经授权的管理员才能修改体验。</string>
+    <string name="settings_land_experiences_remove_confirm_body">要从此列表中移除“%1$s”吗？属于此体验的脚本将不再使用此列表项。</string>
+    <string name="settings_land_experiences_remove_confirm_title">移除体验？</string>
+    <string name="settings_land_experiences_remove_failed">无法移除此体验。请重试。</string>
+    <string name="settings_land_experiences_search_failed">无法搜索体验。请重试。</string>
     <string name="settings_language_selected_cd">已选择</string>
     <string name="settings_local_region_access_device_only">仅限此设备</string>
     <string name="settings_local_region_access_share_lan">在 Wi-Fi/局域网共享</string>
@@ -671,12 +686,63 @@
         <item quantity="other">已同步 %1$d / %2$d 个工具</item>
     </plurals>
     <string name="settings_mcp_appfunctions_title">设备端 AI 代理（AppFunctions）</string>
+    <string name="settings_mcp_audit_action_kill_switch">紧急停止开关</string>
+    <string name="settings_mcp_audit_action_kill_switch_reset">重新启用 MCP</string>
+    <string name="settings_mcp_audit_action_permission_profile">权限配置</string>
+    <string name="settings_mcp_audit_action_resource_read">读取 %1$s</string>
+    <string name="settings_mcp_audit_action_routine_blocked">例程已拦截</string>
+    <string name="settings_mcp_audit_action_routine_cancelled">例程已取消</string>
+    <string name="settings_mcp_audit_action_routine_trigger">例程触发器</string>
+    <string name="settings_mcp_audit_action_routine_undo">撤销例程</string>
+    <string name="settings_mcp_audit_action_rule_blocked">规则已拦截</string>
+    <string name="settings_mcp_audit_action_rule_loop_guard">规则循环保护</string>
+    <string name="settings_mcp_audit_actor_app_functions">应用功能 (AppFunctions)</string>
+    <string name="settings_mcp_audit_actor_app_functions_package">应用功能 (%1$s)</string>
+    <string name="settings_mcp_audit_actor_auto_rule">自动规则</string>
+    <string name="settings_mcp_audit_actor_command_palette">命令面板</string>
+    <string name="settings_mcp_audit_actor_external_intent">外部 Intent</string>
+    <string name="settings_mcp_audit_actor_external_intent_source">外部 Intent (%1$s)</string>
+    <string name="settings_mcp_audit_actor_launcher_shortcut">桌面快捷方式</string>
+    <string name="settings_mcp_audit_actor_nfc">NFC 标签</string>
+    <string name="settings_mcp_audit_actor_quick_routine">快捷例程</string>
+    <string name="settings_mcp_audit_actor_uri">URI 链接</string>
+    <string name="settings_mcp_audit_actor_voice_assistant">语音助手</string>
+    <string name="settings_mcp_audit_no_arguments">（无参数）</string>
+    <string name="settings_mcp_audit_summary_app_function_blocked_kill_switch">已被紧急停止开关拦截</string>
+    <string name="settings_mcp_audit_summary_app_function_disallowed_tool">已拦截例程“%2$s”中不允许的步骤“%1$s”</string>
+    <string name="settings_mcp_audit_summary_external_intent_disabled">由于未开启自愿开关，已拦截外部例程 Intent</string>
+    <string name="settings_mcp_audit_summary_external_intent_invalid_token">触发令牌缺失或无效，已拒绝外部例程 Intent</string>
+    <string name="settings_mcp_audit_summary_kill_switch_engaged">已停止代理操作与化身移动</string>
+    <string name="settings_mcp_audit_summary_kill_switch_reset">已重置紧急停止开关</string>
+    <string name="settings_mcp_audit_summary_permission_profile_applied">已应用权限配置：%1$s</string>
+    <string name="settings_mcp_audit_summary_routine_blocked">%1$s 已被紧急停止开关拦截</string>
+    <string name="settings_mcp_audit_summary_routine_cancelled">%1$s 在第 %2$d/%3$d 步被取消</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_blocked">紧急停止开关处于开启状态，已拦截例程“%1$s”</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_disallowed_tool">已拦截例程“%2$s”中不允许的工具“%1$s”</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_not_found">已忽略未知例程“%1$s”</string>
+    <string name="settings_mcp_audit_summary_routine_undo">已恢复快捷例程执行前的查看器设置快照</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_disallowed_tool">已拦截自动规则“%1$s”：不允许使用工具“%2$s”。</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_teleport_loop">已拦截自动规则“%1$s”：%2$s 触发器不允许使用 teleport_to_slurl。</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="other">永久去除所有被记录的%1$dMCP工具调用审计条目.</item>
     </plurals>
     <string name="settings_mcp_confirm_clear_audit_title">清除 MCP 审计日志?</string>
     <string name="settings_mcp_confirm_rotate_token_message">立即取消当前 Bearer 令牌。 连接的 MCP 客户端需要新令牌才能重新连接 。</string>
     <string name="settings_mcp_confirm_rotate_token_title">旋转 MCP 熊熊托肯 ?</string>
+    <string name="settings_mcp_connection_block_http_header">Linkpoint MCP 连接 - 将整个代码块粘贴给任意代理</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">连接方式：使用上方的 Authorization 请求头向该端点发送 JSON-RPC 2.0 POST 请求。请先发送 MCP initialize 请求（协议 2025-03-26），再发送 tools/list。</string>
+    <string name="settings_mcp_connection_block_http_rules_line">规则：仅在 Linkpoint 启用 MCP 时可用。当前设备上的工具权限和审批提示可能生效；紧急停止开关会立即停止一切操作。请像对待密码一样保管此令牌：切勿分享或记录日志。</string>
+    <string name="settings_mcp_connection_block_http_token_lifecycle_line">每次开启 MCP 都会生成新的 Bearer 令牌；关闭 MCP 会立即吊销此连接块。</string>
+    <string name="settings_mcp_connection_block_problem_local_only_endpoint">此端点仅可在本机或家庭 Wi-Fi 访问，无法通过互联网访问 - 请选择互联网 WSS 中继范围（设备主动连接中继，无需电脑）或公共 https 隧道</string>
+    <string name="settings_mcp_connection_block_problem_missing_bearer_token">尚未加载 Bearer 令牌 - 请重新打开 MCP 控制中心</string>
+    <string name="settings_mcp_connection_block_problem_placeholder_endpoint">下方端点仍为占位符 - 请先在 Linkpoint 中选择访问范围并设置真实 URL</string>
+    <string name="settings_mcp_connection_block_problem_relay_scope_not_selected">请在 Linkpoint 中选择互联网 WSS 中继范围，以便当前设备主动连接到该中继地址</string>
+    <string name="settings_mcp_connection_block_problem_server_not_started">MCP 服务器尚未启动 - 请在 MCP 控制中心启动它</string>
+    <string name="settings_mcp_connection_block_relay_footer_line">请先发送 initialize，再发送 tools/list。当前设备上的分工具权限与审批提示仍会生效；紧急停止开关会立即停止一切操作。请像对待密码一样保管此令牌：切勿分享或记录日志。</string>
+    <string name="settings_mcp_connection_block_relay_header">MCP 连接 — Linkpoint</string>
+    <string name="settings_mcp_connection_block_relay_protocol_line">协议：基于 WebSocket 的 MCP JSON-RPC 2.0。请使用 ?role=client 和 Authorization: Bearer &lt;Token&gt; 连接。仅在当前设备的 Linkpoint 开启 MCP 控制时有效；关闭后即会吊销。</string>
+    <string name="settings_mcp_connection_block_status_not_ready_prefix">"状态：尚未就绪 - "</string>
+    <string name="settings_mcp_connection_block_status_ready_line">状态：已就绪</string>
     <string name="settings_mcp_control_center_applied_preset">已应用预设：%1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">应用公共 URL</string>
     <string name="settings_mcp_control_center_apply_relay_url">应用中继 URL</string>
@@ -747,10 +813,18 @@
     <string name="settings_mcp_hud_kill_switch">杀死开关</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">中继提供客户端名称未经验证——认真确认动作和论据.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s想要运行 %2$s(%3$s) .</string>
+    <string name="settings_mcp_kill_switch_source_approval_card">审批卡片</string>
+    <string name="settings_mcp_kill_switch_source_control_center">控制中心</string>
+    <string name="settings_mcp_kill_switch_source_global_app_overlay">全局应用浮层</string>
+    <string name="settings_mcp_kill_switch_source_notification">通知</string>
+    <string name="settings_mcp_kill_switch_source_user">用户</string>
+    <string name="settings_mcp_kill_switch_source_world_hud">世界 HUD</string>
+    <string name="settings_mcp_kill_switch_source_world_tools">世界工具</string>
     <plurals name="settings_nav_layout_announce_compact_slots">
         <item quantity="other">紧凑栏已设为 %1$d 个槽位</item>
     </plurals>
     <string name="settings_nav_layout_announce_reset_restored">已恢复之前的导航布局</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">底栏预览</string>
     <string name="settings_nav_layout_compact_preview_title">紧凑栏预览</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="other">%1$d 个槽位</item>
@@ -767,9 +841,14 @@
     <string name="settings_nav_layout_preset_social">社交</string>
     <string name="settings_nav_layout_reset_undo">导航布局已重置为默认设置</string>
     <string name="settings_nav_layout_saved_preview_title">已保存的非桌面布局预览</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">仅底栏</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">顶部枢轴栏、底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_only">顶部枢轴栏与底栏</string>
     <string name="settings_nav_layout_status_more_hub">更多中心</string>
     <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
+    <string name="settings_nav_layout_status_pivot_only">仅枢轴栏</string>
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
@@ -777,7 +856,11 @@
     <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
     <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">顶部枢轴栏与宽侧边栏</string>
+    <string name="settings_nav_layout_status_top_pivot_only">仅顶部枢轴栏</string>
+    <string name="settings_nav_layout_status_visible">可见</string>
     <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">顶部枢轴栏预览</string>
     <string name="settings_nav_layout_wide_rail_preview_title">宽侧边栏预览</string>
     <plurals name="settings_notifications_panel_subtitle">
         <item quantity="other">%2$d频道的 %1$d 活动</item>
@@ -899,6 +982,7 @@
     <string name="settings_parcel_admin_brush_radius">画笔半径</string>
     <string name="settings_parcel_admin_brush_size">刷子大小: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
+    <string name="settings_parcel_admin_clear_highlight">清除高亮</string>
     <string name="settings_parcel_admin_confirm_return_group_message">将此地块上所有群组拥有或设为群组的对象退回至其所有者的库存中。此操作无法撤销。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">返回组对象 ?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">将其他居民拥有的此地块上的所有对象返回到其所有者的库存中。 无法撤销 。</string>
@@ -916,6 +1000,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
+    <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
+    <string name="settings_parcel_admin_highlight_group_label">群组</string>
+    <string name="settings_parcel_admin_highlight_others_label">其他</string>
+    <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d 位所有者</string>
     <string name="settings_parcel_admin_keep_editing">继续编辑</string>
     <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>
     <string name="settings_parcel_admin_land_and_parcel">土地与地块</string>
@@ -989,6 +1078,10 @@
     <string name="settings_parcel_admin_see_avatars_title">其他地块上的虚拟形象可以查看此地块上的虚拟形象并与其聊天</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">此区域不支持地块虚拟形象隐私设置。</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
+    <string name="settings_parcel_admin_show_group">显示群组</string>
+    <string name="settings_parcel_admin_show_others">显示其他</string>
+    <string name="settings_parcel_admin_show_owner">显示</string>
+    <string name="settings_parcel_admin_show_owner_cd">在 3D 中高亮 %1$s 的物体</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>
@@ -1264,6 +1357,7 @@
     <string name="theme_studio_contrast_warn_bg">背景上的警告色</string>
     <string name="theme_studio_contrast_warn_surf">表面上的警告色</string>
     <string name="theme_studio_contrast_warn_surf2">凸起表面上的警告色</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint 会自动调整渲染颜色以保护对比度。</string>
     <string name="theme_studio_name_placeholder">我的 Linkpoint 主题</string>
     <string name="theme_studio_token_bg">背景</string>
     <string name="theme_studio_token_err">危险</string>

@@ -307,21 +307,23 @@ class KeypadModeTest {
             disabled,
             softKeySlotColor(disabledAction, fg, disabled),
         )
-        val optOutAction = SoftKeyAction("Send", allowDuringTextInput = false) {}
+        val defaultAction = SoftKeyAction("Send") {}
+        val optInAction = SoftKeyAction("Close", allowDuringTextInput = true) {}
+        assertFalse("SoftKeyAction.allowDuringTextInput must default to false", defaultAction.allowDuringTextInput)
         assertEquals(
-            "Opt-out soft-key slot must use full foreground when text input is unfocused",
+            "Default soft-key slot must use full foreground when text input is unfocused",
             fg,
-            softKeySlotColor(optOutAction, fg, disabled, textInputFocused = false),
+            softKeySlotColor(defaultAction, fg, disabled, textInputFocused = false),
         )
         assertEquals(
-            "Opt-out soft-key slot must dim to disabled color while text input holds focus",
+            "Default soft-key slot must dim to disabled color while text input holds focus",
             disabled,
-            softKeySlotColor(optOutAction, fg, disabled, textInputFocused = true),
+            softKeySlotColor(defaultAction, fg, disabled, textInputFocused = true),
         )
         assertEquals(
-            "Allowed soft-key slot must remain full foreground while text input holds focus",
+            "Opted-in soft-key slot must remain full foreground while text input holds focus",
             fg,
-            softKeySlotColor(enabledAction, fg, disabled, textInputFocused = true),
+            softKeySlotColor(optInAction, fg, disabled, textInputFocused = true),
         )
     }
 
@@ -336,6 +338,26 @@ class KeypadModeTest {
                 isImeVisible = false,
             ),
         )
+        // Safe by default: without explicit opt-in, text-input or editor focus blocks interception.
+        assertFalse(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
+                textInputFocused = true,
+                rebindCaptureActive = false,
+                isTextEditorFocused = false,
+                isImeVisible = false,
+            ),
+        )
+        assertFalse(
+            shouldInterceptSoftKeyEvent(
+                keyCode = KeyEvent.KEYCODE_MENU,
+                textInputFocused = false,
+                rebindCaptureActive = false,
+                isTextEditorFocused = true,
+                isImeVisible = false,
+            ),
+        )
+        // Explicit opt-in allows interception during text-input or editor focus when IME is hidden.
         assertTrue(
             shouldInterceptSoftKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
@@ -343,15 +365,17 @@ class KeypadModeTest {
                 rebindCaptureActive = false,
                 isTextEditorFocused = false,
                 isImeVisible = false,
+                allowDuringTextInput = true,
             ),
         )
         assertTrue(
             shouldInterceptSoftKeyEvent(
-                keyCode = KeyEvent.KEYCODE_MENU,
+                keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
                 textInputFocused = false,
                 rebindCaptureActive = false,
                 isTextEditorFocused = true,
                 isImeVisible = false,
+                allowDuringTextInput = true,
             ),
         )
         // Non-soft-key codes (D-pad, printable, digits, Backspace, Enter) are never intercepted
@@ -385,6 +409,7 @@ class KeypadModeTest {
                     rebindCaptureActive = false,
                     isTextEditorFocused = true,
                     isImeVisible = true,
+                    allowDuringTextInput = true,
                 ),
             )
         }
@@ -396,9 +421,10 @@ class KeypadModeTest {
                 rebindCaptureActive = true,
                 isTextEditorFocused = false,
                 isImeVisible = false,
+                allowDuringTextInput = true,
             ),
         )
-        // Per-action opt-out blocks interception while text input or editor holds focus
+        // Explicit allowDuringTextInput = false blocks interception while text input or editor holds focus
         assertFalse(
             shouldInterceptSoftKeyEvent(
                 keyCode = KeyEvent.KEYCODE_SOFT_LEFT,
@@ -863,5 +889,42 @@ class KeypadModeTest {
         assertTrue(overflowing.leftWidth > overflowing.centerWidth)
         assertTrue(overflowing.leftWidth + 8 <= overflowing.centerX)
         assertTrue(overflowing.centerX + overflowing.centerWidth + 8 <= overflowing.rightX)
+    }
+
+    @Test
+    fun softKeyActionDefaultsToBlockedDuringTextInputWhileExternalFocusAllowsOptInRight() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+            externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
+        )
+        var leftInvoked = 0
+        var rightInvoked = 0
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal",
+                left = SoftKeyAction("Options") { leftInvoked++ },
+                right = SoftKeyAction("Close", allowDuringTextInput = true) { rightInvoked++ },
+            ),
+        )
+        assertEquals(worldInput.textInputFocusedState, softKeyHost.externalTextInputFocusedState)
+
+        // External text-input focus blocks default left/menu actions but allows opted-in right when IME is hidden.
+        val focusLease = worldInput.acquireTextInputFocus()
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(0, leftInvoked)
+        assertEquals(1, rightInvoked)
+
+        // Visible IME still blocks opted-in right-soft-key dispatch.
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = true))
+        assertEquals(1, rightInvoked)
+
+        // Releasing external focus allows default left/menu actions again.
+        focusLease.release()
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(1, leftInvoked)
     }
 }
