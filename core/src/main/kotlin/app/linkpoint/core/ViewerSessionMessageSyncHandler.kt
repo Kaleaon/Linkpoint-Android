@@ -811,6 +811,23 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
 
+        is Incoming.UserInfoReply -> {
+            if (m.agentId == Messages.NULL_UUID || m.agentId == selfId) {
+                val normalizedVisibility = m.directoryVisibility.ifBlank { UserInfoState.DIRECTORY_VISIBILITY_ALL }
+                _userInfo.value = UserInfoState(
+                    imViaEmail = m.imViaEmail,
+                    directoryVisibility = normalizedVisibility,
+                    email = m.email,
+                    loaded = true,
+                    updating = false,
+                    lastError = null,
+                    lastErrorReason = null,
+                    lastConfirmedAtMs = clock(),
+                )
+                val _ = userInfoReplyWait?.complete(m)
+            }
+        }
+
         is Incoming.AvatarGroupsReply -> {
             if (m.groups.isNotEmpty()) {
                 val groupNameUpdates = m.groups
