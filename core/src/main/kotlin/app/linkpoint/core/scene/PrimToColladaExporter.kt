@@ -82,7 +82,7 @@ object PrimToColladaExporter {
                 name = name,
                 mesh = mesh,
                 params = obj.params,
-                textures = obj.textures,
+                textures = effectiveTexturesForSimObject(obj),
                 position = obj.position,
                 rotation = obj.rotation,
                 scale = obj.scale,
@@ -398,11 +398,45 @@ object PrimToColladaExporter {
         return exportNodes(listOf(node), options)
     }
 
+    private fun defaultSimObjectMesh(obj: SimObject, detail: Int): PrimMesh = if (PCode.isFoliage(obj.pcode)) {
+        val tier = MeshLod.detailTierForPrimDetail(detail)
+        PrimMesh(FoliageMeshGenerator.build(obj, detailTier = tier, heightmap = null))
+    } else {
+        PrimVolume.build(obj.params, detail)
+    }
+
+    private fun effectiveTexturesForSimObject(obj: SimObject): TextureEntry? {
+        if (!PCode.isFoliage(obj.pcode)) return obj.textures
+        return when {
+            PCode.isTree(obj.pcode) -> {
+                val trunk = FoliageMeshGenerator.defaultFaceAppearance(obj, FoliageMeshGenerator.FACE_TRUNK)
+                val foliage = FoliageMeshGenerator.defaultFaceAppearance(obj, FoliageMeshGenerator.FACE_FOLIAGE)
+                TextureEntry(
+                    default = foliage,
+                    faces = mapOf(
+                        FoliageMeshGenerator.FACE_TRUNK to trunk,
+                        FoliageMeshGenerator.FACE_FOLIAGE to foliage,
+                    ),
+                )
+            }
+
+            PCode.isGrass(obj.pcode) -> {
+                val grass = FoliageMeshGenerator.defaultFaceAppearance(obj, FoliageMeshGenerator.FACE_GRASS)
+                TextureEntry(
+                    default = grass,
+                    faces = mapOf(FoliageMeshGenerator.FACE_GRASS to grass),
+                )
+            }
+
+            else -> obj.textures
+        }
+    }
+
     /** Export a single [SimObject] or multi-prim linkset to a validated COLLADA 1.4.1 byte array. */
     fun exportLinkset(
         objects: List<SimObject>,
         options: ColladaExportOptions = ColladaExportOptions(),
-        meshResolver: (SimObject, Int) -> PrimMesh = { obj, detail -> PrimVolume.build(obj.params, detail) },
+        meshResolver: (SimObject, Int) -> PrimMesh = ::defaultSimObjectMesh,
         pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaExportResult {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
@@ -426,7 +460,7 @@ object PrimToColladaExporter {
         objects: List<SimObject>,
         writer: Writer,
         options: ColladaExportOptions = ColladaExportOptions(),
-        meshResolver: (SimObject, Int) -> PrimMesh = { obj, detail -> PrimVolume.build(obj.params, detail) },
+        meshResolver: (SimObject, Int) -> PrimMesh = ::defaultSimObjectMesh,
         pbrResolver: ((SimObject) -> Map<Int, ResolvedPbr>)? = null,
     ): ColladaExportSummary {
         require(objects.isNotEmpty()) { "Linkset contains no objects to export" }
@@ -876,11 +910,16 @@ object PrimToColladaExporter {
                 pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
-        return if (meshResolver != null) {
+        val effectiveResolver = meshResolver ?: if (objects.any { PCode.isFoliage(it.pcode) }) {
+            ::defaultSimObjectMesh
+        } else {
+            null
+        }
+        return if (effectiveResolver != null) {
             exportLodPackageInternal(
                 nodes = nodes,
                 options = options,
-                tierMeshProvider = { idx, _, detail -> meshResolver(objects[idx], detail) },
+                tierMeshProvider = { idx, _, detail -> effectiveResolver(objects[idx], detail) },
                 hasCustomMeshResolver = true,
             )
         } else {
@@ -1031,12 +1070,17 @@ object PrimToColladaExporter {
                 pbrFaces = pbrResolver?.invoke(obj).orEmpty(),
             )
         }
-        return if (meshResolver != null) {
+        val effectiveResolver = meshResolver ?: if (objects.any { PCode.isFoliage(it.pcode) }) {
+            ::defaultSimObjectMesh
+        } else {
+            null
+        }
+        return if (effectiveResolver != null) {
             exportLodPackageToDirectoryInternal(
                 nodes = nodes,
                 outputDirectory = outputDirectory,
                 options = options,
-                tierMeshProvider = { idx, _, detail -> meshResolver(objects[idx], detail) },
+                tierMeshProvider = { idx, _, detail -> effectiveResolver(objects[idx], detail) },
                 hasCustomMeshResolver = true,
             )
         } else {

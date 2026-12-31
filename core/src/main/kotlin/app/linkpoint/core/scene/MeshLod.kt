@@ -60,6 +60,17 @@ object MeshLod {
     /** Map a viewer detail tier (`0..3`) to a discrete `PrimVolume.build` segment count (`6`, `10`, `16`, `24`). */
     fun primDetailForTier(detail: Int): Int = PRIM_DETAIL_STEPS[detail.coerceIn(0, 3)]
 
+    /**
+     * Map a `PrimVolume.build` segment count (`6`, `10`, `16`, `24`) to a viewer/foliage detail
+     * tier (`0..3`).
+     */
+    fun detailTierForPrimDetail(primDetail: Int): Int = when {
+        primDetail <= PRIM_DETAIL_STEPS[0] -> 0
+        primDetail <= PRIM_DETAIL_STEPS[1] -> 1
+        primDetail <= PRIM_DETAIL_STEPS[2] -> 2
+        else -> 3
+    }
+
     /** Map an `LlMesh` LOD header key (or `null` -> highest detail) to a `PrimVolume.build` segment count. */
     fun primDetailForLodName(lodName: String?): Int = primDetailForTier(detailFromName(lodName) ?: 3)
 
