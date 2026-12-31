@@ -510,12 +510,41 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         val gradeToneMapperActive =
             grade.toneMapper != ToneMapperCurve.NEUTRAL ||
                 (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.let { it.toneMapper != ToneMapperCurve.NEUTRAL } == true)
+        val gradeActive =
+            grade.active || (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.active == true)
+        val dofRequested =
+            allowOptionalPost &&
+                postProcessingSupported &&
+                !depthTexUnsupported &&
+                (grade.dofEnabled || (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.dofEnabled == true))
+        val depthTextureRequiredForPost =
+            dofRequested ||
+                ((ssaoRequested || activeSsrEnabled) && allowOptionalPost && postProcessingSupported && !depthTexUnsupported) ||
+                wantVisionSphereDepth
+        val aaPlan = GlesAntiAliasingPolicy.resolve(
+            requestedMode = antiAliasingMode,
+            isEs3 = isEs3,
+            maxSamples = glContext.maxSamples,
+            fboBroken = fboBroken,
+            dofActive = dofRequested,
+            depthTextureRequired = depthTextureRequiredForPost,
+            isSoftwareRenderer = softwareRendererCaps.isSoftwareRenderer,
+            allowOptionalPost = allowOptionalPost,
+            msaaUnsupported = post?.isMsaaUnsupported == true,
+            es2EglMsaaSamples = glContext.eglConfigSamples,
+        )
+        val exposurePostActive =
+            activeAdaptiveExposure || (adaptiveExposureEv.isFinite() && kotlin.math.abs(adaptiveExposureEv) > 1e-4f)
+        val depthPostActive = (ssaoRequested || activeSsrEnabled) && !depthTexUnsupported
+        val hasPostCompositeInputs =
+            (allowOptionalPost && (aurora.bloomEnabled || gradeActive || gradeToneMapperActive || exposurePostActive || depthPostActive)) ||
+                wantVisionSphereDepth
         val postBloomProgram = resolveGlesOffscreenPostProgram(
             lib = lib,
             isEs3 = isEs3,
             fboBroken = fboBroken,
             bloomEnabled = aurora.bloomEnabled,
-            gradeActive = grade.active || (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.active == true),
+            gradeActive = gradeActive,
             allowOptionalPost = allowOptionalPost,
             ssaoActive = ssaoRequested,
             ssrEnabled = activeSsrEnabled,
@@ -525,12 +554,15 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             adaptiveExposureEv = adaptiveExposureEv,
             visionSphereActive = wantVisionSphereDepth,
             postProcessingSupported = postProcessingSupported,
+            fxaaActive = aaPlan.useFxaa,
         )
-        val wantOffscreenPost = postBloomProgram != null
+        val wantOffscreenPost = postBloomProgram != null && hasPostCompositeInputs
         val allowOptionalPostPasses = wantOffscreenPost && allowOptionalPost
         val wantBloom = allowOptionalPostPasses && aurora.bloomEnabled
         val wantDofDepth = allowOptionalPostPasses &&
             (grade.dofEnabled || (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.dofEnabled == true))
+        val wantFxaaOnly = aaPlan.useFxaa && !wantOffscreenPost && postBloomProgram != null
+        val wantFxaaLdrTarget = aaPlan.useFxaa && wantOffscreenPost
         val wantWaterRefraction = shouldUseGlesWaterRefraction(
             isEs3 = isEs3,
             fboBroken = fboBroken,
@@ -582,7 +614,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             gpuOverloaded = framePacing.isGpuOverloaded,
             thermalThrottling = thermalThrottling,
         )
-        val wantOffscreenScene = wantOffscreenPost || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth || wantVisionSphereDepth
+        val wantOffscreenScene =
+            wantOffscreenPost || aaPlan.requiresOffscreenScene || isScaled || wantWaterRefraction || wantParticleSoftDepth || wantGodRaysDepth || wantVisionSphereDepth
+        val needSceneResolveTarget = wantOffscreenPost || isScaled || wantWaterRefraction
         val (sceneW, sceneH) = resolveGlesOffscreenSceneDimensions(
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
@@ -603,6 +637,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 wantSsr = allowOptionalPostPasses && activeSsrEnabled,
                 wantParticleDepthSnapshot = wantParticleSoftDepth || wantGodRaysDepth,
                 wantVisionSphereDepth = wantVisionSphereDepth,
+                wantMsaaSamples = aaPlan.msaaSamples,
+                wantFxaaLdrTarget = wantFxaaLdrTarget,
+                needSceneResolveTarget = needSceneResolveTarget,
             ) == true
         val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
         val observedSurfaceScale = surfaceScaleState.observedScale(viewportWidth, viewportHeight)
@@ -710,6 +747,14 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 visionSphereEnabled = wantVisionSphereDepth,
                 visionSphereOriginView = GlesPostBloomPass.resolveVisionSphereOriginView(visionSphereState, viewMat, lastAvatarHeadWorld),
                 allowOptionalPost = allowOptionalPost,
+                fxaaEnabled = aaPlan.useFxaa,
+            )
+        } else if (usingOffscreen && wantFxaaOnly && !post.isMsaaActive) {
+            post.finishAndFxaaToDefault(
+                program = postBloomProgram,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                counters = offscreenFrameCounters,
             )
         } else if (usingOffscreen) {
             post.finishAndBlitToDefault(

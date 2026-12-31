@@ -257,13 +257,14 @@ internal fun resolveGlesOffscreenPostProgram(
     adaptiveExposureEv: Float = 0f,
     visionSphereActive: Boolean = false,
     postProcessingSupported: Boolean = true,
+    fxaaActive: Boolean = false,
 ): GlesProgram? {
     val visionSphereDepthActive = visionSphereActive && postProcessingSupported && !depthTexUnsupported
     val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
     val exposureActive =
         adaptiveExposureActive || (adaptiveExposureEv.isFinite() && abs(adaptiveExposureEv) > 1e-4f)
     val anyOptionalPostActive =
-        allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive)
+        allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive || fxaaActive)
     if (!isEs3 || fboBroken || !postProcessingSupported || !(anyOptionalPostActive || visionSphereDepthActive)) {
         return null
     }
