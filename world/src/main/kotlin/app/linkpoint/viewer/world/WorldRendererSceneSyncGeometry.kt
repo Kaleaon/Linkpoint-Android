@@ -43,7 +43,7 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
             eepWater = sample.water,
             eye = eye,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
-            lodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier),
+            lodFactor = effectiveLodFactor(),
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
             batterySaver = effectiveBatterySaver,
@@ -177,6 +177,9 @@ internal fun WorldRendererSceneSyncDelegate.snapshotHeightmapForFoliage(): Heigh
 }
 
 internal fun WorldRendererSceneSyncDelegate.drainReadyGeometry(budget: AdaptiveFrameGovernor.BudgetSnapshot): BackgroundGeometryWorker.DrainResult = with(host) {
+    if (geometryWorker.drainFailedRiggedMeshes().isNotEmpty()) {
+        forceSync = true
+    }
     geometryWorker.drainReadyWithinBudget(
         uploadTimeBudgetNs = budget.uploadTimeBudgetNs,
         maxEntries = budget.maxCreatePerSync.coerceAtLeast(1),

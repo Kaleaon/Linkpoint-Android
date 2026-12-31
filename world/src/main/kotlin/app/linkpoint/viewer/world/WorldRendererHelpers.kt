@@ -1225,6 +1225,21 @@ internal fun isSyntheticMediaTextureId(
 }
 
 /**
+ * Returns the sanitized viewer-local Shared Media UUID from [mediaId] only when [getResidentMedia]
+ * finds a resident GPU media frame. When Shared Media is idle, disabled, out of the active WebView
+ * pool, or evicted, this returns `null` so `effectiveBaseColorTexture` and `effectiveSlotTexture`
+ * fall back to the face's diffuse or PBR texture (matching the official viewer's `switchTexture`
+ * behavior).
+ */
+internal inline fun <T> resolveResidentMediaTextureId(
+    mediaId: UUID?,
+    getResidentMedia: (UUID) -> T?,
+): UUID? {
+    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
+    return if (getResidentMedia(sanitizedMediaId) != null) sanitizedMediaId else null
+}
+
+/**
  * Resolve a Filament prim face texture slot (base color or PBR emissive).
  *
  * Synthetic Shared Media UUIDs from [SimObject.mediaTextureIds] are looked up via

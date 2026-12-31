@@ -317,6 +317,8 @@ class WorldRenderer(
     internal var cachedDrawnTriangleCount: Int = 0
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
+
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     internal val performanceHintController = RenderPerformanceHintController.create(context)
     internal val bgPrepWorker = createBgPrepWorker()
     internal val geometryWorker = createGeometryWorker()
@@ -1250,6 +1252,23 @@ class WorldRenderer(
 
     internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
 
+    @Volatile override var renderAttachedLights: Boolean = RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxLocalLights: Int = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxLocalLights(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
     internal fun resolveAvatarQualityPolicy(
         budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
     ): AvatarQualityResolution = SharedAvatarQualityPolicy.resolve(
@@ -1545,7 +1564,10 @@ class WorldRenderer(
         timeoutMs: Long,
     ): HdrLinearFrame? = hudDelegate.captureHdrLinearFrame(maxEdgePx, timeoutMs)
 
-    override fun isOffscreenSnapshotEligible(): Boolean = hudDelegate.isOffscreenSnapshotEligible()
+    override fun isOffscreenSnapshotEligible(
+        batterySaverActive: Boolean,
+        thermalProtectionActive: Boolean,
+    ): Boolean = hudDelegate.isOffscreenSnapshotEligible(batterySaverActive, thermalProtectionActive)
 
     override fun resolveMaxOffscreenSnapshotDimensionPx(): Int = hudDelegate.resolveMaxOffscreenSnapshotDimensionPx()
 

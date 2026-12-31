@@ -1159,7 +1159,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             staticCandidatesPrepared >= budget.maxCreatePerSync ||
             gpuTextures.uploadsDeferredThisFrame ||
             geometryDrainResult.hasMoreReady ||
-            geometryWorker.hasReady()
+            geometryWorker.hasReady() ||
+            geometryWorker.hasPendingRiggedMeshFailures()
         ) {
             forceSync = true
         }

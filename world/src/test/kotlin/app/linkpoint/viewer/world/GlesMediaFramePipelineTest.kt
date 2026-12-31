@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
@@ -555,6 +556,135 @@ class GlesMediaFramePipelineTest {
             )
             assertNull(missingNormalTex)
             assertEquals("Ordinary face texture miss must still mark pending texture", 1, pendingCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun glesWorldPrimFallsBackToDiffuseAndPbrUntilMediaFrameIsResidentAndRevertsOnEviction() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val requestedUrls = ArrayList<String>()
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(requestedUrls),
+                capability = { "https://caps.invalid/texture" },
+                scope = scope,
+            )
+            val syntheticMediaId = UUID.randomUUID()
+            val diffuseTexId = UUID.randomUUID()
+            val pbrBaseTexId = UUID.randomUUID()
+            val pbrEmissiveTexId = UUID.randomUUID()
+            val pbr = ResolvedPbr.resolve(
+                null,
+                app.linkpoint.core.scene.MaterialOverride(
+                    textures = listOf(pbrBaseTexId, null, null, pbrEmissiveTexId),
+                ),
+            )
+            val sharedPool = app.linkpoint.viewer.world.shared.SharedRenderResourcePool()
+            val sampleTex = app.linkpoint.core.image.TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 0xFF.toByte() }),
+                targetMaxDimension = 512,
+            )
+            sharedPool.putTexture(diffuseTexId, sampleTex)
+            sharedPool.putTexture(pbrBaseTexId, sampleTex)
+            sharedPool.putTexture(pbrEmissiveTexId, sampleTex)
+            val glIdByUuid = hashMapOf(
+                diffuseTexId to 201,
+                pbrBaseTexId to 202,
+                pbrEmissiveTexId to 203,
+            )
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = sharedPool,
+                uploadOverride = { id, data ->
+                    GlesTexture(
+                        glId = glIdByUuid[id] ?: 299,
+                        hasAlpha = data.hasAlpha,
+                        width = data.width,
+                        height = data.height,
+                        targetMaxDimension = data.targetMaxDimension,
+                    )
+                },
+                deleteOverride = { _ -> },
+                createMediaTextureIdOverride = { _, _, _ -> 808 },
+                uploadMediaSubRectOverride = { _, _ -> },
+                clockNs = { 1_000_000L },
+            )
+            textures.beginFrame()
+            var pendingCalls = 0
+
+            fun resolveWorldFace(material: ResolvedPbr?): Pair<GlesTexture?, GlesTexture?> {
+                val gatedMediaId = resolveResidentMediaTextureId(syntheticMediaId) {
+                    textures.getResidentMedia(it, TextureColorSpace.SRGB)
+                }
+                val baseId = effectiveBaseColorTexture(material, diffuseTexId, gatedMediaId)
+                val emissiveId = effectiveSlotTexture(material, TextureSlot.EMISSIVE, gatedMediaId)
+                val baseTex = resolveGlesFaceBaseTexture(
+                    textures = textures,
+                    effectiveTexId = baseId,
+                    mediaId = gatedMediaId,
+                    isJelly = false,
+                    isInvisibleTex = false,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 512,
+                    highPriority = false,
+                    colorSpace = TextureColorSpace.SRGB,
+                    onPendingTexture = { pendingCalls++ },
+                )
+                val emissiveTex = resolveGlesFaceSlotTexture(
+                    textures = textures,
+                    slotTexId = emissiveId,
+                    mediaId = gatedMediaId,
+                    isJelly = false,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 512,
+                    highPriority = false,
+                    colorSpace = TextureColorSpace.SRGB,
+                    onPendingTexture = { pendingCalls++ },
+                )
+                return baseTex to emissiveTex
+            }
+
+            // 1. Idle Shared Media face falls back to diffuse (no PBR) and PBR base-color/emissive.
+            val (idleDiffuseTex, idleNoPbrEmissive) = resolveWorldFace(material = null)
+            assertEquals(201, idleDiffuseTex?.glId)
+            assertNull(idleNoPbrEmissive)
+
+            val (idlePbrBaseTex, idlePbrEmissiveTex) = resolveWorldFace(material = pbr)
+            assertEquals(202, idlePbrBaseTex?.glId)
+            assertEquals(203, idlePbrEmissiveTex?.glId)
+            assertEquals(0, pendingCalls)
+            assertTrue("Idle media fallback must never fetch synthetic media UUID over HTTP", requestedUrls.isEmpty())
+
+            // 2. First media frame upload switches both base-color and PBR emissive to the media texture.
+            assertTrue(textures.updateMediaFrame(syntheticMediaId, mediaFrame(64, 64), 0xFFFFFFFF.toInt(), clearFirst = true))
+            val (liveDiffuseBase, _) = resolveWorldFace(material = null)
+            assertEquals(808, liveDiffuseBase?.glId)
+            assertTrue(liveDiffuseBase?.isTopDown == true)
+
+            val (livePbrBase, livePbrEmissive) = resolveWorldFace(material = pbr)
+            assertEquals(808, livePbrBase?.glId)
+            assertEquals(808, livePbrEmissive?.glId)
+            assertTrue("Live media bind must never fetch synthetic media UUID over HTTP", requestedUrls.isEmpty())
+
+            // 3. Eviction reverts both diffuse and PBR faces back to their fallback textures.
+            textures.clearMediaTextures()
+            val (revertedDiffuseTex, _) = resolveWorldFace(material = null)
+            assertEquals(201, revertedDiffuseTex?.glId)
+
+            val (revertedPbrBaseTex, revertedPbrEmissiveTex) = resolveWorldFace(material = pbr)
+            assertEquals(202, revertedPbrBaseTex?.glId)
+            assertEquals(203, revertedPbrEmissiveTex?.glId)
+            assertEquals(0, pendingCalls)
+            assertTrue("Evicted media fallback must never fetch synthetic media UUID over HTTP", requestedUrls.isEmpty())
+            sharedPool.shutdown()
         } finally {
             scope.cancel()
         }

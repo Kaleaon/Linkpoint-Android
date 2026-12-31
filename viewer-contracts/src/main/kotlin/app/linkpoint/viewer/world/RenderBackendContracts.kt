@@ -8,6 +8,7 @@ import app.linkpoint.core.DeviceTier
 interface RenderBackendPrefs {
     var cachedGpuRenderer: String
     var cachedGpuRendererFingerprint: String
+    var cachedGpuMaxTextureSize: Int
     var vulkanAutoFallbackFingerprint: String
     var vulkanAutoFallbackAppVersion: String
     var vulkanAutoFallbackReason: String

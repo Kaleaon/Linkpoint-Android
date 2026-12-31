@@ -137,8 +137,11 @@ class PhototoolsCameraPresetUiComposeTest {
         assertEquals("Shot #1 (60°, 0°)", shot1.name)
         assertEquals("Shot #2 (60°, 0°)", shot2.name)
 
-        // Delete Shot #1, then save with whitespace-only input -> must not overwrite Shot #2
+        // Delete Shot #1 (requires confirmation dialog), then save with whitespace-only input -> must not overwrite Shot #2
         composeRule.onNodeWithTag("phototools_delete_bookmark_${shot1.id}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, host.cameraBookmarks.value.size)
+        composeRule.onNodeWithTag("phototools_delete_bookmark_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(shot2.name), host.cameraBookmarks.value.map { it.name })
 
