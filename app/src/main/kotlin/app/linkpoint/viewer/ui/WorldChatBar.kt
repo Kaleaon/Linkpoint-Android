@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -120,7 +121,6 @@ import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.delay
@@ -1086,7 +1086,7 @@ fun WorldChatBar(
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = resolvedTargetSize)
                                         .focusRequester(focusRequester)
-                                        .worldTextInputFocus(host.worldInput)
+                                        .autoWorldTextInputFocus()
                                         .onPreviewKeyEvent { keyEvent ->
                                             if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
                                                 if (modalTransitionCloseAudio != null) {
