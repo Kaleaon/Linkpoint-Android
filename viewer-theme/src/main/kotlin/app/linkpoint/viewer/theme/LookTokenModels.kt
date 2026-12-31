@@ -659,7 +659,7 @@ data class ResolvedDensityTokens(
         get() = PaddingValues(cardPadding)
 
     companion object {
-        val MIN_TOUCH_TARGET: Dp = 48.dp
+        val MIN_TOUCH_TARGET: Dp = GeneratedCanonicalDensityAndBevelTokens.MIN_TOUCH_TARGET
     }
 }
 
