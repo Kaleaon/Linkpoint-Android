@@ -23,6 +23,22 @@
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
     <string name="offline_build_collada_scope_title">エクスポート対象</string>
+    <string name="offline_build_error_group_deed_unsupported">グループへの割り当てと譲渡にはライブシミュレーター接続が必要です</string>
+    <string name="offline_build_error_linkset_span_exceeded">プリムをリンクできません: リンクセットのスパン（%1$s）が Second Life の上限 %2$d m を超えています。</string>
+    <string name="offline_build_error_linkset_span_non_finite">非有限の距離</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="other">%1$d 個のプリムをリンクできません: Second Life のリンクセットは %2$d 個を超えるプリムを含められません。</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">ローカル画像テクスチャは PBR ベースマテリアルとして割り当てられません。空のマテリアルまたは glTF マテリアル UUID を使用してください。</string>
+    <string name="offline_build_error_locked_object">オブジェクトはロックされています。編集する前に権限タブでロックを解除してください。</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="other">%1$d 個のプリムを複製すると、オフラインシーンの上限である %2$d プリムを超えます。</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="other">ノートカード本文は %1$d バイトで、上限の %2$d バイトを超えています。</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">スクリプトの実行、リセット、再コンパイルにはライブシミュレーター接続が必要です</string>
+    <string name="offline_build_error_simulator_only">ライブシミュレーター接続が必要です</string>
     <string name="offline_build_li_breakdown_hide">ウェイトを隠す</string>
     <string name="offline_build_li_breakdown_show">ウェイト</string>
     <string name="offline_build_outbox_conflict_overwrite">リモートを上書き</string>
