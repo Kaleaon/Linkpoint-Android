@@ -893,7 +893,7 @@ fun parseViewerSlashCommand(
         }
 
         "lookat" -> {
-            if (argText.isEmpty()) return null
+            if (argText.isEmpty()) return SlashCommandAction.LookAtLastChatter
             return SlashCommandAction.LookAtResident(argText)
         }
 
@@ -1657,6 +1657,27 @@ fun dispatchChatOrSlashCommandResult(
                         message = context?.getString(UiComponentsR.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
                         clearInput = false,
                     )
+                }
+            }
+
+            SlashCommandAction.LookAtLastChatter -> {
+                when (
+                    val result = focusCameraOnLastLocalChatter(
+                        session = session,
+                        rlvaEnabled = rlvaEnabled,
+                        context = context,
+                        onFocusCameraTarget = onFocusCameraTarget,
+                    )
+                ) {
+                    is LookAtLastChatterResult.RlvaRestricted -> SlashCommandDispatchResult.Error(
+                        message = result.message,
+                        clearInput = true,
+                    )
+
+                    is LookAtLastChatterResult.Focused,
+                    is LookAtLastChatterResult.NoRecentChatter,
+                    is LookAtLastChatterResult.SpeakerNotNearby,
+                    -> SlashCommandDispatchResult.Status(result.message)
                 }
             }
 

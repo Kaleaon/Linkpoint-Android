@@ -31,6 +31,7 @@ data class ProbedGridInfo(
     val passwordUrl: String = "",
     val helpUrl: String = "",
     val economyUrl: String = "",
+    val helperUri: String = economyUrl,
 )
 
 /**
@@ -56,7 +57,7 @@ data class Grid(
     val termsUrl: String = "",
     /** HTTPS web portal URL for purchasing grid currency (L$), or empty when unsupported. */
     val buyCurrencyUrl: String = "",
-    /** HTTPS (or opt-in OpenSim HTTP) base URL for economy XML-RPC helper scripts (`landtool.php`), or empty when unsupported. */
+    /** HTTPS (or per-grid cleartext opt-in) base URL for economy XML-RPC helper scripts (`currency.php`, `landtool.php`), or empty when unsupported. */
     val helperUri: String = "",
     /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
     val transactionHistoryUrl: String = "",
@@ -1164,7 +1165,10 @@ object LoginClient {
         val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty(), allowCleartext)
         val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty(), allowCleartext)
         val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty(), allowCleartext)
-        val economy = sanitizeOptionalHttpsOrLoopbackUrl(fields["economy"].orEmpty(), allowCleartext)
+        val economy = sanitizeOptionalHttpsOrLoopbackUrl(
+            fields["economy"]?.takeIf { it.isNotBlank() } ?: fields["helperuri"].orEmpty(),
+            allowCleartext,
+        )
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
@@ -1175,14 +1179,21 @@ object LoginClient {
             passwordUrl = password,
             helpUrl = help,
             economyUrl = economy,
+            helperUri = economy,
         )
     }
+
+    /** Combined result of resolving a custom grid URI along with any parsed `/get_grid_info` metadata. */
+    data class ResolvedCustomGrid(
+        val grid: Grid,
+        val probedInfo: ProbedGridInfo?,
+    )
 
     /**
      * Normalize [rawUri], probe `/get_grid_info` for `gridnick`, `gridname`, and `login`, and
      * fall back to the normalized [rawUri] as `loginUrl` when `/get_grid_info` returns 404 or fails.
      */
-    suspend fun resolveCustomGrid(
+    suspend fun resolveCustomGridWithProbe(
         http: Http,
         rawUri: String,
         customLabel: String = "",
@@ -1190,7 +1201,7 @@ object LoginClient {
         allowInsecureTls: Boolean = false,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
         tlsFingerprintSha256: String? = null,
-    ): Grid {
+    ): ResolvedCustomGrid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl, allowCleartext = allowCleartextCaps)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
@@ -1221,14 +1232,14 @@ object LoginClient {
             .ifEmpty { defaultGridLabel(resolvedLoginUrl) }
             .take(120)
         val key = customGridKey(resolvedLoginUrl, probed?.gridNick.orEmpty())
-        return Grid(
+        val grid = Grid(
             key = key,
             label = label,
             loginUrl = resolvedLoginUrl,
             splashUrl = probed?.splashUrl.orEmpty(),
             destinationsUrl = probed?.destinationsUrl.orEmpty(),
             gridInfoUrl = if (probed != null) probeUrl else "",
-            helperUri = probed?.economyUrl.orEmpty(),
+            helperUri = probed?.helperUri?.takeIf { it.isNotBlank() } ?: probed?.economyUrl.orEmpty(),
             registerUrl = probed?.registerUrl.orEmpty(),
             passwordUrl = probed?.passwordUrl.orEmpty(),
             helpUrl = probed?.helpUrl.orEmpty(),
@@ -1236,5 +1247,31 @@ object LoginClient {
             allowInsecureTls = allowInsecureTls,
             tlsFingerprintSha256 = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256),
         )
+        return ResolvedCustomGrid(
+            grid = grid,
+            probedInfo = probed?.copy(loginUrl = resolvedLoginUrl),
+        )
     }
+
+    /**
+     * Normalize [rawUri], probe `/get_grid_info` for `gridnick`, `gridname`, and `login`, and
+     * fall back to the normalized [rawUri] as `loginUrl` when `/get_grid_info` returns 404 or fails.
+     */
+    suspend fun resolveCustomGrid(
+        http: Http,
+        rawUri: String,
+        customLabel: String = "",
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        tlsFingerprintSha256: String? = null,
+    ): Grid = resolveCustomGridWithProbe(
+        http = http,
+        rawUri = rawUri,
+        customLabel = customLabel,
+        allowCleartextCaps = allowCleartextCaps,
+        allowInsecureTls = allowInsecureTls,
+        endpointPolicy = endpointPolicy,
+        tlsFingerprintSha256 = tlsFingerprintSha256,
+    ).grid
 }

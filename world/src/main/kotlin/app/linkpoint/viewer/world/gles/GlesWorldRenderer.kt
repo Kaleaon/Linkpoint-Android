@@ -251,6 +251,10 @@ class GlesWorldRenderer(
     internal var postBloomPass: GlesPostBloomPass? = null
     internal var waterReflectionPass: GlesWaterPlanarReflectionPass? = null
     internal val reflectionCulling = GlesPlanarReflectionCullingState()
+    internal val offscreenPassCoordinator = GlesOffscreenPassCoordinator()
+    internal var lastMonoRenderWidth: Int = 0
+    internal var lastMonoRenderHeight: Int = 0
+    internal var lastMonoLinearSceneOutput: Boolean = false
     internal val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
     internal val avatarRevealCoordinator = SharedAvatarRevealCoordinator()
     internal val pendingRiggedAttachmentOwners = HashSet<Long>()
@@ -902,6 +906,7 @@ class GlesWorldRenderer(
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var lastPbrAutoDisabledForVulkan: Boolean = false
     internal var lastRetainMouselookHeadForReflections: Boolean = false
+    internal var lastGlesRefractionMapsAllowed: Boolean = false
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {
@@ -997,9 +1002,11 @@ class GlesWorldRenderer(
             },
             onRegionChange = {
                 reflectionCulling.reset()
+                offscreenPassCoordinator.reset()
             },
             onDestroy = {
                 reflectionCulling.reset()
+                offscreenPassCoordinator.reset()
             },
         )
         register(
@@ -1040,6 +1047,8 @@ class GlesWorldRenderer(
             retainedDrawCache.invalidate()
         }
     }
+
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = effectiveThermalThrottling
 
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()
 
@@ -1709,6 +1718,25 @@ class GlesWorldRenderer(
                 skyIblManager?.updateDeviceTier(tier)
                 applyResolvedBudgetOnGlThread(lastResolvedBudget)
                 if (tier == DeviceTier.CONSTRAINED) {
+                    val hadPackedPbrCaches =
+                        splitSpecularGpuCache.size > 0 ||
+                            splitTransmissionThicknessGpuCache.size > 0 ||
+                            splitClearcoatGpuCache.size > 0 ||
+                            splitSheenGpuCache.size > 0 ||
+                            diffuseTransmissionGpuCache.size > 0
+                    flushGlesDisabledPbrCachesForTier(tier) {
+                        splitSpecularPackCache.clear()
+                        splitSpecularGpuCache.clear()
+                        splitTransmissionThicknessPackCache.clear()
+                        splitTransmissionThicknessGpuCache.clear()
+                        splitClearcoatPackCache.clear()
+                        splitClearcoatGpuCache.clear()
+                        splitSheenPackCache.clear()
+                        splitSheenGpuCache.clear()
+                        diffuseTransmissionPackCache.clear()
+                        diffuseTransmissionGpuCache.clear()
+                    }
+                    lastGlesRefractionMapsAllowed = false
                     resetLocalProbeBindingState()
                     if (hadAllocatedConstrainedTargets || hasAllocatedOffscreenPostTargets()) {
                         postBloomPass?.releaseTargets()
@@ -1718,6 +1746,8 @@ class GlesWorldRenderer(
                         envPasses?.releaseShadowTargets()
                         envPasses?.releaseTerrainPbrArrays()
                         envPasses?.releaseWaterRippleField()
+                    }
+                    if (hadPackedPbrCaches || hadAllocatedConstrainedTargets || hasAllocatedOffscreenPostTargets()) {
                         refreshGpuMemoryStatsAfterTrim()
                         refreshStatsAfterTrim()
                     }

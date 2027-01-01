@@ -1517,6 +1517,89 @@ class SharedParticleStepCoordinatorTest {
     }
 
     @Test
+    fun `followSrc excludes burstRadius from particle cloud radius and targeted cull margin`() {
+        val baseParams = testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 1f).copy(
+            burstRadius = 18f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            startScaleX = 2f,
+            startScaleY = 2f,
+        )
+        val followSrcParams = baseParams.copy(dataFlags = ParticleParams.FLAG_FOLLOW_SRC)
+        val zeroBurstParams = baseParams.copy(burstRadius = 0f)
+
+        val nonFollowCloudRadius = SharedParticleStepCoordinator.computeParticleCloudRadius(
+            params = baseParams,
+            wind = Vec3.ZERO,
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+        )
+        val followCloudRadius = SharedParticleStepCoordinator.computeParticleCloudRadius(
+            params = followSrcParams,
+            wind = Vec3.ZERO,
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+        )
+        val zeroBurstCloudRadius = SharedParticleStepCoordinator.computeParticleCloudRadius(
+            params = zeroBurstParams,
+            wind = Vec3.ZERO,
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+        )
+        assertEquals(zeroBurstCloudRadius, followCloudRadius, 1e-4f)
+        assertTrue(
+            "Expected non-FOLLOW_SRC cloud radius ($nonFollowCloudRadius) to exceed FOLLOW_SRC ($followCloudRadius)",
+            nonFollowCloudRadius > followCloudRadius + 15f,
+        )
+
+        val targetUuid = UUID(0xCAFEBABEL, 2L)
+        val targetedBase = baseParams.copy(
+            targetId = targetUuid,
+            dataFlags = ParticleParams.FLAG_TARGET_POS,
+        )
+        val targetedFollow = targetedBase.copy(
+            dataFlags = ParticleParams.FLAG_TARGET_POS or ParticleParams.FLAG_FOLLOW_SRC,
+        )
+        val targetedZeroBurst = targetedBase.copy(burstRadius = 0f)
+
+        val nonFollowMargin = SharedParticleStepCoordinator.computeTargetedCullMargin(
+            params = targetedBase,
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+        )
+        val followMargin = SharedParticleStepCoordinator.computeTargetedCullMargin(
+            params = targetedFollow,
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+        )
+        val zeroBurstMargin = SharedParticleStepCoordinator.computeTargetedCullMargin(
+            params = targetedZeroBurst,
+            baseRadius = SharedParticleStepCoordinator.MIN_FRUSTUM_RADIUS,
+        )
+        assertEquals(zeroBurstMargin, followMargin, 1e-4f)
+        assertTrue(
+            "Expected non-FOLLOW_SRC targeted margin ($nonFollowMargin) to exceed FOLLOW_SRC ($followMargin)",
+            nonFollowMargin > followMargin + 15f,
+        )
+
+        // End-to-end frustum culling: off-screen prim behind camera at -15m with large burstRadius
+        // is culled when FOLLOW_SRC is enabled because burstRadius does not expand the cloud.
+        val scene = SceneStore()
+        scene.putForTest(testPrim(localId = 515L, position = Vec3(0f, -15f, 0f), particles = followSrcParams))
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = forwardLookingCuller(),
+        )
+        assertEquals(0, coordinator.activeEmitterCount)
+        assertEquals(0, result.totalSprites)
+    }
+
+    @Test
     fun `culled live emitter retains state on look-back without stepping or reallocating`() {
         val scene = SceneStore()
         scene.putForTest(

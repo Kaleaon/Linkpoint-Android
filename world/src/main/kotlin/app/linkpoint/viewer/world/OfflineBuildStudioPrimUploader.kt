@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.util.Log
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PlanarUvProjector
@@ -198,7 +199,9 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
 
         val gpuFace = Geometry.upload(engine, meshFace)
         val baseTex = baseTexId?.let { textureBudgetController.colorTexture(it) }
-        val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.linearTexture(it) }
+        val normalTex = resolvedMaterial.normalTextureId?.let { textureBudgetController.normalTexture(it) }
+        val normalMapIsRg8 = normalTex != null &&
+            textureBudgetController.normalTextureIsRg8(resolvedMaterial.normalTextureId)
         val mrTex = resolvedMaterial.mrOrSpecTextureId?.let { textureBudgetController.linearTexture(it) }
         val emissiveTex = resolvedMaterial.emissiveTextureId?.let { textureBudgetController.colorTexture(it) }
         val occlusionTex = resolvedMaterial.occlusionTextureId?.let { textureBudgetController.linearTexture(it) }
@@ -208,8 +211,10 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
         val emissiveKhr = emissiveTex?.let { resolvedMaterial.emissiveKhr }
         val occlusionKhr = occlusionTex?.let { resolvedMaterial.occlusionKhr }
         val legacyNormalUv = normalTex != null && resolvedMaterial.legacyNormalUv
-        val baseNeedsSrgbDecode = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
-        val emissiveNeedsSrgbDecode = emissiveTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
+        val baseNeedsSrgbDecode = baseTex != null &&
+            textureBudgetController.colorTextureRequiresShaderSrgbDecode(baseTexId)
+        val emissiveNeedsSrgbDecode = emissiveTex != null &&
+            textureBudgetController.colorTextureRequiresShaderSrgbDecode(resolvedMaterial.emissiveTextureId)
         val splitTargetDim = DressingRoomTextureBudget.forDeviceTier(deviceTier).maxTextureDim.coerceAtLeast(64)
         val extendedPbrBinding = resolveBuildStudioExtendedPbrBinding(
             plan = resolvedMaterial.extendedPbr,
@@ -219,6 +224,8 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             colorRequiresShaderSrgbDecode = textureBudgetController.colorRequiresShaderSrgbDecode,
             colorTexture = textureBudgetController::colorTexture,
             linearTexture = textureBudgetController::linearTexture,
+            normalTexture = textureBudgetController::normalTexture,
+            normalTextureIsRg8 = textureBudgetController::normalTextureIsRg8,
             targetMaxDimension = splitTargetDim,
             packedClearcoat = { key ->
                 splitClearcoatGpuCache.peek(key)?.let { entry ->
@@ -250,6 +257,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             khr = khr,
             normalTex = normalTex,
             normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
             mrTex = mrTex,
             mrKhr = mrKhr,
             emissiveTex = emissiveTex,
@@ -457,6 +465,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
     khr: TextureTransform? = null,
     normalTex: Texture? = null,
     normalKhr: TextureTransform? = null,
+    normalMapIsRg8: Boolean = false,
     mrTex: Texture? = null,
     mrKhr: TextureTransform? = null,
     emissiveTex: Texture? = null,
@@ -476,6 +485,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             khr = khr,
             normalTexture = normalTex,
             normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
             mrTexture = mrTex,
             mrKhr = mrKhr,
             emissiveTexture = emissiveTex,
@@ -492,6 +502,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             clearcoatChannelMask = extendedPbr.clearcoatChannelMask,
             clearcoatNormalTexture = extendedPbr.clearcoatNormalTexture,
             clearcoatNormalKhr = extendedPbr.clearcoatNormalKhr,
+            clearcoatNormalMapIsRg8 = extendedPbr.clearcoatNormalMapIsRg8,
             sheenTexture = extendedPbr.sheenTexture,
             sheenKhr = extendedPbr.sheenKhr,
             sheenChannelMask = extendedPbr.sheenChannelMask,
@@ -512,6 +523,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             khr = khr,
             normalTexture = normalTex,
             normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
             mrTexture = mrTex,
             mrKhr = mrKhr,
             emissiveTexture = emissiveTex,
@@ -527,6 +539,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             clearcoatChannelMask = extendedPbr.clearcoatChannelMask,
             clearcoatNormalTexture = extendedPbr.clearcoatNormalTexture,
             clearcoatNormalKhr = extendedPbr.clearcoatNormalKhr,
+            clearcoatNormalMapIsRg8 = extendedPbr.clearcoatNormalMapIsRg8,
             sheenTexture = extendedPbr.sheenTexture,
             sheenKhr = extendedPbr.sheenKhr,
             sheenChannelMask = extendedPbr.sheenChannelMask,
@@ -547,6 +560,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             khr = khr,
             normalTexture = normalTex,
             normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
             mrTexture = mrTex,
             mrKhr = mrKhr,
             emissiveTexture = emissiveTex,
@@ -567,6 +581,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             khr = khr,
             normalTexture = normalTex,
             normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
             mrTexture = mrTex,
             mrKhr = mrKhr,
             emissiveTexture = emissiveTex,
@@ -587,6 +602,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             khr = khr,
             normalTexture = normalTex,
             normalKhr = normalKhr,
+            normalMapIsRg8 = normalMapIsRg8,
             mrTexture = mrTex,
             mrKhr = mrKhr,
             emissiveTexture = emissiveTex,
@@ -602,6 +618,7 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             clearcoatChannelMask = extendedPbr.clearcoatChannelMask,
             clearcoatNormalTexture = extendedPbr.clearcoatNormalTexture,
             clearcoatNormalKhr = extendedPbr.clearcoatNormalKhr,
+            clearcoatNormalMapIsRg8 = extendedPbr.clearcoatNormalMapIsRg8,
             sheenTexture = extendedPbr.sheenTexture,
             sheenKhr = extendedPbr.sheenKhr,
             sheenChannelMask = extendedPbr.sheenChannelMask,
@@ -689,7 +706,7 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
     val allowLitRefraction = (appliedRenderProfile ?: initialRenderProfile).screenSpaceRefractionEnabled &&
         materials?.primLitRefract != null &&
         materials?.primLitRefractThin != null
-    val requiredColorSpaces = collectActiveBuildStudioTextureColorSpaces(
+    val requiredUsages = collectActiveBuildStudioTextureUsages(
         objects = prioritizedDrawnPrims(),
         overridesForObject = session.scene::overridesFor,
         baseMaterialLookup = ::lookupCachedBaseMaterial,
@@ -698,8 +715,13 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
         allowLit = litMaterialSupported,
         allowLitRefraction = allowLitRefraction,
     )
-    activeRequiredColorSpaces = requiredColorSpaces
-    val activeTextureIds = LinkedHashSet(requiredColorSpaces.keys)
+    activeRequiredUsages = requiredUsages
+    activeRequiredColorSpaces = LinkedHashMap<UUID, Set<TextureColorSpace>>(requiredUsages.size).apply {
+        for ((id, usages) in requiredUsages) {
+            put(id, usages.mapTo(LinkedHashSet(usages.size), ::studioTextureColorSpace))
+        }
+    }
+    val activeTextureIds = LinkedHashSet(requiredUsages.keys)
     val evictedUnreferenced = textureBudgetController.evictUnreferenced(
         activeTextureIds = activeTextureIds,
         flushAndWait = {
@@ -724,12 +746,12 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
     if (evictedUnreferenced > 0) {
         reclaimUnusedRetiredMaterials()
     }
-    textureBudgetController.clearAttemptsForMissingColorSpaces(requiredColorSpaces)
+    textureBudgetController.clearAttemptsForMissingUsages(requiredUsages)
     val currentTier = deviceTier
-    val evictedForPriority = textureBudgetController.evictLowerPriorityForMissing(
+    val evictedForPriority = textureBudgetController.evictLowerPriorityForMissingUsages(
         prioritizedTextureIds = activeTextureIds,
         deviceTier = currentTier,
-        requiredColorSpaces = requiredColorSpaces,
+        requiredUsages = requiredUsages,
         flushAndWait = {
             flushFilamentEngineBounded(
                 timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
@@ -757,10 +779,10 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
     textureLoadQueue.pruneUnreferenced(activeTextureIds)
     textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
 
-    val missingIds = textureBudgetController.selectMissingIdsToLoad(
+    val missingIds = textureBudgetController.selectMissingIdsToLoadForUsages(
         activeTextureIds = activeTextureIds,
         deviceTier = currentTier,
-        requiredColorSpaces = requiredColorSpaces,
+        requiredUsages = requiredUsages,
     )
     if (missingIds.isNotEmpty()) {
         val _ = textureLoadQueue.enqueuePrioritized(missingIds)
@@ -884,24 +906,26 @@ internal fun OfflineBuildStudioRenderer.launchNextTextureLoadBatch() {
         return
     }
     val batch = textureLoadQueue.startNextBatch() ?: return
-    val batchRequiredColorSpaces = LinkedHashMap<UUID, Set<TextureColorSpace>>(batch.ids.size)
+    val batchRequiredUsages = LinkedHashMap<UUID, Set<TextureUsage>>(batch.ids.size)
     for (id in batch.ids) {
-        batchRequiredColorSpaces[id] = activeRequiredColorSpaces[id]?.toSet()
-            ?: setOf(TextureColorSpace.SRGB)
+        batchRequiredUsages[id] = activeRequiredUsages[id]?.toSet()
+            ?: setOf(TextureUsage.SRGB_COLOR)
     }
 
     val budget = DressingRoomTextureBudget.forDeviceTier(currentTier)
     val effectiveGrid = effectiveGridKey()
+    val capabilities = studioUploadCapabilities
     textureLoadJob = loadScope.launch {
         var batchCompleted = false
         try {
             val targetMax = budget.maxTextureDim.coerceAtLeast(64)
             val maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L)
-            val decodeResult = decodeBuildStudioTextureLoadBatch(
+            val decodeResult = decodeBuildStudioPreparedTextureLoadBatch(
                 batchIds = batch.ids,
-                batchRequiredColorSpaces = batchRequiredColorSpaces,
+                batchRequiredUsages = batchRequiredUsages,
                 remainingSlots = remainingSlots,
                 remainingBytes = remainingBytes,
+                capabilities = capabilities,
             ) { id ->
                 decodeBuildStudioTexture(
                     id = id,
@@ -914,24 +938,24 @@ internal fun OfflineBuildStudioRenderer.launchNextTextureLoadBatch() {
             }
             withContext(Dispatchers.Main) {
                 if (destroyed || !textureLoadQueue.isActiveBatch(batch)) return@withContext
-                val commitResult = finishBuildStudioTextureLoadBatch(
+                val commitResult = finishBuildStudioPreparedTextureLoadBatch(
                     batch = batch,
-                    decodedMap = decodeResult.decodedMap,
+                    preparedMap = decodeResult.preparedMap,
                     missedIds = decodeResult.missedIds,
-                    activeRequiredColorSpaces = activeRequiredColorSpaces,
+                    activeRequiredUsages = activeRequiredUsages,
                     initialMaxSlots = initialMaxSlots,
                     initialMaxBytes = initialMaxBytes,
                     currentDeviceTier = deviceTier,
                     textureBudgetController = textureBudgetController,
                     textureLoadQueue = textureLoadQueue,
-                ) { texData, internalFormat ->
-                    uploadStudioRgba8Texture(
+                ) { key, texData ->
+                    uploadStudioTexture(
                         engine = engine,
                         texData = texData,
-                        internalFormat = internalFormat,
+                        colorSpace = key.colorSpace,
+                        usage = key.usage,
+                        capabilities = capabilities,
                         stagingBufferPool = stagingBufferPool,
-                        enableMipmaps = true,
-                        allowGpuMipmapGeneration = allowGpuMipmapGeneration,
                     )
                 }
                 batchCompleted = true

@@ -501,6 +501,7 @@
     <string name="social_chat_emoji_recent_empty">最近使用した絵文字はまだありません</string>
     <string name="social_chat_emoji_search_clear_cd">絵文字の検索をクリア</string>
     <string name="social_chat_emoji_search_placeholder">絵文字を検索…</string>
+    <string name="social_chat_focus_camera">カメラを合わせる</string>
     <string name="social_chat_gesture_chip_cd">ジェスチャートリガー %1$s (%2$s) を挿入</string>
     <string name="social_chat_gesture_play_cd">ジェスチャー %1$s を今すぐ再生</string>
     <string name="social_chat_group_roster_block_personally">個人的にブロック</string>
@@ -536,6 +537,7 @@
     <string name="social_chat_history_next_cd">次の送信メッセージ</string>
     <string name="social_chat_history_recalling">送信メッセージを呼び出し中</string>
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
+    <string name="social_chat_look_at_last_chatter">最後の発言者を見る</string>
     <string name="social_chat_mention_chip_cd">%1$s をメンション</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
@@ -683,6 +685,15 @@
     <string name="social_presence_vip_skip_auto_reply_summary">スター付きVIPフレンドには取り込み中の自動返信を送信しません</string>
     <string name="social_presence_vip_skip_auto_reply_title">VIPフレンドへの取り込み中自動返信をスキップ</string>
     <string name="social_profile_add_pick_here">現在地をピックに追加</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="other">%1$d日</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="other">%1$dか月</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="other">%1$d年</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">クラシファイド広告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自動更新"</string>
     <string name="social_profile_classified_details">クラシファイド詳細</string>
@@ -708,6 +719,7 @@
     <string name="social_profile_error_save_pick">ピックを保存できませんでした。</string>
     <string name="social_profile_extras_auto_renew_weekly">毎週自動更新</string>
     <string name="social_profile_extras_born">生まれ:%1$s</string>
+    <string name="social_profile_extras_born_with_age">生まれ:%1$s（%2$s）</string>
     <string name="social_profile_extras_classified_default">クラシファイド</string>
     <string name="social_profile_extras_copy_uuid">UUIDをコピーする</string>
     <string name="social_profile_extras_delete_classified_cd">クラシファイドを削除</string>
@@ -734,6 +746,9 @@
     <string name="social_profile_loading_pick_details">ピックの詳細を読み込み中…</string>
     <string name="social_profile_new_classified_listing">新規クラシファイド</string>
     <string name="social_profile_new_pick">新規ピック</string>
+    <string name="social_profile_payment_info_none">支払い情報未登録</string>
+    <string name="social_profile_payment_info_on_file">支払い情報登録済み</string>
+    <string name="social_profile_payment_info_used">支払い情報使用済み</string>
     <string name="social_profile_pick_default_name">マイ・ピック</string>
     <string name="social_profile_pick_details">ピック詳細</string>
     <string name="social_profile_pick_fallback_name">ピック</string>

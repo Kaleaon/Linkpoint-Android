@@ -30,4 +30,6 @@ object WearSpacingTokens {
         DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_PILL_VERTICAL_PADDING_DP)
     val TileSpacer: DimensionBuilders.DpProp =
         DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_SPACER_DP)
+    val TileActionIconSize: DimensionBuilders.DpProp = DimensionBuilders.dp(20f)
+    val TileActionIconGap: DimensionBuilders.DpProp = DimensionBuilders.dp(4f)
 }

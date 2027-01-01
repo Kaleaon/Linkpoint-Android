@@ -564,6 +564,7 @@
     <string name="social_chat_emoji_recent_empty">Недавних эмодзи пока нет</string>
     <string name="social_chat_emoji_search_clear_cd">Очистить поиск эмодзи</string>
     <string name="social_chat_emoji_search_placeholder">Поиск эмодзи…</string>
+    <string name="social_chat_focus_camera">Навести камеру</string>
     <string name="social_chat_gesture_chip_cd">Вставить триггер жеста %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Воспроизвести жест %1$s сейчас</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
@@ -605,6 +606,7 @@
     <string name="social_chat_history_next_cd">Следующее отправленное сообщение</string>
     <string name="social_chat_history_recalling">Вызов отправленного сообщения</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
+    <string name="social_chat_look_at_last_chatter">Посмотреть на последнего собеседника</string>
     <string name="social_chat_mention_chip_cd">Упомянуть %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Упомянуть %1$s, в %2$d метре от вас</item>
@@ -776,6 +778,24 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Пропускать автоответ статуса Занят для избранных VIP-друзей</string>
     <string name="social_presence_vip_skip_auto_reply_title">Не отправлять автоответ Занят VIP-друзьям</string>
     <string name="social_profile_add_pick_here">Добавить избранное место здесь</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дня</item>
+        <item quantity="many">%1$d дней</item>
+        <item quantity="other">%1$d дня</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d месяц</item>
+        <item quantity="few">%1$d месяца</item>
+        <item quantity="many">%1$d месяцев</item>
+        <item quantity="other">%1$d месяца</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d год</item>
+        <item quantity="few">%1$d года</item>
+        <item quantity="many">%1$d лет</item>
+        <item quantity="other">%1$d года</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Объявление</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Автопродление"</string>
     <string name="social_profile_classified_details">Подробности объявления</string>
@@ -807,6 +827,7 @@
     <string name="social_profile_error_save_pick">Не удалось сохранить избранное место.</string>
     <string name="social_profile_extras_auto_renew_weekly">Автопродление еженедельно</string>
     <string name="social_profile_extras_born">Дата регистрации: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Дата регистрации: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Объявление</string>
     <string name="social_profile_extras_copy_uuid">Копировать UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Удалить объявление</string>
@@ -833,6 +854,9 @@
     <string name="social_profile_loading_pick_details">Загрузка сведений об избранном месте…</string>
     <string name="social_profile_new_classified_listing">Новое объявление</string>
     <string name="social_profile_new_pick">Новое избранное место</string>
+    <string name="social_profile_payment_info_none">Платёжные данные не указаны</string>
+    <string name="social_profile_payment_info_on_file">Платёжные данные указаны</string>
+    <string name="social_profile_payment_info_used">Платёжные данные использовались</string>
     <string name="social_profile_pick_default_name">Мой выбор</string>
     <string name="social_profile_pick_details">Подробности места</string>
     <string name="social_profile_pick_fallback_name">Избранное место</string>
