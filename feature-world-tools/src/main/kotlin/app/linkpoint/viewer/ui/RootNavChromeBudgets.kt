@@ -22,15 +22,38 @@ data class PressRailChromeBudget(
     val extraFixedHeight: Dp,
 )
 
+fun resolvePressRailItemDividerThickness(
+    dividerThickness: Dp,
+    highContrast: Boolean,
+): Dp {
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (highContrast) {
+        safeDivider
+    } else {
+        (safeDivider * 0.5f).coerceAtLeast(0.5.dp)
+    }
+}
+
 fun resolvePressRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    highContrast: Boolean = false,
+    itemCount: Int = 12,
 ): PressRailChromeBudget {
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeItemCount = itemCount.coerceAtLeast(0)
+    val itemDividerThickness = resolvePressRailItemDividerThickness(
+        dividerThickness = safeDivider,
+        highContrast = highContrast,
+    )
+    val baseExtraFixedHeight = maxOf(
+        PRESS_RAIL_BASE_EXTRA_FIXED_HEIGHT,
+        itemDividerThickness * safeItemCount,
+    )
     val contentsRuleThickness = (safeDivider * 1.5f).coerceAtLeast(1.5.dp)
     val contentsLabelHeight = 16.dp * safeFontScale
     val contentsBaseHeaderHeight = maxOf(
@@ -45,13 +68,13 @@ fun resolvePressRailChromeBudget(
         PressRailChromeBudget(
             baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + contentsBaseHeaderHeight,
             minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + contentsMinHeaderHeight,
-            extraFixedHeight = PRESS_RAIL_BASE_EXTRA_FIXED_HEIGHT + safeDivider + safeGap * 2,
+            extraFixedHeight = baseExtraFixedHeight + safeDivider + safeGap * 2,
         )
     } else {
         PressRailChromeBudget(
             baseHeaderHeight = contentsBaseHeaderHeight,
             minHeaderHeight = contentsMinHeaderHeight,
-            extraFixedHeight = PRESS_RAIL_BASE_EXTRA_FIXED_HEIGHT,
+            extraFixedHeight = baseExtraFixedHeight,
         )
     }
 }

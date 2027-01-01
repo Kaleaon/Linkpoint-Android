@@ -278,6 +278,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -312,6 +313,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         avatarVisibilityFilter = avatarVisibilityFilter,
+        worldDrawDistanceMeters = worldDrawDistanceMeters,
     )
 
     fun updatePoses(
@@ -349,6 +351,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -384,6 +387,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         avatarVisibilityFilter = avatarVisibilityFilter,
+        worldDrawDistanceMeters = worldDrawDistanceMeters,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)

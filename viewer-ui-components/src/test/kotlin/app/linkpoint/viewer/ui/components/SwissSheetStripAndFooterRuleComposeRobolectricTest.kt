@@ -213,6 +213,83 @@ class SwissSheetStripAndFooterRuleComposeRobolectricTest {
             .assertHeightIsEqualTo(0.5.dp)
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun m3ExpressiveToolPanelAndUntitledSheetOmitFooterDividerWhileTerminalPreservesIt() {
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var highContrast by mutableStateOf(false)
+        var showUntitledSheet by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                if (showUntitledSheet) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Untitled Footer Policy Sheet",
+                            sheetState = sheetState,
+                            playTransitionSound = false,
+                            footer = {
+                                Text("Close")
+                            },
+                        ) {
+                            Text("Untitled body")
+                        }
+                    }
+                } else {
+                    ThemedToolPanel(
+                        title = "Footer Policy Panel",
+                        embeddedInSheet = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        footer = {
+                            Text("Footer action")
+                        },
+                    ) {
+                        Text("Panel body")
+                    }
+                }
+            }
+        }
+
+        // M3 Expressive tool panel omits footer divider in both standard and high-contrast modes.
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_footer_divider").assertDoesNotExist()
+
+        highContrast = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_footer_divider").assertDoesNotExist()
+
+        // Terminal CRT tool panel preserves its subtle footer divider.
+        activePack = LayoutPacks.TERMINAL
+        highContrast = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+
+        // M3 Expressive untitled bottom sheet omits footer divider in both standard and high-contrast modes.
+        showUntitledSheet = true
+        activePack = LayoutPacks.M3_EXPRESSIVE
+        highContrast = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bottom_sheet_footer_divider").assertDoesNotExist()
+
+        highContrast = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bottom_sheet_footer_divider").assertDoesNotExist()
+
+        // Terminal CRT untitled bottom sheet preserves its subtle footer divider.
+        activePack = LayoutPacks.TERMINAL
+        highContrast = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+    }
+
     @Test
     fun swissToolPanelTopStripIsInsetInwardByActiveBorderThickness() {
         var highContrast by mutableStateOf(false)
