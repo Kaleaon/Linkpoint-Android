@@ -156,6 +156,40 @@ class GraphicsControlCapabilitiesGovernorTest {
     }
 
     @Test
+    fun `resolveGraphicsControlCapabilities models VRAM ceilings across constrained, 4GB hardware, and unrestricted tiers`() {
+        val constrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(256, constrained.maxAllowedVramBudgetMb)
+        assertEquals(256, constrained.effectiveVramBudgetMb(1024))
+        assertEquals(128, constrained.effectiveVramBudgetMb(128))
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrained.vramBudgetBadgeKey)
+        assertEquals(VramBudgetSummaryKey.CONSTRAINED_TIER, constrained.vramBudgetSummaryKey)
+
+        val hardwareCapped4Gb = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            maxAllowedVramBudgetMb = 256,
+        )
+        assertEquals(256, hardwareCapped4Gb.maxAllowedVramBudgetMb)
+        assertEquals(256, hardwareCapped4Gb.effectiveVramBudgetMb(1024))
+        assertEquals(192, hardwareCapped4Gb.effectiveVramBudgetMb(192))
+        assertEquals(GraphicsCapabilityBadgeKey.HARDWARE_LIMIT, hardwareCapped4Gb.vramBudgetBadgeKey)
+        assertEquals(VramBudgetSummaryKey.HARDWARE_LIMIT, hardwareCapped4Gb.vramBudgetSummaryKey)
+
+        val unrestricted = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            maxAllowedVramBudgetMb = 1024,
+        )
+        assertEquals(1024, unrestricted.maxAllowedVramBudgetMb)
+        assertEquals(1024, unrestricted.effectiveVramBudgetMb(1024))
+        assertNull(unrestricted.vramBudgetBadgeKey)
+        assertEquals(VramBudgetSummaryKey.UNRESTRICTED, unrestricted.vramBudgetSummaryKey)
+    }
+
+    @Test
     fun `constrained tier ARC cap falls back to CONSTRAINED_TIER badge even at governor FULL`() {
         val constrainedFull = resolveGraphicsControlCapabilities(
             status = filamentStatus,

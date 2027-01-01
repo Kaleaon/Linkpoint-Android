@@ -221,6 +221,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
     val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     return remember(
         renderBackendStatus,
         deviceTier,
@@ -230,6 +231,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         osPowerSaveMode,
         gameModeBattery,
         maxAllowedTextureDimension,
+        maxAllowedVramBudgetMb,
         backendLabels,
     ) {
         resolveGraphicsControlCapabilities(
@@ -242,6 +244,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
             osPowerSaveMode = osPowerSaveMode,
             gameModeBattery = gameModeBattery,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
+            maxAllowedVramBudgetMb = maxAllowedVramBudgetMb,
         )
     }
 }
@@ -476,6 +479,21 @@ fun effectsBudgetSummaryText(state: EffectsBudgetControlState): String {
             "Controls particle density, volumetric effects, and water ripples subject to device limits.",
         )
     }
+}
+
+@Composable
+fun vramBudgetSummaryText(
+    summaryKey: VramBudgetSummaryKey,
+    maxAllowedVramMb: Int,
+): String = when (summaryKey) {
+    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_constrained, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_hardware, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
+        "settings_graphics_vram_budget_summary",
+        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+    )
 }
 
 @Composable

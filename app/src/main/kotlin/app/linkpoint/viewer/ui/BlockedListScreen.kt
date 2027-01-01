@@ -1129,23 +1129,56 @@ private fun AddBlockDialog(
                 )
             }
         }
-        if (selectedMode == AddBlockMode.SOUND) {
-            val unnamedSoundLabel = stringResource(R.string.shell_more_block_sound_unnamed)
-            ThemedSearchTextField(
-                value = soundSearchQuery,
-                onValueChange = { soundSearchQuery = it },
-                label = { Text(stringResource(R.string.shell_more_block_search_sounds)) },
-                leadingIcon = {
+        val isSoundMode = selectedMode == AddBlockMode.SOUND
+        ThemedSearchTextField(
+            value = if (isSoundMode) soundSearchQuery else query,
+            onValueChange = { updated ->
+                if (isSoundMode) {
+                    soundSearchQuery = updated
+                } else {
+                    query = updated
+                    nameError = null
+                    val trimmed = updated.trim()
+                    if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
+                        selectedResident = null
+                    }
+                    if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
+                        selectedObject = null
+                    }
+                }
+            },
+            label = {
+                Text(
+                    stringResource(
+                        when (selectedMode) {
+                            AddBlockMode.SOUND -> R.string.shell_more_block_search_sounds
+                            AddBlockMode.RESIDENT -> R.string.shell_more_block_search_residents
+                            AddBlockMode.OBJECT -> R.string.shell_more_block_search_objects
+                            AddBlockMode.BY_NAME -> R.string.shell_more_block_exact_name
+                        },
+                    ),
+                )
+            },
+            leadingIcon = if (selectedMode != AddBlockMode.BY_NAME) {
+                {
                     Icon(
                         imageVector = LinkpointIcons.Action.Search,
                         contentDescription = null,
                     )
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("block_sound_search_input"),
-            )
+                }
+            } else {
+                null
+            },
+            isError = !isSoundMode && nameError != null,
+            supportingText = if (!isSoundMode) nameError?.let { err -> { Text(err) } } else null,
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (!isSoundMode) Modifier.linkpointFieldError(nameError) else Modifier)
+                .testTag(if (isSoundMode) "block_sound_search_input" else "block_name_input"),
+        )
+        if (isSoundMode) {
+            val unnamedSoundLabel = stringResource(R.string.shell_more_block_sound_unnamed)
             if (recentSoundSuggestions.isEmpty()) {
                 ThemedInlineStatusBanner(
                     message = stringResource(R.string.shell_more_block_no_sounds),
@@ -1240,87 +1273,7 @@ private fun AddBlockDialog(
                     modifier = Modifier.testTag("block_selected_sound_banner"),
                 )
             }
-            ManualUuidDisclosure(
-                expanded = showManualUuid,
-                onExpandedChange = { showManualUuid = it },
-                hasError = uuidError != null,
-                toggleTestTag = "block_manual_uuid_toggle",
-            ) {
-                ThemedTextField(
-                    value = uuidInput,
-                    onValueChange = {
-                        uuidInput = it
-                        uuidError = null
-                        if (it.isNotBlank()) {
-                            selectedSound = null
-                        }
-                    },
-                    label = { Text(stringResource(R.string.shell_more_block_sound_uuid_label)) },
-                    isError = uuidError != null,
-                    supportingText = uuidError?.let { err -> { Text(err) } },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(uuidError)
-                        .testTag("block_uuid_input"),
-                )
-                ThemedTextField(
-                    value = soundLabelInput,
-                    onValueChange = {
-                        soundLabelInput = it
-                        nameError = null
-                    },
-                    label = { Text(stringResource(R.string.shell_more_block_sound_name_optional)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("block_name_input"),
-                )
-            }
         } else {
-            ThemedSearchTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    nameError = null
-                    val trimmed = it.trim()
-                    if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
-                        selectedResident = null
-                    }
-                    if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
-                        selectedObject = null
-                    }
-                },
-                label = {
-                    Text(
-                        stringResource(
-                            when (selectedMode) {
-                                AddBlockMode.RESIDENT -> R.string.shell_more_block_search_residents
-                                AddBlockMode.OBJECT -> R.string.shell_more_block_search_objects
-                                else -> R.string.shell_more_block_exact_name
-                            },
-                        ),
-                    )
-                },
-                leadingIcon = if (selectedMode != AddBlockMode.BY_NAME) {
-                    {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Search,
-                            contentDescription = null,
-                        )
-                    }
-                } else {
-                    null
-                },
-                isError = nameError != null,
-                supportingText = nameError?.let { err -> { Text(err) } },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(nameError)
-                    .testTag("block_name_input"),
-            )
             if (selectedMode == AddBlockMode.RESIDENT) {
                 if (residentSuggestions.isEmpty()) {
                     ThemedInlineStatusBanner(
@@ -1458,31 +1411,57 @@ private fun AddBlockDialog(
                     onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ManualUuidDisclosure(
-                    expanded = showManualUuid,
-                    onExpandedChange = { showManualUuid = it },
-                    hasError = uuidError != null,
-                    toggleTestTag = "block_manual_uuid_toggle",
-                ) {
+            }
+        }
+        if (selectedMode != AddBlockMode.BY_NAME) {
+            ManualUuidDisclosure(
+                expanded = showManualUuid,
+                onExpandedChange = { showManualUuid = it },
+                hasError = uuidError != null,
+                toggleTestTag = "block_manual_uuid_toggle",
+            ) {
+                ThemedTextField(
+                    value = uuidInput,
+                    onValueChange = {
+                        uuidInput = it
+                        uuidError = null
+                        if (it.isNotBlank()) {
+                            selectedSound = null
+                            selectedResident = null
+                            selectedObject = null
+                        }
+                    },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (isSoundMode) {
+                                    R.string.shell_more_block_sound_uuid_label
+                                } else {
+                                    R.string.shell_more_block_uuid_optional
+                                },
+                            ),
+                        )
+                    },
+                    isError = uuidError != null,
+                    supportingText = uuidError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointFieldError(uuidError)
+                        .testTag("block_uuid_input"),
+                )
+                if (isSoundMode) {
                     ThemedTextField(
-                        value = uuidInput,
+                        value = soundLabelInput,
                         onValueChange = {
-                            uuidInput = it
-                            uuidError = null
-                            if (it.isNotBlank()) {
-                                selectedResident = null
-                                selectedObject = null
-                            }
+                            soundLabelInput = it
+                            nameError = null
                         },
-                        label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
-                        isError = uuidError != null,
-                        supportingText = uuidError?.let { err -> { Text(err) } },
+                        label = { Text(stringResource(R.string.shell_more_block_sound_name_optional)) },
                         singleLine = true,
-                        modifier =
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .linkpointFieldError(uuidError)
-                            .testTag("block_uuid_input"),
+                            .testTag("block_name_input"),
                     )
                 }
             }

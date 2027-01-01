@@ -74,8 +74,18 @@ class CheckContractProvenanceTest(unittest.TestCase):
 
             tokens_path = root / "app/src/main/design-tokens/canonical-tokens.json"
             doc = json.loads(tokens_path.read_text(encoding="utf-8"))
-            doc["contentHash"] = "sha256:not-a-valid-hash"
+            doc["name"] = "tampered-tokens"
             tokens_path.write_text(json.dumps(doc), encoding="utf-8")
+
+            v2_path = root / "app/src/main/design-tokens/skin-contracts.v2.json"
+            v2_doc = json.loads(v2_path.read_text(encoding="utf-8"))
+            v2_doc["name"] = "tampered-v2"
+            v2_path.write_text(json.dumps(v2_doc), encoding="utf-8")
+
+            declutter_path = root / "app/src/test/resources/navigation/declutter-contracts.v1.json"
+            declutter_doc = json.loads(declutter_path.read_text(encoding="utf-8"))
+            declutter_doc["name"] = "tampered-declutter"
+            declutter_path.write_text(json.dumps(declutter_doc), encoding="utf-8")
 
             catalog_path = root / "app/src/test/resources/screen-catalog.json"
             catalog_doc = json.loads(catalog_path.read_text(encoding="utf-8"))
@@ -88,7 +98,9 @@ class CheckContractProvenanceTest(unittest.TestCase):
             icons_path.write_text(json.dumps(icon_doc), encoding="utf-8")
 
             errors, _ = provenance.verify_contracts(repo_root=root)
-            self.assertTrue(any("canonical-tokens.json: contentHash must match" in e for e in errors), errors)
+            self.assertTrue(any("canonical-tokens.json: contentHash mismatch" in e for e in errors), errors)
+            self.assertTrue(any("skin-contracts.v2.json: contentHash mismatch" in e for e in errors), errors)
+            self.assertTrue(any("declutter-contracts.v1.json: contentHash mismatch" in e for e in errors), errors)
             self.assertTrue(any("screen-catalog.json: contentHash mismatch" in e for e in errors), errors)
             self.assertTrue(any("icon-registry.v1.json: sourceCommit must be a 40-character" in e for e in errors), errors)
 

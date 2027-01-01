@@ -129,6 +129,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_security_threshold_preset_amount" -> R.string.settings_security_threshold_preset_amount
     "settings_security_unavailable_notice" -> R.string.settings_security_unavailable_notice
     "settings_settings_theme_style_tagline_daylight" -> R.string.settings_settings_theme_style_tagline_daylight
+    "settings_settings_theme_style_tagline_modern_dark" -> R.string.settings_settings_theme_style_tagline_modern_dark
     "settings_settings_theme_style_v" -> R.string.settings_settings_theme_style_v
     "settings_theme_pack_compact_name" -> R.string.settings_theme_pack_compact_name
     "settings_theme_pack_cyberpunk_name" -> R.string.settings_theme_pack_cyberpunk_name

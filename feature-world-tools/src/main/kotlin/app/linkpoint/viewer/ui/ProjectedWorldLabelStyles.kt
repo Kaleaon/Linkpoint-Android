@@ -98,8 +98,18 @@ fun resolveProjectedWorldLabelFrameStyle(
         }
 
         layout.collapsesToZeroCornerRadius -> {
-            val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
-            val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
+            val nameplateFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainer,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = NAMEPLATE_PILL_ALPHA,
+            )
+            val hoverFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainer,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = HOVER_TEXT_PILL_ALPHA,
+            )
             val borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f
             val borderColor = if (look.highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
                 resolveProjectedOverlayBorderColor(
@@ -125,8 +135,18 @@ fun resolveProjectedWorldLabelFrameStyle(
         }
 
         look.isCommandPromptChrome -> {
-            val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
-            val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
+            val nameplateFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainer,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = NAMEPLATE_PILL_ALPHA,
+            )
+            val hoverFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainer,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = HOVER_TEXT_PILL_ALPHA,
+            )
             val rawBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
             val borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f
             val borderColor = resolveProjectedOverlayBorderColor(
@@ -150,8 +170,18 @@ fun resolveProjectedWorldLabelFrameStyle(
         }
 
         layout.isSharpCorners -> {
-            val nameplateFill = colorScheme.surfaceContainer.copy(alpha = nameplateAlpha)
-            val hoverFill = colorScheme.surfaceContainer.copy(alpha = hoverAlpha)
+            val nameplateFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainer,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = NAMEPLATE_PILL_ALPHA,
+            )
+            val hoverFill = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainer,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = HOVER_TEXT_PILL_ALPHA,
+            )
             val borderColor = if (look.highContrast) {
                 resolveProjectedOverlayBorderColor(
                     rawBorder = extraColors.trackOutline,
