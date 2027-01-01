@@ -292,6 +292,7 @@ internal fun ViewerSession.createLandmarkHereImpl(
         localY = py.toFloat(),
         localZ = pz.toFloat(),
         status = ResolvedLandmark.Status.RESOLVED,
+        regionId = cur.regionId,
     )
     synchronized(resolvedLandmarksLock) {
         val current = _resolvedLandmarks.value
