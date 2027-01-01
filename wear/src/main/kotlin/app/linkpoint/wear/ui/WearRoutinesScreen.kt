@@ -32,20 +32,20 @@ internal fun WearRoutinesScreen(
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onRunRoutine: (WearCommand.RunQuickRoutine) -> Unit,
     onStopRoutine: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = routinesSnapshot.normalized()
     val isRunning = norm.runState == WearRoutineRunState.RUNNING
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.ROUTINES_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -212,26 +212,6 @@ internal fun WearRoutinesScreen(
                         .testTag("${WearCompanionTestTags.ROUTINE_ITEM_PREFIX}${routine.id}"),
                 )
             }
-        }
-
-        item(key = WearCompanionTestTags.BACK_CHIP) {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 }

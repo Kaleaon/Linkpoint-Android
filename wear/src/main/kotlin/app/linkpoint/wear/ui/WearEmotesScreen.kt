@@ -49,7 +49,6 @@ internal fun WearEmotesScreen(
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onTriggerGesture: (WearCommand.TriggerGesture) -> Unit,
     onSendEmoteChat: (WearCommand.SendLocalChat) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = gesturesSnapshot.normalized()
@@ -57,13 +56,14 @@ internal fun WearEmotesScreen(
     val canSend = isConnected && !isSending
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.EMOTES_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -210,26 +210,6 @@ internal fun WearEmotesScreen(
                         .testTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL),
                 )
             }
-        }
-
-        item {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 }

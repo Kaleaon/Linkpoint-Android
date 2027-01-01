@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">承認</string>
     <string name="wear_action_away">離席中</string>
-    <string name="wear_action_back">戻る</string>
     <string name="wear_action_busy">取り込み中</string>
     <string name="wear_action_cancel">キャンセル</string>
     <string name="wear_action_confirm_tp">テレポート</string>
@@ -149,6 +148,9 @@
     <string name="wear_routines_failed">ルーチン失敗</string>
     <string name="wear_routines_running">実行中 %1$d/%2$d</string>
     <string name="wear_routines_title">クイックルーチン</string>
+<string name="wear_section_companion">コンパニオン</string>
+<string name="wear_section_presence_voice">プレゼンスと音声</string>
+<string name="wear_section_safety_watch">安全とウォッチ</string>
     <string name="wear_status_disconnected_hint">スマホで接続してセッションを操作</string>
     <string name="wear_teleport_confirm_body">現在のリージョンを離れてホームへテレポートしますか？</string>
     <string name="wear_teleport_confirm_title">ホームへテレポートしますか？</string>

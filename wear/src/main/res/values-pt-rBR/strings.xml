@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Aceitar</string>
     <string name="wear_action_away">Ausente</string>
-    <string name="wear_action_back">Voltar</string>
     <string name="wear_action_busy">Ocupado</string>
     <string name="wear_action_cancel">Cancelar</string>
     <string name="wear_action_confirm_tp">Teleportar</string>
@@ -175,6 +174,9 @@
     <string name="wear_routines_failed">Falha na rotina</string>
     <string name="wear_routines_running">Executando %1$d/%2$d</string>
     <string name="wear_routines_title">Rotinas rápidas</string>
+<string name="wear_section_companion">Companheiro</string>
+<string name="wear_section_presence_voice">Presença e voz</string>
+<string name="wear_section_safety_watch">Segurança e relógio</string>
     <string name="wear_status_disconnected_hint">Conecte-se no telefone para controlar a sessão</string>
     <string name="wear_teleport_confirm_body">Sair da região atual e teleportar para casa?</string>
     <string name="wear_teleport_confirm_title">Teleportar para casa?</string>

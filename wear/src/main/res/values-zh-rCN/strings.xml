@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">接受</string>
     <string name="wear_action_away">离开</string>
-    <string name="wear_action_back">返回</string>
     <string name="wear_action_busy">忙碌</string>
     <string name="wear_action_cancel">取消</string>
     <string name="wear_action_confirm_tp">传送</string>
@@ -149,6 +148,9 @@
     <string name="wear_routines_failed">例程失败</string>
     <string name="wear_routines_running">运行中 %1$d/%2$d</string>
     <string name="wear_routines_title">快捷例程</string>
+<string name="wear_section_companion">伴侣工具</string>
+<string name="wear_section_presence_voice">在线状态与语音</string>
+<string name="wear_section_safety_watch">安全与手表</string>
     <string name="wear_status_disconnected_hint">请在手机上连接以控制会话</string>
     <string name="wear_teleport_confirm_body">离开当前区域并传送回家？</string>
     <string name="wear_teleport_confirm_title">传送回家？</string>

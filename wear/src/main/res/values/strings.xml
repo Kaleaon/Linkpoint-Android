@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Accept</string>
     <string name="wear_action_away">Away</string>
-    <string name="wear_action_back">Back</string>
     <string name="wear_action_busy">Busy</string>
     <string name="wear_action_cancel">Cancel</string>
     <string name="wear_action_confirm_tp">Teleport</string>
@@ -164,6 +163,9 @@
     <string name="wear_routines_failed">Routine failed</string>
     <string name="wear_routines_running">Running %1$d/%2$d</string>
     <string name="wear_routines_title">Quick Routines</string>
+<string name="wear_section_companion">Companion</string>
+<string name="wear_section_presence_voice">Presence &amp; Voice</string>
+<string name="wear_section_safety_watch">Safety &amp; Watch</string>
     <string name="wear_status_disconnected_hint">Connect on phone to control session</string>
     <string name="wear_teleport_confirm_body">Leave current region and teleport home?</string>
     <string name="wear_teleport_confirm_title">Teleport Home?</string>

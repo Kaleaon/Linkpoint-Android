@@ -7,6 +7,8 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -178,7 +180,9 @@ class WearUiAudioComposeTest {
             onlineFriendsCount = 2,
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             CompositionLocalProvider(LocalWearUiAudioFeedback provides { cue -> cues += cue }) {
                 WearCompanionScreen(
                     snapshot = snapshot,
@@ -206,8 +210,7 @@ class WearUiAudioComposeTest {
             assertEquals("Expected only NAVIGATION for $navTag", listOf(WearUiAudioCue.NAVIGATION), cues)
 
             cues.clear()
-            composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-            composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+            composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
             composeRule.waitForIdle()
             assertEquals("Expected only NAVIGATION on BACK from $navTag", listOf(WearUiAudioCue.NAVIGATION), cues)
         }
@@ -556,7 +559,9 @@ class WearUiAudioComposeTest {
             ),
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             CompositionLocalProvider(LocalWearUiAudioFeedback provides { cue -> cues += cue }) {
                 WearCompanionScreen(
                     snapshot = snapshot,
@@ -636,8 +641,7 @@ class WearUiAudioComposeTest {
 
         // Navigating back from Offers emits only NAVIGATION.
         cues.clear()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
 
@@ -657,14 +661,12 @@ class WearUiAudioComposeTest {
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
 
         cues.clear()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
 
         cues.clear()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
     }
@@ -772,7 +774,6 @@ class WearUiAudioComposeTest {
                     isSending = false,
                     feedbackBanner = null,
                     onCapture = {},
-                    onBack = {},
                 )
             }
         }
@@ -1122,7 +1123,6 @@ class WearUiAudioComposeTest {
                             isSending = false,
                             feedbackBanner = null,
                             onCapture = {},
-                            onBack = {},
                         )
                     }
                 }

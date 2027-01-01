@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">قبول</string>
     <string name="wear_action_away">غائب</string>
-    <string name="wear_action_back">رجوع</string>
     <string name="wear_action_busy">مشغول</string>
     <string name="wear_action_cancel">إلغاء</string>
     <string name="wear_action_confirm_tp">انتقال فوري</string>
@@ -214,6 +213,9 @@
     <string name="wear_routines_failed">فشل الروتين</string>
     <string name="wear_routines_running">قيد التشغيل %1$d/%2$d</string>
     <string name="wear_routines_title">روتين سريع</string>
+<string name="wear_section_companion">المرافق</string>
+<string name="wear_section_presence_voice">الحضور والصوت</string>
+<string name="wear_section_safety_watch">الأمان والساعة</string>
     <string name="wear_status_disconnected_hint">اتصل عبر الهاتف للتحكم بالجلسة</string>
     <string name="wear_teleport_confirm_body">هل تريد مغادرة المنطقة الحالية والانتقال إلى المنزل؟</string>
     <string name="wear_teleport_confirm_title">الانتقال إلى المنزل؟</string>

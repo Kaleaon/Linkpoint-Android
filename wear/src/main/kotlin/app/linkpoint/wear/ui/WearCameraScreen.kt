@@ -37,7 +37,6 @@ internal fun WearCameraScreen(
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onCapture: (WearCommand.CaptureSnapshot) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = cameraStatus.normalized()
@@ -46,6 +45,7 @@ internal fun WearCameraScreen(
     val currentEmitFeedback by rememberUpdatedState(rememberWearFeedback())
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     LaunchedEffect(localCountdown) {
         if (localCountdown > 0) {
@@ -76,7 +76,7 @@ internal fun WearCameraScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.CAMERA_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -206,26 +206,6 @@ internal fun WearCameraScreen(
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.CAMERA_TIMER_CHIP),
-            )
-        }
-
-        item {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
             )
         }
     }

@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">수락</string>
     <string name="wear_action_away">자리 비움</string>
-    <string name="wear_action_back">뒤로</string>
     <string name="wear_action_busy">다른 용무 중</string>
     <string name="wear_action_cancel">취소</string>
     <string name="wear_action_confirm_tp">텔레포트</string>
@@ -149,6 +148,9 @@
     <string name="wear_routines_failed">루틴 실패</string>
     <string name="wear_routines_running">실행 중 %1$d/%2$d</string>
     <string name="wear_routines_title">빠른 루틴</string>
+<string name="wear_section_companion">컴패니언</string>
+<string name="wear_section_presence_voice">상태 및 음성</string>
+<string name="wear_section_safety_watch">안전 및 워치</string>
     <string name="wear_status_disconnected_hint">세션을 제어하려면 휴대전화에서 연결하세요</string>
     <string name="wear_teleport_confirm_body">현재 지역을 떠나 홈으로 텔레포트할까요?</string>
     <string name="wear_teleport_confirm_title">홈으로 텔레포트할까요?</string>

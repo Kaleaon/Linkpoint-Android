@@ -2,23 +2,27 @@ package app.linkpoint.wear.ui
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
@@ -51,7 +55,6 @@ internal fun WearOffersScreen(
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onRespondToOffer: (WearCommand.RespondToOffer) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = offersSnapshot.normalized()
@@ -63,13 +66,16 @@ internal fun WearOffersScreen(
     }
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
+    val density = LocalDensity.current
+    val viewportWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.OFFERS_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -195,118 +201,112 @@ internal fun WearOffersScreen(
                         kindLabel,
                         senderName,
                     )
-                    val itemScope = this
-                    BoxWithConstraints(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        val fontScale = currentWearEffectiveFontScale()
-                        val stackVertically = maxWidth < WearSpacingTokens.OfferActionRowMinWidth || fontScale >= 1.3f
-                        val acceptButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-                            WearAudioCompactButton(
-                                onClick = {
-                                    if (offer.requiresAcceptConfirmation) {
-                                        pendingConfirmOfferId = offer.id
-                                    } else {
-                                        onRespondToOffer(
-                                            WearCommand.RespondToOffer(
-                                                offerId = offer.id,
-                                                accept = true,
-                                            ),
-                                        )
-                                    }
-                                },
-                                enabled = canMutate,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.voiceLive,
-                                    contentColor = palette.onVoiceLive,
-                                ),
-                                transformation = SurfaceTransformation(transformationSpec),
-                                audioCue = if (offer.requiresAcceptConfirmation) null else WearUiAudioCue.CLICK,
-                                label = {
-                                    Text(
-                                        text = stringResource(R.string.wear_action_accept),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = buttonModifier
-                                    .semantics { contentDescription = acceptDescription }
-                                    .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
-                            )
-                        }
-                        val declineButton: @Composable (Modifier) -> Unit = { buttonModifier ->
-                            WearAudioCompactButton(
-                                onClick = {
+                    val fontScale = currentWearEffectiveFontScale()
+                    val stackVertically =
+                        viewportWidthDp < WearSpacingTokens.BinaryActionStackThresholdDp.dp || fontScale >= 1.3f
+                    val actionContentPadding = if (stackVertically) {
+                        ButtonDefaults.ContentPadding
+                    } else {
+                        PaddingValues(
+                            horizontal = WearSpacingTokens.SectionSpacing,
+                            vertical = WearSpacingTokens.BinaryActionGap,
+                        )
+                    }
+                    val acceptButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                        WearAudioButton(
+                            onClick = {
+                                if (offer.requiresAcceptConfirmation) {
+                                    pendingConfirmOfferId = offer.id
+                                } else {
                                     onRespondToOffer(
                                         WearCommand.RespondToOffer(
                                             offerId = offer.id,
-                                            accept = false,
+                                            accept = true,
                                         ),
                                     )
-                                },
-                                enabled = canMutate,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.danger,
-                                    contentColor = palette.onDanger,
-                                ),
-                                transformation = SurfaceTransformation(transformationSpec),
-                                label = {
-                                    Text(
-                                        text = stringResource(R.string.wear_action_decline),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = buttonModifier
-                                    .semantics { contentDescription = declineDescription }
-                                    .testTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}${offer.id}"),
-                            )
-                        }
+                                }
+                            },
+                            enabled = canMutate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.voiceLive,
+                                contentColor = palette.onVoiceLive,
+                            ),
+                            contentPadding = actionContentPadding,
+                            icon = {
+                                WearChipLeadingIcon(
+                                    drawableRes = R.drawable.ic_wear_confirm,
+                                    tagKey = "offer_accept_${offer.id}",
+                                )
+                            },
+                            audioCue = if (offer.requiresAcceptConfirmation) null else WearUiAudioCue.CLICK,
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.wear_action_accept),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = buttonModifier
+                                .heightIn(min = WearSpacingTokens.MinTouchTarget)
+                                .semantics { contentDescription = acceptDescription }
+                                .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
+                        )
+                    }
+                    val declineButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                        WearAudioButton(
+                            onClick = {
+                                onRespondToOffer(
+                                    WearCommand.RespondToOffer(
+                                        offerId = offer.id,
+                                        accept = false,
+                                    ),
+                                )
+                            },
+                            enabled = canMutate,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.danger,
+                                contentColor = palette.onDanger,
+                            ),
+                            contentPadding = actionContentPadding,
+                            icon = {
+                                WearChipLeadingIcon(
+                                    drawableRes = R.drawable.ic_wear_close,
+                                    tagKey = "offer_decline_${offer.id}",
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.wear_action_decline),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = buttonModifier
+                                .heightIn(min = WearSpacingTokens.MinTouchTarget)
+                                .semantics { contentDescription = declineDescription }
+                                .testTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}${offer.id}"),
+                        )
+                    }
 
-                        if (stackVertically) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .transformedHeight(itemScope, transformationSpec),
-                                verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ActionRowSpacing),
-                            ) {
-                                acceptButton(Modifier.fillMaxWidth())
-                                declineButton(Modifier.fillMaxWidth())
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .transformedHeight(itemScope, transformationSpec),
-                                horizontalArrangement = Arrangement.spacedBy(WearSpacingTokens.ActionRowSpacing),
-                            ) {
-                                acceptButton(Modifier.weight(1f))
-                                declineButton(Modifier.weight(1f))
-                            }
+                    if (stackVertically) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.BinaryActionGap),
+                        ) {
+                            acceptButton(Modifier.fillMaxWidth())
+                            declineButton(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(WearSpacingTokens.BinaryActionGap),
+                        ) {
+                            acceptButton(Modifier.weight(1f))
+                            declineButton(Modifier.weight(1f))
                         }
                     }
                 }
             }
-        }
-
-        item(key = WearCompanionTestTags.BACK_CHIP) {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 

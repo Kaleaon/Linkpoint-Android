@@ -1,11 +1,16 @@
 package app.linkpoint.wear.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -13,6 +18,8 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
@@ -29,6 +36,30 @@ import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.wear.R
+
+/**
+ * Monochrome 18dp leading icon for Wear OS primary chips and binary action buttons.
+ *
+ * Inherits [androidx.wear.compose.material3.LocalContentColor] from its parent button to preserve
+ * OLED-safe contrast across all canonical palettes while keeping `contentDescription = null` so
+ * TalkBack reads the button's label cleanly.
+ */
+@Composable
+internal fun WearChipLeadingIcon(
+    @DrawableRes drawableRes: Int,
+    tagKey: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.padding(end = WearSpacingTokens.LeadingIconEndPadding)) {
+        Icon(
+            painter = painterResource(drawableRes),
+            contentDescription = null,
+            modifier = Modifier
+                .size(WearSpacingTokens.LeadingIconSize)
+                .testTag("${WearCompanionTestTags.CHIP_ICON_PREFIX}$tagKey"),
+        )
+    }
+}
 
 @Composable
 internal fun WearOverviewScreen(
@@ -63,13 +94,14 @@ internal fun WearOverviewScreen(
     val normGestures = activeGestures.normalized()
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.CONTROLS_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -161,6 +193,23 @@ internal fun WearOverviewScreen(
         }
 
         if (norm.connected) {
+            item(key = WearCompanionTestTags.SECTION_PRESENCE_VOICE) {
+                ListHeader(
+                    modifier = Modifier
+                        .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.SECTION_PRESENCE_VOICE),
+                    transformation = SurfaceTransformation(transformationSpec),
+                ) {
+                    Text(
+                        text = stringResource(R.string.wear_section_presence_voice),
+                        color = palette.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             item {
                 val voiceLabel = when {
                     !norm.voiceActive -> stringResource(R.string.wear_voice_off)
@@ -192,10 +241,16 @@ internal fun WearOverviewScreen(
                         secondaryContentColor = palette.onVoiceLive,
                     )
                 }
+                val voiceIconRes = if (norm.voiceActive && !norm.voiceMuted) {
+                    R.drawable.ic_wear_voice_mic
+                } else {
+                    R.drawable.ic_wear_voice_mic_off
+                }
                 WearAudioButton(
                     onClick = { onCommand(WearCommand.ToggleVoiceMute) },
                     enabled = norm.voiceActive && !isSending,
                     colors = voiceColors,
+                    icon = { WearChipLeadingIcon(voiceIconRes, "voice_mute") },
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
@@ -241,6 +296,7 @@ internal fun WearOverviewScreen(
                     } else {
                         ButtonDefaults.filledTonalButtonColors()
                     },
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_presence_away, "presence_away") },
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
@@ -290,6 +346,7 @@ internal fun WearOverviewScreen(
                     } else {
                         ButtonDefaults.filledTonalButtonColors()
                     },
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_presence_busy, "presence_busy") },
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
@@ -318,82 +375,21 @@ internal fun WearOverviewScreen(
                 )
             }
 
-            item {
-                val localChatCount = normLocalChat.messages.size
-                val localChatSummary = if (localChatCount > 0) {
-                    pluralStringResource(
-                        R.plurals.wear_nav_local_chat_count_summary,
-                        localChatCount,
-                        localChatCount,
-                    )
-                } else {
-                    null
-                }
-                WearAudioButton(
-                    onClick = { onNavigate(WearDestination.LOCAL_CHAT) },
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    transformation = SurfaceTransformation(transformationSpec),
-                    audioCue = null,
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_nav_local_chat),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    secondaryLabel = localChatSummary?.let { summary ->
-                        {
-                            Text(
-                                text = summary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
+            item(key = WearCompanionTestTags.SECTION_COMPANION) {
+                ListHeader(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
                         .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP),
-                )
-            }
-
-            item {
-                val gesturesCount = normGestures.gestures.size
-                val emotesSummary = if (gesturesCount > 0) {
-                    pluralStringResource(
-                        R.plurals.wear_nav_emotes_count_summary,
-                        gesturesCount,
-                        gesturesCount,
-                    )
-                } else {
-                    null
-                }
-                WearAudioButton(
-                    onClick = { onNavigate(WearDestination.EMOTES) },
-                    colors = ButtonDefaults.filledTonalButtonColors(),
+                        .testTag(WearCompanionTestTags.SECTION_COMPANION),
                     transformation = SurfaceTransformation(transformationSpec),
-                    audioCue = null,
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_nav_emotes),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    secondaryLabel = emotesSummary?.let { summary ->
-                        {
-                            Text(
-                                text = summary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.NAV_EMOTES_CHIP),
-                )
+                ) {
+                    Text(
+                        text = stringResource(R.string.wear_section_companion),
+                        color = palette.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             item {
@@ -406,6 +402,7 @@ internal fun WearOverviewScreen(
                 WearAudioButton(
                     onClick = { onNavigate(WearDestination.IM) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_chat, "nav_im") },
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,
                     label = {
@@ -432,6 +429,50 @@ internal fun WearOverviewScreen(
             }
 
             item {
+                val offersCount = normOffers.totalCount
+                val offersSummary = if (offersCount > 0) {
+                    pluralStringResource(R.plurals.wear_nav_offers_count_summary, offersCount, offersCount)
+                } else {
+                    null
+                }
+                WearAudioButton(
+                    onClick = { onNavigate(WearDestination.OFFERS) },
+                    colors = if (offersCount > 0) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = palette.away,
+                            contentColor = palette.onAway,
+                            secondaryContentColor = palette.onAway,
+                        )
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors()
+                    },
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_offers, "nav_offers") },
+                    transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_offers),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = offersSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.NAV_OFFERS_CHIP),
+                )
+            }
+
+            item {
                 val radarSummary = if (nearbyAvatars.isNotEmpty()) {
                     pluralStringResource(
                         R.plurals.wear_nav_radar_count_summary,
@@ -444,6 +485,7 @@ internal fun WearOverviewScreen(
                 WearAudioButton(
                     onClick = { onNavigate(WearDestination.RADAR) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_radar, "nav_radar") },
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,
                     label = {
@@ -490,6 +532,7 @@ internal fun WearOverviewScreen(
                 WearAudioButton(
                     onClick = { onNavigate(WearDestination.ROUTINES) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_routines, "nav_routines") },
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,
                     label = {
@@ -516,49 +559,6 @@ internal fun WearOverviewScreen(
             }
 
             item {
-                val offersCount = normOffers.totalCount
-                val offersSummary = if (offersCount > 0) {
-                    pluralStringResource(R.plurals.wear_nav_offers_count_summary, offersCount, offersCount)
-                } else {
-                    null
-                }
-                WearAudioButton(
-                    onClick = { onNavigate(WearDestination.OFFERS) },
-                    colors = if (offersCount > 0) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = palette.away,
-                            contentColor = palette.onAway,
-                            secondaryContentColor = palette.onAway,
-                        )
-                    } else {
-                        ButtonDefaults.filledTonalButtonColors()
-                    },
-                    transformation = SurfaceTransformation(transformationSpec),
-                    audioCue = null,
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_nav_offers),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    secondaryLabel = offersSummary?.let { summary ->
-                        {
-                            Text(
-                                text = summary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.NAV_OFFERS_CHIP),
-                )
-            }
-
-            item {
                 val activeOutfitTitle = normOutfits.activeOutfitTitle
                 val outfitsSummary = when {
                     activeOutfitTitle != null ->
@@ -576,6 +576,7 @@ internal fun WearOverviewScreen(
                 WearAudioButton(
                     onClick = { onNavigate(WearDestination.OUTFITS) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_outfits, "nav_outfits") },
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,
                     label = {
@@ -605,6 +606,7 @@ internal fun WearOverviewScreen(
                 WearAudioButton(
                     onClick = { onNavigate(WearDestination.CAMERA) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_camera, "nav_camera") },
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,
                     label = {
@@ -622,6 +624,105 @@ internal fun WearOverviewScreen(
             }
 
             item {
+                val localChatCount = normLocalChat.messages.size
+                val localChatSummary = if (localChatCount > 0) {
+                    pluralStringResource(
+                        R.plurals.wear_nav_local_chat_count_summary,
+                        localChatCount,
+                        localChatCount,
+                    )
+                } else {
+                    null
+                }
+                WearAudioButton(
+                    onClick = { onNavigate(WearDestination.LOCAL_CHAT) },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_chat, "nav_local_chat") },
+                    transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_local_chat),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = localChatSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP),
+                )
+            }
+
+            item {
+                val gesturesCount = normGestures.gestures.size
+                val emotesSummary = if (gesturesCount > 0) {
+                    pluralStringResource(
+                        R.plurals.wear_nav_emotes_count_summary,
+                        gesturesCount,
+                        gesturesCount,
+                    )
+                } else {
+                    null
+                }
+                WearAudioButton(
+                    onClick = { onNavigate(WearDestination.EMOTES) },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_emotes, "nav_emotes") },
+                    transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_emotes),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = emotesSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.NAV_EMOTES_CHIP),
+                )
+            }
+        }
+
+        item(key = WearCompanionTestTags.SECTION_SAFETY_WATCH) {
+            ListHeader(
+                modifier = Modifier
+                    .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.SECTION_SAFETY_WATCH),
+                transformation = SurfaceTransformation(transformationSpec),
+            ) {
+                Text(
+                    text = stringResource(R.string.wear_section_safety_watch),
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (norm.connected) {
+            item {
                 val tpSecondary = if (inFlightCommand == WearCommand.TeleportHome) {
                     stringResource(R.string.wear_command_sending)
                 } else {
@@ -635,6 +736,7 @@ internal fun WearOverviewScreen(
                         contentColor = palette.onDanger,
                         secondaryContentColor = palette.onDanger,
                     ),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_home, "teleport_home") },
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,
                     label = {
@@ -670,6 +772,7 @@ internal fun WearOverviewScreen(
                     onClick = { onCommand(WearCommand.RequestSync) },
                     enabled = !isSending,
                     colors = ButtonDefaults.buttonColors(),
+                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_sync, "sync_phone") },
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
@@ -715,9 +818,15 @@ internal fun WearOverviewScreen(
             } else {
                 ButtonDefaults.filledTonalButtonColors()
             }
+            val soundIconRes = if (localUiAudioMuted) {
+                R.drawable.ic_wear_volume_off
+            } else {
+                R.drawable.ic_wear_volume_on
+            }
             WearAudioButton(
                 onClick = { onToggleLocalUiAudioMuted(!localUiAudioMuted) },
                 colors = soundColors,
+                icon = { WearChipLeadingIcon(soundIconRes, "watch_audio") },
                 transformation = SurfaceTransformation(transformationSpec),
                 audioCue = null,
                 label = {
@@ -765,6 +874,7 @@ internal fun WearOverviewScreen(
                 onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
                 enabled = offWristSensorAvailable,
                 colors = offWristColors,
+                icon = { WearChipLeadingIcon(R.drawable.ic_wear_watch, "off_wrist_away") },
                 transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(

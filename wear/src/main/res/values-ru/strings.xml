@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Принять</string>
     <string name="wear_action_away">Отошёл</string>
-    <string name="wear_action_back">Назад</string>
     <string name="wear_action_busy">Занят</string>
     <string name="wear_action_cancel">Отмена</string>
     <string name="wear_action_confirm_tp">Телепорт</string>
@@ -188,6 +187,9 @@
     <string name="wear_routines_failed">Ошибка сценария</string>
     <string name="wear_routines_running">Выполнение %1$d/%2$d</string>
     <string name="wear_routines_title">Быстрые сценарии</string>
+<string name="wear_section_companion">Компаньон</string>
+<string name="wear_section_presence_voice">Статус и голос</string>
+<string name="wear_section_safety_watch">Безопасность и часы</string>
     <string name="wear_status_disconnected_hint">Подключитесь на телефоне для управления сеансом</string>
     <string name="wear_teleport_confirm_body">Покинуть текущий регион и телепортироваться домой?</string>
     <string name="wear_teleport_confirm_title">Телепорт домой?</string>
