@@ -203,7 +203,6 @@ class DesktopAdaptationShadowMergeTest {
         val exactPacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.ORBITAL,
-            LayoutPacks.LIQUID_GLASS,
             LayoutPacks.FRUTIGER_AERO,
             LayoutPacks.WIN95,
             LayoutPacks.PIP_BOY,
@@ -240,6 +239,7 @@ class DesktopAdaptationShadowMergeTest {
     @Test
     fun elevatedDefaultShadowPacksPreserveGeometryAndSoftShadowsAcrossAll64Palettes() {
         val mergedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
             LayoutPacks.M3_EXPRESSIVE,
             LayoutPacks.COMPACT,
             LayoutPacks.STARGATE,

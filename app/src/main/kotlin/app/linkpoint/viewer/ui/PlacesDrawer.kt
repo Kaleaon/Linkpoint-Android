@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -57,9 +56,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -71,7 +67,6 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -96,22 +91,6 @@ internal fun shouldUseCompactQuickTeleportIconButton(
     largeTypeEnabled: Boolean = false,
 ): Boolean = isCompactBar &&
     effectiveFontScale(fontScale, largeTypeEnabled) >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
-
-@Composable
-private fun PlacesDrawerStargateAccent(effectiveTab: PlacesTab) {
-    if (LocalLinkpointLayout.current.navChrome != NavChrome.STARGATE_COMMAND) return
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    StargateChevronTelemetryAccent(
-        activeIndex = effectiveTab.ordinal % 7,
-        accentColor = cs.primary,
-        surfaceBackground = look.panelSurface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .testTag("places_drawer_stargate_chevron_accent"),
-    )
-}
 
 /**
  * Unified Places drawer providing one-tap access to Favorites (`typeDefault == 23`),
@@ -599,9 +578,10 @@ fun PlacesDrawer(
                 null
             },
             bodySpacingOverride = if (isCompactHeight) density.microSpacing else null,
+            stargateChevronIndex = effectiveTab.ordinal,
+            stargateChevronTestTag = "places_drawer_stargate_chevron_accent",
             modifier = panelModifier.movableFocusPreserving(placesPanelFocusController),
         ) {
-            PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
                 PlacesQuickHeaderContent(
                     host = host,

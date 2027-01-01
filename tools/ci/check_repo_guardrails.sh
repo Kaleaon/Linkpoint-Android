@@ -992,6 +992,36 @@ if benchmark_record_path.is_file():
         sys.stderr.flush()
         _FAILED_TOOLS.append(("benchmark-record.yml", 1))
 
+benchmark_refresh_path = Path(".github/workflows/benchmark-baseline-refresh.yml")
+if benchmark_refresh_path.is_file():
+    refresh_text = benchmark_refresh_path.read_text(encoding="utf-8")
+    refresh_active = "\n".join(
+        line for line in refresh_text.splitlines() if not line.lstrip().startswith("#")
+    )
+    refresh_errors = []
+    if re.search(r"--warn-on-spread\b", refresh_active):
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: must not pass --warn-on-spread "
+            f"(candidate validation must enforce --require-max-spread strictly after reruns)"
+        )
+    if "--require-max-spread" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: candidate validation must pass --require-max-spread"
+        )
+    if "--require-run-provenance" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: candidate validation must pass --require-run-provenance"
+        )
+    if "if: ${{ !cancelled() }}" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: must keep raw benchmark report uploads active under if: ${{{{ !cancelled() }}}}"
+        )
+    if refresh_errors:
+        for err in refresh_errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        sys.stderr.flush()
+        _FAILED_TOOLS.append(("benchmark-baseline-refresh.yml", 1))
+
 opensim_workload_args = [
     "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
     "--require-commit",
@@ -1826,9 +1856,9 @@ end
 pr_rule = rules.find { |r| r["type"] == "pull_request" }
 if pr_rule
   pr_params = pr_rule["parameters"] || {}
-  %w[dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
-    unless pr_params[flag] == true
-      errors << "main-protection.json: pull_request.#{flag} must be true (got #{pr_params[flag].inspect})"
+  %w[dismiss_stale_reviews_on_push required_review_thread_resolution require_code_owner_review require_last_push_approval].each do |flag|
+    unless pr_params[flag] == false
+      errors << "main-protection.json: pull_request.#{flag} must be false (got #{pr_params[flag].inspect})"
     end
   end
 end

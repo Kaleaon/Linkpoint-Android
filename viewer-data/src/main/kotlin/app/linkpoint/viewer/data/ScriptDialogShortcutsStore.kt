@@ -242,6 +242,9 @@ class ScriptDialogShortcutsStore(
     maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
+    private val snapshotCache = LinkedHashMap<String, ScriptDialogShortcutsCodec.Snapshot>(16, 0.75f, true)
+    internal var diskReadCountForTest: Int = 0
+        private set
     private val _revision = MutableStateFlow(0L)
 
     /** Monotonically incremented whenever shortcuts change on disk. */
@@ -425,6 +428,7 @@ class ScriptDialogShortcutsStore(
     fun clearAccount(accountScope: String): Boolean {
         val scope = sanitizeScope(accountScope)
         val deleted = synchronized(lock) {
+            val _ = snapshotCache.remove(scope)
             AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
         }
         if (deleted) {
@@ -437,12 +441,17 @@ class ScriptDialogShortcutsStore(
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
         val deleted = synchronized(lock) {
-            AccountGridStorageHelper.clearFlatGridDirs(
+            val count = AccountGridStorageHelper.clearFlatGridDirs(
                 rootDir = rootDir,
                 gridKey = gridScope,
                 rejectBlank = true,
                 sanitizeScope = ::sanitizeScope,
+                onBeforeDelete = { dir -> val _ = snapshotCache.remove(dir.name) },
             )
+            val _ = snapshotCache.keys.removeAll { key ->
+                AccountGridStorageHelper.matchesGridDirName(key, gridScope, ::sanitizeScope)
+            }
+            count
         }
         if (deleted > 0) {
             _revision.value += 1L
@@ -476,6 +485,7 @@ class ScriptDialogShortcutsStore(
                 bytesToFree = bytesToFree,
                 protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
                 allowProtectedFallback = true,
+                onBeforeDeleteAccountDir = { victim -> val _ = snapshotCache.remove(victim.dir.name) },
             )
         }
         if (result.filesRemoved > 0) {
@@ -485,30 +495,52 @@ class ScriptDialogShortcutsStore(
     }
 
     private fun readSnapshotLocked(accountDir: File): ScriptDialogShortcutsCodec.Snapshot {
+        val scopeKey = accountDir.name
+        snapshotCache[scopeKey]?.let { return it }
         val file = File(accountDir, INDEX_FILE_NAME)
-        if (!file.isFile) return ScriptDialogShortcutsCodec.Snapshot()
-        val raw = runCatching { file.readText() }.getOrNull() ?: return ScriptDialogShortcutsCodec.Snapshot()
-        return ScriptDialogShortcutsCodec.decode(raw)
+        val decoded = if (!file.isFile) {
+            ScriptDialogShortcutsCodec.Snapshot()
+        } else {
+            diskReadCountForTest += 1
+            val raw = runCatching { file.readText() }.getOrNull()
+            if (raw == null) ScriptDialogShortcutsCodec.Snapshot() else ScriptDialogShortcutsCodec.decode(raw)
+        }
+        putCachedLocked(scopeKey, decoded)
+        return decoded
     }
 
     private fun writeOrPruneLocked(accountDir: File, snapshot: ScriptDialogShortcutsCodec.Snapshot) {
+        val scopeKey = accountDir.name
         if (snapshot.pins.isEmpty() && snapshot.macros.isEmpty()) {
             val _ = File(accountDir, INDEX_FILE_NAME).delete()
             if (accountDir.isDirectory && accountDir.listFiles()?.isEmpty() == true) {
                 val _ = accountDir.delete()
             }
+            putCachedLocked(scopeKey, snapshot)
         } else {
             val _ = accountDir.mkdirs()
             val target = File(accountDir, INDEX_FILE_NAME)
             val encoded = ScriptDialogShortcutsCodec.encode(snapshot).toByteArray(Charsets.UTF_8)
             if (AccountGridStorageHelper.writeAtomically(target, encoded, fallbackToDirectWrite = true)) {
+                putCachedLocked(scopeKey, snapshot)
                 val _ = AccountGridStorageHelper.enforceGlobalByteCap(
                     rootDir = rootDir,
                     maxTotalBytes = effectiveMaxTotalBytes,
                     protectedDir = accountDir,
                     allowProtectedEviction = false,
+                    onBeforeDeleteAccountDir = { victim -> val _ = snapshotCache.remove(victim.dir.name) },
                 )
+            } else {
+                val _ = snapshotCache.remove(scopeKey)
             }
+        }
+    }
+
+    private fun putCachedLocked(scopeKey: String, snapshot: ScriptDialogShortcutsCodec.Snapshot) {
+        snapshotCache[scopeKey] = snapshot
+        while (snapshotCache.size > DEFAULT_MAX_CACHED_ACCOUNTS) {
+            val eldest = snapshotCache.entries.iterator().next().key
+            val _ = snapshotCache.remove(eldest)
         }
     }
 
@@ -517,6 +549,7 @@ class ScriptDialogShortcutsStore(
         const val DEFAULT_MAX_PINS_PER_ACCOUNT = 500
         const val DEFAULT_MAX_MACROS_PER_ACCOUNT = 200
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
+        const val DEFAULT_MAX_CACHED_ACCOUNTS: Int = 16
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope.ifBlank { "default" })
     }
