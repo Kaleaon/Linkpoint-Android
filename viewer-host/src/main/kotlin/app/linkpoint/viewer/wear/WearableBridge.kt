@@ -1197,5 +1197,6 @@ object WearCompanionPublisher {
         savedOutfitsProvider = null
         localChatProvider = null
         activeGesturesProvider = null
+        WearOpaqueImTokenStore.resetForTesting()
     }
 }

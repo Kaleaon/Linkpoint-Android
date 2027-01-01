@@ -1803,10 +1803,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:compileDebugUnitTestKotlin",
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        ):
+            self.assertIn(task, compile_run)
+        for removed_task in (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         ):
-            self.assertIn(task, compile_run)
+            self.assertNotIn(removed_task, compile_run)
         self.assertIn("restore-config-cache", compile_by_id)
         _, compile_config_step = compile_by_id["restore-config-cache"]
         compile_task_signature = str((compile_config_step.get("with") or {}).get("task-signature") or "")
@@ -1815,10 +1818,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             *(f"{mod}:compileDebugUnitTestKotlin" for mod in library_modules),
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        ):
+            self.assertIn(task, compile_task_signature)
+        for removed_task in (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         ):
-            self.assertIn(task, compile_task_signature)
+            self.assertNotIn(removed_task, compile_task_signature)
         self.assertNotIn(":app:mergeDexBenchmark", compile_run)
         self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", compile_run)
         self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
@@ -2755,6 +2761,43 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 task_sig,
                 "app-unit-tests task-signature must not skip Filament materials",
             )
+
+        # app-compile-debug keeps setup-filament-matc unconditional so Stage 1 warms the
+        # Gradle build cache, while downstream jobs that restore app-debug/app-build caches
+        # gate setup-filament-matc on needs.detect-changes.outputs.filament_matc == 'true'.
+        compile_matc_steps = [
+            s
+            for s in self._jobs["app-compile-debug"]["steps"]
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-filament-matc"
+        ]
+        self.assertEqual(len(compile_matc_steps), 1)
+        self.assertNotIn(
+            "if",
+            compile_matc_steps[0],
+            "app-compile-debug must keep setup-filament-matc unconditional",
+        )
+        for gated_job_id in (
+            "app-build",
+            "app-instrumentation",
+            "app-macrobenchmark",
+            "import-build-compile",
+        ):
+            with self.subTest(gated_matc_job=gated_job_id):
+                gated_steps = [
+                    s
+                    for s in self._jobs[gated_job_id]["steps"]
+                    if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-filament-matc"
+                ]
+                self.assertEqual(
+                    len(gated_steps),
+                    1,
+                    f"{gated_job_id} must have 1 setup-filament-matc step",
+                )
+                self.assertEqual(
+                    gated_steps[0].get("if"),
+                    "needs.detect-changes.outputs.filament_matc == 'true'",
+                    f"{gated_job_id} must gate setup-filament-matc on needs.detect-changes.outputs.filament_matc == 'true'",
+                )
 
         # refresh-verification-metadata.yml compute-refresh uses slim SDK (include-ndk: false),
         # skips unused matc/ccache setup, and passes skipNativeBuild/skipFilamentMaterials on

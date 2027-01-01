@@ -275,4 +275,40 @@ class RlvaChatFilterTest {
             ),
         )
     }
+
+    @Test
+    fun showNamesAndShowNametagsHonorPerAvatarExceptionsAndSecureGates() {
+        val rlva = enabledEngine()
+        val collar = UUID.randomUUID()
+        val trustedPartner = UUID.randomUUID()
+        val stranger = UUID.randomUUID()
+
+        assertEquals(RlvaCommandCategory.CHAT_AND_IM, RlvaEngine.classifyCommand("shownames_sec"))
+        assertEquals(RlvaCommandCategory.CHAT_AND_IM, RlvaEngine.classifyCommand("shownametags_sec"))
+
+        // Plain @shownames=n with per-UUID exception reveals trustedPartner in both names and nametags.
+        val _ = rlva.processCommand(collar, "Collar", "@shownames=n,shownames:$trustedPartner=add")
+        assertFalse(rlva.canShowNames())
+        assertFalse(rlva.canShowNametags())
+        assertTrue(rlva.canShowNames(trustedPartner))
+        assertTrue(rlva.canShowNametags(trustedPartner))
+        assertFalse(rlva.canShowNames(stranger))
+        assertFalse(rlva.canShowNametags(stranger))
+        assertTrue(rlva.hasNametagExceptions())
+
+        // @shownametags_sec=n alone hides nametags for strangers but keeps canShowNames() open.
+        val _ = rlva.processCommand(collar, "Collar", "@clear,shownametags_sec=n,shownametags:$trustedPartner=add")
+        assertTrue(rlva.canShowNames())
+        assertTrue(rlva.canShowNames(stranger))
+        assertFalse(rlva.canShowNametags())
+        assertTrue(rlva.canShowNametags(trustedPartner))
+        assertFalse(rlva.canShowNametags(stranger))
+
+        // @shownames:<uuid>=add also exempts both @shownames_sec=n and @shownametags_sec=n on the same object.
+        val _ = rlva.processCommand(collar, "Collar", "@clear,shownames_sec=n,shownametags_sec=n,shownames:$trustedPartner=add")
+        assertTrue(rlva.canShowNames(trustedPartner))
+        assertTrue(rlva.canShowNametags(trustedPartner))
+        assertFalse(rlva.canShowNames(stranger))
+        assertFalse(rlva.canShowNametags(stranger))
+    }
 }

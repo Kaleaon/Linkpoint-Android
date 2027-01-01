@@ -32,6 +32,7 @@ import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOpaquePeerToken
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceKeys
@@ -51,6 +52,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -1559,8 +1561,42 @@ class WearDataLayerBridgeTest {
         assertTrue(rlvaIms.connected)
         assertEquals(1, rlvaIms.threads.size)
         assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, rlvaIms.threads.single().peerName)
+        assertNotEquals(peer1.toString(), rlvaIms.threads.single().peerId)
+        assertTrue(WearOpaquePeerToken.isValidToken(rlvaIms.threads.single().peerId))
+        assertEquals(peer1, WearOpaqueImTokenStore.resolvePeerUuid(rlvaIms.threads.single().peerId))
         assertEquals("Secret meeting at Ahern", rlvaIms.threads.single().lastMessagePreview)
         assertEquals(3, rlvaIms.threads.single().unreadCount)
+
+        val rlvaHideLocPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canShowNames = false,
+            canShowLocation = false,
+        )
+        val rlvaLocIms = WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = listOf(
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.IM,
+                    fromId = peer1,
+                    fromName = "Alice Resident",
+                    text = "Meet at Ahern Secret Plaza secondlife://Ahern/128/128/25",
+                    sessionId = sessionId,
+                    outgoing = false,
+                    timestampMs = 6_000L,
+                    peerName = "Alice Resident",
+                ),
+            ),
+            unreadImCounts = mapOf(sessionId to 1),
+            privacyPolicy = rlvaHideLocPolicy,
+            regionName = "Ahern",
+            parcelName = "Secret Plaza",
+        )
+        val locImJson = rlvaLocIms.toJsonString()
+        assertFalse(locImJson.contains(peer1.toString()))
+        assertFalse(locImJson.contains("Ahern"))
+        assertFalse(locImJson.contains("Secret Plaza"))
+        assertFalse(locImJson.contains("secondlife://"))
 
         val rlvaRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
             connectionState = ConnectionState.CONNECTED,
@@ -1570,6 +1606,7 @@ class WearDataLayerBridgeTest {
         )
         assertTrue(rlvaRadar.connected)
         assertEquals(2, rlvaRadar.totalCount)
+        assertEquals(2, rlvaRadar.avatars.size)
         assertEquals(
             listOf(
                 WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
@@ -1577,6 +1614,21 @@ class WearDataLayerBridgeTest {
             ),
             rlvaRadar.avatars.map { it.displayName },
         )
+        assertEquals(2, rlvaRadar.avatars.map { it.id }.toSet().size)
+        assertFalse(rlvaRadar.toJsonString().contains(peer1.toString()))
+        assertFalse(rlvaRadar.toJsonString().contains(peer2.toString()))
+        assertEquals(listOf(8.0, 15.0), rlvaRadar.avatars.map { it.distanceMeters })
+
+        val rlvaLocRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = ConnectionState.CONNECTED,
+            nearby = nearby,
+            knownNameLookup = { id -> if (id == peer2) "Bob Resident" else null },
+            privacyPolicy = rlvaHideLocPolicy,
+        )
+        assertEquals(2, rlvaLocRadar.avatars.size)
+        assertEquals(listOf<Double?>(null, null), rlvaLocRadar.avatars.map { it.distanceMeters })
+        assertFalse(rlvaLocRadar.toJsonString().contains(peer1.toString()))
+        assertFalse(rlvaLocRadar.toJsonString().contains(peer2.toString()))
     }
 
     @Test
@@ -1659,7 +1711,7 @@ class WearDataLayerBridgeTest {
         assertEquals("Conference", hideNamesSnap.offers[5].fromName)
         assertEquals("Resident", hideNamesSnap.offers[5].detailLabel)
 
-        // RLVa @showloc redacts location details in lure and teleport request previews.
+        // RLVa @showloc redacts offer message previews across all offer types.
         val hideLocSnap = WearCompanionSnapshotMapper.mapPendingOffers(
             connectionState = ConnectionState.CONNECTED,
             offers = allOffers,
@@ -1672,10 +1724,13 @@ class WearDataLayerBridgeTest {
         assertEquals("Alice", hideLocSnap.offers[0].fromName)
         assertEquals("", hideLocSnap.offers[0].messagePreview)
         assertEquals("Bob", hideLocSnap.offers[1].fromName)
-        assertEquals("Be friends?", hideLocSnap.offers[1].messagePreview)
+        assertEquals("", hideLocSnap.offers[1].messagePreview)
+        assertEquals("", hideLocSnap.offers[2].messagePreview)
+        assertEquals("", hideLocSnap.offers[3].messagePreview)
         assertEquals("Eve", hideLocSnap.offers[4].fromName)
         assertEquals("", hideLocSnap.offers[4].messagePreview)
         assertEquals("Frank", hideLocSnap.offers[5].detailLabel)
+        assertEquals("", hideLocSnap.offers[5].messagePreview)
 
         // Both @shownames and @showloc active (Privacy Shield off) keeps offers but redacts names and locations.
         val bothRlvaSnap = WearCompanionSnapshotMapper.mapPendingOffers(

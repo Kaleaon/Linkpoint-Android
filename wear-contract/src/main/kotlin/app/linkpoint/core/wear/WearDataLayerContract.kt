@@ -1162,6 +1162,17 @@ data class WearGesturesSnapshot(
 }
 
 /**
+ * Validation contract for session-scoped opaque peer tokens emitted in Wear OS IM snapshots when
+ * RLVa `@shownames=n` hides raw resident UUIDs.
+ */
+object WearOpaquePeerToken {
+    const val PREFIX = "opaque-im-"
+    private val TOKEN_PATTERN = Regex("""^opaque-im-[a-f0-9]{16,64}$""")
+
+    fun isValidToken(value: String): Boolean = TOKEN_PATTERN.matches(value)
+}
+
+/**
  * Commands sent from the Wear OS companion app or Tile to the phone's `ViewerService`
  * via the Wearable `MessageClient`.
  */
@@ -1297,7 +1308,9 @@ sealed class WearCommand {
                 val peerId = obj.stringField("peerId")?.trim().orEmpty()
                 val message = obj.stringField("message")?.trim().orEmpty()
                 if (peerId.isEmpty() || message.isEmpty()) return null
-                if (runCatching { UUID.fromString(peerId) }.isFailure) return null
+                val isValidPeerId = runCatching { UUID.fromString(peerId) }.isSuccess ||
+                    WearOpaquePeerToken.isValidToken(peerId)
+                if (!isValidPeerId) return null
                 val peerName = obj.stringField("peerName")?.trim()?.takeIf { it.isNotEmpty() }?.take(64)
                 SendImReply(
                     peerId = peerId,

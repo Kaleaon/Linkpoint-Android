@@ -744,8 +744,8 @@ private fun HopItineraryImportDialog(
     onImportRawText: (String) -> Boolean,
 ) {
     var rawText by rememberSaveable { mutableStateOf("") }
-    var errorMsg by rememberSaveable { mutableStateOf<String?>(null) }
-    val invalidMsg = stringResource(R.string.hop_itinerary_import_invalid)
+    var errorMsg by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
+    val invalidMsg = UiText.StringResource(R.string.hop_itinerary_import_invalid)
 
     ThemedDialog(
         title = stringResource(R.string.hop_itinerary_import_dialog_title),
@@ -797,7 +797,7 @@ private fun HopItineraryImportDialog(
                 },
                 label = { Text(stringResource(R.string.hop_itinerary_import_input_label)) },
                 isError = errorMsg != null,
-                errorMessage = errorMsg,
+                errorMessage = errorMsg?.asString(),
                 singleLine = false,
                 minLines = 3,
                 maxLines = 6,
