@@ -98,11 +98,6 @@ internal fun PhototoolsLookTabContent(
     val dynamicSkyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
     val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
     val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
-    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
-    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
-    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
     val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
@@ -669,6 +664,29 @@ internal fun PhototoolsLookTabContent(
             )
         }
     }
+    PhototoolsSnapshotQualitySection(
+        host = host,
+        controlCap = controlCap,
+        dynamicSkyIbl = dynamicSkyIbl,
+        expanded = "look_quality" in expandedAccordions,
+        onToggle = { onToggleAccordion("look_quality") },
+    )
+}
+
+@Composable
+private fun PhototoolsSnapshotQualitySection(
+    host: ViewerHost,
+    controlCap: GraphicsControlCapabilities,
+    dynamicSkyIbl: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
+    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
+    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
     val clampedDrawDistance = drawDistanceMeters.coerceIn(
         RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
         RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -681,8 +699,8 @@ internal fun PhototoolsLookTabContent(
     val lodFactorOverridden = abs(clampedLodFactor - RenderSettingBounds.DEFAULT_LOD_FACTOR) > 0.01f
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_quality_overrides),
-        expanded = "look_quality" in expandedAccordions,
-        onToggle = { onToggleAccordion("look_quality") },
+        expanded = expanded,
+        onToggle = onToggle,
         hasActiveOverride =
         drawDistanceOverridden ||
             lodFactorOverridden ||
