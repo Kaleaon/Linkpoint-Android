@@ -28,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -216,6 +218,8 @@ fun TranslatableTextBlock(
     onLinkClick: ((String) -> Unit)? = null,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
+    textTransform: (@Composable (String) -> AnnotatedString)? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val canTranslate = remember(rawText) {
         !TranslationExclusionPolicy.shouldExclude(rawText, excludeSlashCommands = false)
@@ -229,13 +233,22 @@ fun TranslatableTextBlock(
 
         else -> rawText
     }
+    val transformedText = textTransform?.invoke(displayText)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         val renderBody: @Composable () -> Unit = {
-            if (onLinkClick != null) {
+            if (transformedText != null) {
+                Text(
+                    text = transformedText,
+                    style = textStyle,
+                    color = textColor,
+                    onTextLayout = { onTextLayout?.invoke(it) },
+                    modifier = textModifier,
+                )
+            } else if (onLinkClick != null) {
                 LinkifiedMessageText(
                     messageId = contentKey,
                     rawText = displayText,
@@ -251,6 +264,7 @@ fun TranslatableTextBlock(
                     text = displayText,
                     style = textStyle,
                     color = textColor,
+                    onTextLayout = { onTextLayout?.invoke(it) },
                     modifier = textModifier,
                 )
             }
@@ -313,6 +327,8 @@ fun TranslatableTextBlock(
     onLinkClick: ((String) -> Unit)? = null,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
+    textTransform: (@Composable (String) -> AnnotatedString)? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val contentStates by controller.contentStates.collectAsStateWithLifecycle()
     TranslatableTextBlock(
@@ -330,6 +346,8 @@ fun TranslatableTextBlock(
         onLinkClick = onLinkClick,
         resolveAgentName = resolveAgentName,
         resolveGroupName = resolveGroupName,
+        textTransform = textTransform,
+        onTextLayout = onTextLayout,
     )
 }
 

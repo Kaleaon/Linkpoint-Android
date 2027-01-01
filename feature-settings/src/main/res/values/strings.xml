@@ -943,7 +943,16 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Spot projector shadows are paused while Battery Saver is active</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Spot projector shadows are disabled on constrained devices to protect framerate</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Spot projector shadows are paused while thermal protection is active</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx cap</string>
     <string name="settings_graphics_shadow_scale_label">Shadow Map Resolution Scale</string>
+    <string name="settings_graphics_shadow_scale_summary_active">Active %1$dpx shadow map (up to %2$dpx ceiling)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">Active %1$dpx shadow map (capped at %2$dpx by Battery Saver)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">Active %1$dpx shadow map (capped at %2$dpx on constrained devices)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">Active %1$dpx shadow map (capped at %2$dpx for this shadow detail level)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">Active %1$dpx shadow map (capped at %2$dpx by thermal or GPU limit)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">Shadow map ceiling: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_effective" translatable="false">%1$s (%2$dpx)</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (max %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Sun/Moon shadows are paused while Battery Saver is active</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sun/Moon shadows are disabled on constrained devices to protect framerate</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Sun/Moon shadows are limited to 1 cascade on constrained devices to protect framerate</string>
@@ -1659,6 +1668,8 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Sign in with Remember checked to add accounts here for quick switching.</string>
     <string name="social_presence_and_logs_switch">Switch</string>
     <string name="social_presence_status_section">Presence Status</string>
+    <string name="social_voice_status_connected">Connected</string>
+    <string name="social_voice_status_idle">Idle</string>
     <string name="sound_notif_channel_app_updates_desc">Downloaded app updates ready to install</string>
     <string name="sound_notif_channel_group_chat_desc">Group chat and notices</string>
     <string name="sound_notif_channel_inventory_offers_desc">Item and landmark offers</string>

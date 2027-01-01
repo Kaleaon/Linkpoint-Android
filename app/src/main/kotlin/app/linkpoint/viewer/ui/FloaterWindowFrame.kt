@@ -41,10 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -66,12 +69,14 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -195,7 +200,7 @@ internal fun FloaterWindowFrame(
     }
 
     val chrome = look.resolveFloaterChrome(isActive = isFocused, isShaded = shaded)
-    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val isSharpBevel = !chrome.isWinampClassicChrome && (LookResolver.isSharpBevel(layout) || chrome.isBevelFrame)
     val sharpBevelFrameInset = resolveFloaterSharpBevelFrameInset(
         look = look,
         layout = layout,
@@ -501,7 +506,9 @@ internal fun FloaterWindowFrame(
                     dragElevationDelta = stateTokens.dragElevationDelta,
                     shadowPolicy = look.overlayShadowPolicy,
                 )
-                val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+                val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL &&
+                    !isSharpBevel &&
+                    !chrome.isWinampClassicChrome
                 val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
                 val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
                 val isFrostedChrome = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
@@ -530,7 +537,7 @@ internal fun FloaterWindowFrame(
                     useDefaultBorder = false,
                     tonalElevation = if (porcelainOwnsFill) 0.dp else Dp.Unspecified,
                     shadowElevation = if (porcelainOwnsFill) 0.dp else effectiveElevation,
-                    applySurfaceTreatment = !isMacAquaChrome,
+                    applySurfaceTreatment = !isMacAquaChrome && !chrome.isWinampClassicChrome,
                     backdropColor = if (porcelainOwnsFill) chrome.windowSurface else null,
                     contentPadding = PaddingValues(sharpBevelFrameInset),
                     modifier = containerSizeModifier
@@ -611,7 +618,51 @@ internal fun FloaterWindowFrame(
                             },
                         ),
                 ) {
-                    Column(modifier = containerSizeModifier) {
+                    val compactActiveAccentColor = if (chrome.isCompactDockChrome && chrome.isActive) {
+                        (chrome.border?.brush as? SolidColor)?.value
+                    } else {
+                        null
+                    }
+                    val frameInsetOverlayModifier = when {
+                        compactActiveAccentColor != null -> Modifier.drawWithContent {
+                            drawContent()
+                            val borderInset = chrome.borderWidth.toPx()
+                            val barWidthPx = 2.dp.toPx()
+                            val startX = if (layoutDirection == LayoutDirection.Rtl) {
+                                (size.width - borderInset - barWidthPx).coerceAtLeast(0f)
+                            } else {
+                                borderInset
+                            }
+                            drawRect(
+                                color = compactActiveAccentColor,
+                                topLeft = Offset(startX, borderInset),
+                                size = Size(barWidthPx, (size.height - borderInset * 2f).coerceAtLeast(0f)),
+                            )
+                        }
+
+                        chrome.isWinampClassicChrome && !look.highContrast -> Modifier.drawWithContent {
+                            drawContent()
+                            val stroke = 1.dp.toPx()
+                            val borderInset = chrome.borderWidth.toPx()
+                            val startX = borderInset
+                            val endX = (size.width - borderInset).coerceAtLeast(startX)
+                            drawLine(
+                                color = ColorContrast.WHITE.copy(alpha = if (chrome.isActive) 0.22f else 0.16f),
+                                start = Offset(startX, borderInset + stroke / 2f),
+                                end = Offset(endX, borderInset + stroke / 2f),
+                                strokeWidth = stroke,
+                            )
+                            drawLine(
+                                color = ColorContrast.BLACK.copy(alpha = if (chrome.isActive) 0.70f else 0.60f),
+                                start = Offset(startX, size.height - borderInset - stroke / 2f),
+                                end = Offset(endX, size.height - borderInset - stroke / 2f),
+                                strokeWidth = stroke,
+                            )
+                        }
+
+                        else -> Modifier
+                    }
+                    Column(modifier = containerSizeModifier.then(frameInsetOverlayModifier)) {
                         var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                         val titlebarFocusShape = chrome.titleBarFocusShape
                         val headerDecorationModifier = Modifier.floaterHeaderDecoration(

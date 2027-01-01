@@ -220,6 +220,9 @@ internal fun resolveStringResChunk40(name: String): Int = when (name) {
 
 @StringRes
 internal fun resolveStringResChunk41(name: String): Int = when (name) {
+    "offline_build_outbox_conflict_overwrite" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_overwrite
+    "offline_build_outbox_conflict_pause" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_pause
+    "offline_build_outbox_conflict_skip" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_skip
     "settings_graphics_local_attached_lights_synced" -> R.string.settings_graphics_local_attached_lights_synced
     "settings_graphics_local_attached_lights_title" -> R.string.settings_graphics_local_attached_lights_title
     "settings_graphics_max_local_lights_auto" -> R.string.settings_graphics_max_local_lights_auto
@@ -228,7 +231,11 @@ internal fun resolveStringResChunk41(name: String): Int = when (name) {
     "settings_graphics_max_local_lights_summary" -> R.string.settings_graphics_max_local_lights_summary
     "settings_graphics_render_attached_lights_summary" -> R.string.settings_graphics_render_attached_lights_summary
     "settings_graphics_render_attached_lights_title" -> R.string.settings_graphics_render_attached_lights_title
+    "social_voice_status_connected" -> FeatureSettingsR.string.social_voice_status_connected
+    "social_voice_status_connecting" -> R.string.social_voice_status_connecting
+    "social_voice_status_idle" -> FeatureSettingsR.string.social_voice_status_idle
     "social_voice_title" -> R.string.social_voice_title
+    "system_dialog_offer_accept" -> R.string.system_dialog_offer_accept
     "world_build_floorplan_auto_partition" -> FeatureBuildStudioR.string.world_build_floorplan_auto_partition
     "world_build_floorplan_budget_summary" -> FeatureBuildStudioR.string.world_build_floorplan_budget_summary
     "world_build_floorplan_canvas_cd" -> FeatureBuildStudioR.string.world_build_floorplan_canvas_cd
@@ -236,12 +243,21 @@ internal fun resolveStringResChunk41(name: String): Int = when (name) {
     "world_build_floorplan_clear" -> FeatureBuildStudioR.string.world_build_floorplan_clear
     "world_build_floorplan_dimensions_summary" -> FeatureBuildStudioR.string.world_build_floorplan_dimensions_summary
     "world_build_floorplan_editor_chip" -> FeatureBuildStudioR.string.world_build_floorplan_editor_chip
+    "world_build_floorplan_export_failed" -> FeatureBuildStudioR.string.world_build_floorplan_export_failed
     "world_build_floorplan_export_pfs" -> FeatureBuildStudioR.string.world_build_floorplan_export_pfs
     "world_build_floorplan_floor_slab" -> FeatureBuildStudioR.string.world_build_floorplan_floor_slab
     "world_build_floorplan_grid_badge" -> FeatureBuildStudioR.string.world_build_floorplan_grid_badge
     "world_build_floorplan_insert_scene" -> FeatureBuildStudioR.string.world_build_floorplan_insert_scene
     "world_build_floorplan_new_chain" -> FeatureBuildStudioR.string.world_build_floorplan_new_chain
+    "world_build_floorplan_preflight_anchor_unavailable" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_anchor_unavailable
+    "world_build_floorplan_preflight_empty" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_empty
+    "world_build_floorplan_preflight_linkset_span_exceeded" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_linkset_span_exceeded
+    "world_build_floorplan_preflight_not_connected" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_not_connected
+    "world_build_floorplan_preflight_over_budget" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_over_budget
+    "world_build_floorplan_preflight_parcel_create_denied" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_parcel_create_denied
+    "world_build_floorplan_preflight_parcel_unavailable" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_parcel_unavailable
     "world_build_floorplan_preflight_ready" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_ready
+    "world_build_floorplan_preflight_rlva_rez_restricted" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_rlva_rez_restricted
     "world_build_floorplan_preset_room" -> FeatureBuildStudioR.string.world_build_floorplan_preset_room
     "world_build_floorplan_queue_outbox" -> FeatureBuildStudioR.string.world_build_floorplan_queue_outbox
     "world_build_floorplan_redo" -> FeatureBuildStudioR.string.world_build_floorplan_redo

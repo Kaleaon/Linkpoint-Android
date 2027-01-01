@@ -7,6 +7,7 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.DebugSettingEntry
 import app.linkpoint.viewer.data.DebugSettingResetResult
@@ -209,6 +210,9 @@ class ViewerHostSettingsBackupController(
         host.showFavoritesBarOnChat.value = prefs.showFavoritesBarOnChat
         host.miniMapState.value = host.miniMapState.value.copy(
             visible = prefs.miniMapVisible,
+            zoom = MiniMapZoom.nearestForSpan(prefs.miniMapSpanMeters),
+            spanMeters = prefs.miniMapSpanMeters,
+            rotateWithCamera = prefs.miniMapRotateWithCamera,
             autoCenter = prefs.miniMapAutoCenter,
             showChatRings = prefs.miniMapShowChatRings,
             showWhisperRing = prefs.miniMapShowWhisperRing,

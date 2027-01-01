@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,11 +26,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +40,7 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.friendPresenceLocalChat
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
@@ -67,7 +71,10 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -121,6 +128,8 @@ fun NotificationsSettingsPanel(
     val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
     val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
     val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
+    val radarAlertYoungAvatarEnabled by host.radarAlertYoungAvatarEnabled.collectAsStateWithLifecycle()
+    val radarAlertYoungAvatarMaxDays by host.radarAlertYoungAvatarMaxDays.collectAsStateWithLifecycle()
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -423,6 +432,132 @@ fun NotificationsSettingsPanel(
             onCheckedChange = { host.setRadarAlertRegion(it) },
             modifier = Modifier.testTag("settings_radar_alert_region_toggle"),
         )
+        ThemedSwitchRow(
+            title = viewerStringResource("radar_alert_young_avatar_title", "Young avatar alert"),
+            summary = viewerStringResource(
+                "radar_alert_young_avatar_desc",
+                "Alert when a newly created account enters the region",
+            ),
+            checked = radarAlertYoungAvatarEnabled,
+            onCheckedChange = { host.setRadarAlertYoungAvatarEnabled(it) },
+            modifier = Modifier.testTag("settings_radar_alert_young_avatar_toggle"),
+        )
+        if (radarAlertYoungAvatarEnabled) {
+            val density = LocalLinkpointDensity.current
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_radar_alert_young_avatar_threshold_section"),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Text(
+                    text = viewerStringResource("radar_alert_young_avatar_threshold_label", "Alert threshold"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = 6.dp,
+                ) {
+                    for (presetDays in listOf(1, 7, 14, 30)) {
+                        ThemedChip(
+                            selected = radarAlertYoungAvatarMaxDays == presetDays,
+                            onClick = { host.setRadarAlertYoungAvatarMaxDays(presetDays) },
+                            label = {
+                                Text(
+                                    text = viewerStringResource(
+                                        "radar_alert_young_avatar_days_short",
+                                        "%1\$dd",
+                                        presetDays,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_radar_alert_young_avatar_preset_$presetDays"),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = viewerStringResource("radar_alert_young_avatar_custom_days", "Max account age"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        ThemedIconButton(
+                            onClick = {
+                                host.setRadarAlertYoungAvatarMaxDays(
+                                    (radarAlertYoungAvatarMaxDays - 1).coerceAtLeast(
+                                        Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                                    ),
+                                )
+                            },
+                            enabled = radarAlertYoungAvatarMaxDays > Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("settings_radar_alert_young_avatar_decrement"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Decrease,
+                                contentDescription = viewerStringResource(
+                                    "radar_alert_young_avatar_decrease_cd",
+                                    "Decrease max account age",
+                                ),
+                            )
+                        }
+                        Text(
+                            text = viewerStringResource(
+                                "radar_alert_young_avatar_days_short",
+                                "%1\$dd",
+                                radarAlertYoungAvatarMaxDays,
+                            ),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("settings_radar_alert_young_avatar_days_value"),
+                        )
+                        ThemedIconButton(
+                            onClick = {
+                                host.setRadarAlertYoungAvatarMaxDays(
+                                    (radarAlertYoungAvatarMaxDays + 1).coerceAtMost(
+                                        Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                                    ),
+                                )
+                            },
+                            enabled = radarAlertYoungAvatarMaxDays < Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("settings_radar_alert_young_avatar_increment"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Add,
+                                contentDescription = viewerStringResource(
+                                    "radar_alert_young_avatar_increase_cd",
+                                    "Increase max account age",
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
         ThemedSwitchRow(
             title = viewerStringResource("radar_alert_local_chat_title", "Local chat notices"),
             checked = radarAlertLocalChat,

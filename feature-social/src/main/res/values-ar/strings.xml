@@ -664,6 +664,8 @@
     </plurals>
     <string name="social_chat_open_profile">نبذة مفتوحة</string>
     <string name="social_chat_send_im">إرسال رسالة فورية</string>
+    <string name="social_chat_slash_command_chip_cd">إدراج الأمر %1$s (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">صيغة الأمر %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">سكني غير مقفل</string>
     <string name="social_contact_set_color_swatch_cd">عينة اللون %1$d</string>
     <string name="social_contact_sets_alerts_muted">تم كتم التنبيهات</string>
