@@ -42,6 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedAccordionSwissRuleAwareComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

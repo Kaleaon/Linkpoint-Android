@@ -376,6 +376,7 @@
     <string name="group_titles_filter_assigned_count">Asignados (%1$d)</string>
     <plurals name="group_titles_hydrating_hint">
         <item quantity="one">Cargando títulos de rol de %1$d grupo restante…</item>
+        <item quantity="many">Cargando títulos de rol de %1$d grupos restantes…</item>
         <item quantity="other">Cargando títulos de rol de %1$d grupos restantes…</item>
     </plurals>
     <string name="group_titles_no_active_group_subtitle">Quitar etiqueta de grupo activa</string>
