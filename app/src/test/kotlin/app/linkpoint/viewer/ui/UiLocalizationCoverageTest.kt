@@ -1856,6 +1856,7 @@ class UiLocalizationCoverageTest {
         """\b(?:SendUserReportWithScreenshot|GroupBanList|ModifyMaterialParams|ObjectMedia|ModifyRegion|UpdateMaterialAgentInventory|RetrieveNavMeshSrc|SimConsoleAsync|SimConsole|RenderMaterials|GetObjectCost|UDP|LLSD\s+XML|Schema\s+v1\s+JSON|AES-GCM\s+Keystore)\b""",
     )
     private val protocolJargonKeyAllowlist = setOf(
+        "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
@@ -1872,6 +1873,11 @@ class UiLocalizationCoverageTest {
         "world_perf_overlay_network_udp",
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
+
+    // Kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
+    private val nonLatinEnglishUiLeakRegex = Regex(
+        """(?<![A-Za-z0-9_/-])(?:Active|Enabled|Disabled|Paused|Panic|Saved|Copy|Unpack\s+Box|Settings|Advanced|Safety|Preview|Download|Physics|Server|Saver)(?![A-Za-z0-9_/-])""",
+    )
     private val baseAsciiLetterRegex = Regex("""[A-Za-z]""")
     private val baseAsciiWordRegex = Regex("""[A-Za-z]{2,}""")
     private val anyUnicodeLetterRegex = Regex("""\p{L}""")
@@ -2089,6 +2095,13 @@ class UiLocalizationCoverageTest {
         return embeddedEnglishRunRegex.find(withoutExempt) != null
     }
 
+    private fun findNonLatinEnglishUiLeakTokens(text: String): List<String> {
+        val withoutPlaceholders = formatPlaceholderStripRegex.replace(text, " ")
+        val withoutUris = uriStripRegex.replace(withoutPlaceholders, " ")
+        val cleaned = exemptEnglishPhrasesRegex.replace(withoutUris, " ")
+        return nonLatinEnglishUiLeakRegex.findAll(cleaned).map { it.value }.toSortedSet().toList()
+    }
+
     internal fun hasBalancedParentheses(text: String): Boolean {
         var depth = 0
         for (ch in text) {
@@ -2272,6 +2285,14 @@ class UiLocalizationCoverageTest {
             if (rule.baseExcludePattern?.find(baseText) != null) continue
             if (rule.bannedPattern.find(glossaryMatchText) != null) {
                 violations += "$localeDirName/$fileName:$resourceLabel [${rule.category}] (\"$localizedText\")"
+            }
+        }
+
+        // 13b. Unexempted common English UI words leaked inside non-Latin Tier-1 strings
+        if (!isAllowlisted && localeDirName in targetScriptRegexByLocale) {
+            val leakedTokens = findNonLatinEnglishUiLeakTokens(localizedText)
+            if (leakedTokens.isNotEmpty()) {
+                violations += "$localeDirName/$fileName:$resourceLabel [non_latin_english_ui_leak] (${leakedTokens.joinToString(", ")}) (\"$localizedText\")"
             }
         }
 
@@ -7014,6 +7035,7 @@ class UiLocalizationCoverageTest {
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(
+            "snapshot_preview_outfit_credits_selected_count",
             "world_build_rez_studio_plan_failed_missing_asset_payload",
             "world_lsl_preproc_diag_output_size_limit_exceeded",
         )
@@ -8049,6 +8071,105 @@ class UiLocalizationCoverageTest {
         }
         assertEquals(
             "Unallowlisted protocol jargon found in user-facing string resources:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun featureAndUiComponentModulesComplyWithSharedGlossaryAndNonLatinEnglishLeakGuardrails() {
+        assertEquals(listOf("Active"), findNonLatinEnglishUiLeakTokens("Active 역할 제목"))
+        assertEquals(listOf("Download", "Physics", "Server"), findNonLatinEnglishUiLeakTokens("التأثير الأرضي: %1\$s ; Download %2\$s ; Physics %3\$s ; Server %4\$s"))
+        assertEquals(
+            emptyList<String>(),
+            findNonLatinEnglishUiLeakTokens("Linkpoint Wi-Fi Lovense RLVa TAA MSAA 3D GPU HTTP HTTPS URL Second Life Marketplace"),
+        )
+
+        val featureModules = listOf(
+            "feature-social",
+            "feature-build-studio",
+            "feature-world-tools",
+            "feature-settings",
+            "feature-inventory",
+            "viewer-ui-components",
+        )
+        val tier1Locales = listOf(
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val violations = mutableListOf<String>()
+        for (moduleName in featureModules) {
+            val resDir = resolveModuleResDir(moduleName)
+            if (!resDir.isDirectory) continue
+            val valuesDir = File(resDir, "values")
+            val xmlFiles = discoverBaseStringCatalogs(valuesDir)
+            for (fileName in xmlFiles) {
+                val baseParsed = parseStringsXmlEntries(File(valuesDir, fileName))
+                for (localeDirName in tier1Locales) {
+                    val xmlFile = File(File(resDir, localeDirName), fileName)
+                    if (!xmlFile.isFile) continue
+                    val locParsed = parseStringsXmlEntries(xmlFile)
+                    for ((key, text) in locParsed.strings) {
+                        val baseText = baseParsed.strings[key] ?: continue
+                        val glossaryMatchText = if (localeDirName == "values-ar") {
+                            arabicDiacriticsRegex.replace(text, "")
+                        } else {
+                            text
+                        }
+                        for (rule in glossaryRules) {
+                            if (rule.localeDirName != "*" && rule.localeDirName != localeDirName) continue
+                            if (rule.keyExcludePattern?.find(key) != null) continue
+                            if (rule.basePattern.find(baseText) == null) continue
+                            if (rule.baseExcludePattern?.find(baseText) != null) continue
+                            if (rule.bannedPattern.find(glossaryMatchText) != null) {
+                                violations += "$moduleName/$localeDirName/$fileName:string:$key [${rule.category}] (\"$text\")"
+                            }
+                        }
+                        if (localeDirName in targetScriptRegexByLocale) {
+                            val leakedTokens = findNonLatinEnglishUiLeakTokens(text)
+                            if (leakedTokens.isNotEmpty()) {
+                                violations += "$moduleName/$localeDirName/$fileName:string:$key [non_latin_english_ui_leak] (${leakedTokens.joinToString(", ")}) (\"$text\")"
+                            }
+                        }
+                    }
+                    for ((key, quantities) in locParsed.plurals) {
+                        val baseOther = baseParsed.plurals[key]?.get("other") ?: continue
+                        for ((qty, itemText) in quantities) {
+                            val glossaryMatchText = if (localeDirName == "values-ar") {
+                                arabicDiacriticsRegex.replace(itemText, "")
+                            } else {
+                                itemText
+                            }
+                            for (rule in glossaryRules) {
+                                if (rule.localeDirName != "*" && rule.localeDirName != localeDirName) continue
+                                if (rule.keyExcludePattern?.find(key) != null) continue
+                                if (rule.basePattern.find(baseOther) == null) continue
+                                if (rule.baseExcludePattern?.find(baseOther) != null) continue
+                                if (rule.bannedPattern.find(glossaryMatchText) != null) {
+                                    violations += "$moduleName/$localeDirName/$fileName:plurals:$key[$qty] [${rule.category}] (\"$itemText\")"
+                                }
+                            }
+                            if (localeDirName in targetScriptRegexByLocale) {
+                                val leakedTokens = findNonLatinEnglishUiLeakTokens(itemText)
+                                if (leakedTokens.isNotEmpty()) {
+                                    violations += "$moduleName/$localeDirName/$fileName:plurals:$key[$qty] [non_latin_english_ui_leak] (${leakedTokens.joinToString(", ")}) (\"$itemText\")"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "Glossary or non-Latin English UI leak violations in feature/UI-component catalogs:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )

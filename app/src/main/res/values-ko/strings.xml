@@ -346,7 +346,7 @@
     <string name="group_role_title_load_failed">역할 칭호를 불러올 수 없습니다.</string>
     <string name="group_role_title_load_timeout">역할 칭호 불러오기 시간이 초과되었습니다.</string>
     <string name="group_role_title_loading">적재 가능 역할 제목 …</string>
-    <string name="group_role_title_section">Active 역할 제목</string>
+    <string name="group_role_title_section">활성 역할 칭호</string>
     <string name="group_roles_load_failed">그룹 역할을 불러올 수 없습니다.</string>
     <string name="group_roles_load_timeout">그룹 역할 불러오기 시간이 초과되었습니다.</string>
     <string name="group_scheduled_notice_error_attachment_unavailable">첨부된 인벤토리 항목을 더 이상 사용할 수 없습니다.</string>
@@ -685,7 +685,7 @@
     <string name="inventory_properties_description">의 특징</string>
     <string name="inventory_properties_everyone_copy">모든 것을 복사 할 수 있습니다.</string>
     <string name="inventory_properties_for_sale">판매 중</string>
-    <string name="inventory_properties_group_copy">그룹 (Copy)</string>
+    <string name="inventory_properties_group_copy">그룹과 공유(복사)</string>
     <string name="inventory_properties_group_everyone">그룹 &amp; 모두</string>
     <string name="inventory_properties_identifiers">식별자</string>
     <string name="inventory_properties_item_uuid">항목 UUID</string>

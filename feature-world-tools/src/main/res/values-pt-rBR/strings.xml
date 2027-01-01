@@ -1778,7 +1778,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_eep_editor_load_from_inventory">Carregar do inventário</string>
     <string name="world_eep_editor_revert">Reverter</string>
     <string name="world_eep_editor_save_to_inventory_settings_folder">Salvar para a pasta de configurações do inventário</string>
-    <string name="world_eep_editor_settings_asset_name">Configuração Nome do Activo</string>
+    <string name="world_eep_editor_settings_asset_name">Nome do Ativo de Configurações</string>
     <string name="world_eep_editor_syncing_loading">Sincronizando ambiente EEP com a grade…</string>
     <string name="world_eep_error_load_settings">Não foi possível carregar o recurso de configurações.</string>
     <string name="world_eep_error_parcel_denied">Atualização EEP do terreno negada.</string>

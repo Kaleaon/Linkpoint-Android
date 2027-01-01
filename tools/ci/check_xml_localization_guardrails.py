@@ -75,6 +75,7 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
 # performance-overlay, and expanded technical-detail string resources.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
+        "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
@@ -162,9 +163,26 @@ UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
     {
+        "snapshot_preview_outfit_credits_selected_count",
         "world_build_rez_studio_plan_failed_missing_asset_payload",
         "world_lsl_preproc_diag_output_size_limit_exceeded",
     }
+)
+URI_STRIP_RE = re.compile(r"(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+", re.IGNORECASE)
+EXEMPT_ENGLISH_PHRASES_RE = re.compile(
+    r"\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|"
+    r"Second Life ModifyLand|Second Life Twin-Stick|Lovense Standard API|"
+    r"Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|"
+    r"Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|Multi-LOD LLMesh|"
+    r"kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b",
+    re.IGNORECASE,
+)
+# Kept 1:1 with UiLocalizationCoverageTest.kt.
+NON_LATIN_ENGLISH_UI_LEAK_RE = re.compile(
+    r"(?<![A-Za-z0-9_/-])(?:"
+    r"Active|Enabled|Disabled|Paused|Panic|Saved|Copy|Unpack\s+Box|"
+    r"Settings|Advanced|Safety|Preview|Download|Physics|Server|Saver"
+    r")(?![A-Za-z0-9_/-])"
 )
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
@@ -554,6 +572,30 @@ def check_glossary_and_prefix_violations(
                 )
             )
     return found
+
+
+def find_non_latin_english_ui_leak_violations(
+    locale_dir_name: str,
+    location: str,
+    localized_text: str,
+) -> list[LocalizationViolation]:
+    """Flag unexempted common English UI words leaked inside non-Latin Tier-1 strings."""
+    if locale_dir_name not in TARGET_SCRIPT_REGEX_BY_LOCALE:
+        return []
+    without_placeholders = FORMAT_PLACEHOLDER_STRIP_RE.sub(" ", localized_text)
+    without_uris = URI_STRIP_RE.sub(" ", without_placeholders)
+    cleaned = EXEMPT_ENGLISH_PHRASES_RE.sub(" ", without_uris)
+    matches = sorted({m.group(0) for m in NON_LATIN_ENGLISH_UI_LEAK_RE.finditer(cleaned)})
+    if not matches:
+        return []
+    tokens = ", ".join(matches)
+    return [
+        LocalizationViolation(
+            category="non_latin_english_ui_leak",
+            location=location,
+            detail=f'untranslated English UI word(s) ({tokens}) in {locale_dir_name}: "{localized_text}"',
+        )
+    ]
 
 
 def extract_placeholders(text: str) -> dict[int, str]:
@@ -1047,6 +1089,14 @@ def check_xml_localization(
                                 )
                             )
 
+                        violations.extend(
+                            find_non_latin_english_ui_leak_violations(
+                                locale_dir_name=locale_dir_name,
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                localized_text=text,
+                            )
+                        )
+
                     if has_balanced_parentheses(base_entry.text) and not has_balanced_parentheses(text):
                         violations.append(
                             LocalizationViolation(
@@ -1172,6 +1222,14 @@ def check_xml_localization(
                                         detail=f'missing target script for {locale_dir_name} ("{item_text}")',
                                     )
                                 )
+
+                            violations.extend(
+                                find_non_latin_english_ui_leak_violations(
+                                    locale_dir_name=locale_dir_name,
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    localized_text=item_text,
+                                )
+                            )
 
                         if has_balanced_parentheses(base_plural.other_text) and not has_balanced_parentheses(item_text):
                             violations.append(
@@ -1321,6 +1379,106 @@ def check_protocol_jargon_in_res_dir(
                                     f"{location_prefix}{locale_dir_name}/{file_name}:"
                                     f"plurals:{name}[{quantity}]"
                                 ),
+                            )
+                        )
+    return violations
+
+
+def check_feature_module_localization_quality(
+    *,
+    res_dir: Path,
+    location_prefix: str = "",
+) -> list[LocalizationViolation]:
+    """Validate Tier-1 feature/UI-component catalogs against shared glossary and non-Latin English-leak rules."""
+    if not res_dir.is_dir():
+        return []
+    values_dir = res_dir / "values"
+    if not values_dir.is_dir():
+        return []
+    xml_files = discover_base_string_catalogs(values_dir)
+    if not xml_files:
+        return []
+
+    violations: list[LocalizationViolation] = []
+    for file_name in xml_files:
+        base_file = values_dir / file_name
+        try:
+            base_root = ET.parse(base_file).getroot()
+        except ET.ParseError:
+            continue
+        base_strings: dict[str, str] = {}
+        base_plurals: dict[str, str] = {}
+        for child in base_root:
+            name = child.attrib.get("name", "")
+            if not name or child.attrib.get("translatable") == "false":
+                continue
+            if child.tag == "string":
+                base_strings[name] = _element_text(child)
+            elif child.tag == "plurals":
+                quantities = {
+                    item.attrib.get("quantity", ""): _element_text(item)
+                    for item in child.findall("item")
+                }
+                base_plurals[name] = quantities.get("other", "")
+
+        for locale_dir_name in sorted(TIER1_LOCALES.keys()):
+            locale_file = res_dir / locale_dir_name / file_name
+            if not locale_file.is_file():
+                continue
+            try:
+                loc_root = ET.parse(locale_file).getroot()
+            except ET.ParseError as exc:
+                violations.append(
+                    LocalizationViolation(
+                        category="xml_parse_error",
+                        location=f"{location_prefix}{locale_dir_name}/{file_name}",
+                        detail=str(exc),
+                    )
+                )
+                continue
+
+            for child in loc_root:
+                name = child.attrib.get("name", "")
+                if not name:
+                    continue
+                if child.tag == "string" and name in base_strings:
+                    text = _element_text(child)
+                    loc = f"{location_prefix}{locale_dir_name}/{file_name}:string:{name}"
+                    violations.extend(
+                        check_glossary_and_prefix_violations(
+                            locale_dir_name=locale_dir_name,
+                            location=loc,
+                            base_text=base_strings[name],
+                            localized_text=text,
+                            resource_name=name,
+                        )
+                    )
+                    violations.extend(
+                        find_non_latin_english_ui_leak_violations(
+                            locale_dir_name=locale_dir_name,
+                            location=loc,
+                            localized_text=text,
+                        )
+                    )
+                elif child.tag == "plurals" and name in base_plurals:
+                    for item in child.findall("item"):
+                        quantity = item.attrib.get("quantity", "")
+                        item_text = _element_text(item)
+                        loc = f"{location_prefix}{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]"
+                        violations.extend(
+                            check_glossary_and_prefix_violations(
+                                locale_dir_name=locale_dir_name,
+                                location=loc,
+                                base_text=base_plurals[name],
+                                localized_text=item_text,
+                                resource_name=name,
+                            )
+                        )
+                        violations.extend(
+                            find_non_latin_english_ui_leak_violations(
+                                locale_dir_name=locale_dir_name,
+                                location=loc,
+                                localized_text=item_text,
                             )
                         )
     return violations
@@ -1506,10 +1664,23 @@ def main(argv: list[str] | None = None) -> int:
         for feature_res_rel in MOBILE_FEATURE_RES_REL_PATHS:
             feature_res_dir = repo_root / feature_res_rel
             if feature_res_dir.is_dir():
+                feature_prefix = f"{feature_res_rel.as_posix()}/"
                 violations.extend(
                     check_protocol_jargon_in_res_dir(
                         res_dir=feature_res_dir,
-                        location_prefix=f"{feature_res_rel.as_posix()}/",
+                        location_prefix=feature_prefix,
+                    )
+                )
+                violations.extend(
+                    check_feature_module_localization_quality(
+                        res_dir=feature_res_dir,
+                        location_prefix=feature_prefix,
+                    )
+                )
+                validated_modules.append(
+                    (
+                        f":{feature_res_rel.parts[0]}",
+                        len(discover_base_string_catalogs(feature_res_dir / "values")),
                     )
                 )
 

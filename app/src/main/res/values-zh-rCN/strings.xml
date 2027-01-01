@@ -685,7 +685,7 @@
     <string name="inventory_properties_description">说明</string>
     <string name="inventory_properties_everyone_copy">允许每个人复制</string>
     <string name="inventory_properties_for_sale">销售</string>
-    <string name="inventory_properties_group_copy">与组共享( Copy)</string>
+    <string name="inventory_properties_group_copy">与群组共享（复制）</string>
     <string name="inventory_properties_group_everyone">群组与所有人</string>
     <string name="inventory_properties_identifiers">标识符</string>
     <string name="inventory_properties_item_uuid">物品 UUID</string>

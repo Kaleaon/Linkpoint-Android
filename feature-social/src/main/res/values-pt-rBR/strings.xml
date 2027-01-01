@@ -75,7 +75,7 @@
     <string name="group_action_new_role">Nova função</string>
     <string name="group_action_refresh_bans">Atualizar</string>
     <string name="group_action_unban">Desbanir</string>
-    <string name="group_active_role_label">Papel Activo</string>
+    <string name="group_active_role_label">Papel Ativo</string>
     <string name="group_assign_roles_empty">Carregando funções do grupo…</string>
     <string name="group_assign_roles_locked_everyone">Função padrão para todos os membros</string>
     <string name="group_assign_roles_locked_owner">A função Proprietários não pode ser removida aqui</string>
