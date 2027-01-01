@@ -53,11 +53,11 @@ internal interface GlesPlanetContext {
     val supportsPresentationTime: Boolean
     val lastError: String?
 
-    fun initialize(): Boolean
+    fun initialize(allowEs2WindowMsaa: Boolean = false): Boolean
 
-    fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus
+    fun attachWindowSurfaceStatus(surface: Surface, allowEs2WindowMsaa: Boolean = false): GlesEglStatus
 
-    fun attachWindowSurface(surface: Surface): Boolean
+    fun attachWindowSurface(surface: Surface, allowEs2WindowMsaa: Boolean = false): Boolean
 
     fun detachWindowSurface()
 
@@ -84,11 +84,23 @@ private class GlesContextManagerAdapter(
     override val supportsPresentationTime: Boolean get() = delegate.supportsPresentationTime
     override val lastError: String? get() = delegate.lastError
 
-    override fun initialize(): Boolean = delegate.initialize()
+    override fun initialize(allowEs2WindowMsaa: Boolean): Boolean = delegate.initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)
 
-    override fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus = delegate.attachWindowSurfaceStatus(surface)
+    override fun attachWindowSurfaceStatus(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean,
+    ): GlesEglStatus = delegate.attachWindowSurfaceStatus(
+        surface = surface,
+        allowEs2WindowMsaa = allowEs2WindowMsaa,
+    )
 
-    override fun attachWindowSurface(surface: Surface): Boolean = delegate.attachWindowSurface(surface)
+    override fun attachWindowSurface(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean,
+    ): Boolean = delegate.attachWindowSurface(
+        surface = surface,
+        allowEs2WindowMsaa = allowEs2WindowMsaa,
+    )
 
     override fun detachWindowSurface() = delegate.detachWindowSurface()
 
@@ -528,7 +540,7 @@ class GlesPlanetRenderer internal constructor(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (!holder.surface.isValid) return
-        when (val status = glContext.attachWindowSurfaceStatus(holder.surface)) {
+        when (val status = glContext.attachWindowSurfaceStatus(holder.surface, allowEs2WindowMsaa = false)) {
             GlesEglStatus.OK -> {
                 attachedHolder = holder
                 started = true
@@ -856,7 +868,7 @@ class GlesPlanetRenderer internal constructor(
             recoverySurface?.takeIf { it.isValid }
                 ?: attachedHolder?.surface?.takeIf { it.isValid }
         if (surface != null) {
-            if (glContext.attachWindowSurface(surface)) {
+            if (glContext.attachWindowSurface(surface, allowEs2WindowMsaa = false)) {
                 ensureGlResourcesLocked()
                 uploadRetainedMeshesIfNeededLocked()
                 surfaceFrameRateApplier.reset()
@@ -865,7 +877,7 @@ class GlesPlanetRenderer internal constructor(
             } else {
                 Log.w(TAG, "GLES planet context recovery surface attach failed: ${glContext.lastError}")
             }
-        } else if (glContext.initialize()) {
+        } else if (glContext.initialize(allowEs2WindowMsaa = false)) {
             ensureGlResourcesLocked()
             uploadRetainedMeshesIfNeededLocked()
         } else {
@@ -891,7 +903,12 @@ class GlesPlanetRenderer internal constructor(
                 swapIntervalDirty = true
             },
             detachWindowSurface = { glContext.detachWindowSurface() },
-            attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+            attachWindowSurface = {
+                glContext.attachWindowSurfaceStatus(
+                    checkNotNull(surface),
+                    allowEs2WindowMsaa = false,
+                )
+            },
             onRecovered = {
                 surfaceFrameRateApplier.reset()
                 vsyncDirty = true

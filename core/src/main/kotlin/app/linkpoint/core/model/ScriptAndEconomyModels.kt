@@ -730,6 +730,8 @@ sealed class PaymentSubmissionResult {
         val typedReason: SessionNoticeReason,
     ) : PaymentSubmissionResult()
 
+    data object BlockedByGuestHandoff : PaymentSubmissionResult()
+
     data object Disconnected : PaymentSubmissionResult()
 }
 

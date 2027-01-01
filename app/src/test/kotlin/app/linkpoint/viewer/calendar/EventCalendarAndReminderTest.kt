@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
@@ -142,6 +144,56 @@ class EventCalendarAndReminderTest {
     }
 
     @Test
+    fun openNativeCalendarLaunchesNativeActivityWhenCalendarAppInstalled() = kotlinx.coroutines.runBlocking {
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Jazz Night",
+            startAt = Instant.parse("2027-02-01T20:00:00Z"),
+            durationMinutes = 60L,
+            where = "secondlife://SandBox%20Island/128/128/25",
+            details = "Bring friends",
+        )
+        val calendarComponent = ComponentName("com.example.calendar", "com.example.calendar.EditEventActivity")
+        val shadowPm = shadowOf(app.packageManager)
+        val calendarActivityInfo = ActivityInfo().apply {
+            packageName = calendarComponent.packageName
+            name = calendarComponent.className
+        }
+        val calendarFilter = IntentFilter(Intent.ACTION_INSERT).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            addDataScheme("content")
+            addDataAuthority("com.android.calendar", null)
+            addDataPath("/events", android.os.PatternMatcher.PATTERN_LITERAL)
+        }
+        shadowPm.addOrUpdateActivity(calendarActivityInfo)
+        shadowPm.addIntentFilterForActivity(calendarComponent, calendarFilter)
+
+        var fallbackInvoked = false
+        val startedIntents = mutableListOf<Intent>()
+        val recordingContext = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent) {
+                startedIntents += intent
+            }
+        }
+
+        val outcome = EventCalendarIntents.openNativeCalendarOrFallbackIcs(
+            context = recordingContext,
+            draft = draft,
+            fallbackIcs = { _, _, _ ->
+                fallbackInvoked = true
+                Result.success(Unit)
+            },
+        )
+
+        assertEquals(CalendarExportOutcome.LaunchedNativeCalendar, outcome)
+        assertTrue(outcome.isSuccess)
+        assertFalse(fallbackInvoked)
+        assertEquals(1, startedIntents.size)
+        assertEquals(Intent.ACTION_INSERT, startedIntents.single().action)
+        assertEquals(CalendarContract.Events.CONTENT_URI, startedIntents.single().data)
+        assertEquals("Jazz Night", startedIntents.single().getStringExtra(CalendarContract.Events.TITLE))
+    }
+
+    @Test
     fun openNativeCalendarFallsBackToIcsWhenNoCalendarAppInstalled() = kotlinx.coroutines.runBlocking {
         val draft = EventCalendarIntents.fromManualEvent(
             title = "Grid Meetup",
@@ -153,7 +205,7 @@ class EventCalendarAndReminderTest {
         var fallbackFileName: String? = null
         var fallbackIcs: String? = null
 
-        val usedNative = EventCalendarIntents.openNativeCalendarOrFallbackIcs(
+        val outcome = EventCalendarIntents.openNativeCalendarOrFallbackIcs(
             context = app,
             draft = draft,
             fallbackIcs = { _, name, ics ->
@@ -163,10 +215,55 @@ class EventCalendarAndReminderTest {
             },
         )
 
-        assertFalse(usedNative)
+        assertEquals(CalendarExportOutcome.SharedFallbackIcs, outcome)
+        assertTrue(outcome.isSuccess)
         assertEquals("Grid-Meetup.ics", fallbackFileName)
         assertTrue(fallbackIcs.orEmpty().contains("BEGIN:VCALENDAR"))
         assertTrue(fallbackIcs.orEmpty().contains("SUMMARY:Grid Meetup"))
+    }
+
+    @Test
+    fun openNativeCalendarPropagatesFallbackFailureOutcome() = kotlinx.coroutines.runBlocking {
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Grid Meetup",
+            startAt = Instant.parse("2027-02-01T20:00:00Z"),
+            durationMinutes = 60L,
+            where = "secondlife://SandBox%20Island/128/128/25",
+            details = "Bring builds",
+        )
+        val failureCause = ActivityNotFoundException("No share target available")
+
+        val outcome = EventCalendarIntents.openNativeCalendarOrFallbackIcs(
+            context = app,
+            draft = draft,
+            fallbackIcs = { _, _, _ -> Result.failure(failureCause) },
+        )
+
+        assertEquals(CalendarExportOutcome.FallbackShareFailed(failureCause), outcome)
+        assertFalse(outcome.isSuccess)
+    }
+
+    @Test
+    fun openNativeCalendarPropagatesCancellationExceptionFromFallback() = kotlinx.coroutines.runBlocking {
+        val draft = EventCalendarIntents.fromManualEvent(
+            title = "Grid Meetup",
+            startAt = Instant.parse("2027-02-01T20:00:00Z"),
+            durationMinutes = 60L,
+            where = "",
+            details = "",
+        )
+        val cancellation = kotlinx.coroutines.CancellationException("cancelled")
+        var caught: kotlinx.coroutines.CancellationException? = null
+        try {
+            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(
+                context = app,
+                draft = draft,
+                fallbackIcs = { _, _, _ -> Result.failure(cancellation) },
+            )
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            caught = ce
+        }
+        assertEquals(cancellation, caught)
     }
 
     @Test

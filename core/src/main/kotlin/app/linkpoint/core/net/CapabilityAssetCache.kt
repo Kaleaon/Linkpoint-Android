@@ -87,6 +87,10 @@ internal class AssetTelemetryCounters(
     private val httpFetchMaxMicros = AtomicLong(0L)
     private val httpFetchLastMicros = AtomicLong(0L)
     private val httpBytesIn = AtomicLong(0L)
+    private val rangeRequests = AtomicLong(0L)
+    private val partialCacheHits = AtomicLong(0L)
+    private val continuationFetches = AtomicLong(0L)
+    private val fullBodyFallbacks = AtomicLong(0L)
 
     /** Fixed-size circular latency sample rings and scratch buffer (zero per-request allocations) for rolling p50/p95 percentiles. */
     private val latencyLock = Any()
@@ -144,6 +148,22 @@ internal class AssetTelemetryCounters(
 
     fun recordCoalescedJoin() {
         val _ = coalescedJoins.incrementAndGet()
+    }
+
+    fun recordRangeRequest() {
+        val _ = rangeRequests.incrementAndGet()
+    }
+
+    fun recordPartialCacheHit() {
+        val _ = partialCacheHits.incrementAndGet()
+    }
+
+    fun recordContinuationFetch() {
+        val _ = continuationFetches.incrementAndGet()
+    }
+
+    fun recordFullBodyFallback() {
+        val _ = fullBodyFallbacks.incrementAndGet()
     }
 
     fun recordHttpError(nowMs: Long = clockMs()) {
@@ -255,6 +275,10 @@ internal class AssetTelemetryCounters(
         httpFetchMaxMicros.set(0L)
         httpFetchLastMicros.set(0L)
         httpBytesIn.set(0L)
+        rangeRequests.set(0L)
+        partialCacheHits.set(0L)
+        continuationFetches.set(0L)
+        fullBodyFallbacks.set(0L)
         synchronized(latencyLock) {
             decodeSampleHead = 0
             decodeSampleCount = 0
@@ -398,6 +422,10 @@ internal class AssetTelemetryCounters(
             httpFetchLastMs = httpFetchLastMicros.get() / 1_000f,
             httpBytesIn = httpBytesIn.get(),
             httpInKbps = httpInKbps,
+            rangeRequests = rangeRequests.get(),
+            partialCacheHits = partialCacheHits.get(),
+            continuationFetches = continuationFetches.get(),
+            fullBodyFallbacks = fullBodyFallbacks.get(),
         )
     }
 

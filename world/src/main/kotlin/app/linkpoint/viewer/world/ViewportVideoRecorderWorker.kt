@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import app.linkpoint.core.scene.GopReplayRingBuffer
 import app.linkpoint.core.scene.ReplayBufferSnapshot
+import app.linkpoint.core.scene.SyntheticPtsRetimer
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.nio.ByteBuffer
@@ -31,6 +32,8 @@ internal class RecordingResources(
     val encodedWidth: Int = 0,
     val encodedHeight: Int = 0,
     val orientationHintDegrees: Int = 0,
+    val syntheticPtsRetimer: SyntheticPtsRetimer? = null,
+    val maxTempFileBytesOverride: Long? = null,
 ) {
     val isReplayMode: Boolean
         get() = replayBuffer != null
@@ -565,9 +568,10 @@ internal fun ViewportVideoRecorder.checkSizeCap(
     alreadyTriggered: Boolean,
 ): Boolean {
     if (resources.isReplayMode) return false
-    if (alreadyTriggered || maxTempFileBytes <= 0L) return alreadyTriggered
+    val effectiveCapBytes = resources.maxTempFileBytesOverride ?: maxTempFileBytes
+    if (alreadyTriggered || effectiveCapBytes <= 0L) return alreadyTriggered
     val fileLen = resources.tempFile?.length() ?: 0L
-    if (resources.writtenBytes >= maxTempFileBytes || fileLen >= maxTempFileBytes) {
+    if (resources.writtenBytes >= effectiveCapBytes || fileLen >= effectiveCapBytes) {
         requestAutoStopFromWorker(VideoStopReason.MAX_FILE_SIZE_REACHED)
         return true
     }
@@ -631,13 +635,17 @@ internal fun ViewportVideoRecorder.drainEncoderLoop(resources: RecordingResource
                     if (encodedData != null && videoBufferInfo.size > 0 &&
                         (videoBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                     ) {
-                        val normalizedPtsUs = if (resources.hasAudio || resources.isReplayMode) {
-                            resources.videoTimestampNormalizer.normalize(
-                                rawPtsUs = videoBufferInfo.presentationTimeUs,
-                                nowNanos = clockNanos(),
-                            )
-                        } else {
-                            videoBufferInfo.presentationTimeUs
+                        val normalizedPtsUs = when {
+                            resources.syntheticPtsRetimer != null -> resources.syntheticPtsRetimer.nextPtsUs()
+
+                            resources.hasAudio || resources.isReplayMode -> {
+                                resources.videoTimestampNormalizer.normalize(
+                                    rawPtsUs = videoBufferInfo.presentationTimeUs,
+                                    nowNanos = clockNanos(),
+                                )
+                            }
+
+                            else -> videoBufferInfo.presentationTimeUs
                         }
                         if (writeOrQueueSample(
                                 resources = resources,
@@ -713,13 +721,17 @@ internal fun ViewportVideoRecorder.drainRemainingUntilEos(resources: RecordingRe
                     if (encodedData != null && videoBufferInfo.size > 0 &&
                         (videoBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                     ) {
-                        val normalizedPtsUs = if (resources.hasAudio || resources.isReplayMode) {
-                            resources.videoTimestampNormalizer.normalize(
-                                rawPtsUs = videoBufferInfo.presentationTimeUs,
-                                nowNanos = clockNanos(),
-                            )
-                        } else {
-                            videoBufferInfo.presentationTimeUs
+                        val normalizedPtsUs = when {
+                            resources.syntheticPtsRetimer != null -> resources.syntheticPtsRetimer.nextPtsUs()
+
+                            resources.hasAudio || resources.isReplayMode -> {
+                                resources.videoTimestampNormalizer.normalize(
+                                    rawPtsUs = videoBufferInfo.presentationTimeUs,
+                                    nowNanos = clockNanos(),
+                                )
+                            }
+
+                            else -> videoBufferInfo.presentationTimeUs
                         }
                         val _ = writeOrQueueSample(
                             resources = resources,

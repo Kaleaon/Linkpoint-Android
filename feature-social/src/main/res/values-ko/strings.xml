@@ -93,7 +93,7 @@
     <plurals name="group_bans_bulk_unban_action">
         <item quantity="other">%1$d명 차단 해제</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">이 지역은 GroupBanList 기능을 지원하지 않으므로 여기서는 그룹 차단 제어가 비활성화됩니다.</string>
+    <string name="group_bans_cap_unavailable_body">이 리전은 그룹 차단 목록을 지원하지 않으므로 여기서는 그룹 차단 제어가 비활성화됩니다.</string>
     <string name="group_bans_cap_unavailable_title">그룹 차단 목록 사용 불가</string>
     <string name="group_bans_empty">현재 이 그룹에서 차단된 주민이 없습니다.</string>
     <string name="group_bans_loading">차단 목록 불러오는 중…</string>
@@ -370,7 +370,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">보청기</string>
     <string name="pocket_mode_voice_route_speaker">스피커</string>
     <string name="pocket_mode_voice_standby">음성 대기 중</string>
+    <string name="radar_alert_young_avatar_custom_days">최대 계정 연령</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d일</string>
+    <string name="radar_alert_young_avatar_decrease_cd">최대 계정 연령 줄이기</string>
+    <string name="radar_alert_young_avatar_desc">새로 생성된 계정이 지역에 입장할 때 알림</string>
+    <string name="radar_alert_young_avatar_increase_cd">최대 계정 연령 늘리기</string>
+    <string name="radar_alert_young_avatar_threshold_label">알림 기준</string>
+    <string name="radar_alert_young_avatar_title">신규 아바타 알림</string>
     <string name="radar_alerts_section_delivery">전달 방식</string>
+    <string name="radar_alerts_section_young_avatar">신규 아바타 알림</string>
     <string name="radar_alerts_section_zones">알림 구역</string>
     <string name="radar_elevation_level">퀵메뉴</string>
     <string name="roleplay_dice_expression_hint">예: 2d6+3 또는 1d20</string>

@@ -357,14 +357,14 @@
     <string name="material_editor_alpha_mask">Máscara</string>
     <string name="material_editor_alpha_opaque">Opaco</string>
     <string name="material_editor_discard_confirm">Descartar</string>
-    <string name="material_editor_error_capability_unavailable">Esta región no anuncia UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">Esta región no admite guardar materiales PBR.</string>
     <string name="material_editor_error_create_timeout">Se agotó el tiempo de espera del simulador para crear el material. Inténtalo de nuevo.</string>
     <string name="material_editor_error_create_timeout_named">Se agotó el tiempo de espera del simulador para crear el material «%1$s». Inténtalo de nuevo.</string>
     <string name="material_editor_error_in_trash">Restaura este material desde la Papelera antes de editarlo.</string>
     <string name="material_editor_error_invalid_asset_id">La región devolvió un ID de recurso de material no válido.</string>
     <string name="material_editor_error_library_folder_read_only">No se pueden crear materiales dentro de la Biblioteca.</string>
     <string name="material_editor_error_library_read_only">Los materiales de la Biblioteca son de solo lectura. Usa Guardar como para copiar este material a tu inventario.</string>
-    <string name="material_editor_error_malformed_response">Respuesta mal formada de UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_malformed_response">La región devolvió una respuesta inesperada al guardar el material.</string>
     <string name="material_editor_error_no_modify">No tienes permiso para modificar este material.</string>
     <string name="material_editor_error_no_modify_named">No tienes permiso para modificar «%1$s».</string>
     <string name="material_editor_error_not_a_material">Este elemento no es un material PBR.</string>
@@ -456,8 +456,10 @@
     <string name="radar_action_estate_ban">Bloquear de la finca</string>
     <string name="radar_action_freeze">Congelar</string>
     <string name="radar_action_mute_owner">Silenciar propietario</string>
+    <string name="radar_age_alert_indicator">Alerta edad ≤ %1$d d</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Edad %1$s d</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d en el campo de chat</item>
         <item quantity="many">Avatares %1$d · %2$d en el campo de chat</item>
@@ -469,6 +471,10 @@
         <item quantity="other">%1$d de %2$d avatares · %3$d en rango de chat</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Ningún avatar coincide con la búsqueda o el filtro actual.</string>
+    <string name="radar_badge_on_parcel">En parcela</string>
+    <string name="radar_badge_sitting">Sentado</string>
+    <string name="radar_badge_typing">Escribiendo</string>
+    <string name="radar_badge_young_avatar">Nuevo (%1$s d)</string>
     <string name="radar_band_chat">charla</string>
     <string name="radar_band_far">fuera de alcance</string>
     <string name="radar_band_shout">grito</string>
@@ -483,7 +489,9 @@
     <string name="radar_filter_heavy">Pesados</string>
     <string name="radar_filter_lights">Luces</string>
     <string name="radar_filter_same_altitude">Misma altitud</string>
+    <string name="radar_filter_same_parcel">Misma parcela</string>
     <string name="radar_filter_scripted">Con script</string>
+    <string name="radar_filters_and_utilities">Filtros y utilidades</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">MODERADOR — PULSACIÓN LARGA</string>
     <string name="radar_moderation_no_land_permission">Requiere permisos de moderación de parcela o finca</string>
@@ -509,6 +517,8 @@
     <string name="radar_object_unnamed">Objeto no llamado</string>
     <string name="radar_objects_empty">No se detectan objetos cercanos.</string>
     <string name="radar_objects_filtered_empty">Ningún objeto coincide con la búsqueda o el filtro actual.</string>
+    <string name="radar_overflow_object_actions">Acciones del objeto</string>
+    <string name="radar_overflow_secondary_actions">Acciones secundarias</string>
     <string name="radar_ring_chat_label">CHARLA 20m</string>
     <string name="radar_ring_shout_label">GRITO 100m</string>
     <string name="radar_ring_whisper_label">SUSURRO 10m</string>
@@ -516,12 +526,14 @@
     <string name="radar_search_avatars_placeholder">Buscar avatares…</string>
     <string name="radar_search_clear_cd">Borrar búsqueda</string>
     <string name="radar_search_objects_placeholder">Buscar objetos…</string>
+    <string name="radar_sort_age">Antigüedad</string>
     <string name="radar_sort_altitude">Altitud</string>
     <string name="radar_sort_chip_label">Ordenar: %1$s</string>
     <string name="radar_sort_complexity">Complejidad (ARC)</string>
     <string name="radar_sort_distance">Distancia</string>
     <string name="radar_sort_friends_first">Amigos primero</string>
     <string name="radar_sort_name">Nombre</string>
+    <string name="radar_sort_time_in_region">Tiempo en región</string>
     <string name="radar_toggle_moderation_action">Alternar acciones de moderación</string>
     <string name="region_restart_dismiss">DESCARTAR</string>
     <string name="region_restart_landmark_fallback_name">Punto de referencia</string>
@@ -615,6 +627,11 @@
     <string name="social_contacts_add_name_label">Nombre del residente</string>
     <string name="social_contacts_add_note_label">Nota (opcional)</string>
     <string name="social_contacts_add_pick_section">Amigos y residentes recientes</string>
+    <string name="social_contacts_add_rlva_hidden">Los nombres de residentes y la búsqueda en el directorio están ocultos mientras las restricciones de privacidad de RLVa están activas.</string>
+    <string name="social_contacts_add_search_clear_cd">Borrar búsqueda de residentes</string>
+    <string name="social_contacts_add_search_empty">No se encontraron residentes coincidentes. Introduce un UUID manualmente abajo si es necesario.</string>
+    <string name="social_contacts_add_search_label">Buscar residentes</string>
+    <string name="social_contacts_add_search_placeholder">Escribe un nombre de residente…</string>
     <string name="social_contacts_add_uuid_label">UUID del residente</string>
     <string name="social_contacts_blocked_empty">No hay residentes, objetos ni grupos bloqueados.</string>
     <string name="social_contacts_blocked_filter_empty">No hay bloqueados que coincidan con “%1$s”.</string>
@@ -821,6 +838,7 @@
     <string name="social_people_perm_short_edit">EDITAR</string>
     <string name="social_people_perm_short_map">MAPA</string>
     <string name="social_people_perm_short_online">EN LÍNEA</string>
+    <string name="social_people_permissions_and_actions">Permisos y acciones</string>
     <string name="social_people_profile">Perfil</string>
     <string name="social_people_radar_legend_blocked">Bloqueados</string>
     <string name="social_people_radar_legend_friend">Amigo</string>

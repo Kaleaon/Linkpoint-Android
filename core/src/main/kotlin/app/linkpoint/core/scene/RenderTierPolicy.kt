@@ -403,6 +403,8 @@ data class RenderTierPolicy(
 
         MATERIAL_PRIM_LIT_REFRACT,
         MATERIAL_PRIM_LIT_REFRACT_THIN,
+        MATERIAL_PRIM_LIT_REFRACT_FL2,
+        MATERIAL_PRIM_LIT_REFRACT_THIN_FL2,
         -> allowScreenSpaceRefraction
 
         MATERIAL_AVATAR_SKIN_SSS,
@@ -610,6 +612,8 @@ data class RenderTierPolicy(
         const val MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS: String = "prim_lit_ext_fl2_blend_2pass"
         const val MATERIAL_PRIM_LIT_REFRACT: String = "prim_lit_refract"
         const val MATERIAL_PRIM_LIT_REFRACT_THIN: String = "prim_lit_refract_thin"
+        const val MATERIAL_PRIM_LIT_REFRACT_FL2: String = "prim_lit_refract_fl2"
+        const val MATERIAL_PRIM_LIT_REFRACT_THIN_FL2: String = "prim_lit_refract_thin_fl2"
         const val MATERIAL_AVATAR_SKIN_SSS: String = "avatar_skin_sss"
         const val MATERIAL_AVATAR_SKIN_SSS_MASK: String = "avatar_skin_sss_mask"
 

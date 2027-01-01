@@ -33,6 +33,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -550,9 +551,8 @@ fun GridSearchScreenState.FilterControlsSection(
                             .testTag("grid_search_event_day_row"),
                         horizontalSpacing = 6.dp,
                     ) {
-                        ThemedChip(
+                        ThemedActionChip(
                             label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_previous", "Previous day")),
-                            selected = false,
                             enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
                             onClick = {
                                 val nextOffset = stepEventDayOffset(eventDayOffset, -1)
@@ -583,9 +583,8 @@ fun GridSearchScreenState.FilterControlsSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("grid_search_event_day_today"),
                         )
-                        ThemedChip(
+                        ThemedActionChip(
                             label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_next", "Next day")),
-                            selected = false,
                             enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
                             onClick = {
                                 val nextOffset = stepEventDayOffset(eventDayOffset, 1)

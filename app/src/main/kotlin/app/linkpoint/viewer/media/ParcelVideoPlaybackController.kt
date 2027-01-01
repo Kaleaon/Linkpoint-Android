@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.media
 
 import android.content.Context
-import android.graphics.PixelFormat
-import android.media.ImageReader
+import android.util.Log
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
@@ -40,7 +40,8 @@ enum class ParcelVideoBackendState {
 /**
  * Abstract video decoder + RGBA8 frame-capture backend for [ParcelVideoPlaybackController].
  *
- * Production uses [Media3ParcelVideoPlayerBackend] (`ExoPlayer` + `ImageReader(PixelFormat.RGBA_8888)`).
+ * Production uses [Media3ParcelVideoPlayerBackend] (`ExoPlayer` bound to an offscreen EGL 1.4
+ * `SurfaceTexture` OES-to-RGBA8 bridge).
  * Unit and Robolectric tests supply an in-memory fake backend for deterministic verification.
  */
 interface ParcelVideoPlayerBackend {
@@ -78,21 +79,146 @@ interface ParcelVideoPlayerBackend {
 }
 
 /**
+ * Narrow wrapper over Media3 [ExoPlayer] operations so [Media3ParcelVideoPlayerBackend] can be
+ * exercised directly in unit and Robolectric tests while keeping all real `ExoPlayer` calls on
+ * the player's owning looper.
+ */
+internal interface ParcelVideoExoPlayerHandle {
+    fun setVolume(volume: Float)
+
+    fun setLooping(loop: Boolean)
+
+    fun setVideoSurface(surface: Surface?)
+
+    fun setMediaUrl(url: String)
+
+    fun setPlayWhenReady(playWhenReady: Boolean)
+
+    fun play()
+
+    fun pause()
+
+    fun seekTo(positionMs: Long)
+
+    fun prepare()
+
+    fun release()
+}
+
+@OptIn(UnstableApi::class)
+private class ExoPlayerParcelVideoHandle(
+    private val player: ExoPlayer,
+    private val releasePlayer: (ExoPlayer) -> Unit,
+) : ParcelVideoExoPlayerHandle {
+    override fun setVolume(volume: Float) {
+        player.volume = volume
+    }
+
+    override fun setLooping(loop: Boolean) {
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    override fun setVideoSurface(surface: Surface?) {
+        player.setVideoSurface(surface)
+    }
+
+    override fun setMediaUrl(url: String) {
+        player.setMediaItem(MediaItem.fromUri(url.toUri()))
+    }
+
+    override fun setPlayWhenReady(playWhenReady: Boolean) {
+        player.playWhenReady = playWhenReady
+    }
+
+    override fun play() {
+        player.play()
+    }
+
+    override fun pause() {
+        player.pause()
+    }
+
+    override fun seekTo(positionMs: Long) {
+        player.seekTo(positionMs)
+    }
+
+    override fun prepare() {
+        player.prepare()
+    }
+
+    override fun release() {
+        releasePlayer(player)
+    }
+}
+
+/**
  * Production Android Media3 backend backed by `host.mediaPlayerFactory` (`MediaPlayerRole.VIDEO_OVERLAY`),
- * `host.streamingCache`, and an `ImageReader` (`PixelFormat.RGBA_8888`) surface for headless RGBA8
- * frame readback into `SharedTextureCacheCoordinator`.
+ * `host.streamingCache`, and an offscreen EGL 1.4 `SurfaceTexture` (`GL_TEXTURE_EXTERNAL_OES`) to
+ * `ImageReader(PixelFormat.RGBA_8888)` bridge for headless RGBA8 frame readback into
+ * `SharedTextureCacheCoordinator`.
  */
 @OptIn(UnstableApi::class)
 internal class Media3ParcelVideoPlayerBackend(
-    private val context: Context,
-    private val host: ViewerHost,
+    private val playerFactory: (
+        onVideoSizeChanged: (Int, Int) -> Unit,
+        onPlaybackStateChanged: (ParcelVideoBackendState) -> Unit,
+        onError: (String) -> Unit,
+    ) -> ParcelVideoExoPlayerHandle,
+    private val bridgeFactory: () -> ParcelVideoOesToRgbaBridge = { EglParcelVideoOesToRgbaBridge() },
+    private val maxConsecutiveCaptureFailures: Int = DEFAULT_MAX_CONSECUTIVE_CAPTURE_FAILURES,
+    private val logWarning: (String, Throwable?) -> Unit = { message, cause ->
+        val _ = runCatching { Log.w(TAG, message, cause) }
+    },
 ) : ParcelVideoPlayerBackend {
+    constructor(
+        context: Context,
+        host: ViewerHost,
+    ) : this(
+        playerFactory = { onVideoSizeChanged, onPlaybackStateChanged, onError ->
+            val dsFactory = host.streamingCache.buildMediaDataSourceFactory(USER_AGENT)
+            val exo = host.mediaPlayerFactory.createPlayer(
+                context = context,
+                role = MediaPlayerRole.VIDEO_OVERLAY,
+                dataSourceFactory = dsFactory,
+            )
+            exo.addListener(
+                object : Player.Listener {
+                    override fun onVideoSizeChanged(videoSize: VideoSize) {
+                        if (videoSize.width > 0 && videoSize.height > 0) {
+                            onVideoSizeChanged(videoSize.width, videoSize.height)
+                        }
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        val mapped = when (playbackState) {
+                            Player.STATE_BUFFERING -> ParcelVideoBackendState.BUFFERING
+                            Player.STATE_READY -> ParcelVideoBackendState.READY
+                            Player.STATE_ENDED -> ParcelVideoBackendState.ENDED
+                            else -> ParcelVideoBackendState.IDLE
+                        }
+                        onPlaybackStateChanged(mapped)
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        onError(error.errorCodeName)
+                    }
+                },
+            )
+            ExoPlayerParcelVideoHandle(
+                player = exo,
+                releasePlayer = { host.mediaPlayerFactory.releasePlayer(it) },
+            )
+        },
+    )
+
     private val captureLock = Any()
-    private var player: ExoPlayer? = null
-    private var imageReader: ImageReader? = null
+    private var player: ParcelVideoExoPlayerHandle? = null
+    private var surfaceBridge: ParcelVideoOesToRgbaBridge? = null
+    private var onErrorCallback: ((String) -> Unit)? = null
     private var surfaceWidth: Int = 0
     private var surfaceHeight: Int = 0
-    private var unpacker: ParcelVideoRgbaUnpacker? = null
+    private var consecutiveCaptureFailures: Int = 0
+    private var captureErrorEscalated: Boolean = false
 
     override fun prepare(
         url: String,
@@ -106,50 +232,46 @@ internal class Media3ParcelVideoPlayerBackend(
         onError: (String) -> Unit,
     ) {
         release()
-        val safeW = targetWidth.coerceIn(2, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
-        val safeH = targetHeight.coerceIn(2, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
-        val reader = ImageReader.newInstance(safeW, safeH, PixelFormat.RGBA_8888, 2)
-        synchronized(captureLock) {
-            imageReader = reader
-            surfaceWidth = safeW
-            surfaceHeight = safeH
-            unpacker = ParcelVideoRgbaUnpacker()
+        val safeW = clampParcelVideoDimension(targetWidth)
+        val safeH = clampParcelVideoDimension(targetHeight)
+
+        val bridge = bridgeFactory()
+        val producerSurface = try {
+            bridge.initialize(safeW, safeH)
+        } catch (err: Throwable) {
+            if (err is CancellationException) throw err
+            logWarning("Parcel video EGL bridge init failed (${safeW}x$safeH): ${err.message}", err)
+            val _ = runCatching { bridge.release() }
+            synchronized(captureLock) {
+                onErrorCallback = null
+            }
+            onError("VIDEO_SURFACE_BRIDGE_INIT_FAILED")
+            return
         }
 
-        val dsFactory = host.streamingCache.buildMediaDataSourceFactory(USER_AGENT)
-        val exo = host.mediaPlayerFactory.createPlayer(
-            context = context,
-            role = MediaPlayerRole.VIDEO_OVERLAY,
-            dataSourceFactory = dsFactory,
-        )
-        exo.volume = volume.coerceIn(0f, 1f)
-        exo.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        exo.addListener(
-            object : Player.Listener {
-                override fun onVideoSizeChanged(videoSize: VideoSize) {
-                    if (videoSize.width > 0 && videoSize.height > 0) {
-                        onVideoSizeChanged(videoSize.width, videoSize.height)
-                    }
-                }
+        synchronized(captureLock) {
+            onErrorCallback = onError
+            surfaceBridge = bridge
+            surfaceWidth = safeW
+            surfaceHeight = safeH
+            consecutiveCaptureFailures = 0
+            captureErrorEscalated = false
+        }
 
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    val mapped = when (playbackState) {
-                        Player.STATE_BUFFERING -> ParcelVideoBackendState.BUFFERING
-                        Player.STATE_READY -> ParcelVideoBackendState.READY
-                        Player.STATE_ENDED -> ParcelVideoBackendState.ENDED
-                        else -> ParcelVideoBackendState.IDLE
-                    }
-                    onPlaybackStateChanged(mapped)
-                }
-
-                override fun onPlayerError(error: PlaybackException) {
-                    onError(error.errorCodeName)
-                }
-            },
-        )
-        exo.setVideoSurface(reader.surface)
-        exo.setMediaItem(MediaItem.fromUri(url.toUri()))
-        exo.playWhenReady = playWhenReady
+        val exo = try {
+            playerFactory(onVideoSizeChanged, onPlaybackStateChanged, onError)
+        } catch (err: Throwable) {
+            if (err is CancellationException) throw err
+            logWarning("Parcel video ExoPlayer creation failed: ${err.message}", err)
+            release()
+            onError("VIDEO_PLAYER_INIT_FAILED")
+            return
+        }
+        exo.setVolume(volume.coerceIn(0f, 1f))
+        exo.setLooping(loop)
+        exo.setVideoSurface(producerSurface)
+        exo.setMediaUrl(url)
+        exo.setPlayWhenReady(playWhenReady)
         exo.prepare()
         player = exo
     }
@@ -157,23 +279,35 @@ internal class Media3ParcelVideoPlayerBackend(
     override fun setPlayWhenReady(play: Boolean) {
         val exo = player ?: return
         if (play) {
-            val recreatedSurface = synchronized(captureLock) {
-                if (imageReader == null && surfaceWidth > 0 && surfaceHeight > 0) {
-                    val nextReader = ImageReader.newInstance(surfaceWidth, surfaceHeight, PixelFormat.RGBA_8888, 2)
-                    imageReader = nextReader
-                    if (unpacker == null) {
-                        unpacker = ParcelVideoRgbaUnpacker()
-                    }
-                    nextReader.surface
+            val pendingSize = synchronized(captureLock) {
+                if (surfaceBridge == null && surfaceWidth > 0 && surfaceHeight > 0) {
+                    surfaceWidth to surfaceHeight
                 } else {
                     null
                 }
             }
-            if (recreatedSurface != null) {
+            if (pendingSize != null) {
+                val (recreateW, recreateH) = pendingSize
+                val bridge = bridgeFactory()
+                val recreatedSurface = try {
+                    bridge.initialize(recreateW, recreateH)
+                } catch (err: Throwable) {
+                    if (err is CancellationException) throw err
+                    logWarning("Parcel video EGL bridge re-init failed (${recreateW}x$recreateH): ${err.message}", err)
+                    val _ = runCatching { bridge.release() }
+                    val errorCallback = synchronized(captureLock) { onErrorCallback }
+                    errorCallback?.invoke("VIDEO_SURFACE_BRIDGE_INIT_FAILED")
+                    return
+                }
+                synchronized(captureLock) {
+                    surfaceBridge = bridge
+                    consecutiveCaptureFailures = 0
+                    captureErrorEscalated = false
+                }
                 exo.setVideoSurface(recreatedSurface)
             }
         }
-        exo.playWhenReady = play
+        exo.setPlayWhenReady(play)
         if (play) {
             exo.play()
         } else {
@@ -186,57 +320,78 @@ internal class Media3ParcelVideoPlayerBackend(
     }
 
     override fun setLooping(loop: Boolean) {
-        player?.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        player?.setLooping(loop)
     }
 
     override fun setVolume(volume: Float) {
-        player?.volume = volume.coerceIn(0f, 1f)
+        player?.setVolume(volume.coerceIn(0f, 1f))
     }
 
     override fun resizeSurface(width: Int, height: Int) {
-        val exo = player ?: return
-        val safeW = width.coerceIn(2, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
-        val safeH = height.coerceIn(2, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
-        val alreadyMatches = synchronized(captureLock) {
-            safeW == surfaceWidth && safeH == surfaceHeight && imageReader != null
-        }
-        if (alreadyMatches) return
-        val nextReader = ImageReader.newInstance(safeW, safeH, PixelFormat.RGBA_8888, 2)
-        exo.setVideoSurface(nextReader.surface)
-        synchronized(captureLock) {
-            val previousReader = imageReader
-            imageReader = nextReader
-            surfaceWidth = safeW
-            surfaceHeight = safeH
-            unpacker?.clearIdleBuffers()
-            if (previousReader != null) {
-                val _ = runCatching { previousReader.close() }
+        if (player == null) return
+        val safeW = clampParcelVideoDimension(width)
+        val safeH = clampParcelVideoDimension(height)
+        val resizeErrorCallback: ((String) -> Unit)? = synchronized(captureLock) {
+            val bridge = surfaceBridge
+            if (bridge == null) {
+                surfaceWidth = safeW
+                surfaceHeight = safeH
+                return
+            }
+            if (safeW == surfaceWidth && safeH == surfaceHeight) return
+            val resized = bridge.resize(safeW, safeH)
+            if (resized) {
+                surfaceWidth = safeW
+                surfaceHeight = safeH
+                null
+            } else {
+                logWarning("Parcel video EGL bridge failed to resize offscreen target to ${safeW}x$safeH", null)
+                onErrorCallback
             }
         }
+        resizeErrorCallback?.invoke("VIDEO_SURFACE_RESIZE_FAILED")
     }
 
-    override fun captureFrame(): ObjectMediaPlayback.MediaFrame? = synchronized(captureLock) {
-        val reader = imageReader ?: return@synchronized null
-        val activeUnpacker = unpacker ?: return@synchronized null
-        val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return@synchronized null
-        try {
-            val plane = image.planes.firstOrNull() ?: return@synchronized null
-            val buffer = plane.buffer ?: return@synchronized null
-            activeUnpacker.unpackPlane(
-                width = image.width,
-                height = image.height,
-                rowStride = plane.rowStride,
-                pixelStride = plane.pixelStride,
-                buffer = buffer,
-            )
-        } finally {
-            image.close()
+    override fun captureFrame(): ObjectMediaPlayback.MediaFrame? {
+        var escalatedErrorCode: String? = null
+        var errorCallback: ((String) -> Unit)? = null
+        val frame = synchronized(captureLock) {
+            val bridge = surfaceBridge ?: return@synchronized null
+            when (val result = bridge.captureLatestFrame()) {
+                ParcelVideoFrameCaptureResult.NoNewFrame -> null
+
+                is ParcelVideoFrameCaptureResult.Frame -> {
+                    consecutiveCaptureFailures = 0
+                    captureErrorEscalated = false
+                    result.frame
+                }
+
+                is ParcelVideoFrameCaptureResult.Error -> {
+                    consecutiveCaptureFailures++
+                    val threshold = maxConsecutiveCaptureFailures.coerceAtLeast(1)
+                    logWarning(
+                        "Parcel video frame capture failed ($consecutiveCaptureFailures/$threshold) " +
+                            "[${result.code}]: ${result.detail}",
+                        result.cause,
+                    )
+                    if (consecutiveCaptureFailures >= threshold && !captureErrorEscalated) {
+                        captureErrorEscalated = true
+                        escalatedErrorCode = result.code
+                        errorCallback = onErrorCallback
+                    }
+                    null
+                }
+            }
         }
+        if (escalatedErrorCode != null) {
+            errorCallback?.invoke("VIDEO_FRAME_CAPTURE_FAILED:$escalatedErrorCode")
+        }
+        return frame
     }
 
     override fun clearIdleBuffers() {
         synchronized(captureLock) {
-            unpacker?.clearIdleBuffers()
+            surfaceBridge?.clearIdleBuffers()
         }
     }
 
@@ -244,13 +399,15 @@ internal class Media3ParcelVideoPlayerBackend(
         player?.let { exo ->
             val _ = runCatching { exo.setVideoSurface(null) }
         }
-        synchronized(captureLock) {
-            val reader = imageReader
-            imageReader = null
-            unpacker?.clearIdleBuffers()
-            if (reader != null) {
-                val _ = runCatching { reader.close() }
-            }
+        val bridge = synchronized(captureLock) {
+            val current = surfaceBridge
+            surfaceBridge = null
+            consecutiveCaptureFailures = 0
+            captureErrorEscalated = false
+            current
+        }
+        if (bridge != null) {
+            val _ = runCatching { bridge.release() }
         }
     }
 
@@ -259,23 +416,27 @@ internal class Media3ParcelVideoPlayerBackend(
         player = null
         if (exo != null) {
             val _ = runCatching { exo.setVideoSurface(null) }
-            host.mediaPlayerFactory.releasePlayer(exo)
+            exo.release()
         }
-        synchronized(captureLock) {
-            val reader = imageReader
-            imageReader = null
+        val bridge = synchronized(captureLock) {
+            val current = surfaceBridge
+            surfaceBridge = null
+            onErrorCallback = null
             surfaceWidth = 0
             surfaceHeight = 0
-            unpacker?.close()
-            unpacker = null
-            if (reader != null) {
-                val _ = runCatching { reader.close() }
-            }
+            consecutiveCaptureFailures = 0
+            captureErrorEscalated = false
+            current
+        }
+        if (bridge != null) {
+            val _ = runCatching { bridge.release() }
         }
     }
 
     private companion object {
+        const val TAG = "ParcelVideoBackend"
         const val USER_AGENT = "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)"
+        const val DEFAULT_MAX_CONSECUTIVE_CAPTURE_FAILURES = 5
     }
 }
 

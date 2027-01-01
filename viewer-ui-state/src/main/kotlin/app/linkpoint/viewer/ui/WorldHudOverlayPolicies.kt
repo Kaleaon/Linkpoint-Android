@@ -944,6 +944,7 @@ enum class TopCenterBannerKind {
     LOVENSE_CONSENT,
     GRIEF_GUARD,
     SAFE_ARRIVAL,
+    REGION_BORDER_GUARD,
     CROWD_DIET,
     FRIENDS_ONLY,
     PARCEL_OBJECT_HIGHLIGHT,
@@ -966,6 +967,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending: Boolean = false,
         griefGuardBannerVisible: Boolean = false,
         safeArrivalActive: Boolean = false,
+        regionBorderGuardVisible: Boolean = false,
         crowdDietActive: Boolean = false,
         friendsOnlyActive: Boolean = false,
         parcelObjectHighlightActive: Boolean = false,
@@ -984,6 +986,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
         griefGuardBannerVisible -> TopCenterBannerKind.GRIEF_GUARD
         safeArrivalActive -> TopCenterBannerKind.SAFE_ARRIVAL
+        regionBorderGuardVisible -> TopCenterBannerKind.REGION_BORDER_GUARD
         crowdDietActive -> TopCenterBannerKind.CROWD_DIET
         friendsOnlyActive -> TopCenterBannerKind.FRIENDS_ONLY
         parcelObjectHighlightActive -> TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT

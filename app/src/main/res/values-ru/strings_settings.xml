@@ -90,6 +90,10 @@
     <string name="enum_action_category_interaction">Взаимодействие</string>
     <string name="enum_action_category_interface">Интерфейс</string>
     <string name="enum_action_category_movement">Движение</string>
+    <string name="enum_action_wheel_mode_hold">Удерживать для открытия</string>
+    <string name="enum_action_wheel_mode_hold_summary">Удерживайте кнопку для открытия, выберите правым стиком и отпустите для подтверждения.</string>
+    <string name="enum_action_wheel_mode_toggle">Нажать для переключения</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Нажмите один раз для открытия, выберите правым стиком или крестовиной, A — подтвердить, B — отменить.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -215,6 +219,7 @@
     <string name="enum_world_action_jump_fly_up">Прыжок / Взлёт</string>
     <string name="enum_world_action_move_backward">Движение назад</string>
     <string name="enum_world_action_move_forward">Движение вперёд</string>
+    <string name="enum_world_action_open_action_wheel">Колесо действий</string>
     <string name="enum_world_action_open_quick_menu">Открыть быстрое меню</string>
     <string name="enum_world_action_orbit_down">Орбита камеры вниз</string>
     <string name="enum_world_action_orbit_left">Орбита камеры влево</string>
@@ -271,7 +276,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ОШИБКА: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Вход в %1$s —</string>
     <string name="region_debug_console_error_badge">ОШИБКА</string>
-    <string name="region_debug_console_error_capability_unavailable">Симулятор не поддерживает SimConsoleAsync или SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Этот регион не поддерживает консоль отладки.</string>
     <string name="region_debug_console_error_http">Ошибка %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Нет подключения к симулятору.</string>
     <string name="region_debug_console_error_permission_denied">Требуются права управляющего поместьем или владельца региона.</string>
@@ -1001,6 +1006,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Только нижняя панель</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Только компактная панель</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Верхняя, нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_dual_bars_only">Верхняя и нижняя панели</string>
     <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
@@ -1010,6 +1016,7 @@
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Сохранено · компактная и боковая</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Сохранено · только компактная панель</string>
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
@@ -1175,7 +1182,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Сначала найдите и выберите резидента.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Снять 3D-подсветку для %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Показать объекты %1$s в 3D: снять подсветку</string>
     <string name="settings_parcel_admin_highlight_group_label">Группа</string>
     <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
     <string name="settings_parcel_admin_highlight_owner_label">Владелец</string>
@@ -1262,7 +1269,7 @@
     <string name="settings_parcel_admin_show_group">Показать группу</string>
     <string name="settings_parcel_admin_show_others">Показать прочих</string>
     <string name="settings_parcel_admin_show_owner">Показать</string>
-    <string name="settings_parcel_admin_show_owner_cd">Подсветить объекты %1$s в 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Показать объекты %1$s в 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>
