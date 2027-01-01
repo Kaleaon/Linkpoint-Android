@@ -2037,6 +2037,7 @@
     <string name="world_lsl_script_editor_symbol_insert_cd">插入 %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">编译器目标：%1$s</string>
     <string name="world_lsl_script_editor_upload_anyway">仍然上传</string>
+    <string name="world_map_legend_layer_active_route">当前路线</string>
     <string name="world_map_legend_layer_adult_events">成人活动</string>
     <string name="world_map_legend_layer_general_events">常规活动</string>
     <string name="world_map_legend_layer_infohubs">信息中心与传送枢纽</string>
@@ -2044,6 +2045,7 @@
     <string name="world_map_legend_layer_moderate_events">中等活动</string>
     <string name="world_map_legend_layer_people">人物</string>
     <string name="world_map_legend_layer_photo_memories">照片回忆</string>
+    <string name="world_map_legend_layer_visited_regions">已访问区域</string>
     <string name="world_media_filter_action_add">添加</string>
     <string name="world_media_filter_action_allow_once">仅允许一次</string>
     <string name="world_media_filter_action_always_allow">始终允许此域名</string>
