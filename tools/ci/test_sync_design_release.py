@@ -92,6 +92,7 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "icon-registry.v1.json",
             "skin-contracts.v1.json",
             "navigation-taxonomy.v1.json",
+            "declutter-contracts.v1.json",
             "screen-catalog.json",
         ):
             payload = json.dumps({"schemaVersion": 1, "sourceCommit": commit, "name": name}) + "\n"
@@ -130,6 +131,9 @@ class SyncDesignReleaseTest(unittest.TestCase):
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
             self.assertTrue(
                 (repo_dir / "app/src/test/resources/navigation/navigation-taxonomy.v1.json").is_file()
+            )
+            self.assertTrue(
+                (repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json").is_file()
             )
             self.assertTrue((repo_dir / "app/src/test/resources/screen-catalog.json").is_file())
 
@@ -395,6 +399,8 @@ class SyncDesignReleaseTest(unittest.TestCase):
         # Design drift check fails closed on commits/main and passes --fail-on-drift.
         self.assertIn("repos/Kaleaon/linkpoint-design/commits/main", drift_wf)
         self.assertIn("--fail-on-drift", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
 
         # Sync design tokens formats with Spotless, mints verified PR token, uses GIT_ASKPASS,
         # and keeps echo-loop prevention trailers intact.
@@ -461,6 +467,10 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
         )
         for expected_path in EXPECTED_SKIN_CONTROL_PATHS:
             self.assertIn(expected_path, watched_paths)
+        self.assertIn(
+            "app/src/test/resources/navigation/declutter-contracts.v1.json",
+            watched_paths,
+        )
 
         for pattern in watched_paths:
             proc = subprocess.run(

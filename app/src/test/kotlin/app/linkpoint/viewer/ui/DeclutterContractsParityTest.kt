@@ -64,6 +64,18 @@ class DeclutterContractsParityTest {
         val contract = loadContract()
         assertEquals(1, contract.getValue("schemaVersion").jsonPrimitive.int)
         assertEquals("linkpoint-declutter-contracts-v1", contract.getValue("id").jsonPrimitive.content)
+        val sourceCommit = contract.getValue("sourceCommit").jsonPrimitive.content
+        val contentHash = contract.getValue("contentHash").jsonPrimitive.content
+        val sourceContentHash = contract.getValue("sourceContentHash").jsonPrimitive.content
+        assertTrue(
+            "sourceCommit must be a 40-char lowercase hex SHA",
+            Regex("^[0-9a-f]{40}$").matches(sourceCommit),
+        )
+        assertTrue(
+            "contentHash must match sha256:<64-hex>",
+            Regex("^sha256:[0-9a-f]{64}$").matches(contentHash),
+        )
+        assertEquals("sourceContentHash must match contentHash", contentHash, sourceContentHash)
     }
 
     @Test
@@ -209,7 +221,13 @@ class DeclutterContractsParityTest {
     fun splitPaneDefaultVisibilityParityMatchesContract() {
         val cfg = loadContract().getValue("splitPane").jsonObject
         val defaultVisible = cfg.getValue("defaultVisible").jsonPrimitive.boolean
+        val shortcuts = cfg.getValue("preserveKeyboardShortcutsWhenOpen").jsonArray.map { it.jsonPrimitive.content }
         assertFalse("Canonical contract expects splitPane.defaultVisible == false", defaultVisible)
+        assertEquals(
+            "splitPane.preserveKeyboardShortcutsWhenOpen must match canonical v1 shortcuts",
+            listOf("Ctrl+Shift+K", "Ctrl+K", "Cmd+K"),
+            shortcuts,
+        )
         assertEquals(
             "Root.kt DEFAULT_SIDE_PANE_VISIBLE must match declutter-contracts.v1.json",
             defaultVisible,
@@ -775,5 +793,51 @@ class DeclutterContractsParityTest {
 
         assertTrue("Contract expects showCountBadges == true", showCountBadges)
         assertTrue("Contract expects showModifiedBadges == true", showModifiedBadges)
+    }
+
+    @Test
+    fun buildStudioProgressiveDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("buildStudio").jsonObject
+        val maxExpanded = cfg.getValue("maxDefaultExpandedSectionsPerTab").jsonPrimitive.int
+        val showActiveBadge = cfg.getValue("showActiveBadgeWhenCollapsed").jsonPrimitive.boolean
+        val preserveAcrossTabs = cfg.getValue("preserveExpandedStateAcrossTabSwitches").jsonPrimitive.boolean
+        val resetOnClose = cfg.getValue("resetExpandedStateOnSheetClose").jsonPrimitive.boolean
+        val tabs = cfg.getValue("tabs").jsonArray.map { it.jsonObject }
+
+        assertEquals(1, maxExpanded)
+        assertTrue("Contract expects showActiveBadgeWhenCollapsed == true", showActiveBadge)
+        assertTrue("Contract expects preserveExpandedStateAcrossTabSwitches == true", preserveAcrossTabs)
+        assertTrue("Contract expects resetExpandedStateOnSheetClose == true", resetOnClose)
+        assertEquals("Contract must define all 8 canonical Build Studio tabs", 8, tabs.size)
+
+        val androidTabIds = BuildStudioTab.entries.map { it.name.lowercase() }.toSet()
+        tabs.forEach { tabObj ->
+            val tabId = tabObj.getValue("id").jsonPrimitive.content
+            assertTrue(
+                "Build Studio contract tab '$tabId' must map to a BuildStudioTab entry",
+                tabId in androidTabIds,
+            )
+            val defaultExpandedId = tabObj.getValue("defaultExpandedSectionId").jsonPrimitive.let {
+                if (it.isString) it.content else null
+            }
+            val sections = tabObj.getValue("sections").jsonArray.map { it.jsonObject }
+            assertTrue("Tab '$tabId' must define at least one section", sections.isNotEmpty())
+            val expandedIds = sections
+                .filter { it.getValue("defaultExpanded").jsonPrimitive.boolean }
+                .map { it.getValue("id").jsonPrimitive.content }
+            assertTrue(
+                "Tab '$tabId' expanded count (${expandedIds.size}) must not exceed $maxExpanded",
+                expandedIds.size <= maxExpanded,
+            )
+            if (defaultExpandedId == null) {
+                assertTrue("Tab '$tabId' with null defaultExpandedSectionId must have no expanded sections", expandedIds.isEmpty())
+            } else {
+                assertEquals(
+                    "Tab '$tabId' defaultExpandedSectionId must match its single defaultExpanded section",
+                    listOf(defaultExpandedId),
+                    expandedIds,
+                )
+            }
+        }
     }
 }
