@@ -108,6 +108,7 @@
     <string name="commerce_inv_pan_up_cd">Desplazar arriba</string>
     <string name="commerce_inv_reset_view_cd">Restablecer vista</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Restablecer zoom y desplazamiento</string>
+    <string name="commerce_inv_texture_aspect_original">Original</string>
     <string name="commerce_inv_texture_buffer_empty">El búfer de imagen de la textura estaba vacío.</string>
     <string name="commerce_inv_texture_download_failed">No se pudo descargar o decodificar la textura de la región.</string>
     <string name="commerce_inv_texture_export_encode_failed">No se pudo codificar la imagen de textura.</string>
@@ -119,6 +120,7 @@
     <string name="commerce_inv_texture_load_failed">No se pudo cargar la vista previa de la textura.</string>
     <string name="commerce_inv_texture_no_asset_uuid">Este elemento de textura no tiene UUID de recurso.</string>
     <string name="commerce_inv_texture_preview_cd">Vista previa de textura de %1$s</string>
+    <string name="commerce_inv_texture_refresh">Actualizar</string>
     <string name="commerce_inv_texture_save_as_png">Guardar como PNG</string>
     <string name="commerce_inv_texture_save_as_tga">Guardar como TGA</string>
     <string name="commerce_inv_texture_save_requires_full_perms">Se requieren permisos completos (Copiar · Mod · Trans) para guardar.</string>

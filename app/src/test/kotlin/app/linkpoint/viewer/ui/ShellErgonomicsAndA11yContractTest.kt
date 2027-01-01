@@ -548,11 +548,44 @@ class ShellErgonomicsAndA11yContractTest {
             liquidLook.cardElevation,
             resolveShellChromeElevation(
                 shadowPolicy = liquidLook.shadowPolicy,
-                cardElevation = liquidLook.cardElevation,
+                cardElevation = liquidLook.chromeShadowElevation,
                 surfaceTreatment = liquidLook.surfaceTreatment,
                 glassEnabled = false,
             ),
         )
+
+        // Art Deco (RULE_RAIL): inline CardStyle.RULE cards stay at 0dp while opaque chrome/overlays stay elevated.
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        val artDecoCs = buildLinkpointColorScheme(palette, artDecoPack)
+        val artDecoExtra = buildLinkpointExtraColors(palette, artDecoPack)
+        val artDecoLook = LookResolver.resolve(artDecoPack, artDecoCs, artDecoExtra)
+        assertEquals(0.dp, artDecoLook.cardElevation)
+        assertTrue(artDecoLook.chromeShadowElevation > 0.dp)
+        assertTrue(artDecoLook.overlayShadowElevation > 0.dp)
+        assertEquals(
+            artDecoLook.chromeShadowElevation,
+            resolveShellChromeElevation(
+                shadowPolicy = artDecoLook.shadowPolicy,
+                cardElevation = artDecoLook.chromeShadowElevation,
+                surfaceTreatment = artDecoLook.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+
+        // Flat overlay packs (TERMINAL, SWISS) and high-contrast SKEUOMORPH keep 0dp chrome/overlay elevation.
+        for (flatPack in listOf(LayoutPacks.TERMINAL, LayoutPacks.SWISS)) {
+            val flatCs = buildLinkpointColorScheme(palette, flatPack)
+            val flatExtra = buildLinkpointExtraColors(palette, flatPack)
+            val flatLook = LookResolver.resolve(flatPack, flatCs, flatExtra)
+            assertEquals("${flatPack.key} chromeShadowElevation must be 0.dp", 0.dp, flatLook.chromeShadowElevation)
+            assertEquals("${flatPack.key} overlayShadowElevation must be 0.dp", 0.dp, flatLook.overlayShadowElevation)
+        }
+        val skeuoCs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoHcLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, skeuoCs, skeuoExtra, highContrast = true)
+        assertEquals(0.dp, skeuoHcLook.cardElevation)
+        assertEquals(0.dp, skeuoHcLook.chromeShadowElevation)
+        assertEquals(0.dp, skeuoHcLook.overlayShadowElevation)
     }
 
     @Test
@@ -1207,8 +1240,9 @@ class ShellErgonomicsAndA11yContractTest {
                 "glassEnabled = glassEnabled" in frutigerBody,
         )
         assertTrue(
-            "ParcelAudioBar.kt must pass look.surfaceTreatment and glassEnabled to resolveShellChromeElevation",
-            "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
+            "ParcelAudioBar.kt must pass look.chromeShadowElevation, look.surfaceTreatment, and glassEnabled to resolveShellChromeElevation",
+            "cardElevation = look.chromeShadowElevation" in audioBarSrc &&
+                "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
                 "glassEnabled = glassEnabled" in audioBarSrc,
         )
 

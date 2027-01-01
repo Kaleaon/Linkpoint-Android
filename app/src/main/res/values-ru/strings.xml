@@ -224,6 +224,7 @@
     <string name="core_notice_rlva_touch_restricted">Касание этого объекта заблокировано ограничениями RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">Просмотр и редактирование заметок заблокированы ограничениями RLVa.</string>
     <string name="core_notice_rlva_viewscript_restricted">Просмотр и редактирование скриптов заблокированы ограничениями RLVa.</string>
+    <string name="core_notice_rlva_viewtexture_restricted">Просмотр и экспорт текстур заблокированы ограничениями RLVa.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Не удалось сохранить наряд «%1$s»: ошибка в %2$d ссылке.</item>
         <item quantity="few">Не удалось сохранить наряд «%1$s»: ошибка в %2$d ссылках.</item>
@@ -296,6 +297,20 @@
     <string name="group_eject_failed">Не удалось исключить участника из группы.</string>
     <string name="group_enrollment_invite_only">Только по приглашению</string>
     <string name="group_enrollment_open">Открытое вступление</string>
+    <string name="group_experiences_action_refresh">Обновить</string>
+    <string name="group_experiences_cap_unavailable_body">Эта сеть или регион не поддерживает групповые впечатления, поэтому просмотр здесь недоступен.</string>
+    <string name="group_experiences_cap_unavailable_title">Групповые впечатления недоступны</string>
+    <string name="group_experiences_empty">Эта группа не владеет впечатлениями.</string>
+    <string name="group_experiences_header">Впечатления группы</string>
+    <string name="group_experiences_header_count">Впечатления группы (%1$d)</string>
+    <string name="group_experiences_load_error">Не удалось загрузить впечатления группы. Попробуйте ещё раз.</string>
+    <string name="group_experiences_loading">Загрузка впечатлений группы…</string>
+    <string name="group_experiences_maturity_adult">Для взрослых</string>
+    <string name="group_experiences_maturity_moderate">Умеренный</string>
+    <string name="group_experiences_owner_label">Владелец: %1$s</string>
+    <string name="group_experiences_reconnecting">Переподключение к симулятору. Обновление отключено до восстановления сеанса.</string>
+    <string name="group_experiences_refresh_cd">Обновить впечатления</string>
+    <string name="group_experiences_unknown_owner">Неизвестно</string>
     <string name="group_fetching_profile">Загрузка устава и списка участников группы…</string>
     <string name="group_filter_role_all">Все роли</string>
     <string name="group_filter_roles_cd">Фильтр участников по роли</string>
@@ -409,6 +424,7 @@
         <item quantity="other">Поиск %1$d участников…</item>
     </plurals>
     <string name="group_tab_bans">Баны</string>
+    <string name="group_tab_experiences">Впечатления</string>
     <string name="group_tab_land_and_money">Земля и L$</string>
     <string name="group_tab_members">Участники</string>
     <string name="group_tab_notices">Уведомления</string>

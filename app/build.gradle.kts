@@ -11,10 +11,14 @@ import app.linkpoint.buildlogic.CompilerVersionValueSource
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS
+import app.linkpoint.buildlogic.DEFAULT_PURE_JVM_UNIT_TEST_MAX_HEAP_SIZE
 import app.linkpoint.buildlogic.DiscoveredTestClassKeysValueSource
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
+import app.linkpoint.buildlogic.RobolectricTestClassPartitionSpec
 import app.linkpoint.buildlogic.StageAppFunctionsSchemaAssetsTask
 import app.linkpoint.buildlogic.StageFilamentMaterialsAssetsTask
 import app.linkpoint.buildlogic.StampManifestBugReportKeyTask
@@ -26,6 +30,7 @@ import app.linkpoint.buildlogic.TestNativeTexcompTask
 import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
+import app.linkpoint.buildlogic.attachUnitTestPartitionSafeguard
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
 import app.linkpoint.buildlogic.configureTestSharding
@@ -33,6 +38,7 @@ import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
+import app.linkpoint.buildlogic.registerPureJvmUnitTestTask
 import app.linkpoint.buildlogic.resolveConfiguredExcludeRoborazzi
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
@@ -651,6 +657,50 @@ android {
         }
     val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
     val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
+    val configuredAppJvmTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.appJvmTestForkEvery",
+            defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+        )
+    val appJvmTestMaxHeapSize =
+        providers
+            .gradleProperty("linkpoint.appJvmTestMaxHeapSize")
+            .orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_PURE_JVM_UNIT_TEST_MAX_HEAP_SIZE
+    val appJvmUnitTestMethodTimeoutSeconds =
+        resolveConfiguredUnitTestMethodTimeoutSeconds(
+            providers = providers,
+            defaultSeconds = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+        )
+    val appPureJvmUnitTest =
+        registerPureJvmUnitTestTask(
+            project = project,
+            enabled = hasAppTestSources && !appRoborazziOnly,
+            maxHeapSize = appJvmTestMaxHeapSize,
+            configuredMaxParallelForks = configuredAppTestMaxParallelForks,
+            defaultMaxForksCap = appTestDefaultMaxForksCap,
+            forkEvery = configuredAppJvmTestForkEvery,
+            timeoutMinutes = appUnitTestTimeoutMinutes,
+            methodTimeoutSeconds = appJvmUnitTestMethodTimeoutSeconds,
+        ) { jvmTest ->
+            configureRoborazziOnlyFiltering(
+                test = jvmTest,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
+            )
+            configureTestSharding(
+                test = jvmTest,
+                shard = configuredAppTestShard,
+                timingManifestFile = appTestShardTimingManifestFile,
+                timingManifestContent = appTestShardTimingManifestContent,
+                knownTestClassKeys = appKnownTestClassKeys,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
+            )
+        }
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -688,6 +738,12 @@ android {
                 test.jvmArgumentProviders.add(
                     RobolectricOfflineArgProvider(robolectricDeps),
                 )
+            }
+            if (test.name == "testDebugUnitTest") {
+                test.exclude(RobolectricTestClassPartitionSpec(includeRobolectric = true))
+                test.inputs.property("linkpoint.unitTestPartition", "robolectric")
+                attachUnitTestPartitionSafeguard(test)
+                test.dependsOn(appPureJvmUnitTest)
             }
             test.testLogging {
                 events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)

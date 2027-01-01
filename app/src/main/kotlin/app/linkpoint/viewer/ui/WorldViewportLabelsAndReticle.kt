@@ -73,7 +73,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 privacyShieldActive = privacyShield.isActive,
                 showRegionSpatialPins = showRegionSpatialPins,
             ),
-            allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            allowAvatarNames = allowAnyAvatarNameplates && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
             allowVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles,
             chatBubbleOpacity = chatBubbleOpacity,

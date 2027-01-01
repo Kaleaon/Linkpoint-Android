@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.wear.data.WearCommandFailureReason
 import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
 import com.google.android.gms.tasks.Tasks
@@ -78,7 +79,10 @@ class WearCommandSenderTest {
         val result = WearCommandSender.send(context, WearCommand.ToggleAway)
 
         assertTrue("Expected Failed, got $result", result is WearCommandResult.Failed)
-        assertEquals("Play Services unavailable", (result as WearCommandResult.Failed).message)
+        assertEquals(
+            WearCommandFailureReason.NODE_QUERY_FAILED,
+            (result as WearCommandResult.Failed).reason,
+        )
     }
 
     @Test
@@ -93,7 +97,10 @@ class WearCommandSenderTest {
         val result = WearCommandSender.send(context, WearCommand.TeleportHome)
 
         assertTrue("Expected Failed, got $result", result is WearCommandResult.Failed)
-        assertEquals("Bluetooth link lost", (result as WearCommandResult.Failed).message)
+        assertEquals(
+            WearCommandFailureReason.SEND_FAILED,
+            (result as WearCommandResult.Failed).reason,
+        )
     }
 
     @Test
@@ -117,6 +124,21 @@ class WearCommandSenderTest {
         val result = WearCommandSender.send(context, WearCommand.ToggleAway)
 
         assertEquals(WearCommandResult.Sent, result)
+    }
+
+    @Test
+    fun `returns Failed with CANCELED when NodeClient task is canceled`() = runTest {
+        WearCommandSender.connectedNodesTaskProvider = {
+            Tasks.forCanceled()
+        }
+
+        val result = WearCommandSender.send(context, WearCommand.ToggleAway)
+
+        assertTrue("Expected Failed, got $result", result is WearCommandResult.Failed)
+        assertEquals(
+            WearCommandFailureReason.CANCELED,
+            (result as WearCommandResult.Failed).reason,
+        )
     }
 
     private class FakeNode(

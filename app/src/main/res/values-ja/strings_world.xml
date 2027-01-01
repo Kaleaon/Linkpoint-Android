@@ -1566,6 +1566,8 @@
     <string name="world_map_copied_slurl">SLurl をコピーしました: %1$s</string>
     <string name="world_map_destination_invalid">有効なリージョン名、Region/x/y/z、またはSLurlを入力してください</string>
     <string name="world_map_destination_label">目的地: %1$s</string>
+    <string name="world_map_double_tap_teleport_summary">オンラインのリージョンをダブルタップするとすぐにテレポートします</string>
+    <string name="world_map_double_tap_teleport_title">ワールドマップをダブルタップしてテレポート</string>
     <string name="world_map_enter_valid_destination">有効なリージョン名、Region/x/y/z、または SLurl を入力してください</string>
     <string name="world_map_find">探す</string>
     <string name="world_map_friend_dismiss">免責事項</string>

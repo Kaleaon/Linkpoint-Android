@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -4743,6 +4744,213 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         )
         val _ = composeRule.onNodeWithTag("shell_orbital_dock").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_orbital_rail").assertDoesNotExist()
+    }
+
+    @Test
+    fun compactHeightNarrowBookOrbitalHudSynchronizesPolicyLocalAndClampsFrameOneBars() {
+        val viewportWidthInt = 760
+        val viewportHeightInt = 460
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        var capturedPolicy: ShellCompactHeightPolicy? = null
+        var capturedChromeMode: RenderedNavChromeMode? = null
+        var capturedFrameOneBookBarMaxWidthDp: Dp? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { hingeLeftDp.dp.roundToPx() },
+                    top = 0,
+                    right = with(density) { hingeRightDp.dp.roundToPx() },
+                    bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                ),
+            )
+            val staleBasePolicy = resolveShellCompactHeightPolicy(
+                isWide = false,
+                isCompactHeight = true,
+                windowWidthDp = viewportWidthInt.dp,
+                posture = bookPosture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalShellCompactHeightPolicy provides staleBasePolicy,
+                LocalRenderedNavChromeMode provides RenderedNavChromeMode.COMPACT_BAR,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    OrbitalHudShell(
+                        state = ShellChromeState(
+                            title = "Local Chat",
+                            subtitle = "Ahern",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.CHAT,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                        ),
+                    ) {
+                        capturedPolicy = LocalShellCompactHeightPolicy.current
+                        capturedChromeMode = LocalRenderedNavChromeMode.current
+                        // Frame-one clamp check (leadingOffsetDp = null) matching FavoritesBar,
+                        // LovenseConsentBanner, SubViewBarHost, and non-World ParcelAudioBar.
+                        val frameOneMaxWidth = rememberSubViewBarBookMaxWidthDp(
+                            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+                            leadingOffsetDp = null,
+                        )
+                        capturedFrameOneBookBarMaxWidthDp = frameOneMaxWidth
+                        var leadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                        val trackedBookMaxWidth = rememberSubViewBarBookMaxWidthDp(
+                            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+                            leadingOffsetDp = leadingOffsetDp,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .trackLeadingWindowOffset { if (leadingOffsetDp != it) leadingOffsetDp = it },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .then(trackedBookMaxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                                    .fillMaxWidth()
+                                    .height(32.dp)
+                                    .testTag("frame_one_orbital_book_bar"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val policy = capturedPolicy
+        assertTrue(
+            "OrbitalHudShell must synchronize LocalShellCompactHeightPolicy.useStartRail = true on compact-height 600-839dp book foldable, got $policy",
+            policy?.useStartRail == true && policy.hideBottomBar && !policy.mergeHeaderIntoRail,
+        )
+        assertEquals(RenderedNavChromeMode.START_RAIL, capturedChromeMode)
+
+        val frameOneMaxWidth = capturedFrameOneBookBarMaxWidthDp
+        assertTrue(
+            "Frame-one book bar max width ($frameOneMaxWidth) must subtract non-zero fallbackRailWidthDp and stay strictly below hingeLeft ($hingeLeftDp)",
+            frameOneMaxWidth != null && frameOneMaxWidth.value > 0f && frameOneMaxWidth.value < hingeLeftDp - 40f,
+        )
+
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val barBounds = composeRule.onNodeWithTag("frame_one_orbital_book_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Frame-one book bar ($barBounds) must start after rail (${railBounds.right}) and not cross vertical hinge ($hingeLeftDp)",
+            barBounds.left.value >= railBounds.right.value - 1f && barBounds.right.value <= hingeLeftDp + 1.5f,
+        )
+    }
+
+    @Test
+    fun wideCompactBookOrbitalHudMergedErrorBannerClampsToLeadingPaneAndOmitsEndCutoutPadding() {
+        val viewportWidthInt = 840
+        val viewportHeightInt = 420
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        lateinit var hostView: View
+
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val density = LocalDensity.current
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = with(density) { hingeLeftDp.dp.roundToPx() },
+                        top = 0,
+                        right = with(density) { hingeRightDp.dp.roundToPx() },
+                        bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                    ),
+                )
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                        OrbitalHudShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern",
+                                balance = "L$ 4,250",
+                                isWide = true,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidthInt.dp,
+                                splitMode = SplitCockpitMode.BOOK,
+                                isSplitCockpitOpen = true,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = orbitalLayout(),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+
+            val cutoutRightDp = 36f
+            composeRule.runOnIdle {
+                dispatchInsets(
+                    view = hostView,
+                    statusTopDp = 24f,
+                    cutoutLeftDp = 12f,
+                    cutoutRightDp = cutoutRightDp,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Merged Orbital error banner ($bannerBounds) must start after rail (${railBounds.right}) and stay left of hinge ($hingeLeftDp)",
+                bannerBounds.left.value >= railBounds.right.value - 1f &&
+                    bannerBounds.right.value <= hingeLeftDp + 1.5f,
+            )
+            assertTrue(
+                "Merged Orbital error banner ($bannerBounds) must omit trailing WindowInsetsSides.End cutout padding ($cutoutRightDp dp) against hinge ($hingeLeftDp)",
+                hingeLeftDp - bannerBounds.right.value < cutoutRightDp * 0.5f,
+            )
+        } finally {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
