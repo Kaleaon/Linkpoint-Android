@@ -1661,18 +1661,10 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     if (
         effectiveFilter.showSky &&
         !studioOverride &&
-        effectsBudget.allowWeather &&
+        isGlesWeatherPassAllowed(effectsBudget) &&
         weatherFrame.isPrecipitationVisible &&
         !weatherFrame.underwater &&
-        !WeatherRenderer.isCameraUnderwater(viewCamPos[2], lighting.waterHeight) &&
-        softwareRendererCaps.allowOffscreenPostProcessing &&
-        isGlesOptionalPostAllowed(
-            batterySaverEnabled = effectiveBatterySaver,
-            deviceTier = deviceTier,
-            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-            gpuOverloaded = framePacing.isGpuOverloaded,
-            thermalThrottling = isThermalThrottling,
-        )
+        !WeatherRenderer.isCameraUnderwater(viewCamPos[2], lighting.waterHeight)
     ) {
         env.drawWeatherPrecip(
             program = lib[GlesShaderProgramId.WEATHER_PRECIP],
