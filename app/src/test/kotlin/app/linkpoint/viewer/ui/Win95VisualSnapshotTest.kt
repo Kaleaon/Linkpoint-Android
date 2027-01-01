@@ -76,6 +76,8 @@ object Win95VisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpWin95ShellWin95Classic",
         "desktop1440dpWin95MenuBarViewDropdownRetroOs",
         "desktop1440dpWin95MenuBarViewDropdownWin95Classic",
+        "desktop1440dpWin95StartMenuPopupRetroOs",
+        "desktop1440dpWin95StartMenuPopupWin95Classic",
         "desktop1440dpWin95WorkspaceWithFloatersRetroOs",
         "desktop1440dpWin95WorkspaceWithFloatersWin95Classic",
         "tablet1024dpWin95ShellAndControlsRetroOs",
@@ -583,6 +585,35 @@ class Win95VisualSnapshotTest {
         }
     }
 
+    private fun captureDesktopStartMenuPopupSnapshot(palette: PaletteDef) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            seedCanonicalDesktopFloaters(desktopHost, palette = palette)
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                Win95DesktopWorkspaceFixture(
+                    desktopHost = desktopHost,
+                    palette = palette,
+                )
+            }
+            advanceDeterministicFrames(frameCount = 4)
+            val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+            advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
+            val configName = Win95VisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = configName,
+                configName = configName,
+                targetNode = composeRule.onNode(isPopup()),
+                invariantRootNode = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode(),
+                interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+            )
+        } finally {
+            desktopHost.close()
+        }
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpWin95ShellWin95Classic() {
@@ -641,5 +672,17 @@ class Win95VisualSnapshotTest {
     @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktop1440dpWin95MenuBarViewDropdownRetroOs() {
         captureDesktopMenuBarViewDropdownSnapshot(palette = retroOsPalette)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpWin95StartMenuPopupWin95Classic() {
+        captureDesktopStartMenuPopupSnapshot(palette = win95ClassicPalette)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpWin95StartMenuPopupRetroOs() {
+        captureDesktopStartMenuPopupSnapshot(palette = retroOsPalette)
     }
 }

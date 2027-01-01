@@ -222,6 +222,7 @@ data class ChatMessageActionTarget(
     val showingOriginal: Boolean = false,
     val timestampMs: Long = 0L,
     val channelLabel: String? = null,
+    val isBookmarked: Boolean = false,
 )
 
 fun isLandmarkDestinationSaved(

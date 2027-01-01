@@ -110,7 +110,10 @@ internal fun Modifier.themedViewportOverlayTacticalFrame(
             containerColor = containerColor,
             colorScheme = colorScheme,
             chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-            strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+            strokeWidth = resolveStargateTacticalStrokeWidth(
+                highContrast = effectiveHighContrast,
+                baseWidth = 1.5.dp,
+            ),
             showChevronNotches = showTacticalChevronNotches,
             cornerRadii = resolveStargateChromeCornerRadii(
                 cornerRadii = cornerGeometry.asymmetricCornerRadii,
@@ -530,6 +533,7 @@ fun ThemedSurface(
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
     frameModifier: Modifier = Modifier,
+    selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -555,6 +559,7 @@ fun ThemedSurface(
         allowTacticalFrame = allowTacticalFrame,
         showTacticalChevronNotches = showTacticalChevronNotches,
         frameModifier = frameModifier,
+        selected = selected,
         content = content,
     )
 }

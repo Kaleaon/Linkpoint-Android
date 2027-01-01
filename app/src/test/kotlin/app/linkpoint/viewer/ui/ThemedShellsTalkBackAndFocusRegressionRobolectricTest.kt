@@ -498,8 +498,12 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
             startNode.config.getOrNull(SemanticsProperties.ContentDescription),
         )
 
-        // Clicking Start selects MORE and flips Selected semantics to true.
+        // Clicking Start opens the Start menu popup (flipping Selected semantics to true),
+        // and selecting More hub routes to NavDestination.MORE.
         val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()

@@ -34,6 +34,7 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.cancel
@@ -967,6 +968,172 @@ class DeviceTierPrefsAndProbeTest {
             )
             assertFalse(status.fallbackOccurred)
         }
+    }
+
+    @Test
+    fun `Vulkan driver denylist normalizes trademark spacing and avoids substring false positives`() {
+        val denylistedCapabilities = listOf(
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = "Adreno(TM) 506",
+            ),
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = "Adreno(TM) 610",
+            ),
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                board = "goldfish",
+            ),
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                board = "goldfish_x86",
+            ),
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                board = "ranchu",
+            ),
+        )
+        for (capability in denylistedCapabilities) {
+            assertTrue(
+                "Expected Vulkan denylist match for $capability",
+                RenderBackendProbe.isVulkanDriverDenylisted(capability),
+            )
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = capability,
+            )
+            assertEquals(
+                "Expected OpenGL ES in Auto mode for denylisted $capability",
+                FilamentBackendApi.OPENGL_ES,
+                status.activeFilamentApi,
+            )
+            assertFalse(status.fallbackOccurred)
+        }
+
+        val allowedCapabilities = listOf(
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = "Adreno (TM) 740",
+                deviceModel = "Edge8 Pro",
+            ),
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = "Adreno (TM) 740",
+                board = "bridge8",
+            ),
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = "Mali-G710 MC10",
+            ),
+            VulkanCapabilityInfo(
+                supported = true,
+                versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+                major = 1,
+                minor = 1,
+                patch = 0,
+                hardwareLevel = 1,
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                gpuRenderer = "Mali-G720",
+            ),
+        )
+        for (capability in allowedCapabilities) {
+            assertFalse(
+                "Expected $capability not to be Vulkan-denylisted",
+                RenderBackendProbe.isVulkanDriverDenylisted(capability),
+            )
+            val status = RenderBackendProbe.evaluatePreFlight(
+                requested = RenderEngineBackend.FILAMENT,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.AUTO,
+                vulkanCapability = capability,
+            )
+            assertEquals(
+                "Expected Vulkan in Auto mode for allowed $capability",
+                FilamentBackendApi.VULKAN,
+                status.activeFilamentApi,
+            )
+            assertFalse(status.fallbackOccurred)
+        }
+
+        val blankCapability = VulkanCapabilityInfo(
+            supported = true,
+            versionRaw = RenderBackendProbe.VULKAN_1_1_VERSION,
+            major = 1,
+            minor = 1,
+            patch = 0,
+            hardwareLevel = 1,
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            gpuRenderer = "",
+            deviceModel = "",
+            board = "",
+        )
+        assertFalse(
+            "Expected blank hardware fields not to be Vulkan-denylisted",
+            RenderBackendProbe.isVulkanDriverDenylisted(blankCapability),
+        )
+        val blankStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = blankCapability,
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, blankStatus.activeFilamentApi)
+        assertEquals(VulkanAutoSelectionReason.GpuRendererUnverified, blankStatus.autoSelectionReason)
+        assertFalse(blankStatus.fallbackOccurred)
     }
 
     @Test

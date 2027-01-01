@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -287,11 +289,14 @@ fun <T> AdaptiveCompactNavBar(
     overflowTabHorizontalPadding: Dp = 2.dp,
     overflowActivePrefix: String = "",
     leadingReservedWidthDp: Dp = 0.dp,
+    trailingReservedWidthDp: Dp = 0.dp,
     overflowInlineIconReservedWidthDp: Dp = 0.dp,
     overflowInlineBadgeReservedWidthDp: Dp = 0.dp,
     overflowPerTabInlineReservedWidthDp: ((NavDestination) -> Dp)? = null,
     preferNonScrollWhenLabelsFit: Boolean = false,
+    pinLeadingContent: Boolean = false,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
     val resolvedAvailableWidthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current
@@ -311,6 +316,7 @@ fun <T> AdaptiveCompactNavBar(
             inlineIconReservedWidthDp = overflowInlineIconReservedWidthDp,
             inlineBadgeReservedWidthDp = overflowInlineBadgeReservedWidthDp,
             perTabInlineReservedWidthDp = overflowPerTabInlineReservedWidthDp,
+            trailingReservedWidthDp = trailingReservedWidthDp,
         )
     } else {
         false
@@ -380,6 +386,19 @@ fun <T> AdaptiveCompactNavBar(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leadingContent != null && pinLeadingContent) {
+            val leadingGap = if (isScrollable) scrollHorizontalArrangement.spacing else horizontalArrangement.spacing
+            Row(
+                modifier = Modifier.padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = if (hasMeasuredOverflow) 0.dp else leadingGap.coerceAtLeast(0.dp),
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
+                verticalAlignment = verticalAlignment,
+                content = leadingContent,
+            )
+        }
         if (hasMeasuredOverflow) {
             if (showStartOverflow) {
                 AdaptiveNavBarOverflowGutter(
@@ -394,13 +413,27 @@ fun <T> AdaptiveCompactNavBar(
                 Spacer(modifier = Modifier.width(gutterWidth))
             }
         }
+        val effectiveInnerRowPadding = PaddingValues(
+            start = if (leadingContent != null && pinLeadingContent && !hasMeasuredOverflow) {
+                0.dp
+            } else {
+                effectiveScrollContentPadding.calculateStartPadding(layoutDirection)
+            },
+            top = effectiveScrollContentPadding.calculateTopPadding(),
+            end = if (trailingContent != null && !hasMeasuredOverflow) {
+                0.dp
+            } else {
+                effectiveScrollContentPadding.calculateEndPadding(layoutDirection)
+            },
+            bottom = effectiveScrollContentPadding.calculateBottomPadding(),
+        )
         Row(
             modifier = Modifier
                 .weight(1f)
                 .focusGroup()
                 .then(edgeFadeMaskModifier)
                 .then(if (isScrollable) Modifier.horizontalScroll(scrollState) else Modifier)
-                .padding(effectiveScrollContentPadding)
+                .padding(effectiveInnerRowPadding)
                 .selectableGroup(),
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
@@ -409,7 +442,9 @@ fun <T> AdaptiveCompactNavBar(
                 LocalCompactNavBarScrollable provides isScrollable,
                 LocalCompactNavBarAvailableWidth provides resolvedAvailableWidthDp,
             ) {
-                leadingContent?.invoke(this)
+                if (!pinLeadingContent) {
+                    leadingContent?.invoke(this)
+                }
                 items.forEach { item ->
                     val isSelected = item == selectedItem
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -458,6 +493,19 @@ fun <T> AdaptiveCompactNavBar(
             } else {
                 Spacer(modifier = Modifier.width(gutterWidth))
             }
+        }
+        if (trailingContent != null) {
+            val trailingGap = if (isScrollable) scrollHorizontalArrangement.spacing else horizontalArrangement.spacing
+            Row(
+                modifier = Modifier.padding(
+                    start = if (hasMeasuredOverflow) 0.dp else trailingGap.coerceAtLeast(0.dp),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
+                verticalAlignment = verticalAlignment,
+                content = trailingContent,
+            )
         }
     }
 }

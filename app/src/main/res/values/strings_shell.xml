@@ -771,6 +771,7 @@
     <string name="shell_classic_menu_world">World</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_classic_start_sidebar_brand" translatable="false">Linkpoint 95</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crt_status_off_cd">CRT scanlines off</string>
     <string name="shell_crt_status_on_cd">CRT scanlines on</string>

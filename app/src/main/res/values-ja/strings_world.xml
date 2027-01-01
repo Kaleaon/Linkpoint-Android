@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">パーセル</string>
     <string name="automation_banner_fallback_region">リージョン</string>
     <string name="automation_banner_trigger_app_background">アプリがバックグラウンドに移行したため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_battery_at_least">バッテリーが%2$d%%に達したため%1$sを実行しました</string>
+    <string name="automation_banner_trigger_battery_below">バッテリーが%2$d%%に低下したため%1$sを実行しました</string>
     <string name="automation_banner_trigger_battery_saver">バッテリーセーバーが有効になったため %1$s を実行しました</string>
     <string name="automation_banner_trigger_bt_connected">Bluetooth オーディオが接続されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_bt_connected_device">Bluetooth オーディオ（%2$s）が接続されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_bt_disconnected">Bluetooth オーディオが切断されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_car_connected">Android Auto が接続されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_car_disconnected">Android Auto が切断されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_charger_connected">充電器が接続されたため%1$sを実行しました</string>
+    <string name="automation_banner_trigger_charger_disconnected">充電器が切断されたため%1$sを実行しました</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="other">周辺のアバター数が %2$d 人に達したため %1$s を実行しました</item>
     </plurals>

@@ -356,6 +356,7 @@ fun WorldChatMiniFeed(
                 chevronColor = tactical.chevronActive,
                 chamferSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                 showChevronNotches = false,
+                highContrast = effectiveHighContrast,
             )
         }
 

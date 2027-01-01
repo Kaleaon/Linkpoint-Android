@@ -24,6 +24,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ChatConversationKey
 import app.linkpoint.viewer.ChatDraftKey
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.clipChatMessageToEvidenceLocker
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.ImMessageBookmark
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -130,6 +132,7 @@ internal fun Messages(
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
     val dismissedImThreads by host.dismissedImThreads.dismissedAtMs.collectAsStateWithLifecycle()
+    val triageState by host.imInboxTriage.state.collectAsStateWithLifecycle()
     val chatNavState by chatNavigationState.state.collectAsStateWithLifecycle()
     val openId = chatNavState.activeImPeer?.peerId
     val openName = chatNavState.activeImPeer?.peerName.orEmpty()
@@ -659,7 +662,9 @@ internal fun Messages(
                 }
                 return
             }
-            if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
+            val hasTriageItems = triageState.bookmarks.isNotEmpty() ||
+                triageState.activeSnoozes(System.currentTimeMillis()).isNotEmpty()
+            if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty() && !hasTriageItems) {
                 compactHeaderContent?.invoke()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LinkpointStateBlock(
@@ -697,6 +702,8 @@ internal fun Messages(
                 onCloseImThread = ::closeImThread,
                 compactHeaderContent = compactHeaderContent,
                 canShowName = canShowNameFor,
+                triageSnapshot = triageState,
+                selectedFilter = chatNavState.imInboxFilter,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             return
@@ -1034,19 +1041,12 @@ internal fun Messages(
                         )
                     },
                     onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
+                    isMessageBookmarked = { msg -> isImMessageBookmarked(id, msg, triageState.bookmarks) },
+                    onToggleBookmark = { target ->
+                        toggleImMessageBookmark(host, id, openName, peerNameForLedger, imResidentFallback, target)
+                    },
                 )
-                if (peerIsTyping) {
-                    ResponsiveReadingChromeContainer {
-                        Text(
-                            text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
-                                .testTag("im_typing_indicator"),
-                        )
-                    }
-                }
+                if (peerIsTyping) ImPeerTypingIndicator(visibleOpenName = visibleOpenName)
                 ImChatComposerSection(
                     host = host,
                     id = id,
@@ -1675,5 +1675,66 @@ private fun clipImMessageToEvidenceLocker(
         timestampMs = target.timestampMs,
         isObject = target.isObject,
         channelLabel = target.channelLabel ?: "IM",
+    )
+}
+
+@Composable
+private fun ImPeerTypingIndicator(visibleOpenName: String) {
+    ResponsiveReadingChromeContainer {
+        Text(
+            text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
+                .testTag("im_typing_indicator"),
+        )
+    }
+}
+
+private fun isImMessageBookmarked(
+    peerId: UUID,
+    msg: TranscriptMessage,
+    bookmarks: List<ImMessageBookmark>,
+): Boolean {
+    val bookmarkId = ImMessageBookmark.computeId(
+        peerId = peerId,
+        senderId = msg.senderId,
+        timestampMs = msg.timestampMs,
+        bodyText = msg.bodyText,
+    )
+    return bookmarks.any { it.id == bookmarkId }
+}
+
+private fun toggleImMessageBookmark(
+    host: ViewerHost,
+    peerId: UUID,
+    openName: String,
+    peerNameForLedger: String,
+    residentFallback: String,
+    target: ChatMessageActionTarget,
+) {
+    val slurl = SlurlParser.extractInlineLinks(target.bodyText).firstOrNull()?.rawUri
+    val resolvedPeerName = openName.ifBlank { peerNameForLedger.ifBlank { residentFallback } }
+    val resolvedSenderName = target.senderName.ifBlank { resolvedPeerName }
+    val bookmarkId = ImMessageBookmark.computeId(
+        peerId = peerId,
+        senderId = target.senderId,
+        timestampMs = target.timestampMs,
+        bodyText = target.bodyText,
+    )
+    val _ = host.imInboxTriage.toggleBookmark(
+        ImMessageBookmark(
+            id = bookmarkId,
+            peerId = peerId,
+            peerName = resolvedPeerName,
+            senderId = target.senderId,
+            senderName = resolvedSenderName,
+            bodyText = target.bodyText,
+            timestampMs = target.timestampMs,
+            savedAtMs = System.currentTimeMillis(),
+            slurl = slurl,
+            isOutgoing = target.isOutgoing,
+        ),
     )
 }
