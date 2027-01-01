@@ -3,11 +3,14 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,9 +22,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpAuditActor
@@ -33,6 +38,7 @@ import app.linkpoint.viewer.McpRuntimeFailureReason
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -45,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class McpControlCenterAccessibilityComposeTest {
@@ -86,6 +93,82 @@ class McpControlCenterAccessibilityComposeTest {
             assertNotNull(
                 "Expected card title '$titleText' to expose heading semantics",
                 node.config.getOrNull(SemanticsProperties.Heading),
+            )
+        }
+    }
+
+    @Test
+    fun allCardTitlesRenderTerminalChromeWithUppercaseHeadingAndDecorativePrompt() {
+        val app = RuntimeEnvironment.getApplication() as TestLinkpointApp
+        val host = app.host
+        host.resetMcpKillSwitch()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                McpControlCenterScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedCardTitleResIds = listOf(
+            R.string.shell_mcp_agent_safety_kill_switch,
+            R.string.quick_routines_section_title,
+            R.string.settings_mcp_appfunctions_title,
+            R.string.external_routine_intent_card_title,
+            R.string.settings_mcp_control_center_mcp_server_internet_bridge,
+            R.string.settings_mcp_control_center_approval_timeout_title,
+            R.string.settings_mcp_control_center_quick_permission_profiles,
+        )
+
+        for (titleResId in expectedCardTitleResIds) {
+            val expectedUpper = app.getString(titleResId).uppercase(Locale.getDefault())
+            val _ = composeRule.onNodeWithTag("mcp_control_center_list")
+                .performScrollToNode(hasText(expectedUpper))
+            composeRule.waitForIdle()
+
+            val mergedNode = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(expectedUpper),
+            ).fetchSemanticsNode()
+            val spokenTexts = mergedNode.config.getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+            assertEquals(listOf(expectedUpper), spokenTexts)
+            assertFalse(
+                "Decorative Terminal prompt must not leak into TalkBack text for '$expectedUpper'",
+                spokenTexts.any { it.contains(">") },
+            )
+
+            val layouts = mutableListOf<TextLayoutResult>()
+            val layoutAction = mergedNode.config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult on '$expectedUpper'", layoutAction?.invoke(layouts) == true)
+            assertTrue("Expected TextLayoutResult on '$expectedUpper'", layouts.isNotEmpty())
+            assertEquals(
+                "Terminal heading '$expectedUpper' must apply 1.2.sp letter spacing",
+                LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+                layouts.first().layoutInput.style.letterSpacing,
+            )
+
+            val unmergedHeading = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasAnyDescendant(hasText(expectedUpper)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val titleChild = unmergedHeading.children.firstOrNull { child ->
+                child.config.getOrNull(SemanticsProperties.Text)?.any { it.text == expectedUpper } == true
+            }
+            val promptChild = unmergedHeading.children.firstOrNull { child ->
+                child.config.getOrNull(SemanticsProperties.Text) == null &&
+                    child.boundsInRoot.width > 0f &&
+                    child.boundsInRoot.height > 0f
+            }
+            assertNotNull("Expected title text child inside ThemedSectionTitle for '$expectedUpper'", titleChild)
+            assertNotNull("Expected decorative '>' prompt child inside ThemedSectionTitle for '$expectedUpper'", promptChild)
+            assertTrue(
+                "Expected decorative '>' prompt to render before title text for '$expectedUpper'",
+                promptChild!!.boundsInRoot.right <= titleChild!!.boundsInRoot.left + 1f,
             )
         }
     }
