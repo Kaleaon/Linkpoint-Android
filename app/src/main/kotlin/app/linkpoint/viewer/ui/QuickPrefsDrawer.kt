@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -111,6 +113,18 @@ import kotlin.math.roundToInt
  * or camera controls owned by the thumb-zone HUD and Cam bottom sheet.
  */
 @Composable
+private fun defaultQuickPrefsShowPhoneClock(): Boolean {
+    val density = LocalDensity.current
+    val containerSize = LocalWindowInfo.current.containerSize
+    return with(density) {
+        !isTabletHudViewport(
+            viewportWidthDp = containerSize.width.toDp(),
+            viewportHeightDp = containerSize.height.toDp(),
+        )
+    }
+}
+
+@Composable
 fun QuickPrefsDrawer(
     host: ViewerHost,
     onClose: () -> Unit,
@@ -124,13 +138,7 @@ fun QuickPrefsDrawer(
     onOpenHudLayoutSettings: () -> Unit = {},
     onOpenAvatarRenderSettings: () -> Unit = {},
     onEdit2dHudLayout: () -> Unit = {},
-    showPhoneClock: Boolean = run {
-        val config = LocalConfiguration.current
-        !isTabletHudViewport(
-            viewportWidthDp = config.screenWidthDp.dp,
-            viewportHeightDp = config.screenHeightDp.dp,
-        )
-    },
+    showPhoneClock: Boolean = defaultQuickPrefsShowPhoneClock(),
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current

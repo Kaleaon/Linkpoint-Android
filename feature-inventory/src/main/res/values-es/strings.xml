@@ -273,7 +273,11 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Coloca una sola carpeta Stock directamente dentro de la carpeta de versión sin subcarpetas.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Ubicación de carpeta Stock no válida</string>
     <string name="inventory_marketplace_check_loading">Revisando carpeta del listado…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Se detuvo el análisis tras %1$d niveles de carpetas; reduce la anidación.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Se detuvo el análisis tras %1$d nivel de carpetas; reduce la anidación.</item>
+        <item quantity="many">Se detuvo el análisis tras %1$d niveles de carpetas; reduce la anidación.</item>
+        <item quantity="other">Se detuvo el análisis tras %1$d niveles de carpetas; reduce la anidación.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Se alcanzó el límite de profundidad</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Artículos sin copia fuera de la carpeta Stock: %1$d (%2$s); colócalos dentro de Stock para inventario limitado.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Revisión de artículos sin copia</string>

@@ -57,6 +57,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/CyberpunkRadialWireframeTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CyberpunkRoleDefaultsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/DefaultCreationPermissionsDialogComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopMenuActivationRepeatTest.kt
+app/src/test/kotlin/app/linkpoint/viewer/ui/EffectiveVramBudgetComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/EstateTopObjectsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/EventReminderDialogAccessibilityComposeTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/FlowActionRowLabelStarvationComposeRobolectricTest.kt

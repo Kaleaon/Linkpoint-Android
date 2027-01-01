@@ -305,8 +305,9 @@ internal fun ExplorationPassportSheet(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                     recentTrail.take(25).forEach { record ->
-                        val focusCd = stringResource(
-                            R.string.world_map_passport_trail_item_cd,
+                        val focusCd = pluralStringResource(
+                            R.plurals.world_map_passport_trail_item_cd,
+                            record.visitCount,
                             record.regionName,
                             record.gridX,
                             record.gridY,
@@ -376,8 +377,9 @@ internal fun ContinentCompletionBar(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val name = localizedContinentName(progress.id)
-    val countLabel = stringResource(
-        R.string.world_map_passport_continent_progress,
+    val countLabel = pluralStringResource(
+        R.plurals.world_map_passport_continent_progress,
+        progress.targetCount,
         name,
         progress.visitedCount,
         progress.targetCount,

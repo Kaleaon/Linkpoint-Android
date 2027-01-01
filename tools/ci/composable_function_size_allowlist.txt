@@ -49,7 +49,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt::PoserDrawer 841
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt::ProfileExtrasDialog 525
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
-app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 783
+app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 777
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 801
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 875
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 696
@@ -58,7 +58,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlickrSection.kt::Sna
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt::SnapshotPreviewSheet 941
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt::SoundScreen 742
 app/src/main/kotlin/app/linkpoint/viewer/ui/TeleportScreen.kt::TeleportScreen 543
-app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControlsSheet 623
+app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControlsSheet 621
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 780
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopEssentialsChips 661
@@ -89,8 +89,8 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportD
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 651
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 514
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 831
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 859
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 829
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 857
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 947
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 589
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626

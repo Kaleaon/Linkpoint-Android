@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -66,8 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 private const val VOICE_CONTROLS_ACTION_ACCEPT_INCOMING = "accept_incoming_call"
 private const val VOICE_CONTROLS_ACTION_SWITCH_SPATIAL = "switch_to_spatial"
@@ -280,12 +279,10 @@ fun VoiceControlsSheet(
     val state by voice.state.collectAsStateWithLifecycle()
     val availability by voice.availability.collectAsStateWithLifecycle()
     val failure by voice.failure.collectAsStateWithLifecycle()
-    val participantCountFlow = remember(voice) {
-        voice.participants.map { it.size }.distinctUntilChanged()
+    val participantsState = voice.participants.collectAsStateWithLifecycle()
+    val participantCount by remember(participantsState) {
+        derivedStateOf { participantsState.value.size }
     }
-    val participantCount by participantCountFlow.collectAsStateWithLifecycle(
-        initialValue = voice.participants.value.size,
-    )
     val isSpatialChannel by voice.isSpatialChannel.collectAsStateWithLifecycle()
     val processing by host.session.voiceProcessingSettings.collectAsStateWithLifecycle()
     val micMuted by voice.microphoneMuted.collectAsStateWithLifecycle()

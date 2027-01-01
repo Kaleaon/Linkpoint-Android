@@ -449,24 +449,43 @@
     <string name="settings_backup_store_wardrobe_title">Garderobe &amp; Lookbooks</string>
     <string name="settings_backup_store_world_summary">Skriptversionen, räumliche Pins, Streams</string>
     <string name="settings_backup_store_world_title">Welt &amp; Skripte</string>
+    <plurals name="settings_backup_vault_categories_selected_count">
+        <item quantity="one">%1$d von %2$d Kategorie ausgewählt</item>
+        <item quantity="other">%1$d von %2$d Kategorien ausgewählt</item>
+    </plurals>
     <string name="settings_backup_vault_confirm_passphrase_label">Passphrase bestätigen</string>
     <string name="settings_backup_vault_encryption_header">Tresor-Verschlüsselung</string>
+    <plurals name="settings_backup_vault_entries_count">
+        <item quantity="one">%1$d Eintrag</item>
+        <item quantity="other">%1$d Einträge</item>
+    </plurals>
     <string name="settings_backup_vault_error_malformed">Ungültige Tresordatei: beschädigtes oder nicht unterstütztes Archivformat.</string>
     <string name="settings_backup_vault_error_too_large">Tresor abgelehnt: Archiv überschreitet das maximale Größenlimit.</string>
     <string name="settings_backup_vault_error_unsafe_entry">Tresor abgelehnt: enthält einen unsicheren oder unzulässigen Archivpfad.</string>
     <string name="settings_backup_vault_error_wrong_passphrase">Tresor konnte nicht entsperrt werden: falsche Passphrase oder verändertes Archiv.</string>
     <string name="settings_backup_vault_export_desc">Schütze Viewer-Einstellungen und lokale Bewohnerdaten vor dem Speichern mit einer Passphrase.</string>
     <string name="settings_backup_vault_export_title">Verschlüsselten Tresor exportieren</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d Dateien · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d Datei · %2$s</item>
+        <item quantity="other">%1$d Dateien · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Mindestens 8 Zeichen. Gespeicherte Passwörter und Geräteschlüssel werden niemals exportiert.</string>
     <string name="settings_backup_vault_passphrase_label">Tresor-Passphrase</string>
     <string name="settings_backup_vault_passphrase_mismatch">Passphrasen stimmen nicht überein.</string>
     <string name="settings_backup_vault_restore_desc">Prüfe erkannte Bewohner-Datenspeicher und Viewer-Einstellungen und wähle aus, was übernommen werden soll.</string>
+    <plurals name="settings_backup_vault_restore_files_count">
+        <item quantity="one">%1$d Bewohner-Speicherdatei</item>
+        <item quantity="other">%1$d Bewohner-Speicherdateien</item>
+    </plurals>
+    <plurals name="settings_backup_vault_restore_settings_count">
+        <item quantity="one">%1$d Einstellung</item>
+        <item quantity="other">%1$d Einstellungen</item>
+    </plurals>
     <string name="settings_backup_vault_restore_stores_only_success">Bewohner-Datenspeicher wurden erfolgreich wiederhergestellt.</string>
-    <string name="settings_backup_vault_restore_success">%1$d Einstellungen und %2$d Bewohner-Speicherdateien wiederhergestellt.</string>
+    <string name="settings_backup_vault_restore_success">%1$s und %2$s wiederhergestellt.</string>
     <string name="settings_backup_vault_restore_title">Verschlüsselten Tresor wiederherstellen</string>
     <string name="settings_backup_vault_save_button">Tresor speichern (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Viewer-Einstellungen (%1$d von %2$d Kategorien ausgewählt · %3$d Einträge)</string>
+    <string name="settings_backup_vault_settings_summary">Viewer-Einstellungen (%1$s · %2$s)</string>
     <string name="settings_backup_vault_stores_header">Bewohner-Datenspeicher</string>
     <string name="settings_backup_vault_unlock_button">Tresor entsperren</string>
     <string name="settings_backup_vault_unlock_desc">Gib die Tresor-Passphrase ein, um den Inhalt zu prüfen und selektiv wiederherzustellen.</string>

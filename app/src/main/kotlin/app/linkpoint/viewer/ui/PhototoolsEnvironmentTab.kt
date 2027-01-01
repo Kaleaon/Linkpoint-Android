@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -465,8 +466,9 @@ internal fun PhototoolsEnvironmentTabContent(
                 stringResource(R.string.settings_graphics_phototools_weather_thermal_notice)
 
             AuroraWeatherSummaryKey.CONSTRAINED_TIER ->
-                stringResource(
-                    R.string.settings_graphics_phototools_weather_constrained_notice,
+                pluralStringResource(
+                    R.plurals.settings_graphics_phototools_weather_constrained_notice,
+                    controlCap.auroraWeatherMaxDrops,
                     controlCap.auroraWeatherMaxDrops,
                 )
 

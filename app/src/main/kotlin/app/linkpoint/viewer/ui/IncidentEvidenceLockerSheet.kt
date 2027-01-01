@@ -392,7 +392,7 @@ internal fun IncidentEvidenceLockerContent(
                         onSelectCategory = onSelectCategory,
                         onUpdateSummary = onUpdateSummary,
                         onUpdateDetails = onUpdateDetails,
-                        textInputModifier = textInputModifier,
+                        modifier = textInputModifier,
                     )
 
                     Spacer(Modifier.height(density.compactSpacing))
@@ -907,7 +907,7 @@ private fun IncidentEvidenceDetailsForm(
     onSelectCategory: (dossierId: String, category: AbuseReportCategory) -> Unit,
     onUpdateSummary: (dossierId: String, summary: String) -> Unit,
     onUpdateDetails: (dossierId: String, details: String) -> Unit,
-    textInputModifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
@@ -992,7 +992,7 @@ private fun IncidentEvidenceDetailsForm(
             enabled = canEdit,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(textInputModifier)
+                .then(modifier)
                 .testTag("evidence_locker_summary_field"),
         )
 
@@ -1006,7 +1006,7 @@ private fun IncidentEvidenceDetailsForm(
             enabled = canEdit,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(textInputModifier)
+                .then(modifier)
                 .testTag("evidence_locker_details_field"),
         )
 

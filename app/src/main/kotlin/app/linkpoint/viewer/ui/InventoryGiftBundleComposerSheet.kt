@@ -450,6 +450,7 @@ internal fun InventoryGiftBundleComposerContent(
     onSelectTab: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
     searchInputModifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
     isVerifyingSubtrees: Boolean = false,
@@ -596,7 +597,7 @@ internal fun InventoryGiftBundleComposerContent(
     val sectionBorderColor = MaterialTheme.colorScheme.outlineVariant
     val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         // 1. Header Bar
         Row(
             modifier = Modifier
@@ -727,8 +728,9 @@ internal fun InventoryGiftBundleComposerContent(
 
             if (deliveryResult != null && deliveryResult.hasFailures) {
                 val summary = if (deliveryResult.succeededCount > 0) {
-                    stringResource(
-                        R.string.inventory_gift_bundle_result_partial,
+                    pluralStringResource(
+                        R.plurals.inventory_gift_bundle_result_partial,
+                        deliveryResult.totalRecipients,
                         deliveryResult.succeededCount,
                         deliveryResult.totalRecipients,
                     )
@@ -784,10 +786,10 @@ internal fun InventoryGiftBundleComposerContent(
                 keepLocalCopy = keepLocalCopy,
                 onKeepLocalCopyChange = { keepLocalCopy = it },
                 isDelivering = isDelivering,
-                textInputModifier = textInputModifier,
                 sectionShape = sectionShape,
                 sectionContainerColor = sectionContainerColor,
                 sectionBorderColor = sectionBorderColor,
+                modifier = textInputModifier,
             )
 
             // 4. Section 3: Recipients
@@ -800,7 +802,6 @@ internal fun InventoryGiftBundleComposerContent(
                 onSelectTab = onSelectTab,
                 searchQuery = searchQuery,
                 onSearchQueryChange = onSearchQueryChange,
-                searchInputModifier = searchInputModifier,
                 fallbackUuidOption = fallbackUuidOption,
                 activeList = activeList,
                 isDelivering = isDelivering,
@@ -811,6 +812,7 @@ internal fun InventoryGiftBundleComposerContent(
                 sectionContainerColor = sectionContainerColor,
                 sectionBorderColor = sectionBorderColor,
                 onToggleRecipient = ::toggleRecipient,
+                modifier = searchInputModifier,
             )
         }
 
@@ -1019,10 +1021,10 @@ private fun GiftBundlePackageSection(
     keepLocalCopy: Boolean,
     onKeepLocalCopyChange: (Boolean) -> Unit,
     isDelivering: Boolean,
-    textInputModifier: Modifier,
     sectionShape: Shape,
     sectionContainerColor: Color,
     sectionBorderColor: Color,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
     ThemedSurface(
@@ -1049,7 +1051,7 @@ private fun GiftBundlePackageSection(
                 label = { Text(stringResource(R.string.inventory_gift_bundle_folder_name_label)) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(textInputModifier)
+                    .then(modifier)
                     .testTag("gift_bundle_folder_name"),
             )
             ThemedSwitchRow(
@@ -1068,7 +1070,7 @@ private fun GiftBundlePackageSection(
                     label = { Text(stringResource(R.string.inventory_gift_bundle_notecard_title_label)) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textInputModifier)
+                        .then(modifier)
                         .testTag("gift_bundle_notecard_title"),
                 )
                 ThemedTextField(
@@ -1080,7 +1082,7 @@ private fun GiftBundlePackageSection(
                     placeholder = { Text(stringResource(R.string.inventory_gift_bundle_notecard_body_placeholder)) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(textInputModifier)
+                        .then(modifier)
                         .testTag("gift_bundle_notecard_body"),
                 )
             }
@@ -1105,7 +1107,6 @@ private fun GiftBundleRecipientsSection(
     onSelectTab: (Int) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    searchInputModifier: Modifier,
     fallbackUuidOption: GiftBundleRecipientOption?,
     activeList: List<GiftBundleRecipientOption>,
     isDelivering: Boolean,
@@ -1116,6 +1117,7 @@ private fun GiftBundleRecipientsSection(
     sectionContainerColor: Color,
     sectionBorderColor: Color,
     onToggleRecipient: (GiftBundleRecipientOption) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
@@ -1247,7 +1249,7 @@ private fun GiftBundleRecipientsSection(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(searchInputModifier)
+                    .then(modifier)
                     .testTag("gift_bundle_recipient_search"),
             )
 

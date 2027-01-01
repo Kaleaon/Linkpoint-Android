@@ -294,7 +294,14 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">ضع مجلد مخزون واحداً مباشرة داخل مجلد الإصدار بدون مجلدات فرعية.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">موضع مجلد المخزون غير صالح</string>
     <string name="inventory_marketplace_check_loading">جارٍ فحص مجلد القائمة…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="zero">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="one">توقف الفحص بعد مستوى مجلد واحد (%1$d)؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="two">توقف الفحص بعد مستويين من المجلدات (%1$d)؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="few">توقف الفحص بعد %1$d مستويات من المجلدات؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="many">توقف الفحص بعد %1$d مستوى من المجلدات؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="other">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">تم بلوغ حد عمق المجلدات</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">عناصر غير قابلة للنسخ خارج مجلد Stock: %1$d (%2$s)؛ ضعها داخل مجلد Stock للمخزون المحدود.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">فحص مخزون العناصر غير القابلة للنسخ</string>

@@ -420,10 +420,7 @@ internal fun ThemedCombinedClickableChip(
     border: BorderStroke?,
     minHeight: Dp,
     resolvedShape: Shape,
-    chipMergeModifier: Modifier,
-    baseChromeModifier: Modifier,
     drawInteractiveBorder: Boolean,
-    chipSemanticsModifier: Modifier,
     onClickLabel: String?,
     contentDescription: String?,
     accessibilityLabel: String?,
@@ -436,6 +433,9 @@ internal fun ThemedCombinedClickableChip(
     leadingIcon: (@Composable () -> Unit)?,
     label: @Composable () -> Unit,
     trailingIcon: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+    baseChromeModifier: Modifier = Modifier,
+    chipSemanticsModifier: Modifier = Modifier,
 ) {
     val (containerColor, labelColor) = resolveThemedCombinedChipColors(
         enabled = enabled,
@@ -455,7 +455,7 @@ internal fun ThemedCombinedClickableChip(
         useNestedFrostedInset = useNestedFrostedInset,
     )
     val densityTokens = look.densityTokens
-    val combinedModifier = chipMergeModifier
+    val combinedModifier = modifier
         .then(baseChromeModifier)
         .themedInteractiveState(
             interactionSource = interactionSource,

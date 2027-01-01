@@ -622,10 +622,10 @@ fun BackupRestoreResetSection(
                             statusIsError = false
                             val settingsImport = outcome.settingsImport
                             val msg = if (settingsImport != null && outcome.restoredFileCount > 0) {
-                                ctx.getString(
-                                    FeatureSettingsR.string.settings_backup_vault_restore_success,
-                                    settingsImport.appliedEntryCount,
-                                    outcome.restoredFileCount,
+                                formatVaultRestoreBothSuccess(
+                                    ctx = ctx,
+                                    appliedEntryCount = settingsImport.appliedEntryCount,
+                                    restoredFileCount = outcome.restoredFileCount,
                                 )
                             } else if (settingsImport != null) {
                                 ctx.resources.getQuantityString(
@@ -915,6 +915,28 @@ private fun SelectAllNoneRow(
             Text(stringResource(FeatureSettingsR.string.settings_backup_select_none))
         }
     }
+}
+
+private fun formatVaultRestoreBothSuccess(
+    ctx: Context,
+    appliedEntryCount: Int,
+    restoredFileCount: Int,
+): String {
+    val settingsLabel = ctx.resources.getQuantityString(
+        FeatureSettingsR.plurals.settings_backup_vault_restore_settings_count,
+        appliedEntryCount,
+        appliedEntryCount,
+    )
+    val filesLabel = ctx.resources.getQuantityString(
+        FeatureSettingsR.plurals.settings_backup_vault_restore_files_count,
+        restoredFileCount,
+        restoredFileCount,
+    )
+    return ctx.getString(
+        FeatureSettingsR.string.settings_backup_vault_restore_success,
+        settingsLabel,
+        filesLabel,
+    )
 }
 
 private fun formatBackupError(ctx: Context, error: SettingsBackupError): String = when (error) {

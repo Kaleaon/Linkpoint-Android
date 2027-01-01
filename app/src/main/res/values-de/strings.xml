@@ -476,16 +476,12 @@
     <string name="im_merchant_send_item_action">Artikel senden</string>
     <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
-    <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
     <string name="im_merchant_template_delete_confirm_action">Löschen</string>
     <string name="im_merchant_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Händler-Antwortvorlage kann nicht wiederhergestellt werden.</string>
     <string name="im_merchant_template_delete_confirm_title">Antwortvorlage löschen?</string>
-    <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
     <string name="im_merchant_template_insert_cd">Vorlage %1$s einfügen</string>
     <string name="im_merchant_template_item_fallback">dein Artikel</string>
     <string name="im_merchant_template_label_hint">Vorlagenname</string>
-    <string name="im_merchant_template_move_down_cd">Vorlage %1$s nach unten verschieben</string>
-    <string name="im_merchant_template_move_up_cd">Vorlage %1$s nach oben verschieben</string>
     <string name="im_merchant_template_placeholders_hint">Platzhalter zum Einfügen tippen: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Vorlage hinzufügen</string>
     <string name="im_merchant_templates_close_cd">Antwortvorlagen schließen</string>
@@ -614,14 +610,6 @@
     <string name="inventory_bulk_protected_hint">Systemordner können nicht verschoben oder gelöscht werden.</string>
     <string name="inventory_bulk_restore">Wiederherstellen</string>
     <string name="inventory_bulk_share">Teilen</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d ausgewähltes Element</item>
-        <item quantity="other">%1$d ausgewählte Artikel</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Anteil %1$d-Position</item>
-        <item quantity="other">Aktien %1$d-Positionen</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Kopieren</string>
     <string name="inventory_bulk_verb_deleting">Umzug nach Trash</string>
     <string name="inventory_bulk_verb_detaching">Lösen</string>
@@ -722,7 +710,10 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s entfernen</string>
     <string name="inventory_gift_bundle_result_cancelled">Versand abgebrochen. Der temporäre Ordner wurde behalten.</string>
     <string name="inventory_gift_bundle_result_failed">Versand des Geschenkpakets fehlgeschlagen. Kein temporärer Ordner wurde gelöscht.</string>
-    <string name="inventory_gift_bundle_result_partial">An %1$d von %2$d Empfängern gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">An %1$d von %2$d Empfänger gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</item>
+        <item quantity="other">An %1$d von %2$d Empfängern gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">Objekte &amp; Berechtigungen</string>
     <string name="inventory_gift_bundle_section_package">Geschenkpaket</string>
     <string name="inventory_gift_bundle_section_recipients">Empfänger (%1$d)</string>
@@ -1284,7 +1275,6 @@
     <string name="phototools_timelapse_interval_label">Aufnahmeintervall</string>
     <string name="phototools_timelapse_muted_note">Zeitraffer · Stummgeschaltet · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d Bilder · ca. %2$s Clip</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d Bilder · ca. %3$s Clip</string>
     <string name="phototools_turnaround_action_cancel">Bogen abbrechen</string>
     <string name="phototools_turnaround_action_capture">Bogen aufnehmen</string>
     <string name="phototools_turnaround_backdrop_title">Studio-Hintergrund</string>
@@ -1924,14 +1914,20 @@
     <string name="world_map_passport_button">Reisepass</string>
     <string name="world_map_passport_continent_bellisseria">Kontinent Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Festland</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d Regionen</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d Region</item>
+        <item quantity="other">%1$s: %2$d / %3$d Regionen</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Kontinent-Fortschritt</string>
     <string name="world_map_passport_open_cd">Entdeckerpass öffnen</string>
     <string name="world_map_passport_recent_trail_empty">Noch keine besuchten Regionen aufgezeichnet. Erkunde Regionen, um deinen Pass zu füllen.</string>
     <string name="world_map_passport_recent_trail_heading">Letzte Spur</string>
     <string name="world_map_passport_title">Entdeckerpass</string>
     <string name="world_map_passport_total_visits_label">Besuche gesamt</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, Raster %2$d, %3$d, %4$d Mal besucht</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, Raster %2$d, %3$d, %4$d Mal besucht</item>
+        <item quantity="other">%1$s, Raster %2$d, %3$d, %4$d Mal besucht</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Einzigartige Regionen</string>
     <string name="world_map_route_already_here">Du befindest dich bereits in dieser Region.</string>
     <string name="world_map_route_clear">Route löschen</string>
@@ -1967,13 +1963,22 @@
     <string name="world_poser_mode_fk">FK-Modus</string>
     <string name="world_poser_mode_ik">IK-Modus</string>
     <string name="world_poser_mode_section_title">Steuerungsmodus &amp; Gliedmaßen-IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d geändert</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d geändert</item>
+        <item quantity="other">%1$d geändert</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Beckenhöhe</string>
     <string name="world_poser_silhouette_action_next_joint">Nächstes Gelenk</string>
     <string name="world_poser_silhouette_action_prev_joint">Vorheriges Gelenk</string>
     <string name="world_poser_silhouette_back_to_body">Körperkarte</string>
-    <string name="world_poser_silhouette_body_cd">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d geändert.</string>
-    <string name="world_poser_silhouette_hand_cd">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d geändert.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d geändert.</item>
+        <item quantity="other">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d geändert.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d geändert.</item>
+        <item quantity="other">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d geändert.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Körper- &amp; Hand-Auswahl</string>
     <string name="world_poser_silhouette_zoom_left_hand">Linke Hand</string>
     <string name="world_poser_silhouette_zoom_right_hand">Rechte Hand</string>

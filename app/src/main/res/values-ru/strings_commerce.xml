@@ -315,7 +315,6 @@
     <string name="transactions_buy_portal_launched">Открытие валютного портала %1$s.</string>
     <string name="transactions_category_events_tips">События и чаевые</string>
     <string name="transactions_category_filter_active">Категория: %1$s</string>
-    <string name="transactions_category_filter_clear">Сбросить</string>
     <string name="transactions_category_gifts_transfers">Подарки и переводы</string>
     <string name="transactions_category_other">Другое</string>
     <string name="transactions_category_rent_land">Аренда и земля</string>
@@ -497,7 +496,12 @@
         <item quantity="many">В очередь оценки комиссии добавлено %1$d звуковых фрагментов.</item>
         <item quantity="other">В очередь оценки комиссии добавлено %1$d звукового фрагмента.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">Связано %1$d из %2$d UUID фрагмента. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+        <item quantity="few">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+        <item quantity="many">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+        <item quantity="other">Связано %1$d из %2$d UUID фрагментов. Сначала загрузите фрагменты или сохраните скрипт с их именами.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Сопроводительный LSL-плеер · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">LSL-скрипт %1$s скопирован в буфер обмена.</string>
     <string name="upload_sound_studio_lsl_save_failed">Не удалось сохранить LSL-скрипт в инвентарь.</string>

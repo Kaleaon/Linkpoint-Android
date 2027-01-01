@@ -37,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,8 +127,6 @@ import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -1444,14 +1443,10 @@ internal fun SubViewBarHost(
         false
     }
     val hasInventoryContent = if (isInventoryScreen) {
-        val hasInventoryFlow = remember(host.session.inventory) {
-            host.session.inventory
-                .map { it.rootId != null }
-                .distinctUntilChanged()
-        }
-        hasInventoryFlow.collectAsStateWithLifecycle(
-            initialValue = host.session.inventory.value.rootId != null,
-        ).value
+        val inventoryState = host.session.inventory.collectAsStateWithLifecycle()
+        remember(inventoryState) {
+            derivedStateOf { inventoryState.value.rootId != null }
+        }.value
     } else {
         false
     }

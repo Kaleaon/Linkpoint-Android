@@ -449,24 +449,63 @@
     <string name="settings_backup_store_wardrobe_title">خزانة الملابس ودفاتر الإطلالات</string>
     <string name="settings_backup_store_world_summary">مراجعات السكربت والدبابيس المكانية والبث</string>
     <string name="settings_backup_store_world_title">العالم والسكربتات</string>
+    <plurals name="settings_backup_vault_categories_selected_count">
+        <item quantity="zero">%1$d من %2$d فئة محددة</item>
+        <item quantity="one">%1$d من %2$d فئة محددة</item>
+        <item quantity="two">%1$d من %2$d فئتين محددتين</item>
+        <item quantity="few">%1$d من %2$d فئات محددة</item>
+        <item quantity="many">%1$d من %2$d فئة محددة</item>
+        <item quantity="other">%1$d من %2$d فئة محددة</item>
+    </plurals>
     <string name="settings_backup_vault_confirm_passphrase_label">تأكيد عبارة المرور</string>
     <string name="settings_backup_vault_encryption_header">تشفير الخزنة</string>
+    <plurals name="settings_backup_vault_entries_count">
+        <item quantity="zero">%1$d إدخال</item>
+        <item quantity="one">إدخال واحد (%1$d)</item>
+        <item quantity="two">إدخالان (%1$d)</item>
+        <item quantity="few">%1$d إدخالات</item>
+        <item quantity="many">%1$d إدخالًا</item>
+        <item quantity="other">%1$d إدخال</item>
+    </plurals>
     <string name="settings_backup_vault_error_malformed">ملف خزنة غير صالح: أرشيف تالف أو غير مدعوم.</string>
     <string name="settings_backup_vault_error_too_large">تم رفض الخزنة: يتجاوز الأرشيف الحد الأقصى للحجم.</string>
     <string name="settings_backup_vault_error_unsafe_entry">تم رفض الخزنة: يحتوي الأرشيف على مسار غير آمن أو غير مسموح به.</string>
     <string name="settings_backup_vault_error_wrong_passphrase">تعذر فتح الخزنة: عبارة مرور غير صحيحة أو أرشيف معدل.</string>
     <string name="settings_backup_vault_export_desc">احمِ إعدادات العارض وبيانات المقيم المحلية بعبارة مرور قبل الحفظ.</string>
     <string name="settings_backup_vault_export_title">تصدير خزنة مشفرة</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d ملفات · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="zero">%1$d ملف · %2$s</item>
+        <item quantity="one">%1$d ملف · %2$s</item>
+        <item quantity="two">ملفان (%1$d) · %2$s</item>
+        <item quantity="few">%1$d ملفات · %2$s</item>
+        <item quantity="many">%1$d ملفًا · %2$s</item>
+        <item quantity="other">%1$d ملف · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">الحد الأدنى 8 أحرف. لا يتم تصدير كلمات المرور المحفوظة أو مفاتيح الجهاز أبدًا.</string>
     <string name="settings_backup_vault_passphrase_label">عبارة مرور الخزنة</string>
     <string name="settings_backup_vault_passphrase_mismatch">عبارات المرور غير متطابقة.</string>
     <string name="settings_backup_vault_restore_desc">راجع متاجر المقيم وإعدادات العارض المكتشفة ثم اختر ما تريد تطبيقه.</string>
+    <plurals name="settings_backup_vault_restore_files_count">
+        <item quantity="zero">%1$d ملف من متاجر المقيم</item>
+        <item quantity="one">ملف واحد (%1$d) من متاجر المقيم</item>
+        <item quantity="two">ملفان (%1$d) من متاجر المقيم</item>
+        <item quantity="few">%1$d ملفات من متاجر المقيم</item>
+        <item quantity="many">%1$d ملفًا من متاجر المقيم</item>
+        <item quantity="other">%1$d ملف من متاجر المقيم</item>
+    </plurals>
+    <plurals name="settings_backup_vault_restore_settings_count">
+        <item quantity="zero">%1$d إعداد</item>
+        <item quantity="one">إعداد واحد (%1$d)</item>
+        <item quantity="two">إعدادان (%1$d)</item>
+        <item quantity="few">%1$d إعدادات</item>
+        <item quantity="many">%1$d إعدادًا</item>
+        <item quantity="other">%1$d إعداد</item>
+    </plurals>
     <string name="settings_backup_vault_restore_stores_only_success">تمت استعادة نسخة متاجر المقيم الاحتياطية بنجاح.</string>
-    <string name="settings_backup_vault_restore_success">تمت استعادة %1$d إعدادًا و%2$d ملفًا من متاجر المقيم.</string>
+    <string name="settings_backup_vault_restore_success">تمت استعادة %1$s و%2$s.</string>
     <string name="settings_backup_vault_restore_title">استعادة خزنة مشفرة</string>
     <string name="settings_backup_vault_save_button">حفظ الخزنة (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">إعدادات العارض (%1$d من %2$d فئات محددة · %3$d إدخالات)</string>
+    <string name="settings_backup_vault_settings_summary">إعدادات العارض (%1$s · %2$s)</string>
     <string name="settings_backup_vault_stores_header">متاجر بيانات المقيم</string>
     <string name="settings_backup_vault_unlock_button">فتح الخزنة</string>
     <string name="settings_backup_vault_unlock_desc">أدخل عبارة مرور الخزنة لفحص محتوياتها واستعادتها انتقائيًا.</string>

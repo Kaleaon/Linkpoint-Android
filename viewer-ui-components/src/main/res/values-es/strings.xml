@@ -2670,12 +2670,36 @@
     <string name="settings_graphics_dynamic_res_summary_off">Desactivado — siempre renderiza a la resolución nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajusta automáticamente la escala de renderizado de GPU en escenas pesadas para mantener FPS estables</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Limitado a %1$s (%2$d luces locales) en dispositivos limitados. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limita los efectos %1$s a %2$d luces locales. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) en dispositivos limitados. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) en dispositivos limitados. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) en dispositivos limitados. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES limita los efectos %1$s a %2$d luz local. Se conserva la preferencia guardada.</item>
+        <item quantity="many">OpenGL ES limita los efectos %1$s a %2$d luces locales. Se conserva la preferencia guardada.</item>
+        <item quantity="other">OpenGL ES limita los efectos %1$s a %2$d luces locales. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras la protección térmica está activa. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_glow_summary_constrained">Desactivado en dispositivos limitados para mantener la carga de GPU dentro del presupuesto</string>
     <string name="settings_graphics_glow_summary_off">Desactivado — omite el pase de posprocesado de bloom</string>
