@@ -79,6 +79,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToggleChip
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
@@ -793,10 +794,13 @@ fun BuildStudioUvCanvasCard(
                         }
 
                         if (activeBitmap == null) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.TILE,
+                            ThemedViewportOverlay(
+                                shape = look.tileShape,
                                 containerColor = contentCs.hudOverlaySurface(look),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
                                 allowRuleBorderRouting = false,
+                                allowTacticalFrame = false,
                                 enabled = enabled,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
@@ -806,7 +810,7 @@ fun BuildStudioUvCanvasCard(
                                 Text(
                                     text = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_wireframe_label),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                                 )
                             }

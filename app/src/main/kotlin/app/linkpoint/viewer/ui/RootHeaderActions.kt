@@ -645,7 +645,7 @@ internal fun HeaderActionIcons(
             ) {
                 // Consolidated Global Actions: L$ Balance & Appearance
                 if (showBalance || showAppearance) {
-                    ThemedSurface(
+                    ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
                         containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -853,7 +853,7 @@ internal fun HeaderActionIcons(
                     }
 
                     // Switch Alt & Quick Actions
-                    ThemedSurface(
+                    ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
                         containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
