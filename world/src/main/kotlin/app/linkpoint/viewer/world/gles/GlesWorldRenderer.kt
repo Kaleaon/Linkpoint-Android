@@ -752,6 +752,7 @@ class GlesWorldRenderer(
                 val labels: app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator? = projectedLabels
                 labels?.renderMetadataMask = value.effectiveRenderMetadataMask
                 labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
+                renderScaleDirty = true
             }
         }
 

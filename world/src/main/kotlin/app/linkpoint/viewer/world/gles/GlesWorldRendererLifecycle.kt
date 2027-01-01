@@ -7,6 +7,7 @@ import android.view.SurfaceHolder
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -81,7 +82,10 @@ internal data class MeshCacheKey(
 )
 
 internal fun GlesWorldRenderer.resolveActiveRenderResolutionProfile(): RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
-    dynamicResolutionEnabled = dynamicResolutionEnabled,
+    dynamicResolutionEnabled = FilamentRenderPolicy.resolveDynamicResolutionEnabled(
+        userEnabled = dynamicResolutionEnabled,
+        filter = renderDebugFilter,
+    ),
     drawDistanceMeters = drawDistanceMeters,
     maxDrawnObjects = maxDrawnObjects,
     batterySaverEnabled = effectiveBatterySaver,
@@ -91,6 +95,9 @@ internal fun GlesWorldRenderer.resolveActiveRenderResolutionProfile(): RenderRes
     governorMinScale = currentBudget.dynamicResMinScale,
     deviceTier = deviceTier,
     gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
+    dynamicResolutionSupported = useEs3Pipeline &&
+        (postBloomPass?.isFboBroken != true) &&
+        softwareRendererCaps.allowOffscreenPostProcessing,
 )
 
 internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
