@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.FovZoomPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.MeshFetcher
@@ -34,6 +35,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.RendererMemoryResidency
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CrowdBudgetResolution
@@ -142,6 +144,7 @@ abstract class BaseWorldRenderEngine internal constructor(
     internal val sceneCullerScratch = SharedSceneCuller.Scratch()
     internal val lastVisibleCandidateIds = HashSet<Long>()
     internal val camPos = FloatArray(3)
+    internal val terrainHeightSampler: (Float, Float) -> Float? = { x, y -> session.heightmap.sampleBilinear(x, y) }
 
     /**
      * Reusable zero-allocation holder populated in place by [collectAndBudgetSceneCandidates].
@@ -248,6 +251,19 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     /** Active FOV degrees used for mesh LOD selection (respects [ignoreFovZoomForLods]). */
     internal fun effectiveLodFovDegrees(): Float = if (ignoreFovZoomForLods) CameraRig.DEFAULT_FOV_DEGREES else fovDegrees
+
+    /**
+     * Resolves the active tiered FOV zoom LOD, priority, and debouncer policy shared across
+     * Filament (`WorldRenderer`), OpenGL ES (`GlesWorldRenderer`), `SharedWorldPickingSupport`,
+     * and multi-region sync without mutating user preferences.
+     */
+    internal fun resolveFovZoomPolicy(): FovZoomPolicy = FovZoomPolicy.resolve(
+        ignoreFovZoomForLods = ignoreFovZoomForLods,
+        deviceTier = deviceTier,
+        budgetTier = currentBudgetTier().toOffscreenPassBudgetTier(),
+        batterySaverEnabled = isEffectiveBatterySaverActive(),
+        thermalThrottling = isEffectiveThermalThrottlingActive(),
+    )
 
     /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile
@@ -643,6 +659,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         avatarPoseProvider = { avatarPoseFor(it) },
         heightmapProvider = { session.heightmap },
         fovDegreesProvider = { effectiveLodFovDegrees() },
+        maxFovZoomMultiplierProvider = { resolveFovZoomPolicy().maxZoomMultiplier },
     )
 
     @Volatile
@@ -1549,6 +1566,12 @@ abstract class BaseWorldRenderEngine internal constructor(
     protected abstract fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile)
 
     internal abstract fun effectiveLodFactor(): Float
+
+    internal open fun currentBudgetTier(): AdaptiveFrameGovernor.BudgetTier = framePacing.currentBudget.tier
+
+    internal open fun isEffectiveBatterySaverActive(): Boolean = framePacing.effectiveBatterySaver
+
+    internal open fun isEffectiveThermalThrottlingActive(): Boolean = framePacing.appliedThermalTier != ThermalHeadroomTier.NORMAL
 
     protected abstract fun resolveEffectiveStereoPreviewActive(): Boolean
 

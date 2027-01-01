@@ -231,6 +231,81 @@ class MovedLodAndComplexityLabelParityTest {
     }
 
     @Test
+    fun `constrained device tier caps moved-object LOD to match full sync and avoids mid-range thrashing`() {
+        val savedLodFactor = 2.0f
+        val prim = SimObject(
+            localId = 404L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            scale = Vec3(2.0f, 2.0f, 2.0f),
+        )
+        val radius = SharedWorldPickingSupport.meshRadius(prim)
+        val constrainedLodFactor = effectiveWorldLodFactor(
+            lodFactor = savedLodFactor,
+            lodScaleMultiplier = 1.0f,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val midRangePos = Vec3(10f, 0f, 0f)
+        val cappedMidRangeLod = MeshLod.selectLodName(
+            distance = 10f,
+            radius = radius,
+            lodFactor = constrainedLodFactor,
+        )
+        val uncappedMidRangeLod = MeshLod.selectLodName(
+            distance = 10f,
+            radius = radius,
+            lodFactor = savedLodFactor,
+        )
+        assertTrue(
+            "Expected uncapped saved lodFactor=$savedLodFactor to select a higher LOD than CONSTRAINED capped $constrainedLodFactor at 10m (capped=$cappedMidRangeLod, uncapped=$uncappedMidRangeLod)",
+            cappedMidRangeLod != uncappedMidRangeLod,
+        )
+
+        // Using the CONSTRAINED capped effectiveLodFactor matches the meshLod built during full sync,
+        // so moving at mid-range does not force a sync every frame.
+        assertFalse(
+            shouldForceSyncForMovedMeshLod(
+                obj = prim,
+                worldPos = midRangePos,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = cappedMidRangeLod,
+                effectiveLodFactor = constrainedLodFactor,
+                isAvatarAttachment = false,
+            ),
+        )
+
+        // Regression check: an uncapped lodFactor would spuriously force sync at the same mid-range position.
+        assertTrue(
+            shouldForceSyncForMovedMeshLod(
+                obj = prim,
+                worldPos = midRangePos,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = cappedMidRangeLod,
+                effectiveLodFactor = savedLodFactor,
+                isAvatarAttachment = false,
+            ),
+        )
+
+        // Moving across a capped LOD boundary still triggers a sync.
+        assertTrue(
+            shouldForceSyncForMovedMeshLod(
+                obj = prim,
+                worldPos = Vec3(80f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = cappedMidRangeLod,
+                effectiveLodFactor = constrainedLodFactor,
+                isAvatarAttachment = false,
+            ),
+        )
+    }
+
+    @Test
     fun `Complexity X-Ray label severity aligns with scaled effectiveMaxAvatarComplexity`() {
         val selfId = UUID.randomUUID()
         val peerId = UUID.randomUUID()

@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -428,6 +429,93 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     haloPadPx = haloPadPx,
                     tickInnerPx = (radius - 1.dp.toPx()).coerceAtLeast(1f),
                     tickOuterPx = radius + tickOverhangPx,
+                )
+            }
+        }
+
+        look.navChrome == NavChrome.BOTTOM_TERMINAL -> {
+            val dualTone = resolveViewportDualToneStrokeColors(
+                strokeColor = cs.primary,
+                preferredHalo = lp.reticleHalo,
+                alternateHalo = cs.onSurface,
+                highContrast = look.highContrast,
+            )
+            val strokeWidthDp = look.controlBorderWidth
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val strokeWidthPx = strokeWidthDp.toPx()
+                val haloPadPx = 2.dp.toPx()
+                val haloStrokeWidthPx = strokeWidthPx + haloPadPx
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val halfHaloStrokePx = haloStrokeWidthPx * 0.5f
+                val outerReachPx = (size.minDimension * 0.5f - halfHaloStrokePx)
+                    .coerceAtLeast(3.dp.toPx())
+                val innerGapPx = (halfHaloStrokePx + 1.5.dp.toPx())
+                    .coerceAtMost(outerReachPx * 0.5f)
+
+                if (dualTone.halo.alpha > 0f) {
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx - outerReachPx, cy),
+                        end = Offset(cx - innerGapPx, cy),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx + innerGapPx, cy),
+                        end = Offset(cx + outerReachPx, cy),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx, cy - outerReachPx),
+                        end = Offset(cx, cy - innerGapPx),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx, cy + innerGapPx),
+                        end = Offset(cx, cy + outerReachPx),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                }
+
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx - outerReachPx, cy),
+                    end = Offset(cx - innerGapPx, cy),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx + innerGapPx, cy),
+                    end = Offset(cx + outerReachPx, cy),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx, cy - outerReachPx),
+                    end = Offset(cx, cy - innerGapPx),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx, cy + innerGapPx),
+                    end = Offset(cx, cy + outerReachPx),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
                 )
             }
         }

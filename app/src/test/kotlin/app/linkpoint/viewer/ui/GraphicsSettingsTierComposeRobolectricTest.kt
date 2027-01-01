@@ -204,6 +204,69 @@ class GraphicsSettingsTierComposeRobolectricTest {
     }
 
     @Test
+    fun constrainedDeviceKeepsMidPresetSelectedAndShowsTextureCapNotice() {
+        val host = createHostForTier("graphics_constrained_mid_preset_cap", DeviceTier.CONSTRAINED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val midChip = composeRule.onNodeWithTag("settings_graphics_preset_mid")
+        val _ = midChip.performScrollTo()
+        val _ = midChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(256, host.maxTextureDimension.value)
+        val _ = midChip.assertIsSelected()
+        val capNotice = composeRule.onNodeWithTag("settings_graphics_texture_cap_notice")
+        val _ = capNotice.performScrollTo()
+        val _ = capNotice.assertIsDisplayed()
+        val _ = capNotice.assertTextContains("256px", substring = true)
+
+        val preserveAvatarToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
+        val _ = preserveAvatarToggle.performScrollTo()
+        val _ = preserveAvatarToggle.performClick()
+        composeRule.waitForIdle()
+
+        val _ = midChip.performScrollTo()
+        val _ = midChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(256, host.maxTextureDimension.value)
+        val _ = midChip.assertIsSelected()
+        val _ = composeRule.onNodeWithText("Mid ·", substring = true).assertExists()
+        composeRule.onNodeWithText("Custom (~Mid)", substring = true).assertDoesNotExist()
+        val _ = capNotice.performScrollTo()
+        val _ = capNotice.assertIsDisplayed()
+        val _ = capNotice.assertTextContains("256px", substring = true)
+
+        val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
+        val _ = lowChip.performScrollTo()
+        val _ = lowChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = lowChip.assertIsSelected()
+        composeRule.onNodeWithTag("settings_graphics_texture_cap_notice").assertDoesNotExist()
+
+        val _ = midChip.performScrollTo()
+        val _ = midChip.performClick()
+        composeRule.waitForIdle()
+        val _ = midChip.assertIsSelected()
+
+        composeRule.runOnUiThread {
+            host.setMaxTextureDimension(128)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Custom (~Mid) ·", substring = true).assertExists()
+        composeRule.onNodeWithTag("settings_graphics_texture_cap_notice").assertDoesNotExist()
+    }
+
+    @Test
     fun constrainedDeviceGatesDynamicResolutionAndPostFxInGraphicsSettingsPanel() {
         val host = createHostForTier("graphics_constrained_gating", DeviceTier.CONSTRAINED)
         host.renderBackendStatus.value = RenderBackendStatus(

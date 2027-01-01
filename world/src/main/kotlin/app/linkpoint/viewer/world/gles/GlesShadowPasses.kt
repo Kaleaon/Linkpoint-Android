@@ -18,6 +18,201 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
 
+/** Read-only redraw eligibility summary for GLES directional sun shadow arbitration. */
+internal data class GlesSunShadowEligibility(
+    val eligible: Boolean,
+    val cascadeCount: Int = 1,
+    val missingTarget: Boolean = false,
+)
+
+/**
+ * Read-only eligibility check for directional sun shadow map redraws without mutating GL state,
+ * allocating FBOs, or advancing cache counters.
+ */
+internal fun GlesEnvironmentPasses.evaluateSunShadowRedrawEligibilityImpl(
+    depthProgram: GlesProgram?,
+    lighting: Lighting,
+    focusPos: Vec3,
+    viewportWidth: Int,
+    viewportHeight: Int,
+    shadowDetail: Int,
+    shadowResolutionScale: Float,
+    batterySaverEnabled: Boolean,
+    renderTerrain: Boolean,
+    sunCascadeReduction: Int = 0,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    structuralVersion: Long = 0L,
+    hasDynamicSceneMotion: Boolean = false,
+): GlesSunShadowEligibility {
+    if (!shouldRenderGlesSunShadowMap(
+            isEs3 = isEs3,
+            shadowDetail = shadowDetail,
+            batterySaverEnabled = batterySaverEnabled,
+            sunCascadeReduction = sunCascadeReduction,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+        ) || depthProgram == null
+    ) {
+        return GlesSunShadowEligibility(eligible = false)
+    }
+
+    val lx = lighting.lightDir[0]
+    val ly = lighting.lightDir[1]
+    val lz = lighting.lightDir[2]
+    val len = sqrt(lx * lx + ly * ly + lz * lz)
+    if (len < 1e-4f || lz / len <= 0.03f) {
+        return GlesSunShadowEligibility(eligible = false)
+    }
+    val dirX = lx / len
+    val dirY = ly / len
+    val dirZ = lz / len
+
+    val layout = resolveGlesSunShadowAtlasLayout(
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        shadowDetail = shadowDetail,
+        shadowResolutionScale = shadowResolutionScale,
+        maxTextureSize = textures.maxTextureSize,
+        gpuOverloaded = gpuOverloaded,
+        batterySaverEnabled = batterySaverEnabled,
+        deviceTier = deviceTier,
+        sunCascadeReduction = sunCascadeReduction,
+        thermalThrottling = thermalThrottling,
+    )
+    val cascadeCount = layout.cascadeCount.coerceIn(1, GLES_SUN_SHADOW_MAX_CASCADES)
+    val hasValidTarget = shadowFbo != 0 && shadowDepthTex != 0
+    val targetNeedsRealloc =
+        !hasValidTarget ||
+            shadowSize != layout.tileSize ||
+            shadowAtlasWidth != layout.atlasWidth ||
+            shadowCascadeCount != layout.cascadeCount
+    val missingTarget = !shadowCacheValid || targetNeedsRealloc
+
+    val nearHalfExtent = layout.nearHalfExtent
+    val nearLightDist = resolveGlesSunShadowLightDist(nearHalfExtent)
+    buildGlesSunShadowLightView(
+        focusX = focusPos.x,
+        focusY = focusPos.y,
+        focusZ = focusPos.z,
+        dirX = dirX,
+        dirY = dirY,
+        dirZ = dirZ,
+        shadowSize = layout.tileSize,
+        outLightView = shadowLightViewScratch,
+        halfExtent = nearHalfExtent,
+        lightDist = nearLightDist,
+    )
+    val snapX = shadowLightViewScratch[12]
+    val snapY = shadowLightViewScratch[13]
+    val snapZ = shadowLightViewScratch[14]
+    val nearTexelWorld = (nearHalfExtent * 2f) / layout.tileSize.coerceAtLeast(1)
+    val elapsedNearFrames = shadowFramesSinceLastRedraw + 1
+    val nearHalfExtentChanged =
+        !shadowCacheValid ||
+            !shadowLastHalfExtent.isFinite() ||
+            nearHalfExtent != shadowLastHalfExtent
+    val lightDirChanged =
+        !shadowCacheValid ||
+            hasGlesSunShadowLightDirChanged(
+                prevDirX = shadowLastLightDirX,
+                prevDirY = shadowLastLightDirY,
+                prevDirZ = shadowLastLightDirZ,
+                curDirX = dirX,
+                curDirY = dirY,
+                curDirZ = dirZ,
+            )
+    val nearOriginChanged =
+        !shadowCacheValid ||
+            hasGlesSunShadowSnappedOriginChanged(
+                prevSnapX = shadowLastSnapX,
+                prevSnapY = shadowLastSnapY,
+                prevSnapZ = shadowLastSnapZ,
+                curSnapX = snapX,
+                curSnapY = snapY,
+                curSnapZ = snapZ,
+                zEpsilon = nearTexelWorld,
+            )
+    val structuralChanged = structuralVersion != shadowLastStructuralVersion
+    val terrainVisChanged = renderTerrain != shadowLastRenderTerrain
+    val sizeChanged = layout.tileSize != shadowLastSize
+    val mustRedrawNear = shouldRedrawGlesSunShadowMap(
+        hasValidCachedShadow = shadowCacheValid && hasValidTarget,
+        targetReallocated = targetNeedsRealloc,
+        framesSinceLastRedraw = elapsedNearFrames,
+        structuralVersionChanged = structuralChanged,
+        terrainVisibilityChanged = terrainVisChanged,
+        shadowSizeChanged = sizeChanged,
+        lightDirChanged = lightDirChanged,
+        snappedOriginChanged = nearOriginChanged,
+        hasDynamicSceneMotion = hasDynamicSceneMotion,
+        deviceTier = deviceTier,
+        sunCascadeReduction = sunCascadeReduction,
+        halfExtentChanged = nearHalfExtentChanged,
+    )
+
+    val mustRedrawFar = if (cascadeCount >= 2) {
+        val farHalfExtent = layout.farHalfExtent
+        val farLightDist = resolveGlesSunShadowLightDist(farHalfExtent)
+        buildGlesSunShadowLightView(
+            focusX = focusPos.x,
+            focusY = focusPos.y,
+            focusZ = focusPos.z,
+            dirX = dirX,
+            dirY = dirY,
+            dirZ = dirZ,
+            shadowSize = layout.tileSize,
+            outLightView = shadowLightViewScratchFar,
+            halfExtent = farHalfExtent,
+            lightDist = farLightDist,
+        )
+        val farSnapX = shadowLightViewScratchFar[12]
+        val farSnapY = shadowLightViewScratchFar[13]
+        val farSnapZ = shadowLightViewScratchFar[14]
+        val farTexelWorld = (farHalfExtent * 2f) / layout.tileSize.coerceAtLeast(1)
+        val elapsedFarFrames = shadowFarFramesSinceLastRedraw + 1
+        val farHalfExtentChanged =
+            !shadowFarCacheValid ||
+                !shadowFarLastHalfExtent.isFinite() ||
+                farHalfExtent != shadowFarLastHalfExtent
+        val farOriginChanged =
+            !shadowFarCacheValid ||
+                hasGlesSunShadowSnappedOriginChanged(
+                    prevSnapX = shadowFarLastSnapX,
+                    prevSnapY = shadowFarLastSnapY,
+                    prevSnapZ = shadowFarLastSnapZ,
+                    curSnapX = farSnapX,
+                    curSnapY = farSnapY,
+                    curSnapZ = farSnapZ,
+                    zEpsilon = farTexelWorld,
+                )
+        shouldRedrawGlesSunShadowMap(
+            hasValidCachedShadow = shadowFarCacheValid && hasValidTarget,
+            targetReallocated = targetNeedsRealloc,
+            framesSinceLastRedraw = elapsedFarFrames,
+            structuralVersionChanged = structuralChanged,
+            terrainVisibilityChanged = terrainVisChanged,
+            shadowSizeChanged = sizeChanged,
+            lightDirChanged = lightDirChanged,
+            snappedOriginChanged = farOriginChanged,
+            hasDynamicSceneMotion = hasDynamicSceneMotion,
+            deviceTier = deviceTier,
+            sunCascadeReduction = sunCascadeReduction,
+            halfExtentChanged = farHalfExtentChanged,
+        )
+    } else {
+        false
+    }
+
+    return GlesSunShadowEligibility(
+        eligible = mustRedrawNear || mustRedrawFar,
+        cascadeCount = cascadeCount,
+        missingTarget = missingTarget,
+    )
+}
+
 /**
  * Renders a single-map directional Sun/Moon depth shadow map on OpenGL ES 3.0 when
  * [sunShadowsEnabled] is active, battery saver is off, and the adaptive governor / GPU load
@@ -57,6 +252,7 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
     textureAnimFrameIndex: Long = 0L,
     textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
     maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
+    allowRedraw: Boolean = true,
 ) {
     shadowActiveThisFrame = false
     shadowRedrawnThisFrame = false
@@ -89,6 +285,17 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
     val dirX = lx / len
     val dirY = ly / len
     val dirZ = lz / len
+
+    if (!allowRedraw) {
+        if (shadowCacheValid && shadowFbo != 0 && shadowDepthTex != 0) {
+            shadowFramesSinceLastRedraw++
+            if (shadowCascadeCount >= 2) {
+                shadowFarFramesSinceLastRedraw++
+            }
+            shadowActiveThisFrame = true
+        }
+        return
+    }
 
     val prevFbo = shadowFbo
     val prevTex = shadowDepthTex
@@ -444,6 +651,36 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
     shadowRedrawnThisFrame = true
 }
 
+internal fun GlesEnvironmentPasses.evaluateProjectorShadowRedrawEligibilityImpl(
+    depthProgram: GlesProgram?,
+    primaryProjector: SpotProjector?,
+    secondaryProjector: SpotProjector? = null,
+    shadowDetail: Int,
+    shadowResolutionScale: Float = 1f,
+    batterySaverEnabled: Boolean,
+    renderTerrain: Boolean,
+    allowSpotShadows: Boolean = true,
+    sunCascadeReduction: Int = 0,
+    gpuOverloaded: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    structuralVersion: Long = 0L,
+    hasDynamicSceneMotion: Boolean = false,
+): GlesProjectorShadowEligibility = projectorShadowPass.evaluateRedrawEligibility(
+    depthProgram = depthProgram,
+    primaryProjector = primaryProjector,
+    secondaryProjector = secondaryProjector,
+    shadowDetail = shadowDetail,
+    shadowResolutionScale = shadowResolutionScale,
+    batterySaverEnabled = batterySaverEnabled,
+    renderTerrain = renderTerrain,
+    allowSpotShadows = allowSpotShadows,
+    sunCascadeReduction = sunCascadeReduction,
+    gpuOverloaded = gpuOverloaded,
+    deviceTier = deviceTier,
+    structuralVersion = structuralVersion,
+    hasDynamicSceneMotion = hasDynamicSceneMotion,
+)
+
 internal fun GlesEnvironmentPasses.renderProjectorShadowMapImpl(
     depthProgram: GlesProgram?,
     riggedDepthProgram: GlesProgram?,
@@ -476,6 +713,7 @@ internal fun GlesEnvironmentPasses.renderProjectorShadowMapImpl(
     textureAnimFrameIndex: Long = 0L,
     textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
     maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
+    allowRedraw: Boolean = true,
 ) {
     projectorShadowPass.render(
         depthProgram = depthProgram,
@@ -517,6 +755,7 @@ internal fun GlesEnvironmentPasses.renderProjectorShadowMapImpl(
         textureAnimFrameIndex = textureAnimFrameIndex,
         textureAnimStepDivisor = textureAnimStepDivisor,
         maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
+        allowRedraw = allowRedraw,
     )
 }
 

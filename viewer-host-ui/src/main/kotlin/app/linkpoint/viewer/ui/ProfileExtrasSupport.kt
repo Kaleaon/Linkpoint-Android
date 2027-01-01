@@ -66,14 +66,33 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
+/** Public Second Life / OpenSim resident payment info verification status decoded from profile flags. */
+enum class ProfilePaymentInfoStatus {
+    NO_PAYMENT_INFO,
+    PAYMENT_INFO_ON_FILE,
+    PAYMENT_INFO_USED,
+}
+
 /** Standard Second Life / OpenSim profile and classified bitflags. */
 object ProfileFlagBits {
     const val ALLOW_PUBLISH: Long = 0x01L
     const val MATURE_PUBLISH: Long = 0x02L
+    const val AVATAR_IDENTIFIED: Long = 0x04L
+    const val AVATAR_TRANSACTED: Long = 0x08L
     const val ONLINE: Long = 0x10L
 
     const val CLASSIFIED_MATURE: Int = 0x02
     const val CLASSIFIED_AUTO_RENEW: Int = 0x20
+
+    /**
+     * Decodes public resident payment info status from raw profile [flags], matching official
+     * Second Life viewer precedence (`AVATAR_TRANSACTED` over `AVATAR_IDENTIFIED`).
+     */
+    fun decodePaymentInfoStatus(flags: Long): ProfilePaymentInfoStatus = when {
+        (flags and AVATAR_TRANSACTED) != 0L -> ProfilePaymentInfoStatus.PAYMENT_INFO_USED
+        (flags and AVATAR_IDENTIFIED) != 0L -> ProfilePaymentInfoStatus.PAYMENT_INFO_ON_FILE
+        else -> ProfilePaymentInfoStatus.NO_PAYMENT_INFO
+    }
 }
 
 /** Standard Second Life / OpenSim classified directory categories (1..9). */
