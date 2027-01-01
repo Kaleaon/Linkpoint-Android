@@ -78,6 +78,7 @@ private fun WorldRendererSceneSyncDelegate.buildStaticCandidateFingerprint(
         pbrMaterialVersion = pbrMaterialVersion,
         legacyMaterialVersion = legacyMaterialVersion,
         localProbeId = resolveObjectLocalProbeId(o, hud = false),
+        allowLitRefraction = isLitRefractionAllowed(),
     )
 }
 
@@ -373,7 +374,10 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         allowSecondaryMaps = allowSecondaryMaps,
                         allowExtendedPbr = fingerprint.allowExtendedPbr,
                     ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
-                    val allowRefractionMaps = allowSecondaryMaps && fingerprint.allowScreenSpaceRefraction
+                    val allowExtendedPbrPasses = resolveExtendedPbrPassesAllowed(o, hud = false)
+                    val allowRefractionMaps = allowSecondaryMaps &&
+                        fingerprint.allowScreenSpaceRefraction &&
+                        allowExtendedPbrPasses
                     val transmissionId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
                         AvatarAppearanceResolver.resolveSecondaryTexture(
                             pbr.transmissionTextureId,
@@ -651,7 +655,6 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                         legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
                     )
-                    val allowExtendedPbrPasses = resolveExtendedPbrPassesAllowed(o, hud = false)
                     val faceShader = WorldRenderOptimization.selectFilamentFaceShader(
                         resolvedAlpha = resolvedAlpha,
                         fullbright = app?.fullbright == true,
@@ -661,7 +664,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         allowLit = litMaterialSupported,
                         isUnlit = pbr?.unlit == true,
                         transmissionFactor = if (allowExtendedPbrPasses) pbr?.transmissionFactor ?: 0f else 0f,
-                        allowLitRefraction = isLitRefractionAllowed() && allowExtendedPbrPasses,
+                        allowLitRefraction = fingerprint.allowScreenSpaceRefraction && allowExtendedPbrPasses,
                         thicknessFactor = if (allowExtendedPbrPasses) pbr?.thicknessFactor ?: 0f else 0f,
                     )
                     if (!StaticInstancingPolicy.isFaceShaderEligibleForStaticInstancing(faceShader)) {

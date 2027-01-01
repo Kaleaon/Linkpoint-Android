@@ -83,6 +83,7 @@ fun ChatMessageActionSheet(
     onToggleBlock: (UUID, String, Boolean, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onSendIm: ((UUID, String) -> Unit)? = null,
+    onFocusCamera: ((UUID, String) -> Unit)? = null,
     onTranslateMessage: ((ChatMessageActionTarget) -> Unit)? = null,
     onToggleOriginal: ((Long) -> Unit)? = null,
     onOpenLink: ((String) -> Unit)? = null,
@@ -125,6 +126,41 @@ fun ChatMessageActionSheet(
                         text = stringResource(FeatureSocialR.string.social_chat_open_profile),
                         style = MaterialTheme.typography.bodyLarge,
                         color = contentCs.onSurface,
+                    )
+                }
+            }
+        }
+        if (onFocusCamera != null && target.canFocusCamera && target.senderId != null) {
+            ThemedButton(
+                onClick = {
+                    onFocusCamera(target.senderId, target.senderName.ifBlank { residentFallback })
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = contentCs.secondaryContainer,
+                    contentColor = contentCs.onSecondaryContainer,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_focus_camera"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.FocusCamera,
+                        contentDescription = null,
+                        tint = contentCs.onSecondaryContainer,
+                    )
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_chat_focus_camera),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentCs.onSecondaryContainer,
                     )
                 }
             }

@@ -36,7 +36,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
@@ -73,7 +73,6 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -90,7 +89,6 @@ import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlinx.coroutines.launch
@@ -861,12 +859,21 @@ internal fun GamepadActionWheelContent(
     val effectiveScale = if (motion.isMotionCollapsed) 1f else scaleAnim
     val effectiveAlpha = if (motion.isMotionCollapsed) 1f else alphaAnim
 
-    val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+    val isCyberpunk = look.radialHudChrome.useOctagonGeometry
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrostedSurface && glassEnabled
     val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-    val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
+    val sliceStrokeWidthPx = with(density) { resolveRadialPieSliceStrokeWidth(look).toPx() }
+    val perimeterChromeState = rememberRadialWheelPerimeterChromeState(
+        look = look,
+        colorScheme = cs,
+        extra = lp,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+        sliceStrokeWidthPx = sliceStrokeWidthPx,
+    )
+    val aeroGlossColors = perimeterChromeState.aeroGlossColors
     val stateTokens = rememberThemedControlStateTokens()
     val sliceColors = remember(cs, lp, look, glassEnabled, highContrast, stateTokens) {
         resolveRadialPieSliceColors(
@@ -889,8 +896,7 @@ internal fun GamepadActionWheelContent(
             null
         }
     }
-    val sliceStrokeWidthPx = with(density) { resolveRadialPieSliceStrokeWidth(look).toPx() }
-    val sliceStroke = remember(sliceStrokeWidthPx) { Stroke(width = sliceStrokeWidthPx) }
+    val sliceStroke = perimeterChromeState.sliceStroke
     val wedgePath = remember { Path() }
 
     val wheelCd = stringResource(R.string.world_action_wheel_cd)
@@ -951,13 +957,18 @@ internal fun GamepadActionWheelContent(
             val maxLabelRadiusPx = (outerRadiusPx - sliceWidthPx * 0.5f).coerceAtLeast(midRadiusPx)
             val labelRadiusPx = maxOf(midRadiusPx, minDiagonalRadiusPx).coerceAtMost(maxLabelRadiusPx)
             val baseSliceLabelStyle = MaterialTheme.typography.labelSmall
-            val compactSliceLabelStyle = if (ringDiameterDp < 280.dp) {
-                baseSliceLabelStyle.copy(
-                    fontSize = baseSliceLabelStyle.fontSize * 0.86f,
-                    lineHeight = baseSliceLabelStyle.lineHeight * 0.86f,
-                )
+            val trackedSliceLabelStyle = if (look.radialHudChrome.tightSliceLabelTracking) {
+                baseSliceLabelStyle.copy(letterSpacing = 0.sp)
             } else {
                 baseSliceLabelStyle
+            }
+            val compactSliceLabelStyle = if (ringDiameterDp < 280.dp) {
+                trackedSliceLabelStyle.copy(
+                    fontSize = trackedSliceLabelStyle.fontSize * 0.86f,
+                    lineHeight = trackedSliceLabelStyle.lineHeight * 0.86f,
+                )
+            } else {
+                trackedSliceLabelStyle
             }
 
             Column(
@@ -1115,6 +1126,25 @@ internal fun GamepadActionWheelContent(
                                 }
                             }
                         }
+
+                        val highlightedIdx = wheelState.highlightedSliceIndex
+                        val highlightedSlice = highlightedIdx?.let { slices.getOrNull(it) }
+                        val activeSliceMidAngleDeg = if (highlightedIdx != null && highlightedSlice?.enabled == true) {
+                            RADIAL_PIE_START_OFFSET_DEG + (highlightedIdx + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
+                        } else {
+                            null
+                        }
+                        drawRadialWheelPerimeterChrome(
+                            state = perimeterChromeState,
+                            center = ringCenter,
+                            innerRadiusPx = innerRadiusPx,
+                            outerRadiusPx = outerRadiusPx,
+                            sliceStrokeWidthPx = sliceStrokeWidthPx,
+                            activeSliceColor = sliceColors.activeFill,
+                            inactiveSliceColor = sliceColors.inactiveFill,
+                            inactiveSliceStroke = sliceColors.inactiveStroke,
+                            activeSliceMidAngleDeg = activeSliceMidAngleDeg,
+                        )
                     }
 
                     // Interactive slice labels positioned at the center of each wedge.

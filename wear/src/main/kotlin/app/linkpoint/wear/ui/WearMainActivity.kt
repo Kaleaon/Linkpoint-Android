@@ -1,6 +1,7 @@
 package app.linkpoint.wear.ui
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,6 +9,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -17,11 +21,17 @@ import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearOffWristAwayMonitor
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
+import java.util.Locale
 
 /**
  * Main Wear OS companion launcher activity hosting [WearCompanionScreen].
  */
 class WearMainActivity : ComponentActivity() {
+    internal var currentRouteDestination by mutableStateOf(WearDestination.OVERVIEW)
+        private set
+
+    private var externalRouteRequestSeq by mutableIntStateOf(0)
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(WearLocaleHelper.wrapContext(newBase))
     }
@@ -41,9 +51,7 @@ class WearMainActivity : ComponentActivity() {
                 WearCommandSender.sendAsync(applicationContext, command) { }
             },
         )
-        val initialDestination = intent?.getStringExtra(EXTRA_DESTINATION)
-            ?.let { raw -> runCatching { WearDestination.valueOf(raw) }.getOrNull() }
-            ?: WearDestination.OVERVIEW
+        currentRouteDestination = resolveWearDestination(intent)
 
         setContent {
             val snapshot by WearPresenceStore.snapshot.collectAsStateWithLifecycle()
@@ -133,14 +141,39 @@ class WearMainActivity : ComponentActivity() {
                     onToggleOffWristAway = { enabled ->
                         WearPresenceStore.setOffWristAwayEnabled(this, enabled)
                     },
-                    initialDestination = initialDestination,
+                    initialDestination = currentRouteDestination,
+                    externalRouteRequestSeq = externalRouteRequestSeq,
                     onCommand = { command -> WearCommandSender.send(this, command) },
                 )
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resolveExplicitWearDestination(intent)?.let { destination ->
+            currentRouteDestination = destination
+            externalRouteRequestSeq += 1
+        }
+    }
+
     companion object {
+        const val EXTRA_WEAR_ROUTE = "linkpoint_wear_route"
         const val EXTRA_DESTINATION = "app.linkpoint.wear.extra.DESTINATION"
+
+        internal fun resolveExplicitWearDestination(intent: Intent?): WearDestination? {
+            if (intent == null) return null
+            val routeExtra = parseDestination(intent.getStringExtra(EXTRA_WEAR_ROUTE))
+            if (routeExtra != null) return routeExtra
+            return parseDestination(intent.getStringExtra(EXTRA_DESTINATION))
+        }
+
+        internal fun resolveWearDestination(intent: Intent?): WearDestination = resolveExplicitWearDestination(intent) ?: WearDestination.OVERVIEW
+
+        private fun parseDestination(raw: String?): WearDestination? {
+            val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return runCatching { WearDestination.valueOf(normalized.uppercase(Locale.ROOT)) }.getOrNull()
+        }
     }
 }

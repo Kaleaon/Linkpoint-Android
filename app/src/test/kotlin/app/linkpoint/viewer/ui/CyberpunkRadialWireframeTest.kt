@@ -7,10 +7,12 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.theme.RadialHudCenterReticleStyle
+import app.linkpoint.viewer.theme.RadialHudPerimeterStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -19,21 +21,20 @@ import kotlin.math.hypot
 class CyberpunkRadialWireframeTest {
 
     @Test
-    fun radialHudStyleIsGatedStrictlyOnNavChromeCyberpunkNotCardStyleChamfer() {
-        assertEquals(
-            RadialHudStyle.CYBERPUNK_OCTAGON,
-            LookResolver.radialHudStyleFor(NavChrome.CYBERPUNK),
-        )
+    fun radialHudOctagonGeometryIsGatedStrictlyOnNavChromeCyberpunkNotCardStyleChamfer() {
+        val cyberpunkProfile = LookResolver.radialHudChromeProfileFor(NavChrome.CYBERPUNK)
+        assertTrue(cyberpunkProfile.useOctagonGeometry)
+        assertEquals(RadialHudPerimeterStyle.CYBERPUNK_OCTAGON, cyberpunkProfile.perimeterStyle)
+        assertEquals(RadialHudCenterReticleStyle.CYBERPUNK_OCTAGON, cyberpunkProfile.centerReticleStyle)
         for (chrome in NavChrome.entries) {
             if (chrome == NavChrome.CYBERPUNK) continue
-            assertEquals(
-                "Only NavChrome.CYBERPUNK may resolve CYBERPUNK_OCTAGON, got non-standard for $chrome",
-                RadialHudStyle.STANDARD,
-                LookResolver.radialHudStyleFor(chrome),
+            assertFalse(
+                "Only NavChrome.CYBERPUNK may enable useOctagonGeometry, got true for $chrome",
+                LookResolver.radialHudChromeProfileFor(chrome).useOctagonGeometry,
             )
         }
 
-        // Explicitly confirm Stargate shares CardStyle.CHAMFER yet stays STANDARD.
+        // Explicitly confirm Stargate shares CardStyle.CHAMFER yet keeps useOctagonGeometry = false.
         assertEquals(CardStyle.CHAMFER, LayoutPacks.STARGATE.look.card)
         assertEquals(CardStyle.CHAMFER, LayoutPacks.CYBERPUNK.look.card)
         val palette = Palettes.ALL.first()
@@ -42,7 +43,7 @@ class CyberpunkRadialWireframeTest {
             buildLinkpointColorScheme(palette, LayoutPacks.STARGATE),
             buildLinkpointExtraColors(palette, LayoutPacks.STARGATE),
         )
-        assertEquals(RadialHudStyle.STANDARD, stargateLook.radialHudStyle)
+        assertFalse(stargateLook.radialHudChrome.useOctagonGeometry)
     }
 
     @Test

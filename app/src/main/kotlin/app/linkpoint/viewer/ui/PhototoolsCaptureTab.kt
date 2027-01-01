@@ -170,6 +170,20 @@ internal fun PhototoolsCaptureTabContent(
                     backendCapability.backendLabel,
                 )
             }
+
+            PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE -> {
+                stringResource(
+                    R.string.phototools_backend_thermal_pre_throttle,
+                    backendCapability.backendLabel,
+                )
+            }
+
+            PhototoolsCapabilityMode.CONSTRAINED_TIER -> {
+                stringResource(
+                    R.string.phototools_backend_constrained_tier,
+                    backendCapability.backendLabel,
+                )
+            }
         }
     // Snapshot & video capture settings
     AdaptiveCompactEntityHeader(
