@@ -1259,7 +1259,6 @@
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
     <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore</string>
     <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing avatar complexity impostor impostors preset presets thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">hud overlay layout scale padding safe area margin</string>
     <string name="settings_search_keywords_keyword_alerts">keyword alerts chat highlight mention tone watch trigger</string>

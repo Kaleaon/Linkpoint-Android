@@ -92,7 +92,6 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "feature-social/build.gradle.kts",
     "feature-world-tools/build.gradle.kts",
     "app/build.gradle.kts",
-    "app/google-services.json",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
     "tools/ci/setup_filament_matc.sh",
