@@ -15,6 +15,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +50,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -287,10 +290,12 @@ private fun JoinAccountSheetCard(
                 onClose = onClose,
             )
             ThemedHorizontalDivider()
+            val useCompactScroll = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .then(if (useCompactScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
@@ -305,9 +310,15 @@ private fun JoinAccountSheetCard(
                     )
                 }
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = if (useCompactScroll) {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 140.dp)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    },
                 ) {
                     if (webContentOverride != null) {
                         webContentOverride(onJoinFlowUri)

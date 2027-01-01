@@ -825,6 +825,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (&#x2066;L$%1$d&#x2069;) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">تتطلب التحديثات الموضعية للعناصر الحية موافقة. افتح تحرير للسماح بالتحديثات الموضعية ثم أعد المحاولة.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">أنت لست في المنطقة المستهدفة لهذا البناء المؤجل.</string>

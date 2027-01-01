@@ -184,6 +184,8 @@ internal suspend fun ViewerSession.enterSimulator(
             val previousSeedCapabilityConsumed = seedCapabilityConsumed
             val previousRegionSizeX = activeRegionSizeX
             val previousRegionSizeY = activeRegionSizeY
+            val previousRegionHandshake = lastRegionHandshake
+            lastRegionHandshake = null
             activeRegionSizeX = RegionInfo.sanitizeSizeMeters(regionSizeX)
                 ?: promoted?.regionSizeX
                 ?: RegionInfo.DEFAULT_SIZE_METERS
@@ -318,6 +320,7 @@ internal suspend fun ViewerSession.enterSimulator(
                 // Go back to listening to the old simulator, if there was one.
                 activeRegionSizeX = previousRegionSizeX
                 activeRegionSizeY = previousRegionSizeY
+                lastRegionHandshake = previousRegionHandshake
                 demotedPreviousEntry?.let { prevEntry ->
                     prevEntry.heightmapOrNull?.let(heightmap::copyFrom) ?: heightmap.clear()
                     _terrainVersion.value = heightmap.version
@@ -349,6 +352,7 @@ internal suspend fun ViewerSession.enterSimulator(
                     if (shouldRestorePrevious) {
                         activeRegionSizeX = previousRegionSizeX
                         activeRegionSizeY = previousRegionSizeY
+                        lastRegionHandshake = previousRegionHandshake
                         demotedPreviousEntry?.let { prevEntry ->
                             prevEntry.heightmapOrNull?.let(heightmap::copyFrom) ?: heightmap.clear()
                             _terrainVersion.value = heightmap.version
@@ -374,15 +378,25 @@ internal suspend fun ViewerSession.enterSimulator(
                 movementRetryJob?.cancel()
             }
             withContext(NonCancellable) {
-                previous?.close(sendCloseCircuit = true)
+                val demotedPreviousCircuit = if (isRegionCrossing || promoted != null) {
+                    previous?.takeIf { prev ->
+                        prev !== fresh &&
+                            prev.remote.let { remote ->
+                                remote.address.hostAddress != ip || remote.port != port
+                            }
+                    }
+                } else {
+                    null
+                }
+                if (demotedPreviousCircuit == null) {
+                    previous?.takeIf { it !== fresh }?.close(sendCloseCircuit = true)
+                }
                 if (previous != null) {
                     pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
                 }
                 if (departedRlvaObjectIds.isNotEmpty()) {
                     releaseRlvaObjectsAndDispatch(departedRlvaObjectIds)
                 }
-                teleportAskedAt = 0
-                arrivedAt = monotonicClock()
                 attachmentTransitionScheduled = true
                 scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
                 val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
@@ -393,10 +407,28 @@ internal suspend fun ViewerSession.enterSimulator(
                         stalledChildren += child.circuit
                     }
                 }
-                // The grid announces the new neighbours (including the region we just left) once we are in.
-                // On region crossing, preserve demoted/neighbor world entries until DisableSimulator arrives;
-                // on teleport, clear all prior neighbor world entries.
-                closeChildren(skipCloseCircuitFor = stalledChildren, clearWorldRegions = !isRegionCrossing)
+                // Close departed child circuits locally without sending CloseCircuit: OpenSim ignores
+                // CloseCircuit for child agents and tears them down via DisableSimulator; sending it during
+                // a handoff can race with UpdateAgent on adjacent regions.
+                closeChildren(
+                    skipCloseCircuitFor = stalledChildren,
+                    clearWorldRegions = !isRegionCrossing,
+                    sendCloseCircuit = false,
+                )
+                // On region crossings and teleports to a promoted neighbour, OpenSim demotes the departed
+                // root agent to a child agent on the existing UDP circuit. Retain it in children so
+                // subsequent EnableSimulator or return handoffs reuse the circuit instead of colliding on
+                // UseCircuitCode in Scene.AddNewAgent.
+                if (demotedPreviousCircuit != null) {
+                    demoteRootCircuitToChild(
+                        circuit = demotedPreviousCircuit,
+                        circuitCode = previousCircuitCode,
+                        handle = previousHandle.takeIf { it != 0L },
+                        regionSizeX = previousRegionSizeX,
+                        regionSizeY = previousRegionSizeY,
+                        handshake = previousRegionHandshake,
+                    )
+                }
                 if (isRegionCrossing) {
                     val _ = rebalanceNeighborStorage(
                         hysteresisMeters = 0f,
@@ -407,7 +439,6 @@ internal suspend fun ViewerSession.enterSimulator(
                         worldRegions.notifyTerrainUpdated()
                     }
                 }
-                processPendingChildren()
                 if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
                     requestMuteListFromServer()
                 }
@@ -426,6 +457,11 @@ internal suspend fun ViewerSession.enterSimulator(
                 if (canStartCaps) {
                     startCaps(seedCapability)
                 }
+                // Clear teleportAskedAt and stamp arrivedAt only after child teardown, previous-root
+                // demotion, and startCaps are complete so settleChildren() cannot race finalization.
+                teleportAskedAt = 0
+                arrivedAt = monotonicClock()
+                processPendingChildren()
             }
             currentCoroutineContext().ensureActive()
         } finally {

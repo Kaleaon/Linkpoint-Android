@@ -427,6 +427,7 @@ internal fun ViewerHost.updatePendingOutboxStudioBuildImpl(
     conflictResolution: StudioBuildConflictResolution,
     targetRegionName: String? = null,
     updateTargetRegion: Boolean = false,
+    allowInPlaceUpdates: Boolean? = null,
 ): OfflineOutboxResult<OfflineOutboxItem> {
     val accountScope = activeAccountKey()
     val result = if (updateTargetRegion) {
@@ -437,6 +438,7 @@ internal fun ViewerHost.updatePendingOutboxStudioBuildImpl(
             approvedUploadFeeLinden = approvedUploadFeeLinden,
             conflictResolution = conflictResolution,
             targetRegionName = targetRegionName,
+            allowInPlaceUpdates = allowInPlaceUpdates,
         )
     } else {
         offlineOutboxStore.updateStudioBuildSync(
@@ -445,6 +447,7 @@ internal fun ViewerHost.updatePendingOutboxStudioBuildImpl(
             uploadBundledAssets = uploadBundledAssets,
             approvedUploadFeeLinden = approvedUploadFeeLinden,
             conflictResolution = conflictResolution,
+            allowInPlaceUpdates = allowInPlaceUpdates,
         )
     }
     if (result is OfflineOutboxResult.Ok) {
@@ -564,12 +567,17 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
         if (!pfsFile.isFile) {
             return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
         }
-        val project = runCatching {
+        val parsedProject = runCatching {
             pfsFile.inputStream().use { stream ->
                 StudioPlanCodec.readProject(stream, prefs.deviceTierDefaults.pfsReadLimits)
             }
         }.getOrElse {
             return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
+        }
+        val project = if (payload.projectId.isNotBlank() && parsedProject.manifest.projectId != payload.projectId) {
+            parsedProject.copy(manifest = parsedProject.manifest.copy(projectId = payload.projectId))
+        } else {
+            parsedProject
         }
         val currentRegion = session.region.value
         val targetMismatch = validateStudioBuildSyncTarget(
@@ -625,37 +633,72 @@ internal fun ViewerHost.createLiveOutboxSyncGateway(): OfflineOutboxSyncGateway 
 
 internal fun mapStudioPlanRezOutcomeToGatewayResult(
     outcome: StudioPlanRezOutcome,
-): StudioBuildSyncGatewayResult = when (outcome) {
-    is StudioPlanRezOutcome.Completed ->
-        if (outcome.hasLinksetWarnings) {
-            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS)
-        } else {
-            StudioBuildSyncGatewayResult.Completed
+): StudioBuildSyncGatewayResult {
+    val persistedProjectId = outcome.persistedManifest?.projectId?.trim()?.takeIf { it.isNotEmpty() }
+    val persistedToken = outcome.persistedManifest?.provenanceToken?.trim()?.takeIf { it.isNotEmpty() }
+    return when (outcome) {
+        is StudioPlanRezOutcome.Completed ->
+            if (outcome.hasLinksetWarnings) {
+                StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+            } else {
+                StudioBuildSyncGatewayResult.Completed
+            }
+
+        is StudioPlanRezOutcome.Blocked -> {
+            val feeBlocker = outcome.preflight.blockers
+                .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
+                .firstOrNull()
+            val inPlaceBlocker = outcome.preflight.blockers
+                .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
+                .firstOrNull()
+            when {
+                feeBlocker != null -> StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                    quotedUploadFeeLinden = feeBlocker.quotedUploadFeeLinden,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+
+                inPlaceBlocker != null -> StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+
+                else -> StudioBuildSyncGatewayResult.Failed(
+                    code = OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED,
+                    persistedProjectId = persistedProjectId,
+                    persistedManifestProvenanceToken = persistedToken,
+                )
+            }
         }
 
-    is StudioPlanRezOutcome.Blocked -> {
-        val feeBlocker = outcome.preflight.blockers
-            .filterIsInstance<app.linkpoint.core.scene.StudioPlanPreflightBlocker.UploadFeeApprovalRequired>()
-            .firstOrNull()
-        if (feeBlocker != null) {
+        is StudioPlanRezOutcome.ConflictDetected ->
             StudioBuildSyncGatewayResult.Failed(
-                code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
-                quotedUploadFeeLinden = feeBlocker.quotedUploadFeeLinden,
+                code = OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED,
+                persistedProjectId = persistedProjectId,
+                persistedManifestProvenanceToken = persistedToken,
             )
-        } else {
-            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED)
-        }
+
+        is StudioPlanRezOutcome.Interrupted,
+        is StudioPlanRezOutcome.Cancelled,
+        -> StudioBuildSyncGatewayResult.Failed(
+            code = OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED,
+            persistedProjectId = persistedProjectId,
+            persistedManifestProvenanceToken = persistedToken,
+        )
+
+        is StudioPlanRezOutcome.Failed ->
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.SYNC_FAILED,
+                persistedProjectId = persistedProjectId,
+                persistedManifestProvenanceToken = persistedToken,
+            )
     }
-
-    is StudioPlanRezOutcome.ConflictDetected ->
-        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_CONFLICT_DETECTED)
-
-    is StudioPlanRezOutcome.Interrupted,
-    is StudioPlanRezOutcome.Cancelled,
-    -> StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED)
-
-    is StudioPlanRezOutcome.Failed ->
-        StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
 }
 
 internal fun ViewerHost.openAltMonitorSheetImpl(accountScope: String? = null) {

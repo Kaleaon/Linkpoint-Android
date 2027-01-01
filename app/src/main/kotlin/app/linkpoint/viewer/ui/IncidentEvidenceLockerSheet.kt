@@ -630,10 +630,12 @@ private fun IncidentEvidenceLockerEmptyState(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(density.sectionSpacing),
         contentAlignment = Alignment.Center,
     ) {
         Column(
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -649,12 +651,14 @@ private fun IncidentEvidenceLockerEmptyState(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
             Text(
                 text = stringResource(R.string.evidence_locker_empty_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
             ThemedButton(
                 onClick = onCreateNewDraft,
