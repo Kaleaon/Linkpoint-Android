@@ -3,7 +3,6 @@ package app.linkpoint.core
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,7 +43,7 @@ class SessionInventoryCountersAndCreatorRevisionTest {
     fun receivedItemsCountUpdatesOnlyWhenInboxCountChangesAndResetsOnTeardown() = runTest {
         val scope = liveIoTestScope()
         try {
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope)
             val emissions = mutableListOf<Int>()
             val collectorJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 val _ = session.receivedItemsCount.toList(emissions)
@@ -116,7 +115,7 @@ class SessionInventoryCountersAndCreatorRevisionTest {
     fun creatorNamesRevisionIgnoresBystandersAdvancesForLoadedCreatorsAndResetsOnTeardown() = runTest {
         val scope = liveIoTestScope()
         try {
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope)
             val rootId = UUID.randomUUID()
             val objectsId = UUID.randomUUID()
             val creatorA = UUID.randomUUID()

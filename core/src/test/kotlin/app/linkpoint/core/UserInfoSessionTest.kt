@@ -3,7 +3,6 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.UserInfoError
 import app.linkpoint.core.model.UserInfoState
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -85,7 +84,7 @@ class UserInfoSessionTest {
     fun connectSendsUserInfoRequestAndAppliesUserInfoReply() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope)
         try {
             val requestDeferred = async {
                 withTimeout(5_000L) {
@@ -128,7 +127,7 @@ class UserInfoSessionTest {
     fun updateUserInfoPreservesUntouchedFieldAndConfirmsOnReply() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope)
         try {
             session.connect(loginResultFor(sim))
             sim.inject(
@@ -185,7 +184,7 @@ class UserInfoSessionTest {
     fun updateUserInfoRevertsStateOnTimeout() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope)
         try {
             session.connect(loginResultFor(sim))
             sim.inject(
@@ -217,7 +216,7 @@ class UserInfoSessionTest {
     fun updateUserInfoFailsWhenDisconnectedAndDisconnectResetsState() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope)
         try {
             val disconnectedResult = session.updateUserInfo(onlyFriendsOnline = true)
             assertTrue(disconnectedResult.isFailure)

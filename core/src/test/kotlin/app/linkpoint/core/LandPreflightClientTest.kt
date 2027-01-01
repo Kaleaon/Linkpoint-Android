@@ -18,12 +18,9 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -476,7 +473,7 @@ class LandPreflightClientTest {
     }
 
     @Test
-    fun viewerSessionPreflightLandPurchaseUsesSessionCredentialsAndGridHelperUri() = runBlocking {
+    fun viewerSessionPreflightLandPurchaseUsesSessionCredentialsAndGridHelperUri() = runTest {
         val agentId = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val sessionId = UUID.fromString("22222222-2222-2222-2222-222222222222")
         val secureSessionId = UUID.fromString("33333333-3333-3333-3333-333333333333")
@@ -488,32 +485,27 @@ class LandPreflightClientTest {
             ),
         )
         val http = RecordingHttp { _, _, _ -> HttpResponse(200, responseXml.toByteArray(Charsets.UTF_8)) }
-        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = http,
-            scope = sessionScope,
+            scope = backgroundScope,
             endpointPolicy = publicHostPolicy(),
         )
-        try {
-            session.agentIdBacking = agentId
-            session.sessionIdBacking = sessionId
-            session.secureSessionId = secureSessionId
-            session.worldState._state.value = ConnectionState.CONNECTED
-            session.currentGrid = Grid.AGNI
+        session.agentIdBacking = agentId
+        session.sessionIdBacking = sessionId
+        session.secureSessionId = secureSessionId
+        session.worldState._state.value = ConnectionState.CONNECTED
+        session.currentGrid = Grid.AGNI
 
-            val ready = session.preflightLandPurchase(billableArea = 1024, language = "en") as LandPreflightState.Ready
-            assertFalse(ready.result.landUse.upgradeRequired)
-            assertEquals("No change to monthly land use fee.", ready.result.landUse.action)
-            assertEquals("https://secondlife.com/helpers/landtool.php", http.calls.single().url)
+        val ready = session.preflightLandPurchase(billableArea = 1024, language = "en") as LandPreflightState.Ready
+        assertFalse(ready.result.landUse.upgradeRequired)
+        assertEquals("No change to monthly land use fee.", ready.result.landUse.action)
+        assertEquals("https://secondlife.com/helpers/landtool.php", http.calls.single().url)
 
-            // OpenSim grid without helperUri skips preflight
-            assertEquals(
-                LandPreflightState.NotApplicable,
-                session.preflightLandPurchase(billableArea = 1024, grid = Grid.OSGRID),
-            )
-            assertEquals(1, http.calls.size)
-        } finally {
-            sessionScope.cancel()
-        }
+        // OpenSim grid without helperUri skips preflight
+        assertEquals(
+            LandPreflightState.NotApplicable,
+            session.preflightLandPurchase(billableArea = 1024, grid = Grid.OSGRID),
+        )
+        assertEquals(1, http.calls.size)
     }
 }

@@ -8,11 +8,9 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -185,18 +183,13 @@ class EventNotificationAndLandmarkProtocolTest {
     }
 
     @Test
-    fun disconnectedSessionReturnsFalseForEventNotificationAndLandmarkActions() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val session = ViewerSession(UrlConnectionHttp(), scope)
-            assertTrue(session.subscribedEventNotifications.value.isEmpty())
-            assertFalse(session.eventNotificationsSupported.value)
-            assertFalse(session.subscribeEventNotification(98765L, "Sunset Jazz", 1796932800L))
-            assertFalse(session.unsubscribeEventNotification(98765L))
-            assertFalse(session.createLandmarkForEvent(98765L, "Sunset Jazz"))
-        } finally {
-            scope.cancel()
-        }
+    fun disconnectedSessionReturnsFalseForEventNotificationAndLandmarkActions() = runTest {
+        val session = createTestViewerSession(UrlConnectionHttp(), backgroundScope)
+        assertTrue(session.subscribedEventNotifications.value.isEmpty())
+        assertFalse(session.eventNotificationsSupported.value)
+        assertFalse(session.subscribeEventNotification(98765L, "Sunset Jazz", 1796932800L))
+        assertFalse(session.unsubscribeEventNotification(98765L))
+        assertFalse(session.createLandmarkForEvent(98765L, "Sunset Jazz"))
     }
 
     @Test

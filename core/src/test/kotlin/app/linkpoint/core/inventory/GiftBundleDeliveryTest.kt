@@ -2,8 +2,8 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitStateValue
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
@@ -13,7 +13,6 @@ import app.linkpoint.core.model.GiftBundleDeliveryRequest
 import app.linkpoint.core.model.GiftBundleRecipient
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryPermissions
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
@@ -375,10 +374,9 @@ class GiftBundleDeliveryTest {
         val uploadedNotecards = CopyOnWriteArrayList<String>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls, uploadedNotecards),
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val responder = scope.launchInventoryMutationResponder(sim)
             try {
@@ -437,10 +435,9 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val responder = scope.launchInventoryMutationResponder(sim)
             try {
@@ -477,10 +474,9 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val responder = scope.launchInventoryMutationResponder(sim)
             try {
@@ -527,10 +523,9 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val responder = scope.launchInventoryMutationResponder(sim)
             try {

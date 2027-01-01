@@ -1099,6 +1099,15 @@
     <string name="core_notice_group_join_failed">تعذر الانضمام إلى المجموعة</string>
     <string name="core_notice_group_land_contribution_negative">لا يمكن أن تكون مساهمة الأرض سالبة.</string>
     <string name="core_notice_group_leave_failed">تعذر مغادرة المجموعة</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">تم حظر تعديل الكائنات والبناء أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">تم حظر دردشة المؤتمر الصادرة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">تم حظر دردشة المجموعة الصادرة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">تم حظر الرسائل الفورية الصادرة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">تم حظر تغييرات المخزون أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">تم حظر الدردشة الصادرة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">تم حظر مدفوعات &#x2066;L$&#x2069; أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">تم حظر التغييرات الاجتماعية وتغييرات المجموعات أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">تم حظر الانتقال الفوري أثناء تفعيل وضع تسليم الضيف.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="zero">رصيد غير كافٍ: لا يوجد مبلغ مطلوب (&#x2066;L$%1$d&#x2069;)، المتاح &#x2066;L$%2$d&#x2069;.</item>
         <item quantity="one">رصيد غير كافٍ: المطلوب ليندِن واحد (&#x2066;L$%1$d&#x2069;) والمتاح &#x2066;L$%2$d&#x2069;.</item>

@@ -18,12 +18,13 @@ import app.linkpoint.core.textureAssetCacheKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertArrayEquals
@@ -98,7 +99,7 @@ class ViewerSessionOxpExportAdapterTest {
     )
 
     @Test
-    fun `fetchLegacyMaterials dispatches multi-batch RenderMaterials POSTs in bounded parallel and preserves order`() = runBlocking {
+    fun `fetchLegacyMaterials dispatches multi-batch RenderMaterials POSTs in bounded parallel and preserves order`() = runTest {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val materialIds = deterministicMaterialIds(160)
         val inputWithSentinelsAndDupes = buildList {
@@ -135,7 +136,7 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -167,7 +168,7 @@ class ViewerSessionOxpExportAdapterTest {
     }
 
     @Test
-    fun `fetchLegacyMaterials populates shared LegacyMaterialFetcher and serves subsequent calls without HTTP`() = runBlocking {
+    fun `fetchLegacyMaterials populates shared LegacyMaterialFetcher and serves subsequent calls without HTTP`() = runTest {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val materialIds = deterministicMaterialIds(96, seedHigh = 0x5200_0000_0000_0000L)
         val totalPosts = AtomicInteger(0)
@@ -179,7 +180,7 @@ class ViewerSessionOxpExportAdapterTest {
             HttpResponse(200, buildZippedRenderMaterialsXml(entries))
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -211,7 +212,7 @@ class ViewerSessionOxpExportAdapterTest {
     }
 
     @Test
-    fun `fetchLegacyMaterials enforces CONSTRAINED tier batch size concurrency and response cap`() = runBlocking {
+    fun `fetchLegacyMaterials enforces CONSTRAINED tier batch size concurrency and response cap`() = runTest {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val materialIds = deterministicMaterialIds(96, seedHigh = 0x5300_0000_0000_0000L)
 
@@ -237,7 +238,7 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -270,7 +271,7 @@ class ViewerSessionOxpExportAdapterTest {
     }
 
     @Test
-    fun `fetchLegacyMaterials isolates per-batch HTTP errors without cancelling sibling batches`() = runBlocking {
+    fun `fetchLegacyMaterials isolates per-batch HTTP errors without cancelling sibling batches`() = runTest {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val materialIds = deterministicMaterialIds(192, seedHigh = 0x5400_0000_0000_0000L)
         val batch1FirstId = materialIds[0]
@@ -287,7 +288,7 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
@@ -315,7 +316,7 @@ class ViewerSessionOxpExportAdapterTest {
     }
 
     @Test
-    fun `fetchLegacyMaterials propagates CancellationException and cancels sibling batches`() = runBlocking {
+    fun `fetchLegacyMaterials propagates CancellationException and cancels sibling batches`() = runTest {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val materialIds = deterministicMaterialIds(128, seedHigh = 0x5500_0000_0000_0000L)
         val startedCount = AtomicInteger(0)
@@ -335,14 +336,14 @@ class ViewerSessionOxpExportAdapterTest {
             }
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
             session._capabilities.value = mapOf("RenderMaterials" to capUrl)
 
             val adapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = null)
-            val deferred = async(Dispatchers.Default) {
+            val deferred = async {
                 adapter.fetchLegacyMaterials(materialIds)
             }
             withTimeout(5_000L) {
@@ -362,8 +363,9 @@ class ViewerSessionOxpExportAdapterTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `256-material linkset benchmark confirms bounded parallel beats serial batching and reuses cache`() = runBlocking {
+    fun `256-material linkset benchmark confirms bounded parallel beats serial batching and reuses cache`() = runTest {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val materialIds = deterministicMaterialIds(256, seedHigh = 0x5600_0000_0000_0000L)
         val batchLatencyMs = 45L
@@ -384,7 +386,7 @@ class ViewerSessionOxpExportAdapterTest {
                     val _ = inFlight.decrementAndGet()
                 }
             }
-            val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+            val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
             try {
                 val session = createTestViewerSession(http, scope)
                 session._state.value = ConnectionState.CONNECTED
@@ -399,15 +401,15 @@ class ViewerSessionOxpExportAdapterTest {
                     maxBatchSize = LegacyMaterialFetcher.DEFAULT_MAX_BATCH_SIZE,
                 )
                 val adapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = fetcher)
-                val startNs = System.nanoTime()
+                val startVirtualMs = testScheduler.currentTime
                 val resolved = adapter.fetchLegacyMaterials(materialIds)
-                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                val elapsedVirtualMs = testScheduler.currentTime - startVirtualMs
                 assertEquals(256, resolved.size)
 
                 // Re-audit with the populated cache must issue zero additional POSTs.
                 val cachedResolved = adapter.fetchLegacyMaterials(materialIds)
                 assertEquals(256, cachedResolved.size)
-                return Triple(elapsedMs, peakInFlight.get(), posts.get())
+                return Triple(elapsedVirtualMs, peakInFlight.get(), posts.get())
             } finally {
                 scope.cancel()
             }
@@ -421,13 +423,13 @@ class ViewerSessionOxpExportAdapterTest {
         assertEquals(4, parallelPosts)
         assertEquals(LegacyMaterialFetcher.DEFAULT_MAX_CONCURRENT, parallelPeak)
         assertTrue(
-            "Expected bounded-parallel 256-material audit (${parallelMs}ms) to be faster than serial (${serialMs}ms)",
+            "Expected bounded-parallel 256-material audit (${parallelMs}ms virtual) to be faster than serial (${serialMs}ms virtual)",
             parallelMs < serialMs,
         )
     }
 
     @Test
-    fun `adapter propagates RlvaViewRestrictedException while swallowing transient failures and deduplicating batch notices`() = runBlocking {
+    fun `adapter propagates RlvaViewRestrictedException while swallowing transient failures and deduplicating batch notices`() = runTest {
         val cacheDir = Files.createTempDirectory("oxp-adapter-rlva-cache").toFile()
         val cache = DiskByteCache(cacheDir, initialMaxBytes = 1024 * 1024)
         val controllerId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
@@ -459,7 +461,7 @@ class ViewerSessionOxpExportAdapterTest {
             ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
-        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(
                 http,
@@ -534,7 +536,7 @@ class ViewerSessionOxpExportAdapterTest {
     }
 
     @Test
-    fun `fetchLegacyMaterials skips stale cache writes when LegacyMaterialFetcher clears mid-request`() = runBlocking {
+    fun `fetchLegacyMaterials skips stale cache writes when LegacyMaterialFetcher clears mid-request`() = runTest {
         val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
         val idEmptyOnNewGrid = UUID.fromString("55000000-0000-0000-0000-000000000001")
         val idSharedAcrossGrids = UUID.fromString("55000000-0000-0000-0000-000000000002")
@@ -550,7 +552,7 @@ class ViewerSessionOxpExportAdapterTest {
             HttpResponse(200, buildZippedRenderMaterialsXml(entries))
         }
 
-        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED
