@@ -618,6 +618,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         notecardEditorSessions.clear()
         chatSentHistory.clearAll()
         dismissedImThreads.clearAll()
+        imInboxTriage.clearSessionState()
         chatNavigationState.clearAll()
         disposeBulkUploadState()
         if (userInitiated || pendingInboundTextShare.value?.isSessionScoped == true) {

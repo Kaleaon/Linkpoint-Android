@@ -1203,7 +1203,10 @@ internal fun ShellHeaderRow(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
-    collapseToSingleLine: Boolean = state.isCompactHeight,
+    collapseToSingleLine: Boolean = rememberShouldCollapseShellHeader(
+        rememberShellCompactHeightPolicy(state),
+        state,
+    ),
     titleTransform: (String) -> String = { it },
     subscreenTitleTransform: (String) -> String = { it },
     showInlineSubtitle: Boolean = true,

@@ -43,9 +43,15 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
+import app.linkpoint.core.model.SpendCategoryClassifier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.BalanceRunwayForecast
+import app.linkpoint.viewer.data.BalanceRunwayStatus
+import app.linkpoint.viewer.data.CategorySpendTotal
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
+import app.linkpoint.viewer.data.MonthlyBudgetCycle
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.CardStyle
@@ -67,8 +73,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -155,6 +159,46 @@ internal fun SpendGuardrailBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = contentColor,
                 )
+            }
+            if (evaluation.exceedsWeeklyCap) {
+                val locale = Locale.getDefault()
+                Text(
+                    text = stringResource(
+                        R.string.commerce_guardrail_weekly_cap_exceeded,
+                        LocaleFormatters.formatLinden(evaluation.projectedWeeklyOutflowLinden, locale = locale),
+                        LocaleFormatters.formatLinden(evaluation.weeklyCapLinden, locale = locale),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                )
+            }
+            if (evaluation.exceedsMonthlyCap) {
+                val locale = Locale.getDefault()
+                Text(
+                    text = stringResource(
+                        R.string.commerce_guardrail_monthly_cap_exceeded,
+                        LocaleFormatters.formatLinden(evaluation.projectedMonthlyOutflowLinden, locale = locale),
+                        LocaleFormatters.formatLinden(evaluation.monthlyCapLinden, locale = locale),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                )
+            }
+            if (evaluation.exceedsCategoryMonthlyCap) {
+                val exceededCat = evaluation.proposedCategory
+                if (exceededCat != null) {
+                    val locale = Locale.getDefault()
+                    Text(
+                        text = stringResource(
+                            R.string.commerce_guardrail_category_cap_exceeded,
+                            spendCategoryLabel(exceededCat),
+                            LocaleFormatters.formatLinden(evaluation.projectedCategoryMonthlyOutflowLinden, locale = locale),
+                            LocaleFormatters.formatLinden(evaluation.categoryMonthlyCapLinden, locale = locale),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor,
+                    )
+                }
             }
             if (evaluation.exceedsSinglePaymentThreshold) {
                 Text(
@@ -245,6 +289,7 @@ internal enum class GuardrailInputError {
     NONE,
     EXCEEDS_MAX_LINDEN,
     EXCEEDS_MAX_DUPLICATE_WINDOW,
+    INVALID_RESET_DAY,
 }
 
 internal data class SpendGuardrailsValidationState(
@@ -254,17 +299,33 @@ internal data class SpendGuardrailsValidationState(
     val dailyCapError: GuardrailInputError,
     val singleLimitError: GuardrailInputError,
     val duplicateWindowError: GuardrailInputError,
+    val weeklyCapValue: Int? = 0,
+    val monthlyCapValue: Int? = 0,
+    val resetDayValue: Int? = LindenSpendGuardrailConfig.DEFAULT_BUDGET_RESET_DAY,
+    val weeklyCapError: GuardrailInputError = GuardrailInputError.NONE,
+    val monthlyCapError: GuardrailInputError = GuardrailInputError.NONE,
+    val resetDayError: GuardrailInputError = GuardrailInputError.NONE,
+    val categoryCapValues: Map<SpendCategory, Int?> = emptyMap(),
+    val categoryCapErrors: Map<SpendCategory, GuardrailInputError> = emptyMap(),
 ) {
     val isValid: Boolean
         get() = dailyCapError == GuardrailInputError.NONE &&
             singleLimitError == GuardrailInputError.NONE &&
-            duplicateWindowError == GuardrailInputError.NONE
+            duplicateWindowError == GuardrailInputError.NONE &&
+            weeklyCapError == GuardrailInputError.NONE &&
+            monthlyCapError == GuardrailInputError.NONE &&
+            resetDayError == GuardrailInputError.NONE &&
+            categoryCapErrors.values.all { it == GuardrailInputError.NONE }
 }
 
 internal fun validateSpendGuardrailsInput(
     dailyCapText: String,
     singleLimitText: String,
     duplicateWindowText: String,
+    weeklyCapText: String = "",
+    monthlyCapText: String = "",
+    resetDayText: String = LindenSpendGuardrailConfig.DEFAULT_BUDGET_RESET_DAY.toString(),
+    categoryCapTexts: Map<SpendCategory, String> = emptyMap(),
 ): SpendGuardrailsValidationState {
     fun parseRange(raw: String, maxValue: Int, overflowError: GuardrailInputError): Pair<Int?, GuardrailInputError> {
         val trimmed = raw.trim()
@@ -282,6 +343,16 @@ internal fun validateSpendGuardrailsInput(
         maxValue = LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
         overflowError = GuardrailInputError.EXCEEDS_MAX_LINDEN,
     )
+    val (weeklyCapValue, weeklyCapError) = parseRange(
+        raw = weeklyCapText,
+        maxValue = LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
+        overflowError = GuardrailInputError.EXCEEDS_MAX_LINDEN,
+    )
+    val (monthlyCapValue, monthlyCapError) = parseRange(
+        raw = monthlyCapText,
+        maxValue = LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
+        overflowError = GuardrailInputError.EXCEEDS_MAX_LINDEN,
+    )
     val (singleLimitValue, singleLimitError) = parseRange(
         raw = singleLimitText,
         maxValue = LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
@@ -292,6 +363,31 @@ internal fun validateSpendGuardrailsInput(
         maxValue = LindenSpendGuardrailConfig.MAX_DUPLICATE_WINDOW_SECONDS,
         overflowError = GuardrailInputError.EXCEEDS_MAX_DUPLICATE_WINDOW,
     )
+    val trimmedResetDay = resetDayText.trim()
+    val (resetDayValue, resetDayError) = if (trimmedResetDay.isEmpty()) {
+        LindenSpendGuardrailConfig.DEFAULT_BUDGET_RESET_DAY to GuardrailInputError.NONE
+    } else {
+        val parsedDay = trimmedResetDay.toLongOrNull()
+        if (parsedDay == null ||
+            parsedDay < LindenSpendGuardrailConfig.MIN_BUDGET_RESET_DAY.toLong() ||
+            parsedDay > LindenSpendGuardrailConfig.MAX_BUDGET_RESET_DAY.toLong()
+        ) {
+            null to GuardrailInputError.INVALID_RESET_DAY
+        } else {
+            parsedDay.toInt() to GuardrailInputError.NONE
+        }
+    }
+    val categoryValues = LinkedHashMap<SpendCategory, Int?>()
+    val categoryErrors = LinkedHashMap<SpendCategory, GuardrailInputError>()
+    for ((category, rawText) in categoryCapTexts) {
+        val (value, error) = parseRange(
+            raw = rawText,
+            maxValue = LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
+            overflowError = GuardrailInputError.EXCEEDS_MAX_LINDEN,
+        )
+        categoryValues[category] = value
+        categoryErrors[category] = error
+    }
     return SpendGuardrailsValidationState(
         dailyCapValue = dailyCapValue,
         singleLimitValue = singleLimitValue,
@@ -299,6 +395,14 @@ internal fun validateSpendGuardrailsInput(
         dailyCapError = dailyCapError,
         singleLimitError = singleLimitError,
         duplicateWindowError = duplicateWindowError,
+        weeklyCapValue = weeklyCapValue,
+        monthlyCapValue = monthlyCapValue,
+        resetDayValue = resetDayValue,
+        weeklyCapError = weeklyCapError,
+        monthlyCapError = monthlyCapError,
+        resetDayError = resetDayError,
+        categoryCapValues = categoryValues,
+        categoryCapErrors = categoryErrors,
     )
 }
 
@@ -313,6 +417,15 @@ internal fun SpendGuardrailsConfigDialog(
     var dailyCapText by remember(initialConfig) {
         mutableStateOf(initialConfig.dailyCapLinden.toString())
     }
+    var weeklyCapText by remember(initialConfig) {
+        mutableStateOf(initialConfig.weeklyCapLinden.toString())
+    }
+    var monthlyCapText by remember(initialConfig) {
+        mutableStateOf(initialConfig.monthlyCapLinden.toString())
+    }
+    var resetDayText by remember(initialConfig) {
+        mutableStateOf(initialConfig.budgetResetDayOfMonth.toString())
+    }
     var singleLimitText by remember(initialConfig) {
         mutableStateOf(initialConfig.singlePaymentThresholdLinden.toString())
     }
@@ -322,18 +435,39 @@ internal fun SpendGuardrailsConfigDialog(
     var selectedMode by remember(initialConfig) {
         mutableStateOf(initialConfig.mode)
     }
+    var categoryCapTexts by remember(initialConfig) {
+        mutableStateOf(
+            SpendCategory.entries.associateWith { category ->
+                val cap = initialConfig.categoryMonthlyCaps[category] ?: 0
+                if (cap > 0) cap.toString() else ""
+            },
+        )
+    }
 
-    val validation = remember(dailyCapText, singleLimitText, duplicateWindowText) {
+    val validation = remember(
+        dailyCapText,
+        weeklyCapText,
+        monthlyCapText,
+        resetDayText,
+        singleLimitText,
+        duplicateWindowText,
+        categoryCapTexts,
+    ) {
         validateSpendGuardrailsInput(
             dailyCapText = dailyCapText,
             singleLimitText = singleLimitText,
             duplicateWindowText = duplicateWindowText,
+            weeklyCapText = weeklyCapText,
+            monthlyCapText = monthlyCapText,
+            resetDayText = resetDayText,
+            categoryCapTexts = categoryCapTexts,
         )
     }
     val lindenRangeError = stringResource(
         R.string.transactions_guardrails_limit_range_error,
         LindenSpendGuardrailConfig.MAX_LINDEN_LIMIT,
     )
+    val resetDayRangeError = stringResource(R.string.transactions_guardrails_reset_day_range_error)
     val duplicateRangeError = pluralStringResource(
         R.plurals.transactions_guardrails_duplicate_window_range_error,
         LindenSpendGuardrailConfig.MAX_DUPLICATE_WINDOW_SECONDS,
@@ -364,6 +498,42 @@ internal fun SpendGuardrailsConfigDialog(
                         .fillMaxWidth()
                         .worldTextInputFocus(host.worldInput)
                         .testTag("guardrails_daily_cap_input"),
+                )
+                ThemedTextField(
+                    value = weeklyCapText,
+                    onValueChange = { weeklyCapText = it.filter(Char::isDigit).take(9) },
+                    label = { Text(stringResource(R.string.transactions_guardrails_weekly_cap_label)) },
+                    errorMessage = if (validation.weeklyCapError != GuardrailInputError.NONE) lindenRangeError else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("guardrails_weekly_cap_input"),
+                )
+                ThemedTextField(
+                    value = monthlyCapText,
+                    onValueChange = { monthlyCapText = it.filter(Char::isDigit).take(9) },
+                    label = { Text(stringResource(R.string.transactions_guardrails_monthly_cap_label)) },
+                    errorMessage = if (validation.monthlyCapError != GuardrailInputError.NONE) lindenRangeError else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("guardrails_monthly_cap_input"),
+                )
+                ThemedTextField(
+                    value = resetDayText,
+                    onValueChange = { resetDayText = it.filter(Char::isDigit).take(2) },
+                    label = { Text(stringResource(R.string.transactions_guardrails_reset_day_label)) },
+                    errorMessage = if (validation.resetDayError != GuardrailInputError.NONE) resetDayRangeError else null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("guardrails_reset_day_input"),
                 )
                 ThemedTextField(
                     value = singleLimitText,
@@ -420,6 +590,32 @@ internal fun SpendGuardrailsConfigDialog(
                             .testTag("guardrails_mode_hard"),
                     )
                 }
+                Text(
+                    text = stringResource(R.string.transactions_guardrails_category_caps_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentCs.onSurfaceVariant,
+                )
+                SpendCategory.entries.forEach { category ->
+                    val currentValue = categoryCapTexts[category].orEmpty()
+                    val catError = validation.categoryCapErrors[category] ?: GuardrailInputError.NONE
+                    ThemedTextField(
+                        value = currentValue,
+                        onValueChange = { updated ->
+                            val filteredDigits = updated.filter(Char::isDigit).take(9)
+                            categoryCapTexts = categoryCapTexts.toMutableMap().apply {
+                                put(category, filteredDigits)
+                            }
+                        },
+                        label = { Text(spendCategoryLabel(category)) },
+                        errorMessage = if (catError != GuardrailInputError.NONE) lindenRangeError else null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("guardrails_category_cap_${category.name}"),
+                    )
+                }
             }
         },
         confirmButton = {
@@ -427,11 +623,21 @@ internal fun SpendGuardrailsConfigDialog(
                 enabled = validation.isValid,
                 onClick = {
                     if (!validation.isValid) return@ThemedButton
+                    val normalizedCategoryCaps = buildMap {
+                        for ((category, value) in validation.categoryCapValues) {
+                            val cap = value ?: 0
+                            if (cap > 0) put(category, cap)
+                        }
+                    }
                     val config = LindenSpendGuardrailConfig(
                         dailyCapLinden = validation.dailyCapValue ?: 0,
                         singlePaymentThresholdLinden = validation.singleLimitValue ?: 0,
                         mode = selectedMode,
                         duplicateWindowSeconds = validation.duplicateWindowValue ?: 0,
+                        weeklyCapLinden = validation.weeklyCapValue ?: 0,
+                        monthlyCapLinden = validation.monthlyCapValue ?: 0,
+                        budgetResetDayOfMonth = validation.resetDayValue ?: LindenSpendGuardrailConfig.DEFAULT_BUDGET_RESET_DAY,
+                        categoryMonthlyCaps = normalizedCategoryCaps,
                     )
                     onSave(config)
                 },
@@ -536,6 +742,7 @@ internal fun TransactionLedgerCard(
             LocaleFormatters.formatLinden(it, locale = currentLocale),
         )
     }
+    val categoryMeta = spendCategoryLabel(SpendCategoryClassifier.resolve(notice))
     val detail = notice.description.ifBlank { notice.simulatorMessage }
     val residentTargetId = notice.targetId?.takeIf { notice.isResident }
     val footerButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
@@ -605,7 +812,7 @@ internal fun TransactionLedgerCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = listOfNotNull(statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
+                            text = listOfNotNull(categoryMeta, statusLabel, ownerMeta, balanceMeta, timeText).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.onSurfaceVariant,
                             maxLines = 2,
@@ -742,6 +949,15 @@ internal fun TransactionsInsightsSection(
     onExportCsv: () -> Unit = {},
     onOpenGuardrails: () -> Unit,
     onRequestClearHistory: () -> Unit,
+    weeklyOutflow: Int = 0,
+    weeklyCapLinden: Int = 0,
+    monthlyOutflow: Int = 0,
+    monthlyCapLinden: Int = 0,
+    monthlyCycle: MonthlyBudgetCycle? = null,
+    balanceRunway: BalanceRunwayForecast? = null,
+    categoryBreakdown: List<CategorySpendTotal> = emptyList(),
+    selectedCategoryFilter: SpendCategory? = null,
+    onToggleCategoryFilter: (SpendCategory) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -752,7 +968,10 @@ internal fun TransactionsInsightsSection(
     val sevenDayNet = sevenDayInflow - sevenDayOutflow
     val thirtyDayNet = thirtyDayInflow - thirtyDayOutflow
     val overBy = if (dailyCapLinden > 0) (todayOutflow - dailyCapLinden).coerceAtLeast(0) else 0
-    val isOverBudget = dailyCapLinden > 0 && overBy > 0
+    val weeklyOverBy = if (weeklyCapLinden > 0) (weeklyOutflow - weeklyCapLinden).coerceAtLeast(0) else 0
+    val monthlyOverBy = if (monthlyCapLinden > 0) (monthlyOutflow - monthlyCapLinden).coerceAtLeast(0) else 0
+    val maxOverBy = maxOf(overBy, weeklyOverBy, monthlyOverBy)
+    val isOverBudget = maxOverBy > 0
     val stateText = stringResource(
         if (expanded) {
             R.string.settings_panel_state_expanded
@@ -803,7 +1022,7 @@ internal fun TransactionsInsightsSection(
                     ThemedStatusBadge(
                         label = stringResource(
                             R.string.transactions_budget_over_pill,
-                            LocaleFormatters.formatLinden(overBy),
+                            LocaleFormatters.formatLinden(maxOverBy),
                         ),
                         tone = StatusBadgeTone.ERROR,
                         modifier = Modifier.testTag("transactions_budget_alert_pill"),
@@ -1059,156 +1278,89 @@ internal fun TransactionsInsightsSection(
                         )
                     }
 
+                    if (balanceRunway != null && balanceRunway.status != BalanceRunwayStatus.BALANCE_UNAVAILABLE) {
+                        BalanceRunwayCard(
+                            forecast = balanceRunway,
+                            compactCardPadding = compactCardPadding,
+                        )
+                    }
+
+                    val locale = Locale.getDefault()
+                    if (monthlyCapLinden > 0) {
+                        val resetLabel = monthlyCycle?.let { cycle ->
+                            stringResource(
+                                R.string.transactions_monthly_budget_resets,
+                                formatShortMonthDay(cycle.nextResetDateExclusive, locale),
+                            )
+                        }
+                        BudgetEnvelopeTile(
+                            title = stringResource(R.string.transactions_monthly_budget_title),
+                            resetDateLabel = resetLabel,
+                            progressText = stringResource(
+                                R.string.transactions_monthly_budget_progress,
+                                LocaleFormatters.formatLinden(monthlyOutflow, locale = locale),
+                                LocaleFormatters.formatLinden(monthlyCapLinden, locale = locale),
+                            ),
+                            spentLinden = monthlyOutflow,
+                            capLinden = monthlyCapLinden,
+                            overMessage = stringResource(
+                                R.string.transactions_monthly_budget_over,
+                                LocaleFormatters.formatLinden(monthlyOverBy, locale = locale),
+                            ),
+                            compactCardPadding = compactCardPadding,
+                            cardTestTag = "transactions_monthly_budget_card",
+                            overBannerTestTag = "transactions_monthly_budget_over_banner",
+                        )
+                    }
+
+                    if (weeklyCapLinden > 0) {
+                        BudgetEnvelopeTile(
+                            title = stringResource(R.string.transactions_weekly_budget_title),
+                            progressText = stringResource(
+                                R.string.transactions_weekly_budget_progress,
+                                LocaleFormatters.formatLinden(weeklyOutflow, locale = locale),
+                                LocaleFormatters.formatLinden(weeklyCapLinden, locale = locale),
+                            ),
+                            spentLinden = weeklyOutflow,
+                            capLinden = weeklyCapLinden,
+                            overMessage = stringResource(
+                                R.string.transactions_weekly_budget_over,
+                                LocaleFormatters.formatLinden(weeklyOverBy, locale = locale),
+                            ),
+                            compactCardPadding = compactCardPadding,
+                            cardTestTag = "transactions_weekly_budget_card",
+                            overBannerTestTag = "transactions_weekly_budget_over_banner",
+                        )
+                    }
+
                     if (dailyCapLinden > 0) {
-                        if (look.look.card == CardStyle.BOX) {
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-                        val ratio = (todayOutflow.toFloat() / dailyCapLinden.toFloat()).coerceIn(0f, 1f)
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = contentCs.surfaceContainerLow,
-                            useDefaultBorder = false,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing)) {
-                                ThemedAdaptiveKeyValueRow(
-                                    labelWeight = 0.5f,
-                                    valueWeight = 0.5f,
-                                    rowVerticalAlignment = Alignment.CenterVertically,
-                                    stackWidthThreshold = 260.dp,
-                                    label = { labelModifier ->
-                                        Text(
-                                            text = stringResource(R.string.transactions_daily_budget_title),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = contentCs.onSurfaceVariant,
-                                            modifier = labelModifier,
-                                        )
-                                    },
-                                    value = { valueModifier ->
-                                        Text(
-                                            text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = look.monoFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = if (overBy > 0) contentCs.error else contentCs.onSurface,
-                                            modifier = valueModifier,
-                                        )
-                                    },
-                                )
-                                ThemedLinearTrack(
-                                    progress = ratio,
-                                    fillColor = if (overBy > 0) contentCs.error else contentCs.primary,
-                                    contentDescription = stringResource(R.string.transactions_daily_budget_title),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (overBy > 0) {
-                                    ThemedInlineStatusBanner(
-                                        message = stringResource(R.string.transactions_daily_budget_over, overBy),
-                                        tone = StatusBadgeTone.ERROR,
-                                        textStyle = MaterialTheme.typography.labelSmall,
-                                        liveRegionMode = LiveRegionMode.Assertive,
-                                        modifier = Modifier.testTag("transactions_daily_budget_over_banner"),
-                                    )
-                                }
-                            }
-                        }
+                        BudgetEnvelopeTile(
+                            title = stringResource(R.string.transactions_daily_budget_title),
+                            progressText = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
+                            spentLinden = todayOutflow,
+                            capLinden = dailyCapLinden,
+                            overMessage = stringResource(R.string.transactions_daily_budget_over, overBy),
+                            compactCardPadding = compactCardPadding,
+                            cardTestTag = "transactions_daily_budget_card",
+                            overBannerTestTag = "transactions_daily_budget_over_banner",
+                        )
                     }
 
-                    val showTopPayers = activeMode != TransactionsInsightsMode.OUTFLOW && topPayers.isNotEmpty()
-                    if (showTopPayers) {
-                        if (look.look.card == CardStyle.BOX) {
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = contentCs.surfaceContainerLow,
-                            useDefaultBorder = false,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_top_payers_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onSurfaceVariant,
-                                    modifier = Modifier.linkpointHeading(),
-                                )
-                                topPayers.forEach { payer ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${LocaleFormatters.isolateBidi(payer.name)} (${LocaleFormatters.formatInteger(payer.count)})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = contentCs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = LocaleFormatters.formatSignedLinden(payer.totalInflow),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = look.monoFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = lp.ok,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    if (activeMode != TransactionsInsightsMode.INFLOW && categoryBreakdown.isNotEmpty()) {
+                        SpendByCategoryCard(
+                            breakdown = categoryBreakdown,
+                            selectedCategory = selectedCategoryFilter,
+                            onSelectCategory = onToggleCategoryFilter,
+                            compactCardPadding = compactCardPadding,
+                        )
                     }
 
-                    val showTopRecipients = activeMode != TransactionsInsightsMode.INFLOW && topRecipients.isNotEmpty()
-                    if (showTopRecipients) {
-                        if (look.look.card == CardStyle.BOX) {
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = contentCs.surfaceContainerLow,
-                            useDefaultBorder = false,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_top_recipients_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onSurfaceVariant,
-                                    modifier = Modifier.linkpointHeading(),
-                                )
-                                topRecipients.forEach { recipient ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = contentCs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = look.monoFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = contentCs.onSurface,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TransactionsTopCounterpartiesSection(
+                        activeMode = activeMode,
+                        topPayers = topPayers,
+                        topRecipients = topRecipients,
+                        compactCardPadding = compactCardPadding,
+                    )
 
                     ThemedFlowActionRow(
                         modifier = Modifier
@@ -1265,6 +1417,111 @@ internal fun TransactionsInsightsSection(
                             Spacer(Modifier.width(density.compactSpacing))
                             Text(stringResource(R.string.transactions_clear_history))
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionsTopCounterpartiesSection(
+    activeMode: TransactionsInsightsMode,
+    topPayers: List<TopPayerTotal>,
+    topRecipients: List<TopRecipientTotal>,
+    compactCardPadding: PaddingValues,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val showTopPayers = activeMode != TransactionsInsightsMode.OUTFLOW && topPayers.isNotEmpty()
+    if (showTopPayers) {
+        if (look.look.card == CardStyle.BOX) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = contentCs.surfaceContainerLow,
+            useDefaultBorder = false,
+            contentPadding = compactCardPadding,
+            modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                Text(
+                    text = stringResource(R.string.transactions_top_payers_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.linkpointHeading(),
+                )
+                topPayers.forEach { payer ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${LocaleFormatters.isolateBidi(payer.name)} (${LocaleFormatters.formatInteger(payer.count)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = LocaleFormatters.formatSignedLinden(payer.totalInflow),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = look.monoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = lp.ok,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val showTopRecipients = activeMode != TransactionsInsightsMode.INFLOW && topRecipients.isNotEmpty()
+    if (showTopRecipients) {
+        if (look.look.card == CardStyle.BOX) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = contentCs.surfaceContainerLow,
+            useDefaultBorder = false,
+            contentPadding = compactCardPadding,
+            modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                Text(
+                    text = stringResource(R.string.transactions_top_recipients_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.linkpointHeading(),
+                )
+                topRecipients.forEach { recipient ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = look.monoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = contentCs.onSurface,
+                        )
                     }
                 }
             }

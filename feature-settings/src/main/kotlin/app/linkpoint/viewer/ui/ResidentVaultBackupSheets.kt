@@ -109,7 +109,7 @@ internal fun formatVaultError(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ExportResidentVaultSheet(
+fun ExportResidentVaultSheet(
     snapshotCounts: Map<SettingsCategory, Int>,
     storeGroupBytes: Map<ResidentStoreGroup, Long>,
     selectedCategories: Set<SettingsCategory>,
@@ -172,16 +172,15 @@ internal fun ExportResidentVaultSheet(
             )
 
             // Section 1: Resident Data Stores
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
             ) {
                 Text(
                     text = stringResource(FeatureSettingsR.string.settings_backup_vault_stores_header),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 ThemedFlowActionRow(horizontalSpacing = LocalLinkpointDensity.current.compactSpacing) {
                     ThemedButton(
@@ -418,7 +417,7 @@ internal fun ExportResidentVaultSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun UnlockResidentVaultSheet(
+fun UnlockResidentVaultSheet(
     unlockError: String?,
     unlocking: Boolean,
     buttonShape: Shape,
@@ -536,7 +535,7 @@ internal fun UnlockResidentVaultSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RestoreResidentVaultSheet(
+fun RestoreResidentVaultSheet(
     preview: ResidentVaultPreview,
     selectedCategories: Set<SettingsCategory>,
     onSelectedCategoriesChange: (Set<SettingsCategory>) -> Unit,

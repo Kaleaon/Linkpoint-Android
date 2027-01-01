@@ -593,6 +593,7 @@
     <string name="social_chat_auto_replace_banner_summary">تم التوسيع «%1$s» ← «%2$s»</string>
     <string name="social_chat_auto_replace_undo">تراجع</string>
     <string name="social_chat_block_resident">حظر المقيم</string>
+    <string name="social_chat_clip_evidence">قص إلى خزنة الأدلة</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
     <string name="social_chat_emoji_category_animals">الحيوانات</string>
     <string name="social_chat_emoji_category_gestures">الإيماءات</string>
@@ -663,6 +664,8 @@
         <item quantity="other">الإشارة إلى %1$s، على بُعد %2$d متر</item>
     </plurals>
     <string name="social_chat_open_profile">نبذة مفتوحة</string>
+    <string name="social_chat_remove_bookmark">إزالة الإشارة المرجعية</string>
+    <string name="social_chat_save_bookmark">حفظ الإشارة المرجعية</string>
     <string name="social_chat_send_im">إرسال رسالة فورية</string>
     <string name="social_chat_slash_command_chip_cd">إدراج الأمر %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">صيغة الأمر %1$s (%2$s)</string>

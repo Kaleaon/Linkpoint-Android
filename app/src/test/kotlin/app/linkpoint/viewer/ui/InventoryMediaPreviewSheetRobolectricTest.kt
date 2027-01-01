@@ -35,6 +35,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.scene.BundledAnims
+import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.InventorySoundPreviewPlayResult
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -772,6 +775,244 @@ class InventoryMediaPreviewSheetRobolectricTest {
             composeRule.waitForIdle()
             assertBadgeUsesTileShapeAndClearsCorners("inventory_preview_status_pill", scale)
         }
+    }
+
+    @Test
+    fun animationPreviewSheetRendersDecodedMetadataSubtitleAndTransportControls() {
+        val sampleAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 4,
+            duration = 12.4f,
+            emoteName = "",
+            loopInPoint = 0.5f,
+            loopOutPoint = 11.8f,
+            loop = true,
+            easeInDuration = 0.3f,
+            easeOutDuration = 0.4f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack("mTorso", 4, emptyList(), emptyList()),
+                KeyframeAnim.JointTrack("mHead", 4, emptyList(), emptyList()),
+            ),
+        )
+        var playPauseToggles = 0
+        var loopToggles = 0
+        var selectedSpeed = 1.0f
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryMediaPreviewSheetContent(
+                    title = "Dance_Salsa_Loop_04",
+                    subtitle = buildPreviewMetadataSubtitle(
+                        typeLabel = "Animation",
+                        permissionSummary = "Copy / Mod",
+                        durationMs = null,
+                        formattedDuration = formatAnimationSeconds(sampleAnim.safeDuration()),
+                    ),
+                    kind = InventoryMediaPreviewKind.ANIMATION,
+                    soundLoadState = SoundAssetLoadState.Ready(0L),
+                    animLoadState = AnimAssetLoadState.Ready(sampleAnim),
+                    animTransport = LocalAnimTransportUiState(
+                        active = true,
+                        paused = false,
+                        elapsedSec = 4.2f,
+                        durationSec = sampleAnim.safeDuration(),
+                        loopEnabled = true,
+                        playbackRate = 1.0f,
+                        controlsEnabled = true,
+                    ),
+                    playbackNotice = PreviewPlaybackNotice.LOCAL_ANIMATION,
+                    canPlayLocally = true,
+                    canPlayInWorld = true,
+                    canStop = true,
+                    onPlayLocally = {},
+                    onPlayInWorld = {},
+                    onStop = {},
+                    onRetryLoad = {},
+                    onTogglePlayPause = { playPauseToggles++ },
+                    onToggleLoopOverride = { loopToggles++ },
+                    onSelectPlaybackRate = { selectedSpeed = it },
+                    onAddToAo = {},
+                    onMoreActions = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_preview_subtitle").assertTextContains("12.4s", substring = true)
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_metadata").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_priority").assertTextContains("4")
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_duration").assertTextContains("12.4s")
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_loop").assertTextContains("Yes (0.5s–11.8s)")
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_ease_in").assertTextContains("0.3s")
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_ease_out").assertTextContains("0.4s")
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_joints").assertTextContains("2")
+
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_elapsed").assertTextContains("4.2s")
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_total").assertTextContains("12.4s")
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_scrubber_container").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_scrubber").assertIsEnabled()
+
+        val playPauseBtn = composeRule.onNodeWithTag("inventory_preview_anim_play_pause")
+        val _ = playPauseBtn.assertIsEnabled().assertHeightIsAtLeast(48.dp).performClick()
+
+        val loopChip = composeRule.onNodeWithTag("inventory_preview_anim_loop_toggle")
+        val _ = loopChip.assertIsEnabled().assertHeightIsAtLeast(48.dp).performClick()
+
+        for (rate in ANIM_PREVIEW_SPEED_STEPS) {
+            val chip = composeRule.onNodeWithTag(animationSpeedTestTag(rate))
+            val _ = chip.assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        }
+        val _ = composeRule.onNodeWithTag(animationSpeedTestTag(0.5f)).performClick()
+
+        assertEquals(1, playPauseToggles)
+        assertEquals(1, loopToggles)
+        assertEquals(0.5f, selectedSpeed, 1e-4f)
+    }
+
+    @Test
+    fun animationPreviewSheetDisplaysLoadingErrorAndWorkingRetry() {
+        var retries = 0
+        var animLoadState by mutableStateOf<AnimAssetLoadState>(AnimAssetLoadState.Loading)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryMediaPreviewSheetContent(
+                    title = "Spin Move",
+                    subtitle = "Animation · Copy",
+                    kind = InventoryMediaPreviewKind.ANIMATION,
+                    soundLoadState = SoundAssetLoadState.Ready(0L),
+                    animLoadState = animLoadState,
+                    playbackNotice = PreviewPlaybackNotice.NONE,
+                    canPlayLocally = true,
+                    canPlayInWorld = true,
+                    canStop = false,
+                    onPlayLocally = {},
+                    onPlayInWorld = {},
+                    onStop = {},
+                    onRetryLoad = { retries++ },
+                    onAddToAo = {},
+                    onMoreActions = {},
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val _ = composeRule.onNodeWithTag("inventory_preview_loading").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_preview_anim_metadata").assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            animLoadState = AnimAssetLoadState.Failed("HTTP 503")
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_preview_error").assertIsDisplayed()
+        val retryBtn = composeRule.onNodeWithTag("inventory_preview_retry")
+        val _ = retryBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun animationPreviewSheetDisablesLocalTransportWhenInWorldPlaybackActive() {
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryMediaPreviewSheetContent(
+                    title = "Wave Hello",
+                    subtitle = "Animation · 3.0s",
+                    kind = InventoryMediaPreviewKind.ANIMATION,
+                    soundLoadState = SoundAssetLoadState.Ready(0L),
+                    animTransport = LocalAnimTransportUiState(
+                        active = false,
+                        paused = false,
+                        elapsedSec = 0f,
+                        durationSec = 3.0f,
+                        loopEnabled = false,
+                        playbackRate = 1.0f,
+                        controlsEnabled = false,
+                    ),
+                    playbackNotice = PreviewPlaybackNotice.WORLD_ANIMATION,
+                    canPlayLocally = true,
+                    canPlayInWorld = true,
+                    canStop = true,
+                    onPlayLocally = {},
+                    onPlayInWorld = {},
+                    onStop = {},
+                    onRetryLoad = {},
+                    onAddToAo = {},
+                    onMoreActions = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_scrubber").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_play_pause").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_loop_toggle").assertIsNotEnabled()
+        for (rate in ANIM_PREVIEW_SPEED_STEPS) {
+            val _ = composeRule.onNodeWithTag(animationSpeedTestTag(rate)).assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun animationPreviewSheetUpdatesSceneStoreTransportAndResetsOnStop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfAvatarId = UUID.randomUUID()
+        val bundledAnimId = BundledAnims.MANIFEST.keys.first()
+        val animItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Bundled Preview Anim",
+            description = "",
+            assetId = bundledAnimId,
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            invType = 19,
+            flags = 0,
+            ownerMask = 0x7FFF_FFFFL,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryMediaPreviewSheet(
+                    item = animItem,
+                    inv = InventoryState(),
+                    host = app.host,
+                    onDismiss = {},
+                    onOpenMoreActions = {},
+                    onAddAnimationToAo = {},
+                    selfAvatarIdOverride = selfAvatarId,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Bundled animation decodes immediately -> metadata card is rendered.
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_metadata").assertIsDisplayed()
+        // Before Play Locally, transport controls are disabled.
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_play_pause").assertIsNotEnabled()
+
+        // Tap Play Locally -> transport controls enable and SceneStore tracks local preview.
+        val _ = composeRule.onNodeWithTag("inventory_preview_play_local").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_play_pause").assertIsEnabled()
+
+        // Pause, toggle loop, and step speed to 0.5x.
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_play_pause").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_loop_toggle").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag(animationSpeedTestTag(0.5f)).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val state = app.host.session.scene.localPreviewAnimationState(selfAvatarId)
+        assertNotNull(state)
+        assertTrue(state!!.paused)
+        assertEquals(0.5f, state.playbackRate, 1e-4f)
+        assertNotNull(state.loopOverride)
+
+        // Tap Stop -> clears local preview and resets transport state.
+        val _ = composeRule.onNodeWithTag("inventory_preview_stop").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertNull(app.host.session.scene.localPreviewAnimationState(selfAvatarId))
+        val _ = composeRule.onNodeWithTag("inventory_preview_anim_play_pause").assertIsNotEnabled()
     }
 
     private fun collectTextDescendantNodes(node: SemanticsNode): List<SemanticsNode> = buildList {

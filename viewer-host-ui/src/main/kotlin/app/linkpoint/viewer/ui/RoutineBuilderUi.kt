@@ -54,6 +54,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.HudTapMacro
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -136,6 +138,9 @@ fun RoutineBuilderSheet(
     var isHomeTeleportSelected by remember { mutableStateOf(false) }
     var presetParam by remember { mutableStateOf("online") }
     var drawDistanceParam by remember { mutableIntStateOf(96) }
+    var frameRateCapParam by remember { mutableStateOf<String?>(null) }
+    var dataSaverPresetParam by remember { mutableStateOf<String?>(null) }
+    var pocketModeParam by remember { mutableStateOf<Boolean?>(null) }
     var editingStepIndex by remember(initialRoutine) { mutableStateOf<Int?>(null) }
 
     val builderKinds = remember {
@@ -167,6 +172,9 @@ fun RoutineBuilderSheet(
             else -> ""
         }
         drawDistanceParam = 96
+        frameRateCapParam = null
+        dataSaverPresetParam = null
+        pocketModeParam = null
     }
 
     fun loadStepIntoComposer(index: Int, step: QuickRoutineStep) {
@@ -176,6 +184,9 @@ fun RoutineBuilderSheet(
         isHomeTeleportSelected = false
         textParam = ""
         drawDistanceParam = 96
+        frameRateCapParam = null
+        dataSaverPresetParam = null
+        pocketModeParam = null
         if (AutomationStepBuilders.isTeleportHomeStep(step)) {
             selectedStepKind = AutomationStepKind.LANDMARK
             isHomeTeleportSelected = true
@@ -232,6 +243,13 @@ fun RoutineBuilderSheet(
                 selectedStepKind = AutomationStepKind.GRAPHICS
                 presetParam = step.stringArg("graphicsPreset").lowercase().ifBlank { "medium" }
                 drawDistanceParam = step.intArg("drawDistanceMeters") ?: 96
+                frameRateCapParam = step.stringArg("frameRateCap").lowercase().takeIf {
+                    it in AutomationStepBuilders.VALID_FRAME_RATE_CAPS
+                }
+                dataSaverPresetParam = step.stringArg("cellularDataSaverPreset").lowercase().takeIf {
+                    it in AutomationStepBuilders.VALID_DATA_SAVER_PRESETS
+                }
+                pocketModeParam = (step.arguments["pocketModeEnabled"] as? JsonPrimitive)?.booleanOrNull
             }
 
             AutomationStepKind.STOP_MOVEMENT -> {
@@ -550,6 +568,81 @@ fun RoutineBuilderSheet(
                             )
                         }
                     }
+                    Text(
+                        text = stringResource(UiComponentsR.string.automation_endurance_fps_cap_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        for (cap in listOf("auto", "24", "30", "45", "60")) {
+                            val selected = frameRateCapParam == cap
+                            val capLabel = if (cap == "auto") {
+                                stringResource(UiComponentsR.string.automation_endurance_fps_auto)
+                            } else {
+                                stringResource(UiComponentsR.string.automation_endurance_fps_value, cap)
+                            }
+                            ThemedChip(
+                                selected = selected,
+                                onClick = { frameRateCapParam = if (selected) null else cap },
+                                label = { Text(capLabel) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("routine_graphics_fps_$cap"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(UiComponentsR.string.automation_endurance_data_saver_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        for (preset in listOf("balanced", "strict", "ultra")) {
+                            val selected = dataSaverPresetParam == preset
+                            val presetLabelRes = when (preset) {
+                                "strict" -> UiComponentsR.string.automation_endurance_data_saver_strict
+                                "ultra" -> UiComponentsR.string.automation_endurance_data_saver_ultra
+                                else -> UiComponentsR.string.automation_endurance_data_saver_balanced
+                            }
+                            ThemedChip(
+                                selected = selected,
+                                onClick = { dataSaverPresetParam = if (selected) null else preset },
+                                label = { Text(stringResource(presetLabelRes)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("routine_graphics_data_saver_$preset"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(UiComponentsR.string.automation_endurance_pocket_mode_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        ThemedChip(
+                            selected = pocketModeParam == true,
+                            onClick = { pocketModeParam = if (pocketModeParam == true) null else true },
+                            label = { Text(stringResource(UiComponentsR.string.automation_endurance_pocket_pause_3d)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("routine_graphics_pocket_pause"),
+                        )
+                        ThemedChip(
+                            selected = pocketModeParam == false,
+                            onClick = { pocketModeParam = if (pocketModeParam == false) null else false },
+                            label = { Text(stringResource(UiComponentsR.string.automation_endurance_pocket_resume_3d)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("routine_graphics_pocket_resume"),
+                        )
+                    }
                 }
 
                 AutomationStepKind.HUD_TAP -> {
@@ -654,6 +747,9 @@ fun RoutineBuilderSheet(
                     AutomationStepKind.GRAPHICS -> AutomationStepBuilders.graphicsStep(
                         graphicsPreset = presetParam,
                         drawDistanceMeters = drawDistanceParam,
+                        pocketModeEnabled = pocketModeParam,
+                        frameRateCap = frameRateCapParam,
+                        cellularDataSaverPreset = dataSaverPresetParam,
                     )
 
                     AutomationStepKind.STOP_MOVEMENT -> AutomationStepBuilders.stopMovementStep()
