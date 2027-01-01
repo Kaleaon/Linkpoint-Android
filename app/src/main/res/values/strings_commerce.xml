@@ -463,4 +463,18 @@
     <string name="upload_perm_modify">Modify</string>
     <string name="upload_perm_transfer">Transfer</string>
     <string name="upload_section_details">3. Inventory Details &amp; Permissions</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="one">Queued %1$d sound chunk for itemized fee quoting.</item>
+        <item quantity="other">Queued %1$d sound chunks for itemized fee quoting.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%1$d of %2$d chunk UUIDs linked. Upload chunks first or save the script with chunk names.</string>
+    <string name="upload_sound_studio_lsl_banner_title">Companion LSL Player · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">Copied LSL script %1$s to clipboard.</string>
+    <string name="upload_sound_studio_lsl_save_failed">Could not save LSL script to inventory.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">No destination inventory folder is available yet.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">Save Script to Inventory</string>
+    <string name="upload_sound_studio_lsl_saved_notice">Saved %1$s to inventory.</string>
+    <string name="upload_sound_studio_lsl_saving">Saving Script…</string>
+    <string name="upload_sound_studio_lsl_script_description">Sequential LSL sound player for %1$s</string>
+    <string name="upload_sound_studio_opened_long_wav">Opened %1$.1fs WAV in Sound Studio for trimming or auto-splitting.</string>
 </resources>

@@ -294,8 +294,10 @@ object RenderSettingBounds {
     const val DEFAULT_RENDER_ATTACHED_LIGHTS: Boolean = true
     const val MAX_LOCAL_LIGHTS_AUTO: Int = -1
     const val MAX_LOCAL_LIGHTS_OFF: Int = 0
+    const val MIN_ACTIVE_LOCAL_LIGHTS: Int = 1
     const val MIN_MAX_LOCAL_LIGHTS: Int = 0
     const val MAX_MAX_LOCAL_LIGHTS: Int = 24
+    const val HARD_THROTTLE_LOCAL_LIGHT_SCALE: Float = 0.25f
 
     val TEXTURE_RESOLUTION_TIERS: List<Int> = listOf(128, 256, 512, 1024)
     const val DEFAULT_MAX_TEXTURE_DIMENSION: Int = 512

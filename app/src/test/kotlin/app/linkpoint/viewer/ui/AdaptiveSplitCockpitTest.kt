@@ -415,11 +415,14 @@ class AdaptiveSplitCockpitTest {
         assertTrue(groupEffect.contains("target = groupTarget"))
         assertTrue(groupEffect.contains("onNavigate = onApplyDeepLinkNavigation") || groupEffect.contains("onNavigate = applyDeepLinkNavigation"))
 
+        val openDockedPaneBlock = rootSrc.substringAfter("val openDockedPane").substringBefore("val worldViewport =")
+        assertTrue(openDockedPaneBlock.contains("splitPaneTab = pane"))
+        assertTrue(openDockedPaneBlock.contains("splitCockpitFocusNonce++"))
+
         val viewportBlock = rootSrc.substringAfter("val worldViewport =").substringBefore("val activeContent =")
         assertTrue(viewportBlock.contains("movableContentOf"))
         assertTrue(viewportBlock.contains("isSplitCockpitDocked = isSplitCockpitDocked"))
-        assertTrue(viewportBlock.contains("onOpenDockedPane ="))
-        assertTrue(viewportBlock.contains("splitPaneTab = pane"))
+        assertTrue(viewportBlock.contains("onOpenDockedPane = openDockedPane"))
 
         val uiSrc = loadPackage("app.linkpoint.viewer.ui")
         assertTrue(uiSrc.contains("internal fun SubViewBarHost("))

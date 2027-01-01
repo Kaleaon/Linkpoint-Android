@@ -32,11 +32,13 @@ data class ResolvedMotionTokens(
     val pressDurationMs: Int,
     val reflowDurationMs: Int,
     val toggleSlideDurationMs: Int,
+    val overlayDurationMs: Int,
     val isSpringSettle: Boolean,
     val settleEasing: Easing,
     val pressEasing: Easing,
     val reflowEasing: Easing,
     val toggleSlideEasing: Easing,
+    val overlayEasing: Easing,
     val springDampingRatio: Float,
     val springStiffness: Float,
 ) {
@@ -99,6 +101,16 @@ data class ResolvedMotionTokens(
         else -> tween(
             durationMillis = toggleSlideDurationMs,
             easing = toggleSlideEasing,
+        )
+    }
+
+    /** Modal overlay (dialog, bottom sheet, scrim) transition animation spec. */
+    fun <T> overlaySpec(): FiniteAnimationSpec<T> = if (isMotionCollapsed) {
+        snap()
+    } else {
+        tween(
+            durationMillis = overlayDurationMs,
+            easing = overlayEasing,
         )
     }
 
@@ -195,17 +207,62 @@ object MotionResolver {
         CanonicalMotionTokens.STANDARD_TOGGLE_SLIDE_CURVE_D,
     )
 
+    val STANDARD_OVERLAY_EASING: Easing = CubicBezierEasing(
+        CanonicalMotionTokens.STANDARD_OVERLAY_CURVE_A,
+        CanonicalMotionTokens.STANDARD_OVERLAY_CURVE_B,
+        CanonicalMotionTokens.STANDARD_OVERLAY_CURVE_C,
+        CanonicalMotionTokens.STANDARD_OVERLAY_CURVE_D,
+    )
+
+    /** Canonical expressive curves from `docs/motion-contracts.v1.json` (`EXPRESSIVE.curves.*`). */
+    val EXPRESSIVE_SETTLE_EASING: Easing = CubicBezierEasing(
+        CanonicalMotionTokens.EXPRESSIVE_SETTLE_CURVE_A,
+        CanonicalMotionTokens.EXPRESSIVE_SETTLE_CURVE_B,
+        CanonicalMotionTokens.EXPRESSIVE_SETTLE_CURVE_C,
+        CanonicalMotionTokens.EXPRESSIVE_SETTLE_CURVE_D,
+    )
+
+    val EXPRESSIVE_PRESS_EASING: Easing = CubicBezierEasing(
+        CanonicalMotionTokens.EXPRESSIVE_PRESS_CURVE_A,
+        CanonicalMotionTokens.EXPRESSIVE_PRESS_CURVE_B,
+        CanonicalMotionTokens.EXPRESSIVE_PRESS_CURVE_C,
+        CanonicalMotionTokens.EXPRESSIVE_PRESS_CURVE_D,
+    )
+
+    val EXPRESSIVE_REFLOW_EASING: Easing = CubicBezierEasing(
+        CanonicalMotionTokens.EXPRESSIVE_REFLOW_CURVE_A,
+        CanonicalMotionTokens.EXPRESSIVE_REFLOW_CURVE_B,
+        CanonicalMotionTokens.EXPRESSIVE_REFLOW_CURVE_C,
+        CanonicalMotionTokens.EXPRESSIVE_REFLOW_CURVE_D,
+    )
+
+    val EXPRESSIVE_TOGGLE_SLIDE_EASING: Easing = CubicBezierEasing(
+        CanonicalMotionTokens.EXPRESSIVE_TOGGLE_SLIDE_CURVE_A,
+        CanonicalMotionTokens.EXPRESSIVE_TOGGLE_SLIDE_CURVE_B,
+        CanonicalMotionTokens.EXPRESSIVE_TOGGLE_SLIDE_CURVE_C,
+        CanonicalMotionTokens.EXPRESSIVE_TOGGLE_SLIDE_CURVE_D,
+    )
+
+    val EXPRESSIVE_OVERLAY_EASING: Easing = CubicBezierEasing(
+        CanonicalMotionTokens.EXPRESSIVE_OVERLAY_CURVE_A,
+        CanonicalMotionTokens.EXPRESSIVE_OVERLAY_CURVE_B,
+        CanonicalMotionTokens.EXPRESSIVE_OVERLAY_CURVE_C,
+        CanonicalMotionTokens.EXPRESSIVE_OVERLAY_CURVE_D,
+    )
+
     // Canonical STANDARD profile durations (sourced from CanonicalMotionTokens)
     const val STANDARD_SETTLE_DURATION_MS: Int = CanonicalMotionTokens.STANDARD_SETTLE_DURATION_MS
     const val STANDARD_PRESS_DURATION_MS: Int = CanonicalMotionTokens.STANDARD_PRESS_DURATION_MS
     const val STANDARD_REFLOW_DURATION_MS: Int = CanonicalMotionTokens.STANDARD_REFLOW_DURATION_MS
     const val STANDARD_TOGGLE_SLIDE_DURATION_MS: Int = CanonicalMotionTokens.STANDARD_TOGGLE_SLIDE_DURATION_MS
+    const val STANDARD_OVERLAY_DURATION_MS: Int = CanonicalMotionTokens.STANDARD_OVERLAY_DURATION_MS
 
     // Canonical EXPRESSIVE profile durations and spring constants (sourced from CanonicalMotionTokens)
     const val EXPRESSIVE_SETTLE_DURATION_MS: Int = CanonicalMotionTokens.EXPRESSIVE_SETTLE_DURATION_MS
     const val EXPRESSIVE_PRESS_DURATION_MS: Int = CanonicalMotionTokens.EXPRESSIVE_PRESS_DURATION_MS
     const val EXPRESSIVE_REFLOW_DURATION_MS: Int = CanonicalMotionTokens.EXPRESSIVE_REFLOW_DURATION_MS
     const val EXPRESSIVE_TOGGLE_SLIDE_DURATION_MS: Int = CanonicalMotionTokens.EXPRESSIVE_TOGGLE_SLIDE_DURATION_MS
+    const val EXPRESSIVE_OVERLAY_DURATION_MS: Int = CanonicalMotionTokens.EXPRESSIVE_OVERLAY_DURATION_MS
     const val EXPRESSIVE_SPRING_DAMPING_RATIO: Float = CanonicalMotionTokens.EXPRESSIVE_SPRING_DAMPING_RATIO
     const val EXPRESSIVE_SPRING_STIFFNESS: Float = CanonicalMotionTokens.EXPRESSIVE_SPRING_STIFFNESS
 
@@ -222,11 +279,13 @@ object MotionResolver {
         pressDurationMs = CanonicalMotionTokens.REDUCED_PRESS_DURATION_MS,
         reflowDurationMs = CanonicalMotionTokens.REDUCED_REFLOW_DURATION_MS,
         toggleSlideDurationMs = CanonicalMotionTokens.REDUCED_TOGGLE_SLIDE_DURATION_MS,
+        overlayDurationMs = CanonicalMotionTokens.REDUCED_OVERLAY_DURATION_MS,
         isSpringSettle = CanonicalMotionTokens.REDUCED_SPRING_ENABLED,
         settleEasing = STANDARD_SETTLE_EASING,
         pressEasing = STANDARD_PRESS_EASING,
         reflowEasing = STANDARD_REFLOW_EASING,
         toggleSlideEasing = STANDARD_TOGGLE_SLIDE_EASING,
+        overlayEasing = STANDARD_OVERLAY_EASING,
         springDampingRatio = CanonicalMotionTokens.REDUCED_SPRING_DAMPING_RATIO,
         springStiffness = CanonicalMotionTokens.REDUCED_SPRING_STIFFNESS,
     )
@@ -255,11 +314,13 @@ object MotionResolver {
                 pressDurationMs = EXPRESSIVE_PRESS_DURATION_MS,
                 reflowDurationMs = EXPRESSIVE_REFLOW_DURATION_MS,
                 toggleSlideDurationMs = EXPRESSIVE_TOGGLE_SLIDE_DURATION_MS,
+                overlayDurationMs = EXPRESSIVE_OVERLAY_DURATION_MS,
                 isSpringSettle = CanonicalMotionTokens.EXPRESSIVE_SPRING_ENABLED,
-                settleEasing = STANDARD_SETTLE_EASING,
-                pressEasing = STANDARD_PRESS_EASING,
-                reflowEasing = STANDARD_REFLOW_EASING,
-                toggleSlideEasing = STANDARD_TOGGLE_SLIDE_EASING,
+                settleEasing = EXPRESSIVE_SETTLE_EASING,
+                pressEasing = EXPRESSIVE_PRESS_EASING,
+                reflowEasing = EXPRESSIVE_REFLOW_EASING,
+                toggleSlideEasing = EXPRESSIVE_TOGGLE_SLIDE_EASING,
+                overlayEasing = EXPRESSIVE_OVERLAY_EASING,
                 springDampingRatio = EXPRESSIVE_SPRING_DAMPING_RATIO,
                 springStiffness = EXPRESSIVE_SPRING_STIFFNESS,
             )
@@ -273,11 +334,13 @@ object MotionResolver {
                 pressDurationMs = STANDARD_PRESS_DURATION_MS,
                 reflowDurationMs = STANDARD_REFLOW_DURATION_MS,
                 toggleSlideDurationMs = STANDARD_TOGGLE_SLIDE_DURATION_MS,
+                overlayDurationMs = STANDARD_OVERLAY_DURATION_MS,
                 isSpringSettle = CanonicalMotionTokens.STANDARD_SPRING_ENABLED,
                 settleEasing = STANDARD_SETTLE_EASING,
                 pressEasing = STANDARD_PRESS_EASING,
                 reflowEasing = STANDARD_REFLOW_EASING,
                 toggleSlideEasing = STANDARD_TOGGLE_SLIDE_EASING,
+                overlayEasing = STANDARD_OVERLAY_EASING,
                 springDampingRatio = CanonicalMotionTokens.STANDARD_SPRING_DAMPING_RATIO,
                 springStiffness = CanonicalMotionTokens.STANDARD_SPRING_STIFFNESS,
             )
