@@ -10,6 +10,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -18,10 +19,12 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.shouldInvalidateGlesSecondaryMapCache
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
@@ -743,6 +746,173 @@ class SecondaryMapPolicyAndGlesNormalParityTest {
                 hud = false,
                 allowSecondaryMaps = true,
             ),
+        )
+    }
+
+    @Test
+    fun `Filament and OpenGL ES secondary-map reconciliation refreshes avatar bindings on allowAvatarSecondaryMaterialMaps toggle without leaking onto world prims`() {
+        val tierPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val pacing = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            frameGovernor = AdaptiveFrameGovernor(
+                stepDownThresholdFrames = 2,
+                stepUpThresholdFrames = 3,
+                deviceTier = DeviceTier.STANDARD,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+        )
+
+        var filamentWorldSecondaryAllowed = true
+        var filamentAvatarSecondaryAllowed = true
+        var filamentWorldPoolInvalidations = 0
+        var filamentAvatarRefreshCount = 0
+
+        var glesWorldSecondaryAllowed = true
+        var glesAvatarSecondaryAllowed = true
+        var glesCacheInvalidations = 0
+
+        fun reconcileBoth(result: SharedFramePacingCoordinator.FrameCompletionResult) {
+            PostFrameGovernorReconciliation.apply(
+                frameResult = result,
+                lastBudgetAllowSecondaryMaps = filamentWorldSecondaryAllowed,
+                lastBudgetAllowAvatarSecondaryMaps = filamentAvatarSecondaryAllowed,
+                onVsyncDirty = {},
+                onDynamicResDirty = {},
+                onSunShadowsDirty = {},
+                onQualityPostDirty = {},
+                onSecondaryMaterialMapsChanged = { allowWorld ->
+                    filamentWorldSecondaryAllowed = allowWorld
+                    filamentWorldPoolInvalidations++
+                },
+                onAvatarSecondaryMaterialMapsChanged = { allowAvatar ->
+                    filamentAvatarSecondaryAllowed = allowAvatar
+                    filamentAvatarRefreshCount++
+                },
+            )
+            val currentWorld = result.budget.allowSecondaryMaterialMaps
+            val currentAvatar = result.budget.allowAvatarSecondaryMaterialMaps
+            if (shouldInvalidateGlesSecondaryMapCache(
+                    currentWorldSecondaryMapsAllowed = currentWorld,
+                    lastWorldSecondaryMapsAllowed = glesWorldSecondaryAllowed,
+                    currentAvatarSecondaryMapsAllowed = currentAvatar,
+                    lastAvatarSecondaryMapsAllowed = glesAvatarSecondaryAllowed,
+                )
+            ) {
+                glesWorldSecondaryAllowed = currentWorld
+                glesAvatarSecondaryAllowed = currentAvatar
+                glesCacheInvalidations++
+            }
+        }
+
+        // 1. Step into frame-time CONSERVE with PROTECT_AVATARS: world secondary maps shed, avatar secondary maps stay enabled.
+        var frameTs = 1_000_000_000L
+        var lastResult: SharedFramePacingCoordinator.FrameCompletionResult? = null
+        repeat(15) {
+            val result = pacing.recordRenderedFrame(
+                frameTimeNanos = frameTs,
+                workNanos = 45_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 60f,
+            )
+            reconcileBoth(result)
+            lastResult = result
+            frameTs += 45_000_000L
+        }
+        val frameConserveBudget = lastResult!!.budget
+        assertEquals(BudgetTier.CONSERVE, frameConserveBudget.tier)
+        assertFalse(frameConserveBudget.safetyConserveActive)
+        assertFalse(frameConserveBudget.allowSecondaryMaterialMaps)
+        assertTrue(frameConserveBudget.allowAvatarSecondaryMaterialMaps)
+        assertFalse(filamentWorldSecondaryAllowed)
+        assertTrue(filamentAvatarSecondaryAllowed)
+        assertEquals(1, filamentWorldPoolInvalidations)
+        assertEquals(0, filamentAvatarRefreshCount)
+        assertFalse(glesWorldSecondaryAllowed)
+        assertTrue(glesAvatarSecondaryAllowed)
+        assertEquals(1, glesCacheInvalidations)
+
+        // Verify world prims shed secondary maps while avatar attachments retain them.
+        val avatarQualityFrameConserve = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = tierPolicy,
+            budget = frameConserveBudget,
+            worldLodFactor = 2.0f,
+        )
+        assertFalse(
+            SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
+                tierPolicy = tierPolicy,
+                budget = frameConserveBudget,
+                avatarQuality = avatarQualityFrameConserve,
+                isAvatarAttachment = false,
+                baseTargetDimension = 1024,
+                distanceMeters = 5f,
+            ).allowSecondaryMaps,
+        )
+        assertTrue(
+            SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
+                tierPolicy = tierPolicy,
+                budget = frameConserveBudget,
+                avatarQuality = avatarQualityFrameConserve,
+                isAvatarAttachment = true,
+                baseTargetDimension = 1024,
+                distanceMeters = 5f,
+            ).allowSecondaryMaps,
+        )
+
+        // 2. Thermal throttling activates while already in CONSERVE: world flag stays false, avatar flag flips true -> false.
+        val safetyResult = pacing.recordRenderedFrame(
+            frameTimeNanos = frameTs,
+            workNanos = 12_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+            targetFps = 60f,
+        )
+        reconcileBoth(safetyResult)
+        assertEquals(BudgetTier.CONSERVE, safetyResult.budget.tier)
+        assertTrue(safetyResult.budget.safetyConserveActive)
+        assertFalse(safetyResult.budget.allowSecondaryMaterialMaps)
+        assertFalse(safetyResult.budget.allowAvatarSecondaryMaterialMaps)
+        assertEquals(1, filamentWorldPoolInvalidations)
+        assertEquals(1, filamentAvatarRefreshCount)
+        assertFalse(filamentAvatarSecondaryAllowed)
+        assertEquals(2, glesCacheInvalidations)
+        assertFalse(glesAvatarSecondaryAllowed)
+
+        // 3. Thermal pressure clears while still in CONSERVE: avatar flag flips false -> true without leaking onto world prims.
+        frameTs += 16_666_666L
+        val backToFrameConserve = pacing.recordRenderedFrame(
+            frameTimeNanos = frameTs,
+            workNanos = 10_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 60f,
+        )
+        reconcileBoth(backToFrameConserve)
+        assertEquals(BudgetTier.CONSERVE, backToFrameConserve.budget.tier)
+        assertFalse(backToFrameConserve.budget.allowSecondaryMaterialMaps)
+        assertTrue(backToFrameConserve.budget.allowAvatarSecondaryMaterialMaps)
+        assertEquals(1, filamentWorldPoolInvalidations)
+        assertEquals(2, filamentAvatarRefreshCount)
+        assertTrue(filamentAvatarSecondaryAllowed)
+        assertEquals(3, glesCacheInvalidations)
+        assertTrue(glesAvatarSecondaryAllowed)
+        assertFalse(
+            SharedSecondaryMaterialMapPolicy.resolve(
+                tierPolicy = tierPolicy,
+                budget = backToFrameConserve.budget,
+                baseTargetDimension = 1024,
+                distanceMeters = 5f,
+                isAvatarAttachment = false,
+            ).allowSecondaryMaps,
+        )
+        assertTrue(
+            SharedSecondaryMaterialMapPolicy.resolve(
+                tierPolicy = tierPolicy,
+                budget = backToFrameConserve.budget,
+                baseTargetDimension = 1024,
+                distanceMeters = 5f,
+                isAvatarAttachment = true,
+            ).allowSecondaryMaps,
         )
     }
 }

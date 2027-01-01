@@ -64,6 +64,19 @@ val VEHICLE_HUD_WRAPPING_ACTION_ROWS: List<String> = listOf(
     VEHICLE_HUD_TRIM_ROW_TAG,
 )
 
+internal val VEHICLE_COCKPIT_MAX_WIDTH: Dp = VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp
+
+internal fun resolveVehicleCockpitMaxWidthDp(
+    bookLeadingPaneWidthDp: Dp?,
+): Dp {
+    val bookWidth = bookLeadingPaneWidthDp?.takeIf { it.value.isFinite() && it > 0.dp }
+    return if (bookWidth != null) {
+        minOf(VEHICLE_COCKPIT_MAX_WIDTH, bookWidth)
+    } else {
+        VEHICLE_COCKPIT_MAX_WIDTH
+    }
+}
+
 /**
  * Adaptive vehicle cockpit HUD replacing the walking joystick/D-pad when seated on a scripted
  * vehicle that captures avatar controls.
@@ -136,6 +149,11 @@ fun VehicleCockpitOverlay(
         else -> stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_center_value)
     }
 
+    val windowWidthDp = rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+    val maxOverlayWidthDp = resolveVehicleCockpitMaxWidthDp(bookLeadingPaneWidthDp)
+    val minOverlayWidthDp = minOf(VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp, maxOverlayWidthDp)
+
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
@@ -145,8 +163,8 @@ fun VehicleCockpitOverlay(
         contentPadding = PaddingValues(densityTokens.cardPadding),
         modifier = modifier
             .widthIn(
-                min = VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp,
-                max = VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp,
+                min = minOverlayWidthDp,
+                max = maxOverlayWidthDp,
             )
             .testTag("world_vehicle_cockpit_overlay"),
     ) {

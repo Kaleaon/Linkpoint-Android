@@ -906,6 +906,7 @@ class GlesWorldRenderer(
     internal val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     internal var lastHighlightTransparent = false
     internal var lastSecondaryMapsAllowed = true
+    internal var lastAvatarSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var lastPbrAutoDisabledForVulkan: Boolean = false

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 3 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
-  "sourceCommit": "431edaedf55365dc3923621a734b3defd9deec73",
-  "contentHash": "sha256:55a4f0a3732a259dec7175fdbb7a75d2ffe7e4b7e5b1efc4c55fa939cc022ca6",
-  "sourceContentHash": "sha256:55a4f0a3732a259dec7175fdbb7a75d2ffe7e4b7e5b1efc4c55fa939cc022ca6",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 32 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 4 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
+  "sourceCommit": "18a08c57129e402ef369f872c1219d0186a544cb",
+  "contentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
+  "sourceContentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
   "wideRailIds": [
     "Chat",
     "Friends",
@@ -381,6 +381,15 @@
         "android",
         "apple",
         "design"
+      ],
+      "requiresDeveloperMode": false
+    },
+    {
+      "id": "EVIDENCE_LOCKER",
+      "label": "Evidence Locker",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
       ],
       "requiresDeveloperMode": false
     },

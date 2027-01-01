@@ -1250,7 +1250,6 @@
     <string name="settings_search_keywords_diagnostics">sviluppatore diagnostica errore segnalazione registri arresto prestazioni monitor</string>
     <string name="settings_search_keywords_display_accessibility">schermo accessibilità densità compatto testo grande finestre mobili desktop riduci movimento dimensione carattere</string>
     <string name="settings_search_keywords_display_name">nome visualizzato nome utente storico avatar formato</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google accesso cloud profilo firestore</string>
     <string name="settings_search_keywords_graphics">grafica qualità fotogrammi distanza ombre dettaglio risparmio batteria memoria avatar complessità impostore preimpostazione termico complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">sovrapposizione disposizione scala margine area sicura</string>
     <string name="settings_search_keywords_keyword_alerts">parole chiave avvisi chat evidenziazione menzione tono controllo</string>

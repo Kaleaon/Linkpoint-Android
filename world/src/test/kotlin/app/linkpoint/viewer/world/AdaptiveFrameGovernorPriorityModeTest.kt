@@ -2,8 +2,10 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.GovernorDegradationPriority
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -244,6 +246,151 @@ class AdaptiveFrameGovernorPriorityModeTest {
                 )
             }
             assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, snap.tier)
+        }
+    }
+
+    @Test
+    fun `frame-time CONSERVE with PROTECT_AVATARS clears safetyConserveActive, preserves avatar secondary maps, and raises avatar ceilings`() {
+        val protectAvatarsGov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 4,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        var protectAvatarsSnap = protectAvatarsGov.currentSnapshot
+        repeat(20) {
+            protectAvatarsSnap = protectAvatarsGov.recordFrameTimeNanos(
+                frameDurationNanos = 45_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+        }
+        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, protectAvatarsSnap.tier)
+        assertFalse(protectAvatarsSnap.safetyConserveActive)
+        assertFalse(protectAvatarsSnap.allowSecondaryMaterialMaps)
+        assertTrue(protectAvatarsSnap.allowAvatarSecondaryMaterialMaps)
+
+        val balancedSnap = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectWorldSnap = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        assertFalse(balancedSnap.safetyConserveActive)
+        assertFalse(balancedSnap.allowSecondaryMaterialMaps)
+        assertFalse(balancedSnap.allowAvatarSecondaryMaterialMaps)
+        assertFalse(protectWorldSnap.safetyConserveActive)
+        assertFalse(protectWorldSnap.allowSecondaryMaterialMaps)
+        assertFalse(protectWorldSnap.allowAvatarSecondaryMaterialMaps)
+
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+            protectAvatarsSnap.maxNonImpostorAvatarsCeiling,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY,
+            protectAvatarsSnap.exemptMaxAvatarComplexityCeiling,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_MORPHED_REMOTE_AVATARS,
+            protectAvatarsSnap.maxMorphedRemoteAvatarsCeiling,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS,
+            protectAvatarsSnap.avatarMorphMaxDistanceCeilingMeters,
+            1e-4f,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_AVATAR_LOD_FACTOR,
+            protectAvatarsSnap.maxAvatarLodFactorCeiling,
+            1e-4f,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_ATTACHMENTS_PER_AVATAR,
+            protectAvatarsSnap.maxAttachmentsPerAvatarCeiling,
+        )
+
+        for (other in listOf(balancedSnap, protectWorldSnap)) {
+            assertTrue(protectAvatarsSnap.maxNonImpostorAvatarsCeiling > other.maxNonImpostorAvatarsCeiling)
+            assertTrue(protectAvatarsSnap.exemptMaxAvatarComplexityCeiling > other.exemptMaxAvatarComplexityCeiling)
+            assertTrue(protectAvatarsSnap.maxMorphedRemoteAvatarsCeiling > other.maxMorphedRemoteAvatarsCeiling)
+            assertTrue(protectAvatarsSnap.avatarMorphMaxDistanceCeilingMeters > other.avatarMorphMaxDistanceCeilingMeters)
+            assertTrue(protectAvatarsSnap.maxAvatarLodFactorCeiling > other.maxAvatarLodFactorCeiling)
+            assertTrue(protectAvatarsSnap.maxAttachmentsPerAvatarCeiling > other.maxAttachmentsPerAvatarCeiling)
+        }
+
+        // DeviceTier.CONSTRAINED never relaxes CONSERVE ceilings or avatar secondary maps under PROTECT_AVATARS.
+        val constrainedProtectAvatarsConserve = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertFalse(constrainedProtectAvatarsConserve.allowSecondaryMaterialMaps)
+        assertFalse(constrainedProtectAvatarsConserve.allowAvatarSecondaryMaterialMaps)
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS,
+            constrainedProtectAvatarsConserve.maxNonImpostorAvatarsCeiling,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR,
+            constrainedProtectAvatarsConserve.maxAvatarLodFactorCeiling,
+            1e-4f,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR,
+            constrainedProtectAvatarsConserve.maxAttachmentsPerAvatarCeiling,
+        )
+    }
+
+    @Test
+    fun `Battery Saver and ThermalPressure THROTTLING set safetyConserveActive and enforce identical CONSERVE ceilings across all priorities`() {
+        for (priority in GovernorDegradationPriority.entries) {
+            val batteryGov = AdaptiveFrameGovernor(
+                deviceTier = DeviceTier.HIGH_END,
+                degradationPriority = priority,
+            )
+            val batterySnap = batteryGov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = true,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            val thermalGov = AdaptiveFrameGovernor(
+                deviceTier = DeviceTier.HIGH_END,
+                degradationPriority = priority,
+            )
+            val thermalSnap = thermalGov.recordFrameTimeNanos(
+                frameDurationNanos = 8_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.THROTTLING,
+            )
+
+            // Switching priority at runtime while Battery Saver is active must keep safety conserve enforced.
+            val batteryAfterPrioritySwitch = batteryGov.updateDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+
+            for (snap in listOf(batterySnap, thermalSnap, batteryAfterPrioritySwitch)) {
+                assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, snap.tier)
+                assertTrue(snap.safetyConserveActive)
+                assertFalse(snap.allowSecondaryMaterialMaps)
+                assertFalse(snap.allowAvatarSecondaryMaterialMaps)
+                assertEquals(RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS, snap.maxNonImpostorAvatarsCeiling)
+                assertEquals(RenderTierPolicy.CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY, snap.exemptMaxAvatarComplexityCeiling)
+                assertEquals(RenderTierPolicy.CONSERVE_MAX_MORPHED_REMOTE_AVATARS, snap.maxMorphedRemoteAvatarsCeiling)
+                assertEquals(
+                    RenderTierPolicy.CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS,
+                    snap.avatarMorphMaxDistanceCeilingMeters,
+                    1e-4f,
+                )
+                assertEquals(RenderTierPolicy.CONSERVE_MAX_AVATAR_LOD_FACTOR, snap.maxAvatarLodFactorCeiling, 1e-4f)
+                assertEquals(RenderTierPolicy.CONSERVE_MAX_ATTACHMENTS_PER_AVATAR, snap.maxAttachmentsPerAvatarCeiling)
+            }
         }
     }
 }

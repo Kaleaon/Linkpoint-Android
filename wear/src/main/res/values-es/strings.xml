@@ -18,9 +18,18 @@
     <string name="wear_audio_sounds_on">Sonidos del reloj activados</string>
     <string name="wear_audio_tap_to_mute">Toca para silenciar el reloj</string>
     <string name="wear_audio_tap_to_unmute">Toca para activar el sonido</string>
+    <string name="wear_camera_active_preset">Ajuste: %1$s</string>
     <string name="wear_camera_capturing">Capturando…</string>
     <string name="wear_camera_countdown">Capturando en %1$d…</string>
+    <string name="wear_camera_cycle_preset">Cambiar ajuste</string>
+    <string name="wear_camera_cycle_preset_with_value">Cambiar ajuste · %1$s</string>
     <string name="wear_camera_error_viewport">Abre primero la vista 3D en tu teléfono</string>
+    <string name="wear_camera_preset_behind">Detrás</string>
+    <string name="wear_camera_preset_front">Frente</string>
+    <string name="wear_camera_preset_left">Izquierda</string>
+    <string name="wear_camera_preset_overhead">Desde arriba</string>
+    <string name="wear_camera_preset_right">Derecha</string>
+    <string name="wear_camera_preset_shoulder">Hombro</string>
     <string name="wear_camera_ready_hint">Captura la vista 3D activa en tu teléfono</string>
     <string name="wear_camera_saved">Guardado: %1$s</string>
     <string name="wear_camera_take_snapshot">Tomar captura</string>
@@ -82,6 +91,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">Entrada de voz no disponible</string>
     <string name="wear_im_empty">Sin IMs sin leer</string>
+    <string name="wear_im_mark_read">Marcar como leído</string>
+    <string name="wear_im_no_unread_preview">Sin mensajes sin leer</string>
     <string name="wear_im_quick_reply_brb">Vuelvo enseguida</string>
     <string name="wear_im_quick_reply_busy">No puedo hablar ahora</string>
     <string name="wear_im_quick_reply_omw">En camino</string>
@@ -180,6 +191,8 @@
     <string name="wear_presence_online">En línea</string>
     <string name="wear_radar_distance_m">%1$d m</string>
     <string name="wear_radar_empty">Sin avatares cerca</string>
+    <string name="wear_radar_offer_teleport">Ofrecer teletransporte</string>
+    <string name="wear_radar_send_im">Enviar IM</string>
     <string name="wear_radar_title">Radar cercano</string>
     <string name="wear_routines_cancelled">Cancelada</string>
     <string name="wear_routines_completed">Completada</string>

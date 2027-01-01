@@ -549,10 +549,7 @@ data class MemoryBudgetProfile(
                 geometryScratchBytes,
             ).toInt()
 
-            val gpuTextureScale = if (isConstrainedTier) unifiedScale else deviceRamRatio
-            val gpuTextureBytes = (effVramMb * MIB * gpuTextureScale)
-                .toLong()
-                .coerceIn(32L * MIB, effVramMb * MIB)
+            val gpuTextureBytes = effVramMb * MIB
             val gpuSplitSpecularBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES)
