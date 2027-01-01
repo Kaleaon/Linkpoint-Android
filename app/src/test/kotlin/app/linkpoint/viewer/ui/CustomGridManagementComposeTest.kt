@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.DiscoveredLanGrid
@@ -722,5 +723,159 @@ class CustomGridManagementComposeTest {
         } finally {
             controller.cancel()
         }
+    }
+
+    @Test
+    fun addCustomGridDialogPreSaveLookupRendersMetadataAutoFillsBlankLabelAndInvalidatesOnUriEdit() {
+        var dialogOpen by mutableStateOf(true)
+        var addCalls = 0
+        var probeCalls = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                if (dialogOpen) {
+                    AddCustomGridDialog(
+                        initialUri = "https://grid.kitely.example:8002/",
+                        onDismiss = { dialogOpen = false },
+                        onAddGrid = { _, _ -> addCalls += 1 },
+                        onProbeGridInfo = { rawUri, _, _, _ ->
+                            probeCalls += 1
+                            ProbedGridInfo(
+                                gridNick = "kitely",
+                                gridName = "Kitely",
+                                loginUrl = rawUri,
+                                splashUrl = "https://www.kitely.example/welcome",
+                                registerUrl = "https://www.kitely.example/register",
+                                helpUrl = "https://www.kitely.example/help",
+                                passwordUrl = "https://www.kitely.example/reset-password",
+                                economyUrl = "https://www.kitely.example/market",
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // URI + Fetch Grid Info appear before Grid Name and transport toggles, and host-fallback helper text is shown.
+        val uriBounds = composeRule.onNodeWithTag("custom_grid_uri_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val fetchBounds = composeRule.onNodeWithTag("custom_grid_refresh_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val labelBounds = composeRule.onNodeWithTag("custom_grid_label_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val cleartextBounds = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("URI input must appear above Grid Name", uriBounds.top < labelBounds.top)
+        assertTrue("Fetch Grid Info must appear above Grid Name", fetchBounds.top < labelBounds.top)
+        assertTrue("Grid Name must appear above transport toggles", labelBounds.top < cleartextBounds.top)
+        val _ = composeRule.onNodeWithTag("custom_grid_label_helper", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("/get_grid_info", substring = true)
+            .assertTextContains("host name", substring = true, ignoreCase = true)
+        composeRule.onNodeWithTag("custom_grid_resolved_info_card").assertDoesNotExist()
+
+        // Tapping Fetch Grid Info probes without saving, displays status + metadata card, and auto-fills blank label.
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, probeCalls)
+        assertEquals(0, addCalls)
+        assertTrue("Dialog must remain open after pre-save lookup", dialogOpen)
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_status").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("custom_grid_resolved_info_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("custom_grid_info_nick").assertTextContains("kitely")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_splash").assertTextContains("https://www.kitely.example/welcome")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_register").assertTextContains("https://www.kitely.example/register")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_help").assertTextContains("https://www.kitely.example/help")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_password").assertTextContains("https://www.kitely.example/reset-password")
+        val _ = composeRule.onNodeWithTag("custom_grid_info_economy").assertTextContains("https://www.kitely.example/market")
+        val _ = composeRule.onNodeWithTag("custom_grid_label_input").assertTextContains("Kitely")
+
+        // Editing Login URI clears stale status banner and resolved metadata preview.
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performTextReplacement("https://grid.other.example:8002/")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("custom_grid_refresh_status").assertDoesNotExist()
+        composeRule.onNodeWithTag("custom_grid_resolved_info_card").assertDoesNotExist()
+    }
+
+    @Test
+    fun addCustomGridDialogPreSaveLookupPreservesManualLabelAndHandlesFailureAndCleartextGating() {
+        var dialogOpen by mutableStateOf(true)
+        var probeShouldFail = false
+        var lastProbeCleartext: Boolean? = null
+        var probeCalls = 0
+        var savedLabel: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                if (dialogOpen) {
+                    AddCustomGridDialog(
+                        initialUri = "https://grid.manual.example:8002/",
+                        initialLabel = "My Custom Label",
+                        onDismiss = { dialogOpen = false },
+                        onAddGrid = { _, nickname ->
+                            savedLabel = nickname
+                            dialogOpen = false
+                        },
+                        onProbeGridInfo = { rawUri, allowCleartext, _, _ ->
+                            probeCalls += 1
+                            lastProbeCleartext = allowCleartext
+                            if (probeShouldFail) {
+                                throw IllegalStateException("Could not reach /get_grid_info")
+                            }
+                            ProbedGridInfo(
+                                gridNick = "manualnick",
+                                gridName = "Server Grid Name",
+                                loginUrl = rawUri,
+                                splashUrl = "https://manual.example/welcome",
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Manual label must be preserved when Fetch Grid Info succeeds.
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, probeCalls)
+        val _ = composeRule.onNodeWithTag("custom_grid_label_input").assertTextContains("My Custom Label")
+
+        // Unreachable /get_grid_info shows inline error and keeps dialog open.
+        probeShouldFail = true
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Dialog must stay open on probe error", dialogOpen)
+        val _ = composeRule.onNodeWithTag("custom_grid_error", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("custom_grid_resolved_info_card").assertDoesNotExist()
+
+        // Cleartext http:// URI without opt-in is blocked before invoking onProbeGridInfo.
+        probeShouldFail = false
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performTextReplacement("http://opensim.remote.example:8002/")
+        composeRule.waitForIdle()
+        val callsBeforeCleartext = probeCalls
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Cleartext HTTP probe must be blocked until opt-in is enabled", callsBeforeCleartext, probeCalls)
+        val _ = composeRule.onNodeWithTag("custom_grid_error", useUnmergedTree = true).assertIsDisplayed()
+
+        // Enabling allowCleartextCaps allows Fetch Grid Info to proceed with allowCleartext=true.
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("custom_grid_refresh_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(callsBeforeCleartext + 1, probeCalls)
+        assertEquals(true, lastProbeCleartext)
+        val _ = composeRule.onNodeWithTag("custom_grid_resolved_info_card").assertIsDisplayed()
+
+        // User can still save after pre-save lookup.
+        val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals("My Custom Label", savedLabel)
+        assertFalse("Dialog should close after saving", dialogOpen)
     }
 }

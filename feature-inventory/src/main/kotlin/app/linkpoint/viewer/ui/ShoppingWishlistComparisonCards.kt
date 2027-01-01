@@ -482,7 +482,7 @@ fun ShoppingWishlistDemoPickerDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureInventoryR.string.commerce_wishlist_demo_picker_title)) },
+        title = stringResource(FeatureInventoryR.string.commerce_wishlist_demo_picker_title),
         text = {
             val contentCs = MaterialTheme.colorScheme
             Column(

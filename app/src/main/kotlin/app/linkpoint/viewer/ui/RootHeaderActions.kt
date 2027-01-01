@@ -543,7 +543,7 @@ internal fun HeaderActionIcons(
                                     cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
                                     raised = !(soundIndicator.isActiveSunken || isSkeuomorphPressed),
                                     drawRim = true,
-                                    rimColor = soundBorderColor,
+                                    rimColor = if (soundIndicator.state == HeaderSoundState.IDLE) null else soundBorderColor,
                                 )
 
                                 else -> Modifier.themedBorder(

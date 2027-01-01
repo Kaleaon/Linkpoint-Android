@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS
 import app.linkpoint.viewer.METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS
 import app.linkpoint.viewer.runMeteredTrafficPollingScheduler
+import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.ThermalPressure
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -691,5 +696,208 @@ class CellularDataSaverTest {
         assertEquals(3, restoredWifiRuntime.meshMaxDecodeConcurrent)
         assertFalse(restoredWifiRuntime.parcelAudioGated)
         assertEquals(null, restoredWifiRuntime.maxVoiceBitrateBps)
+    }
+
+    @Test
+    fun `ThermalPresetCoordinator consumes live SharedFramePacingCoordinator telemetry across NONE, ELEVATED, THROTTLING, and critical headroom`() {
+        val pacingCoordinator = SharedFramePacingCoordinator()
+        val thermalCoordinator = ThermalPresetCoordinator()
+
+        val noneTelemetry = pacingCoordinator.buildThermalGovernorTelemetry(
+            powerState = DevicePowerState(thermalHeadroom = 0.25f),
+        )
+        val elevatedTelemetry = pacingCoordinator.buildThermalGovernorTelemetry(
+            powerState = DevicePowerState(thermalHeadroom = 0.80f),
+        )
+        val throttlingHotTelemetry = pacingCoordinator.buildThermalGovernorTelemetry(
+            powerState = DevicePowerState(thermalHeadroom = 0.95f),
+        )
+        val throttlingCriticalAtThreshold = pacingCoordinator.buildThermalGovernorTelemetry(
+            powerState = DevicePowerState(thermalHeadroom = 1.0f),
+        )
+        val throttlingCriticalAboveThreshold = pacingCoordinator.buildThermalGovernorTelemetry(
+            powerState = DevicePowerState(thermalHeadroom = 1.15f, thermalThrottling = true),
+        )
+
+        // Verify live telemetry carries ThermalPressure and ThermalHeadroomTier enum names with gpuOverloaded = false.
+        assertEquals(ThermalPressure.NONE.name, noneTelemetry.thermalPressure)
+        assertEquals(ThermalHeadroomTier.NORMAL.name, noneTelemetry.thermalHeadroomTier)
+        assertFalse(noneTelemetry.gpuOverloaded)
+
+        assertEquals(ThermalPressure.ELEVATED.name, elevatedTelemetry.thermalPressure)
+        assertEquals(ThermalHeadroomTier.PRE_THROTTLE.name, elevatedTelemetry.thermalHeadroomTier)
+        assertFalse(elevatedTelemetry.gpuOverloaded)
+
+        assertEquals(ThermalPressure.THROTTLING.name, throttlingHotTelemetry.thermalPressure)
+        assertEquals(ThermalHeadroomTier.THROTTLED.name, throttlingHotTelemetry.thermalHeadroomTier)
+        assertFalse(throttlingHotTelemetry.gpuOverloaded)
+
+        assertEquals(ThermalPressure.THROTTLING.name, throttlingCriticalAtThreshold.thermalPressure)
+        assertEquals(ThermalHeadroomTier.THROTTLED.name, throttlingCriticalAtThreshold.thermalHeadroomTier)
+        assertEquals(1.0f, throttlingCriticalAtThreshold.thermalHeadroom)
+
+        assertEquals(ThermalHealthLevel.COOL, ThermalPresetCoordinator.classifyHealthLevel(noneTelemetry))
+        assertEquals(ThermalHealthLevel.WARM, ThermalPresetCoordinator.classifyHealthLevel(elevatedTelemetry))
+        assertEquals(ThermalHealthLevel.HOT, ThermalPresetCoordinator.classifyHealthLevel(throttlingHotTelemetry))
+        assertEquals(ThermalHealthLevel.CRITICAL, ThermalPresetCoordinator.classifyHealthLevel(throttlingCriticalAtThreshold))
+        assertEquals(ThermalHealthLevel.CRITICAL, ThermalPresetCoordinator.classifyHealthLevel(throttlingCriticalAboveThreshold))
+
+        // Sustained ELEVATED pressure engages THERMAL_PRESSURE after 15s even with gpuOverloaded = false.
+        val elevatedStart = thermalCoordinator.evaluate(
+            telemetry = elevatedTelemetry,
+            nowMs = 1_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(elevatedStart.thermalStepDownActive)
+        assertEquals(ThermalHealthLevel.WARM, elevatedStart.healthLevel)
+        assertEquals(ThermalStepDownReason.NONE, elevatedStart.reason)
+
+        val elevatedEngaged = thermalCoordinator.evaluate(
+            telemetry = elevatedTelemetry,
+            nowMs = 16_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(elevatedEngaged.thermalStepDownActive)
+        assertTrue(elevatedEngaged.effectiveSaverActive)
+        assertEquals(CellularDataSaverPreset.BALANCED, elevatedEngaged.effectivePreset)
+        assertEquals(ThermalStepDownReason.THERMAL_PRESSURE, elevatedEngaged.reason)
+        assertEquals(ThermalHealthLevel.WARM, elevatedEngaged.healthLevel)
+
+        // Escalation into THROTTLING (< 1.0f) reaches HOT + STRICT preset.
+        val hotEngaged = thermalCoordinator.evaluate(
+            telemetry = throttlingHotTelemetry,
+            nowMs = 17_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(hotEngaged.thermalStepDownActive)
+        assertTrue(hotEngaged.effectiveSaverActive)
+        assertEquals(CellularDataSaverPreset.STRICT, hotEngaged.effectivePreset)
+        assertEquals(ThermalStepDownReason.THERMAL_PRESSURE, hotEngaged.reason)
+        assertEquals(ThermalHealthLevel.HOT, hotEngaged.healthLevel)
+
+        // Escalation into THROTTLING (>= 1.0f) reaches CRITICAL + STRICT preset.
+        val criticalEngaged = thermalCoordinator.evaluate(
+            telemetry = throttlingCriticalAtThreshold,
+            nowMs = 18_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(criticalEngaged.thermalStepDownActive)
+        assertTrue(criticalEngaged.effectiveSaverActive)
+        assertEquals(CellularDataSaverPreset.STRICT, criticalEngaged.effectivePreset)
+        assertEquals(ThermalStepDownReason.THERMAL_PRESSURE, criticalEngaged.reason)
+        assertEquals(ThermalHealthLevel.CRITICAL, criticalEngaged.healthLevel)
+
+        // Sustained NONE / NORMAL for 45s clears thermal step-down and restores saved user preset.
+        val coolStart = thermalCoordinator.evaluate(
+            telemetry = noneTelemetry,
+            nowMs = 20_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(coolStart.thermalStepDownActive)
+        assertEquals(ThermalHealthLevel.COOL, coolStart.healthLevel)
+
+        val cooledDown = thermalCoordinator.evaluate(
+            telemetry = noneTelemetry,
+            nowMs = 65_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(cooledDown.thermalStepDownActive)
+        assertFalse(cooledDown.effectiveSaverActive)
+        assertEquals(CellularDataSaverPreset.BALANCED, cooledDown.effectivePreset)
+        assertEquals(ThermalStepDownReason.NONE, cooledDown.reason)
+        assertEquals(ThermalHealthLevel.COOL, cooledDown.healthLevel)
+    }
+
+    @Test
+    fun `ThermalPresetCoordinator recognizes ThermalHeadroomTier fallback and retains legacy PowerManager aliases`() {
+        val base = ThermalGovernorTelemetry(
+            budgetTier = "FULL",
+            emaFrameTimeMs = 16.0f,
+            targetFrameTimeMs = 16.7f,
+            thermalPressure = "",
+            thermalHeadroom = null,
+            thermalHeadroomTier = "",
+            effectiveBatterySaver = false,
+            androidGameMode = "STANDARD",
+            preferPowerEfficiency = false,
+            gpuOverloaded = false,
+        )
+
+        // ThermalHeadroomTier fallback when thermalPressure is empty or unrecognized.
+        assertEquals(
+            ThermalHealthLevel.COOL,
+            ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalHeadroomTier = "NORMAL")),
+        )
+        assertEquals(
+            ThermalHealthLevel.WARM,
+            ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalHeadroomTier = "PRE_THROTTLE")),
+        )
+        assertEquals(
+            ThermalHealthLevel.HOT,
+            ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalHeadroomTier = "THROTTLED", thermalHeadroom = 0.92f)),
+        )
+        assertEquals(
+            ThermalHealthLevel.CRITICAL,
+            ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalHeadroomTier = "THROTTLED", thermalHeadroom = 1.0f)),
+        )
+        // Non-finite headroom does not falsely classify as CRITICAL.
+        assertEquals(
+            ThermalHealthLevel.HOT,
+            ThermalPresetCoordinator.classifyHealthLevel(
+                base.copy(thermalPressure = "THROTTLING", thermalHeadroomTier = "THROTTLED", thermalHeadroom = Float.NaN),
+            ),
+        )
+        assertEquals(
+            ThermalHealthLevel.HOT,
+            ThermalPresetCoordinator.classifyHealthLevel(
+                base.copy(thermalPressure = "THROTTLING", thermalHeadroomTier = "THROTTLED", thermalHeadroom = Float.POSITIVE_INFINITY),
+            ),
+        )
+
+        // Legacy Android PowerManager aliases remain supported.
+        assertEquals(ThermalHealthLevel.CRITICAL, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "CRITICAL")))
+        assertEquals(ThermalHealthLevel.CRITICAL, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "EMERGENCY")))
+        assertEquals(ThermalHealthLevel.CRITICAL, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "SHUTDOWN")))
+        assertEquals(ThermalHealthLevel.HOT, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "SEVERE")))
+        assertEquals(ThermalHealthLevel.WARM, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "MODERATE")))
+        assertEquals(ThermalHealthLevel.COOL, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "LIGHT")))
+        assertEquals(ThermalHealthLevel.COOL, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "NORMAL")))
+        assertEquals(ThermalHealthLevel.UNKNOWN, ThermalPresetCoordinator.classifyHealthLevel(base.copy(thermalPressure = "UNRECOGNIZED")))
+        assertEquals(ThermalHealthLevel.UNKNOWN, ThermalPresetCoordinator.classifyHealthLevel(null))
+
+        // PRE_THROTTLE and THROTTLED tiers trigger THERMAL_PRESSURE (and THERMAL_AND_GPU with gpuOverloaded).
+        val tierCoordinator = ThermalPresetCoordinator(stepDownHoldMs = 0L)
+        val preThrottleState = tierCoordinator.evaluate(
+            telemetry = base.copy(thermalHeadroomTier = "PRE_THROTTLE"),
+            nowMs = 1_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(preThrottleState.thermalStepDownActive)
+        assertEquals(ThermalStepDownReason.THERMAL_PRESSURE, preThrottleState.reason)
+
+        val throttledWithGpuState = tierCoordinator.evaluate(
+            telemetry = base.copy(thermalHeadroomTier = "THROTTLED", gpuOverloaded = true),
+            nowMs = 2_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(throttledWithGpuState.thermalStepDownActive)
+        assertEquals(ThermalStepDownReason.THERMAL_AND_GPU, throttledWithGpuState.reason)
+        assertEquals(CellularDataSaverPreset.STRICT, throttledWithGpuState.effectivePreset)
     }
 }

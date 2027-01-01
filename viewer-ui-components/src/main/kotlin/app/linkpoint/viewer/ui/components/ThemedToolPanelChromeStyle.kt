@@ -462,7 +462,7 @@ fun panelChromeStyle(
         elevatedChrome = elevatedChrome,
         flatOverlayChrome = resolved.flatOverlayChrome,
         suppressTonalElevation = resolved.look.card == CardStyle.TONAL,
-        outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
+        outerPadding = resolveSharpBevelFrameInset(look = resolved, layout = pack),
         topStripHeight = topStripHeight,
         spine = spine,
         leadingBadge = leadingBadge,

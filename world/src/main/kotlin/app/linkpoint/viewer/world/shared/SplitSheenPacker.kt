@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
@@ -225,6 +226,8 @@ fun packSplitSheenRgba(
     sheenRoughnessTransform: TextureTransform = TextureTransform(),
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ): PackedSheenResult? {
     val colorData = sheenColorData
     val roughnessData = sheenRoughnessData
@@ -328,15 +331,36 @@ fun packSplitSheenRgba(
         }
     }
 
-    val levels = if (generateMipChain) {
-        TextureOps.buildSrgbMipChain(outRgba, outW, outH)
+    val compressedLevels = if (generateMipChain && blockCompressor != null && isSupportedSyntheticPbrCompressedFormat(targetPixelFormat)) {
+        val topDown = flipBottomUpRgbaToTopDown(outRgba, outW, outH)
+        compressSyntheticPbrMipChain(
+            rgbaTopDown = topDown,
+            width = outW,
+            height = outH,
+            targetFormat = targetPixelFormat,
+            usage = TextureUsage.SRGB_COLOR,
+            blockCompressor = blockCompressor,
+        )
     } else {
-        listOf(outRgba)
+        null
     }
-    var totalBytes = 0L
-    for (level in levels) {
-        totalBytes += level.size.toLong()
+    val levels: List<ByteArray>
+    val outputPixelFormat: TexturePixelFormat
+    val outputIsTopDown: Boolean
+    if (compressedLevels != null) {
+        levels = compressedLevels
+        outputPixelFormat = targetPixelFormat
+        outputIsTopDown = true
+    } else {
+        levels = if (generateMipChain) {
+            TextureOps.buildSrgbMipChain(outRgba, outW, outH)
+        } else {
+            listOf(outRgba)
+        }
+        outputPixelFormat = TexturePixelFormat.RGBA8
+        outputIsTopDown = false
     }
+    val totalBytes = computeMipChainBytes(levels)
     val packedData = TextureData(
         width = outW,
         height = outH,
@@ -345,9 +369,9 @@ fun packSplitSheenRgba(
         isFullyTransparent = false,
         isPreviewMip = false,
         targetMaxDimension = max(outW, outH),
-        pixelFormat = TexturePixelFormat.RGBA8,
+        pixelFormat = outputPixelFormat,
         usage = TextureUsage.SRGB_COLOR,
-        isTopDown = false,
+        isTopDown = outputIsTopDown,
     )
     return PackedSheenResult(
         data = packedData,
@@ -412,7 +436,13 @@ class SplitSheenPackCache(
     ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ) {
+    private val compressionLock = Any()
+    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
     private val delegate = AsyncSplitPackCache<SplitSheenKey, PackedSheenResult>(
         maxEntries = maxEntries,
         maxBytes = maxBytes,
@@ -450,15 +480,49 @@ class SplitSheenPackCache(
             fetchUncompressed(k.sheenRoughnessTextureId, k.targetMaxDimension)
         }
         if (colorData != null && roughnessData != null) {
+            val (targetFormat, compressor) = synchronized(compressionLock) {
+                activeTargetPixelFormat to activeBlockCompressor
+            }
             packSplitSheenRgba(
                 sheenColorData = colorData,
                 sheenRoughnessData = roughnessData,
                 sheenColorTransform = k.sheenColorTransform,
                 sheenRoughnessTransform = k.sheenRoughnessTransform,
                 maxDimension = k.targetMaxDimension,
+                targetPixelFormat = targetFormat,
+                blockCompressor = compressor,
             )
         } else {
             null
+        }
+    }
+
+    /**
+     * Configures background block compression for newly packed split-sheen textures. Clears cached
+     * entries and cancels stale in-flight jobs whenever the effective output pixel format changes
+     * (e.g. across Filament <-> OpenGL ES backend swaps).
+     */
+    fun configureCompression(
+        targetPixelFormat: TexturePixelFormat,
+        blockCompressor: TextureBlockCompressor?,
+    ) {
+        val shouldClear = synchronized(compressionLock) {
+            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = activeTargetPixelFormat,
+                blockCompressor = activeBlockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = targetPixelFormat,
+                blockCompressor = blockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            activeTargetPixelFormat = targetPixelFormat
+            activeBlockCompressor = blockCompressor
+            previousEffective != nextEffective
+        }
+        if (shouldClear) {
+            clear()
         }
     }
 

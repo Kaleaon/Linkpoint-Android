@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
@@ -22,7 +23,11 @@ class PriorityTextureLoadQueue {
         val highPriority: Boolean,
         val generation: Long,
         val usageHint: PredictiveTextureUsageHint? = null,
+        val usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ) : Comparable<Request> {
+        val key: SharedTextureKey
+            get() = SharedTextureKey(id, usage)
+
         override fun compareTo(other: Request): Int {
             val tierCmp = priorityTier.compareTo(other.priorityTier)
             if (tierCmp != 0) return tierCmp
@@ -34,11 +39,11 @@ class PriorityTextureLoadQueue {
 
     private val lock = Any()
     private val heap = PriorityQueue<Request>()
-    private val latestById = HashMap<UUID, Request>()
+    private val latestByKey = HashMap<SharedTextureKey, Request>()
     private var nextGeneration = 1L
 
     val pendingCount: Int
-        get() = synchronized(lock) { latestById.size }
+        get() = synchronized(lock) { latestByKey.size }
 
     fun enqueue(
         id: UUID,
@@ -47,13 +52,15 @@ class PriorityTextureLoadQueue {
         targetMaxDimension: Int,
         highPriority: Boolean = priorityTier <= TIER_OTHER_AVATAR_OR_HUD,
         usageHint: PredictiveTextureUsageHint? = null,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ) {
         // Null and BoM sentinel ids never name a fetchable texture;
         // refuse them here so no caller can queue, count, or drain one.
         if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return
         val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
+        val key = SharedTextureKey(id, usage)
         synchronized(lock) {
-            val existing = latestById[id]
+            val existing = latestByKey[key]
             val mergedHint = when {
                 existing?.usageHint != null && usageHint != null -> existing.usageHint.merge(usageHint)
                 usageHint != null -> usageHint
@@ -71,8 +78,8 @@ class PriorityTextureLoadQueue {
             val mergedTier = if (existing != null) minOf(existing.priorityTier, priorityTier) else priorityTier
             val mergedTarget = if (existing != null) maxOf(existing.targetMaxDimension, targetMaxDimension) else targetMaxDimension
             val mergedHigh = highPriority || (existing?.highPriority == true)
-            val req = Request(id, mergedTier, safeDistSq, mergedTarget, mergedHigh, gen, mergedHint)
-            latestById[id] = req
+            val req = Request(id, mergedTier, safeDistSq, mergedTarget, mergedHigh, gen, mergedHint, usage)
+            latestByKey[key] = req
             val _ = heap.add(req)
         }
     }
@@ -80,29 +87,57 @@ class PriorityTextureLoadQueue {
     fun clear() {
         synchronized(lock) {
             heap.clear()
-            latestById.clear()
+            latestByKey.clear()
         }
     }
 
-    /** Remove any queued entry for [id]; returns true if an active entry was removed. */
+    /** Remove any queued entry for `(id, usage)`; returns true if an active entry was removed. */
+    fun remove(id: UUID, usage: TextureUsage): Boolean = synchronized(lock) {
+        latestByKey.remove(SharedTextureKey(id, usage)) != null
+    }
+
+    /** Remove all queued entries for [id] across all usages; returns true if any entry was removed. */
     fun remove(id: UUID): Boolean = synchronized(lock) {
-        latestById.remove(id) != null
+        var removed = false
+        for (usage in TextureUsage.entries) {
+            if (latestByKey.remove(SharedTextureKey(id, usage)) != null) {
+                removed = true
+            }
+        }
+        removed
     }
 
     /**
      * Remove and return the lowest-priority queued request (highest `priorityTier`, farthest
-     * `distanceSq`, oldest `generation`), skipping [excludeId] if specified.
+     * `distanceSq`, oldest `generation`), skipping [excludeKey] if specified.
      */
-    fun pollLowestPriority(excludeId: UUID? = null): Request? = synchronized(lock) {
+    fun pollLowestPriority(excludeKey: SharedTextureKey? = null): Request? = synchronized(lock) {
         var victim: Request? = null
-        for (req in latestById.values) {
+        for (req in latestByKey.values) {
+            if (excludeKey != null && req.key == excludeKey) continue
+            if (victim == null || req > victim) {
+                victim = req
+            }
+        }
+        if (victim != null) {
+            val _ = latestByKey.remove(victim.key)
+        }
+        victim
+    }
+
+    /**
+     * Remove and return the lowest-priority queued request, skipping all entries for [excludeId].
+     */
+    fun pollLowestPriority(excludeId: UUID): Request? = synchronized(lock) {
+        var victim: Request? = null
+        for (req in latestByKey.values) {
             if (req.id == excludeId) continue
             if (victim == null || req > victim) {
                 victim = req
             }
         }
         if (victim != null) {
-            latestById.remove(victim.id)
+            val _ = latestByKey.remove(victim.key)
         }
         victim
     }
@@ -131,21 +166,22 @@ class PriorityTextureLoadQueue {
     fun pollNext(maxPriorityTier: Int = Int.MAX_VALUE): Request? = synchronized(lock) {
         while (heap.isNotEmpty()) {
             val head = heap.peek() ?: return null
-            val current = latestById[head.id]
+            val key = head.key
+            val current = latestByKey[key]
             if (current == null || current.generation != head.generation) {
-                heap.poll()
+                val _ = heap.poll()
                 continue
             }
             // Legacy poisoned entry: drop it (before the tier gate, so it
             // cannot head-of-line block), never hand it to a consumer.
             if (head.id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(head.id)) {
-                heap.poll()
-                latestById.remove(head.id)
+                val _ = heap.poll()
+                val _ = latestByKey.remove(key)
                 continue
             }
             if (head.priorityTier > maxPriorityTier) return null
-            heap.poll()
-            latestById.remove(head.id)
+            val _ = heap.poll()
+            val _ = latestByKey.remove(key)
             return head
         }
         return null
