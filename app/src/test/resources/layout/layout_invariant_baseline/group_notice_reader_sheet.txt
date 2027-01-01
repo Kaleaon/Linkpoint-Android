@@ -1,3 +1,0 @@
-group_notice_reader_sheet|overlay_catalog_foldable_book_600dp|text_visual_overflow|text='14:00 SLT → 10:00 PM'
-group_notice_reader_sheet|overlay_catalog_font_scale_1.5x|text_visual_overflow|text='14:00 SLT → 10:00 PM'
-group_notice_reader_sheet|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='14:00 SLT → 10:00 PM'

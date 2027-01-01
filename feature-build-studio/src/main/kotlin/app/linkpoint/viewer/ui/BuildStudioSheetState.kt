@@ -87,6 +87,7 @@ internal class BuildStudioSheetState(
     val availableTabs: List<BuildStudioTab>,
     val activeTab: BuildStudioTab,
     val tabScrollState: ScrollState,
+    val sectionState: BuildStudioSectionState,
     val shapeClipboard: BuildShapeClipboard?,
     val copyWearFeedback: AsyncActionFeedback,
     val copyingContents: Boolean,
@@ -631,6 +632,7 @@ internal fun rememberBuildStudioSheetState(
         availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
             ?: availableTabs.first()
     val tabScrollState = rememberScrollState()
+    val sectionState = rememberBuildStudioSectionState()
     LaunchedEffect(activeTab) {
         tabScrollState.scrollTo(0)
     }
@@ -930,6 +932,7 @@ internal fun rememberBuildStudioSheetState(
         availableTabs,
         activeTab,
         tabScrollState,
+        sectionState,
         shapeClipboard,
         copyWearFeedback,
         copyingContents,
@@ -1024,6 +1027,7 @@ internal fun rememberBuildStudioSheetState(
             availableTabs = availableTabs,
             activeTab = activeTab,
             tabScrollState = tabScrollState,
+            sectionState = sectionState,
             shapeClipboard = shapeClipboard,
             copyWearFeedback = copyWearFeedback,
             copyingContents = copyingContents,
@@ -1088,6 +1092,17 @@ internal fun rememberBuildStudioSheetState(
         )
     }
 
+    RegisterBuildStudioDesktopUndoRedoEffect(host = host, state = state)
+    RegisterDockedToolDismissGuard(state::canDismissNow)
+
+    return state
+}
+
+@Composable
+private fun RegisterBuildStudioDesktopUndoRedoEffect(
+    host: ViewerHost,
+    state: BuildStudioSheetState,
+) {
     val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     LaunchedEffect(pendingDesktopBuildCommand) {
         val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
@@ -1109,8 +1124,4 @@ internal fun rememberBuildStudioSheetState(
             else -> Unit
         }
     }
-
-    RegisterDockedToolDismissGuard(state::canDismissNow)
-
-    return state
 }
