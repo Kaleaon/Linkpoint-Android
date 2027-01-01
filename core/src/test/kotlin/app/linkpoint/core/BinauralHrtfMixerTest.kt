@@ -296,6 +296,34 @@ class BinauralHrtfMixerTest {
     }
 
     @Test
+    fun loopingSourcesReportLoopWrapWhileOneShotsOnlyReportFinished() {
+        val finished = CopyOnWriteArrayList<Int>()
+        val wrapped = CopyOnWriteArrayList<Int>()
+        val mixer = BinauralHrtfMixer(
+            onChannelFinished = { ch -> finished += ch },
+            onChannelLoopWrapped = { ch -> wrapped += ch },
+        )
+        mixer.setListenerPose(eastListener)
+
+        val shortLoop = sineWave(freqHz = 440f, frames = 300, amplitude = 0.5f)
+        val pose = SpatialAudio.computeSourcePose(eastListener, Vec3(2f, 0f, 0f), gain = 0.8f)!!
+        assertTrue(mixer.startSource(1, shortLoop, loop = true, fallbackLeft = 0.8f, fallbackRight = 0.8f, pose = pose))
+        assertTrue(mixer.startSource(2, shortLoop, loop = true, fallbackLeft = 0.8f, fallbackRight = 0.8f, nonSpatial = true))
+        assertTrue(mixer.startSource(3, shortLoop, loop = false, fallbackLeft = 0.8f, fallbackRight = 0.8f, pose = pose))
+
+        val out = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        // Block 1 renders 256 frames (< 300): neither wrap nor finish yet.
+        assertEquals(3, mixer.renderBlock(out))
+        assertTrue(wrapped.isEmpty())
+        assertTrue(finished.isEmpty())
+
+        // Block 2 reaches frame 300: channels 1 and 2 wrap, channel 3 finishes.
+        assertEquals(3, mixer.renderBlock(out))
+        assertEquals(setOf(1, 2), wrapped.toSet())
+        assertEquals(listOf(3), finished)
+    }
+
+    @Test
     fun concurrentControlMutationsDuringRenderBlockRemainSafe() {
         val finished = CopyOnWriteArrayList<Int>()
         val mixer = BinauralHrtfMixer(

@@ -83,6 +83,8 @@ class GlesTerrainPbrArraysAndPruningTest {
         val dim: Int,
         val layer: Int,
         val bytes: ByteArray,
+        val level: Int = 0,
+        val height: Int = dim,
     )
 
     private data class CreatedCompressedArray(
@@ -152,13 +154,15 @@ class GlesTerrainPbrArraysAndPruningTest {
         override fun uploadSlice(
             textureId: Int,
             layer: Int,
-            dim: Int,
+            level: Int,
+            width: Int,
+            height: Int,
             buffer: ByteBuffer,
         ) {
             val dup = buffer.duplicate()
             val copy = ByteArray(dup.remaining())
             dup.get(copy)
-            uploads += UploadedSlice(textureId, dim, layer, copy)
+            uploads += UploadedSlice(textureId, width, layer, copy, level = level, height = height)
         }
 
         override fun uploadCompressedSlice(
@@ -494,7 +498,9 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertEquals(false, glOps.created[1].third)
             assertEquals(false, glOps.created[2].third)
             assertEquals(true, glOps.created[3].third)
-            assertEquals(4, glOps.mipmapped.distinct().size)
+            // Detail, MR, and emissive use GPU glGenerateMipmap; normal uploads explicit renormalized mips and skips it.
+            assertEquals(3, glOps.mipmapped.distinct().size)
+            assertFalse(glOps.created[1].first in glOps.mipmapped)
 
             // Verify separate occlusion red channel (96) was packed into the MR array alpha channel.
             val mrHandle = glOps.created[2].first
@@ -1990,12 +1996,12 @@ class GlesTerrainPbrArraysAndPruningTest {
         )
         assertEquals(TexturePixelFormat.ASTC_4X4, astcResolved.srgbFormat)
         assertTrue(astcResolved.srgbHardwareDecode)
-        assertEquals(TexturePixelFormat.ASTC_4X4, astcResolved.normalFormat)
+        assertEquals(TexturePixelFormat.RGBA8, astcResolved.normalFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, astcResolved.mrFormat)
         assertEquals(1f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = astcResolved.srgbHardwareDecode), 0.0001f)
 
         // ES 3.0 ETC2 context: opaqueFormat is ETC2_RGB8, alphaFormat is ETC2_EAC_RGBA8.
-        // Terrain PBR arrays must pick 1.0 B/px ETC2_EAC_RGBA8 for all 4 arrays, never ETC2_RGB8.
+        // Detail/MR/Emissive pick 1.0 B/px ETC2_EAC_RGBA8, never ETC2_RGB8, while normal stays RGBA8.
         val etc2Profile = TextureCompressionProfile(
             opaqueFormat = TexturePixelFormat.ETC2_RGB8,
             alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
@@ -2008,7 +2014,7 @@ class GlesTerrainPbrArraysAndPruningTest {
         )
         assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2Resolved.srgbFormat)
         assertTrue(etc2Resolved.srgbHardwareDecode)
-        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2Resolved.normalFormat)
+        assertEquals(TexturePixelFormat.RGBA8, etc2Resolved.normalFormat)
         assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2Resolved.mrFormat)
 
         // Optional uncompressed normals under ETC2 when allowEtc2NormalCompression = false.
@@ -2126,25 +2132,36 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertTrue("Compressed path must bypass synchronous uncompressed uploadSlice", glOps.uploads.isEmpty())
             assertEquals(4, sliceCache.readyPreparedCount)
 
-            // Tick 2 uploads all 4 compressed 512x512 arrays (10 mip levels each) and evicts prepared cache entries.
+            // Tick 2 uploads 3 compressed 512x512 arrays (detail, MR, emissive) + 1 uncompressed RGBA8 normal array
+            // with explicit 10-level renormalized mipmaps, and evicts all 4 prepared cache entries.
             env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L, peekMaterial = { id -> if (id == matId) material else null })
             assertEquals(0, sliceCache.readyPreparedCount)
-            assertTrue("Zero glGenerateMipmap calls on compressed terrain arrays", glOps.mipmapped.isEmpty())
-            assertTrue("Zero uncompressed createArrayTexture calls when all 4 arrays are compressed", glOps.created.isEmpty())
-            assertEquals(4, glOps.createdCompressed.size)
+            assertTrue("Zero glGenerateMipmap calls on compressed + explicit-normal terrain arrays", glOps.mipmapped.isEmpty())
+            assertEquals(1, glOps.created.size)
+            assertEquals(512, glOps.created.single().second)
+            assertFalse(glOps.created.single().third)
+            assertEquals(listOf(10), glOps.createdLevels)
+            assertEquals(3, glOps.createdCompressed.size)
             assertEquals(
                 listOf(
                     GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR,
-                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
                     GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
                     GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR,
                 ),
                 glOps.createdCompressed.map { it.internalFormat },
             )
             assertTrue(glOps.createdCompressed.all { it.dim == 512 && it.levels == 10 })
-            assertEquals(40, glOps.compressedUploads.size)
+            assertEquals(30, glOps.compressedUploads.size)
             assertEquals((0..9).toList(), glOps.compressedUploads.take(10).map { it.level })
-            assertEquals(5_592_832L, env.estimatedGpuTextureBytes)
+            // 4 layers * 10 flat default mips + 10 explicit normal mips for slot 0 = 50 RGBA8 uploads.
+            assertEquals(50, glOps.uploads.size)
+            assertEquals((0..9).toList(), glOps.uploads.takeLast(10).map { it.level })
+            assertTrue(
+                "Normal slice must be routed with TextureUsage.TANGENT_NORMAL",
+                (TexturePixelFormat.RGBA8 to TextureUsage.TANGENT_NORMAL) in compressor.calls,
+            )
+            // 3 compressed ASTC 4x4 arrays (1,398,208 B each) + 1 uncompressed RGBA8 normal array (5,592,400 B).
+            assertEquals(3L * 1_398_208L + 5_592_400L, env.estimatedGpuTextureBytes)
         } finally {
             sliceCache.clear()
             harness.close()
@@ -2270,7 +2287,9 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertTrue(glOps.createdCompressed.isEmpty())
             assertEquals(4, glOps.created.size)
             assertEquals(listOf(true, false, false, true), glOps.created.map { it.third })
-            assertEquals(4, glOps.mipmapped.size)
+            // Detail, MR, and emissive use GPU glGenerateMipmap; normal uploads explicit renormalized mips and skips it.
+            assertEquals(3, glOps.mipmapped.size)
+            assertFalse(glOps.created[1].first in glOps.mipmapped)
             assertEquals(22_369_600L, env.estimatedGpuTextureBytes)
         } finally {
             harness.close()
@@ -2331,10 +2350,11 @@ class GlesTerrainPbrArraysAndPruningTest {
             assertEquals(
                 listOf(
                     GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
-                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
                 ),
                 glOps.createdCompressed.map { it.internalFormat },
             )
+            assertEquals(1, glOps.created.size)
+            assertTrue(glOps.mipmapped.isEmpty())
             assertTrue(envWithCache.estimatedGpuTextureBytes > 0L)
 
             // NORMAL trim drops secondary compressed array (normal) while keeping detail resident.
@@ -2375,6 +2395,83 @@ class GlesTerrainPbrArraysAndPruningTest {
     }
 
     @Test
+    fun es3PooledNormalLevel0HitUploadsExplicitRenormalizedMipLevelsWithoutGenerateMipmap() {
+        val harness = createCacheHarness(
+            isEs3 = true,
+            compressionProfile = TextureCompressionProfile.UNCOMPRESSED,
+            blockCompressor = null,
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        val normalId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        // Seed pooled level-0 RGBA8 normal map with tilted normals (+0.71, 0, +0.71) and (-0.71, 0, +0.71).
+        val srcDim = 8
+        val normalBytes = ByteArray(srcDim * srcDim * 4)
+        for (i in 0 until srcDim * srcDim) {
+            normalBytes[i * 4] = if (i % 2 == 0) 218.toByte() else 37.toByte()
+            normalBytes[i * 4 + 1] = 128.toByte()
+            normalBytes[i * 4 + 2] = 218.toByte()
+            normalBytes[i * 4 + 3] = 255.toByte()
+        }
+        val _ = harness.pool.putTexture(
+            normalId,
+            TextureData(
+                width = srcDim,
+                height = srcDim,
+                hasAlpha = true,
+                levels = listOf(normalBytes),
+                pixelFormat = TexturePixelFormat.RGBA8,
+                isTopDown = true,
+            ),
+        )
+        val sliceCache = TerrainPbrSliceCache(
+            dim = 8,
+            maxEntries = 4,
+            dispatcher = Dispatchers.Unconfined,
+            fetchTexture = { _, _, _ -> null },
+            blockCompressor = null,
+            stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD),
+        )
+        val material = GltfMaterial(
+            textures = mapOf(TextureSlot.NORMAL to normalId),
+        )
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                terrainArrayGlOps = glOps,
+                terrainSliceCacheOverride = sliceCache,
+                maxTerrainArrayDimension = 8,
+                blockCompressor = null,
+            )
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+            env.updateTerrain(
+                Heightmap(),
+                region,
+                1000,
+                1000,
+                1_000_000L,
+                peekMaterial = { id -> if (id == matId) material else null },
+            )
+            assertTrue(
+                "Pooled level-0 normal hit must upload explicit renormalized mip levels without glGenerateMipmap",
+                glOps.mipmapped.isEmpty(),
+            )
+            val normalUploads = glOps.uploads.filter { it.handle == env.terrainPbrUploader.normalArrayTex }
+            val expectedLevels = resolveTerrainPbrArrayMipLevels(env.terrainPbrArrayDimension)
+            // 4 layers * expectedLevels default mip levels + expectedLevels explicit normal mip levels for slot 0.
+            assertEquals(expectedLevels * 5, normalUploads.size)
+            assertEquals((0 until expectedLevels).toList(), normalUploads.takeLast(expectedLevels).map { it.level })
+            assertEquals(env.terrainPbrArrayDimension, normalUploads.takeLast(expectedLevels).first().dim)
+            assertEquals(1, normalUploads.last().dim)
+        } finally {
+            sliceCache.clear()
+            harness.close()
+        }
+    }
+
+    @Test
     fun selectGlesTerrainPbrArrayFormatProfileFallsBackToLinearAstcShaderSrgbOnLinearOnlyAstcDriver() {
         val astcProfile = TextureCompressionProfile(
             opaqueFormat = TexturePixelFormat.ASTC_4X4,
@@ -2393,7 +2490,7 @@ class GlesTerrainPbrArraysAndPruningTest {
             "Linear-only ASTC driver must set srgbHardwareDecode = false even when supportsSrgb8A8 = true",
             resolved.srgbHardwareDecode,
         )
-        assertEquals(TexturePixelFormat.ASTC_4X4, resolved.normalFormat)
+        assertEquals(TexturePixelFormat.RGBA8, resolved.normalFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, resolved.mrFormat)
         assertEquals(
             2f,
