@@ -35,10 +35,12 @@ import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.soundOn
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,6 +55,19 @@ class SettingsSearchAndRoutingTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     @Test
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {

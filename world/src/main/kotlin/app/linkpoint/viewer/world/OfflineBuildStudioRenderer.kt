@@ -1049,15 +1049,12 @@ class OfflineBuildStudioRenderer(
                     stageAnchorDirty = true
                 } else {
                     if (dirtyPrimGeometryIds.isNotEmpty()) {
-                        val toRebuild = ArrayList<Long>(dirtyPrimGeometryIds.size)
-                        val iter = dirtyPrimGeometryIds.iterator()
-                        while (iter.hasNext()) {
-                            toRebuild += iter.next()
-                            iter.remove()
-                        }
-                        for (id in toRebuild) {
-                            rebuildSinglePrim(id)
-                        }
+                        drainDirtyPrimGeometryRebuilds(
+                            dirtyPrimGeometryIds = dirtyPrimGeometryIds,
+                            rebuildSinglePrim = ::rebuildSinglePrim,
+                            reclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
+                            markStageAnchorDirty = { stageAnchorDirty = true },
+                        )
                     }
                     if (sceneTransformsDirty) {
                         sceneTransformsDirty = false
@@ -1375,5 +1372,25 @@ class OfflineBuildStudioRenderer(
             repeatV = 1f,
             glow = 0f,
         )
+
+        internal fun drainDirtyPrimGeometryRebuilds(
+            dirtyPrimGeometryIds: MutableSet<Long>,
+            rebuildSinglePrim: (Long) -> Unit,
+            reclaimRetiredMaterials: () -> Unit,
+            markStageAnchorDirty: () -> Unit,
+        ) {
+            if (dirtyPrimGeometryIds.isEmpty()) return
+            val toRebuild = ArrayList<Long>(dirtyPrimGeometryIds.size)
+            val iter = dirtyPrimGeometryIds.iterator()
+            while (iter.hasNext()) {
+                toRebuild += iter.next()
+                iter.remove()
+            }
+            for (id in toRebuild) {
+                rebuildSinglePrim(id)
+            }
+            reclaimRetiredMaterials()
+            markStageAnchorDirty()
+        }
     }
 }

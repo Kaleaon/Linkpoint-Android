@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.MultiAvatarPoseState
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SimObject
@@ -247,6 +248,9 @@ interface WorldRenderEngine :
         get() = false
         set(_) {}
     var arrayGhostPreview: ProceduralArrayGhostPreview?
+        get() = null
+        set(_) {}
+    var particlePreviewOverride: ParticlePreviewOverride?
         get() = null
         set(_) {}
     var boxSelectModeEnabled: Boolean

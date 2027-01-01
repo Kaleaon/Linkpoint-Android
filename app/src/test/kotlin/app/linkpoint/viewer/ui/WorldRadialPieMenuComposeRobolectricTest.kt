@@ -615,7 +615,8 @@ class WorldRadialPieMenuComposeRobolectricTest {
             for (info in current.getModifierInfo()) {
                 info.modifier.foldIn(Unit) { _, element ->
                     if (element.javaClass.simpleName == "DrawWithCacheElement" ||
-                        element.javaClass.simpleName == "ThemedLiquidGlassElement"
+                        element.javaClass.simpleName == "ThemedLiquidGlassElement" ||
+                        element.javaClass.simpleName == "LiquidGlassSurfaceElement"
                     ) {
                         count++
                     }

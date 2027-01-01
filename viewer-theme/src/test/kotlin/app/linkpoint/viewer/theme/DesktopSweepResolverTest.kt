@@ -117,4 +117,91 @@ class DesktopSweepResolverTest {
         assertTrue(compact.compactSweepEndCapWidth < standard.compactSweepEndCapWidth)
         assertTrue(standard.compactSweepEndCapWidth < comfortable.compactSweepEndCapWidth)
     }
+
+    @Test
+    fun zeroCornerSharpPacksNormalizeAllDesktopRadiiToZeroAndPreserveElevatedShadows() {
+        val palette = Palettes.byKey("bauhaus")
+        val canonicalSwiss = CanonicalLayoutPacks.SWISS
+        val cs = buildLinkpointColorScheme(palette, canonicalSwiss)
+        val extra = buildLinkpointExtraColors(palette, canonicalSwiss, cs)
+        val look = LookResolver.resolve(
+            layout = canonicalSwiss,
+            colorScheme = cs,
+            extra = extra,
+            paletteEffects = palette.effects,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+        )
+
+        val da = look.desktopAdaptation
+        assertEquals(DesktopCornerStyle.SHARP, da.windowChrome.cornerStyle)
+        assertEquals(0.dp, da.windowChrome.panelRadius)
+        assertEquals(0.dp, da.windowChrome.controlRadius)
+        assertEquals(0.dp, da.menuBar.dropdownRadius)
+        assertEquals(0.dp, da.taskbar.buttonRadius)
+        assertEquals(0.dp, da.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, da.cameraHud.panelRadius)
+        assertEquals(0.dp, da.cameraHud.buttonRadius)
+        assertEquals(0.dp, da.sweep.titleCapRadius)
+
+        val menuBar = LookResolver.resolveDesktopMenuBarChrome(da)
+        assertEquals(RectangleShape, menuBar.controlShape)
+        assertEquals(RectangleShape, menuBar.dropdownShape)
+        assertEquals(RectangleShape, menuBar.titleCapShape)
+        assertTrue(
+            "Swiss Grid menu bar dropdown should retain elevated shadow when flatOverlayChrome=false",
+            menuBar.dropdownShadowElevation > 0.dp,
+        )
+
+        val taskbar = LookResolver.resolveDesktopTaskbarChrome(da)
+        assertEquals(RectangleShape, taskbar.buttonShape)
+        assertEquals(RectangleShape, taskbar.quickChatShape)
+        assertEquals(RectangleShape, taskbar.titleCapShape)
+
+        val cameraHud = LookResolver.resolveDesktopCameraHudChrome(da)
+        assertEquals(RectangleShape, cameraHud.panelShape)
+        assertEquals(RectangleShape, cameraHud.buttonShape)
+        assertEquals(RectangleShape, cameraHud.titleCapShape)
+        assertTrue(
+            "Swiss Grid camera HUD should retain elevated shadow when flatOverlayChrome=false",
+            cameraHud.shadowElevation > 0.dp,
+        )
+    }
+
+    @Test
+    fun cameraHudButtonShapeCollapsesForSwissAndPreservesChamferMicroRadiusAndRoundedPacks() {
+        assertEquals(RoundedCornerShape(0.dp), LayoutPacks.SWISS.cameraHudButtonShape())
+        assertEquals(
+            RoundedCornerShape(0.dp),
+            LayoutPacks.SWISS.cameraHudButtonShape(DesktopAdaptation.DEFAULT.cameraHud),
+        )
+
+        val palette = Palettes.byKey("cyberv")
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE, LayoutPacks.PIP_BOY, LayoutPacks.TERMINAL, LayoutPacks.POLISHED)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            assertTrue(
+                "${pack.key} must preserve non-zero windowChrome.panelRadius",
+                look.desktopAdaptation.windowChrome.panelRadius > 0.dp,
+            )
+            assertTrue(
+                "${pack.key} must preserve non-zero cameraHud.buttonRadius",
+                look.desktopAdaptation.cameraHud.buttonRadius > 0.dp,
+            )
+        }
+        assertEquals(
+            cyberpunkChamferShape(4.dp),
+            LayoutPacks.CYBERPUNK.cameraHudButtonShape(LayoutPacks.CYBERPUNK.desktopAdaptation.cameraHud),
+        )
+        assertEquals(
+            CutCornerShape(4.dp),
+            LayoutPacks.STARGATE.cameraHudButtonShape(LayoutPacks.STARGATE.desktopAdaptation.cameraHud),
+        )
+    }
 }

@@ -252,6 +252,185 @@ internal object GlesWaterUniformPolicy {
     }
 }
 
+internal interface GlesWaterPassUniformSink {
+    fun bindNormalMap(glId: Int, useNormalMap: Float, flipY: Float)
+
+    fun setTime(timeSeconds: Float)
+
+    fun setDynamicWaves(dynamicWaves: Float)
+
+    fun setWaveletNormalScale(scale: FloatArray)
+
+    fun setTurbulence(turbulence: Float)
+
+    fun setRoughness(roughness: Float, planarMaxLod: Float)
+}
+
+internal class GlWaterPassUniformSink : GlesWaterPassUniformSink {
+    private var isEs3: Boolean = false
+    private var uNormalMapLoc: Int = -1
+    private var uUseNormalMapLoc: Int = -1
+    private var uNormalMapFlipYLoc: Int = -1
+    private var uTimeLoc: Int = -1
+    private var uDynamicWavesLoc: Int = -1
+    private var uWaveletNormalScaleLoc: Int = -1
+    private var uTurbulenceLoc: Int = -1
+    private var uPlanarReflParamsLoc: Int = -1
+    private var uWaterRoughnessLoc: Int = -1
+
+    fun configure(
+        isEs3: Boolean,
+        uNormalMapLoc: Int,
+        uUseNormalMapLoc: Int,
+        uNormalMapFlipYLoc: Int,
+        uTimeLoc: Int,
+        uDynamicWavesLoc: Int,
+        uWaveletNormalScaleLoc: Int,
+        uTurbulenceLoc: Int,
+        uPlanarReflParamsLoc: Int,
+        uWaterRoughnessLoc: Int,
+    ) {
+        this.isEs3 = isEs3
+        this.uNormalMapLoc = uNormalMapLoc
+        this.uUseNormalMapLoc = uUseNormalMapLoc
+        this.uNormalMapFlipYLoc = uNormalMapFlipYLoc
+        this.uTimeLoc = uTimeLoc
+        this.uDynamicWavesLoc = uDynamicWavesLoc
+        this.uWaveletNormalScaleLoc = uWaveletNormalScaleLoc
+        this.uTurbulenceLoc = uTurbulenceLoc
+        this.uPlanarReflParamsLoc = uPlanarReflParamsLoc
+        this.uWaterRoughnessLoc = uWaterRoughnessLoc
+    }
+
+    override fun bindNormalMap(glId: Int, useNormalMap: Float, flipY: Float) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glId)
+        if (uNormalMapLoc >= 0) GLES20.glUniform1i(uNormalMapLoc, 0)
+        if (uUseNormalMapLoc >= 0) GLES20.glUniform1f(uUseNormalMapLoc, useNormalMap)
+        if (uNormalMapFlipYLoc >= 0) GLES20.glUniform1f(uNormalMapFlipYLoc, flipY)
+    }
+
+    override fun setTime(timeSeconds: Float) {
+        if (uTimeLoc >= 0) GLES20.glUniform1f(uTimeLoc, timeSeconds)
+    }
+
+    override fun setDynamicWaves(dynamicWaves: Float) {
+        if (uDynamicWavesLoc >= 0) GLES20.glUniform1f(uDynamicWavesLoc, dynamicWaves)
+    }
+
+    override fun setWaveletNormalScale(scale: FloatArray) {
+        if (uWaveletNormalScaleLoc >= 0) GLES20.glUniform3fv(uWaveletNormalScaleLoc, 1, scale, 0)
+    }
+
+    override fun setTurbulence(turbulence: Float) {
+        if (uTurbulenceLoc >= 0) GLES20.glUniform1f(uTurbulenceLoc, turbulence)
+    }
+
+    override fun setRoughness(roughness: Float, planarMaxLod: Float) {
+        if (isEs3) {
+            if (uPlanarReflParamsLoc >= 0) {
+                GLES20.glUniform4f(
+                    uPlanarReflParamsLoc,
+                    roughness,
+                    planarMaxLod,
+                    WaterMaterialDriver.DEFAULT_SHORE_FOAM_DEPTH_METERS,
+                    WaterMaterialDriver.DEFAULT_SHORE_FOAM_STRENGTH,
+                )
+            }
+        } else if (uWaterRoughnessLoc >= 0) {
+            GLES20.glUniform1f(uWaterRoughnessLoc, roughness)
+        }
+    }
+}
+
+/**
+ * Zero-allocation state tracker for water normal-map bindings and per-prim wave/roughness
+ * uniforms across the region ocean plane and custom water prims.
+ */
+internal class GlesWaterPassStateTracker {
+    private var regionNormGlId: Int = 0
+    private var regionHasNorm: Boolean = false
+    private var regionNormFlipY: Boolean = false
+    private var boundNormGlId: Int = 0
+    private var boundHasNorm: Boolean = false
+    private var boundNormFlipY: Boolean = false
+
+    fun bindRegion(
+        regionNormalGlId: Int,
+        regionNormalFlipY: Boolean,
+        fallbackWhiteGlId: Int,
+        timeSeconds: Float,
+        regionNormalScale: FloatArray,
+        regionRoughness: Float,
+        regionPlanarMaxLod: Float,
+        sink: GlesWaterPassUniformSink,
+    ) {
+        val hasNorm = regionNormalGlId != 0
+        val glId = if (hasNorm) regionNormalGlId else fallbackWhiteGlId
+        val flipY = hasNorm && regionNormalFlipY
+        regionNormGlId = glId
+        regionHasNorm = hasNorm
+        regionNormFlipY = flipY
+        boundNormGlId = glId
+        boundHasNorm = hasNorm
+        boundNormFlipY = flipY
+        sink.bindNormalMap(glId, if (hasNorm) 1f else 0f, if (flipY) 1f else 0f)
+        sink.setTime(timeSeconds)
+        sink.setDynamicWaves(1f)
+        sink.setWaveletNormalScale(regionNormalScale)
+        sink.setTurbulence(0f)
+        sink.setRoughness(regionRoughness, regionPlanarMaxLod)
+    }
+
+    fun applyPrim(
+        prim: GlesWaterPrimRenderer.GlesPrimWater,
+        primNormalGlId: Int,
+        primNormalFlipY: Boolean,
+        fallbackWhiteGlId: Int,
+        timeSeconds: Float,
+        sink: GlesWaterPassUniformSink,
+    ) {
+        val hasNorm = primNormalGlId != 0
+        val glId = if (hasNorm) primNormalGlId else fallbackWhiteGlId
+        val flipY = hasNorm && primNormalFlipY
+        if (glId != boundNormGlId || hasNorm != boundHasNorm || flipY != boundNormFlipY) {
+            sink.bindNormalMap(glId, if (hasNorm) 1f else 0f, if (flipY) 1f else 0f)
+            boundNormGlId = glId
+            boundHasNorm = hasNorm
+            boundNormFlipY = flipY
+        }
+        sink.setTime(timeSeconds * prim.timeScale)
+        sink.setDynamicWaves(if (prim.dynamicWaves) 1f else 0f)
+        sink.setWaveletNormalScale(prim.waveletNormalScale)
+        sink.setTurbulence(prim.turbulence)
+        sink.setRoughness(prim.roughness, 0f)
+    }
+
+    fun restoreRegion(
+        timeSeconds: Float,
+        regionNormalScale: FloatArray,
+        regionRoughness: Float,
+        regionPlanarMaxLod: Float,
+        sink: GlesWaterPassUniformSink,
+    ) {
+        if (boundNormGlId != regionNormGlId || boundHasNorm != regionHasNorm || boundNormFlipY != regionNormFlipY) {
+            sink.bindNormalMap(
+                regionNormGlId,
+                if (regionHasNorm) 1f else 0f,
+                if (regionNormFlipY) 1f else 0f,
+            )
+            boundNormGlId = regionNormGlId
+            boundHasNorm = regionHasNorm
+            boundNormFlipY = regionNormFlipY
+        }
+        sink.setTime(timeSeconds)
+        sink.setDynamicWaves(1f)
+        sink.setWaveletNormalScale(regionNormalScale)
+        sink.setTurbulence(0f)
+        sink.setRoughness(regionRoughness, regionPlanarMaxLod)
+    }
+}
+
 internal data class GlesWaterPlaneBuffers(
     val vbo: Int,
     val ibo: Int,
@@ -453,6 +632,9 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
     waterWaveDirs[1] = w.wave1Direction[1].toFloat()
     waterWaveDirs[2] = w.wave2Direction[0].toFloat()
     waterWaveDirs[3] = w.wave2Direction[1].toFloat()
+    waterNormalScale[0] = w.normalScale[0].toFloat()
+    waterNormalScale[1] = w.normalScale[1].toFloat()
+    waterNormalScale[2] = w.normalScale[2].toFloat()
     waterScaleAbove = w.scaleAbove.toFloat()
     waterScaleBelow = w.scaleBelow.toFloat()
     waterRoughness = WaterGlint.glintRoughness(w.blurMultiplier).toFloat()
@@ -763,6 +945,14 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
     val uFogDensityLoc = program.uniform("uFogDensity")
     val uFresnelLoc = program.uniform("uFresnelParams")
     val uWaveDirsLoc = program.uniform("uWaveDirs")
+    val uNormalMapLoc = program.uniform("uNormalMap")
+    val uUseNormalMapLoc = program.uniform("uUseNormalMap")
+    val uNormalMapFlipYLoc = program.uniform("uNormalMapFlipY")
+    val uDynamicWavesLoc = program.uniform("uDynamicWaves")
+    val uWaveletNormalScaleLoc = program.uniform("uWaveletNormalScale")
+    val uTurbulenceLoc = program.uniform("uTurbulence")
+    val uPlanarReflParamsLoc = if (isEs3) program.uniform("uPlanarReflectionParams") else -1
+    val uWaterRoughnessLoc = if (isEs3) -1 else program.uniform("uWaterRoughness")
     val uWaterWaveParamsLoc = program.uniform("uWaterWaveParams")
     val uWaveFrequencyLoc = program.uniform("uWaveFrequency")
     val uWavePhaseLoc = program.uniform("uWavePhase")
@@ -836,7 +1026,6 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
     }
 
     GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
-    GLES20.glUniform1f(uTimeLoc, timeSeconds)
     GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
     GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
     GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
@@ -860,12 +1049,32 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
         GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
     }
 
-    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-    val hasNorm = waterNormalGlId != 0
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (hasNorm) waterNormalGlId else textures.whiteTextureId)
-    GLES20.glUniform1i(program.uniform("uNormalMap"), 0)
-    GLES20.glUniform1f(program.uniform("uUseNormalMap"), if (hasNorm) 1f else 0f)
-    GLES20.glUniform1f(program.uniform("uNormalMapFlipY"), if (hasNorm && waterNormalFlipY) 1f else 0f)
+    val useRefractColor = isEs3 && refractColorTexId != 0
+    val useRefractDepth = useRefractColor && refractDepthTexId != 0
+    val usePlanarRefl = isEs3 && planarReflectionTexId != 0
+    val regionPlanarMaxLod = if (usePlanarRefl) planarReflectionMaxLod.coerceAtLeast(0f) else 0f
+    waterPassUniformSink.configure(
+        isEs3 = isEs3,
+        uNormalMapLoc = uNormalMapLoc,
+        uUseNormalMapLoc = uUseNormalMapLoc,
+        uNormalMapFlipYLoc = uNormalMapFlipYLoc,
+        uTimeLoc = uTimeLoc,
+        uDynamicWavesLoc = uDynamicWavesLoc,
+        uWaveletNormalScaleLoc = uWaveletNormalScaleLoc,
+        uTurbulenceLoc = uTurbulenceLoc,
+        uPlanarReflParamsLoc = uPlanarReflParamsLoc,
+        uWaterRoughnessLoc = uWaterRoughnessLoc,
+    )
+    waterPassStateTracker.bindRegion(
+        regionNormalGlId = waterNormalGlId,
+        regionNormalFlipY = waterNormalFlipY,
+        fallbackWhiteGlId = textures.whiteTextureId,
+        timeSeconds = timeSeconds,
+        regionNormalScale = waterNormalScale,
+        regionRoughness = waterRoughness,
+        regionPlanarMaxLod = regionPlanarMaxLod,
+        sink = waterPassUniformSink,
+    )
 
     val hasTerrainHeight = waterTerrainHeightTex != 0
     val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
@@ -887,9 +1096,6 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
         GLES20.glUniform2f(uTerrainHeightRangeLoc, waterTerrainHeightMinZ, waterTerrainHeightSpanZ)
     }
 
-    val useRefractColor = isEs3 && refractColorTexId != 0
-    val useRefractDepth = useRefractColor && refractDepthTexId != 0
-    val usePlanarRefl = isEs3 && planarReflectionTexId != 0
     val regionRefractPlan =
         app.linkpoint.core.scene.WaterPrimRefraction.resolve(
             refractionAbove = waterScaleAbove,
@@ -941,16 +1147,6 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
         val uPlanarReflMatLoc = program.uniform("uPlanarReflectionMatrix")
         if (uPlanarReflMatLoc >= 0) {
             GLES20.glUniformMatrix4fv(uPlanarReflMatLoc, 1, false, planarReflectionMatrix ?: viewProj, 0)
-        }
-        val uPlanarReflParamsLoc = program.uniform("uPlanarReflectionParams")
-        if (uPlanarReflParamsLoc >= 0) {
-            GLES20.glUniform4f(
-                uPlanarReflParamsLoc,
-                waterRoughness,
-                if (usePlanarRefl) planarReflectionMaxLod.coerceAtLeast(0f) else 0f,
-                WaterMaterialDriver.DEFAULT_SHORE_FOAM_DEPTH_METERS,
-                WaterMaterialDriver.DEFAULT_SHORE_FOAM_STRENGTH,
-            )
         }
         if (uWaterPassFlagsLoc >= 0) {
             GLES20.glUniform4f(
@@ -1095,9 +1291,17 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
                 fogKS = lighting.fogKS,
                 effectsEnabled = waterPrimEffectsEnabled,
             )
+            val primNormalTex = prim.normalMapId?.let { textures.get(it, allowCompactRgb565 = false) }
+            waterPassStateTracker.applyPrim(
+                prim = prim,
+                primNormalGlId = primNormalTex?.glId ?: 0,
+                primNormalFlipY = primNormalTex?.isTopDown == true,
+                fallbackWhiteGlId = textures.whiteTextureId,
+                timeSeconds = timeSeconds,
+                sink = waterPassUniformSink,
+            )
             GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
             GLES20.glUniform1f(uWaterHeightLoc, prim.waterLevel)
-            GLES20.glUniform1f(uTimeLoc, if (prim.dynamicWaves) timeSeconds * prim.timeScale else 0f)
             GLES20.glUniform3fv(uFogColorLoc, 1, prim.fogColor, 0)
             GLES20.glUniform1f(uFogDensityLoc, primUnderwater.fogDensity)
             GLES20.glUniform2fv(uFresnelLoc, 1, prim.fresnelParams, 0)
@@ -1131,7 +1335,13 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
 
         // Restore region water uniforms after per-prim overrides.
         if (drewAnyPrim) {
-            GLES20.glUniform1f(uTimeLoc, timeSeconds)
+            waterPassStateTracker.restoreRegion(
+                timeSeconds = timeSeconds,
+                regionNormalScale = waterNormalScale,
+                regionRoughness = waterRoughness,
+                regionPlanarMaxLod = regionPlanarMaxLod,
+                sink = waterPassUniformSink,
+            )
             GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
             GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
             GLES20.glUniform1f(uFogDensityLoc, regionUnderwater.fogDensity)

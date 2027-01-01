@@ -65,6 +65,8 @@ internal fun ViewerSession.setPreviewDayCycleImpl(
 /**
  * Push an EEP environment (single-frame or full day cycle) to the current parcel or region
  * via HTTP `PUT` to the `ExtEnvironment` capability.
+ *
+ * Returns `false` when blocked by RLVa environment restrictions, or `true` once applied.
  */
 internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
     sky: Sky,
@@ -74,7 +76,7 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
     dayCycleOverride: Map<String, Any?>? = null,
     dayOffset: Double = 0.0,
     trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
-) {
+): Boolean {
     if (!rlva.canSetEnvironment()) {
         _notices.tryEmit(
             ViewerNotice.Error(
@@ -82,7 +84,7 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
                 typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
             ),
         )
-        return
+        return false
     }
     requireConnected()
     val cap = _capabilities.value["ExtEnvironment"]
@@ -110,6 +112,7 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
         _environment.value = updated
     }
     system(SystemChatReason.AppliedEepEnvironment(toParcel = parcelLocalId != null))
+    return true
 }
 
 /**
@@ -189,7 +192,7 @@ internal suspend fun ViewerSession.applySettingsAssetToGridImpl(
         return null
     }
     val currentSample = _environment.value.sample(System.currentTimeMillis() / 1000.0)
-    when (parsed) {
+    val applied = when (parsed) {
         is ParsedEnvironmentSettings.SkySettings -> {
             applyEnvironmentToGrid(
                 sky = parsed.sky,
@@ -218,5 +221,5 @@ internal suspend fun ViewerSession.applySettingsAssetToGridImpl(
             )
         }
     }
-    return parsed
+    return if (applied) parsed else null
 }

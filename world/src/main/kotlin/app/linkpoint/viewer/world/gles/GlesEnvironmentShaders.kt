@@ -847,46 +847,29 @@ internal object GlesEnvironmentShaders {
         )
     }
 
-    private fun shadowMaskedFragmentShader(
-        d: GlslDialect,
-        isEs3: Boolean,
-    ): String {
-        val khrDeclsAndHelper =
-            if (isEs3) {
-                indentBlock(
-                    """
-                    uniform vec4 uKhrBaseXform;
-                    uniform vec2 uKhrBaseRot;
-                    vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
-                        vec2 kuv = uv * xform.zw;
-                        return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
-                    }
-                    """,
-                    "            ",
-                )
-            } else {
-                ""
-            }
-        val baseUvExpr = if (isEs3) "khrUv(vUv, uKhrBaseXform, uKhrBaseRot)" else "vUv"
-        return """
-            ${d.header}
-            precision mediump float;
-            ${d.vIn} vec2 vUv;
-            uniform sampler2D uTex;
-            uniform vec4 uColor;
-            uniform float uTexFlipY;
-            uniform float uAlphaCutoff;
-            $khrDeclsAndHelper
-            ${d.outDecl}
-            void main() {
-                vec2 baseUv = $baseUvExpr;
-                vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
-                vec4 tex = ${d.texFn}(uTex, sampleUv);
-                if (tex.a * uColor.a < uAlphaCutoff) discard;
-                ${d.outAssign} = vec4(1.0);
-            }
-        """.trimIndent()
-    }
+    private fun shadowMaskedFragmentShader(d: GlslDialect): String = """
+        ${d.header}
+        precision mediump float;
+        ${d.vIn} vec2 vUv;
+        uniform sampler2D uTex;
+        uniform vec4 uColor;
+        uniform float uTexFlipY;
+        uniform float uAlphaCutoff;
+        uniform vec4 uKhrBaseXform;
+        uniform vec2 uKhrBaseRot;
+        vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
+            vec2 kuv = uv * xform.zw;
+            return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+        }
+        ${d.outDecl}
+        void main() {
+            vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
+            vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
+            vec4 tex = ${d.texFn}(uTex, sampleUv);
+            if (tex.a * uColor.a < uAlphaCutoff) discard;
+            ${d.outAssign} = vec4(1.0);
+        }
+    """.trimIndent()
 
     fun shadowDepthMaskedShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
@@ -908,7 +891,7 @@ internal object GlesEnvironmentShaders {
                     gl_Position = uLightViewProj * (uModel * vec4(aPosition, 1.0));
                 }
             """.trimIndent(),
-            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
+            fragmentSource = shadowMaskedFragmentShader(d),
         )
     }
 
@@ -933,7 +916,7 @@ internal object GlesEnvironmentShaders {
                     gl_Position = uLightViewProj * (model * vec4(aPosition, 1.0));
                 }
             """.trimIndent(),
-            fragmentSource = shadowMaskedFragmentShader(d, isEs3 = true),
+            fragmentSource = shadowMaskedFragmentShader(d),
         )
     }
 
@@ -968,7 +951,7 @@ internal object GlesEnvironmentShaders {
                     gl_Position = uLightViewProj * (uModel * vec4(skinnedPos, 1.0));
                 }
             """.trimIndent(),
-            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
+            fragmentSource = shadowMaskedFragmentShader(d),
         )
     }
 
