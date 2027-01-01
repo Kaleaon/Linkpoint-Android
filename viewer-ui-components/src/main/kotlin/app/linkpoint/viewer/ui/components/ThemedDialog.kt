@@ -613,9 +613,9 @@ fun ThemedDialog(
                         archetype = archetype,
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                        safePaneHeightDp = if (safePane.isConstrained) safePane.paneHeightDp else Dp.Unspecified,
                     )
-                    // Clamp both width and height against the active viewport or foldable safe pane
-                    // so tall modals preserve scrim margin unless fillMaxHeight = true.
+                    // Clamp width/height to viewport or safe pane so tall modals keep scrim margin.
                     val (resolvedMaxWidth, resolvedMaxHeight) = resolveThemedDialogViewportBounds(
                         adaptiveDialogSpec = adaptiveDialogSpec,
                         windowWidthDp = windowWidthDp,

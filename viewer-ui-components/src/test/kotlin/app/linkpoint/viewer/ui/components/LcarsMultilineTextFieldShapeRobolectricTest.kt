@@ -41,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -342,6 +343,132 @@ class LcarsMultilineTextFieldShapeRobolectricTest {
         assertTrue(
             "LCARS multi-line LinkpointInlineTextField must use bounded 12dp trailing corners",
             multiNotClippedAt14,
+        )
+    }
+
+    @Test
+    fun resolveThemedDropdownSelectorShapeRoutesLabeledToMultilineAndKeepsUnlabeledPill() {
+        val lcarsLook = resolveLook(LayoutPacks.LCARS)
+        assertEquals(
+            lcarsLook.multilineInputShape,
+            resolveThemedDropdownSelectorShape(
+                look = lcarsLook,
+                showLabel = true,
+                label = "Category",
+            ),
+        )
+        assertEquals(
+            lcarsLook.inputShape,
+            resolveThemedDropdownSelectorShape(
+                look = lcarsLook,
+                showLabel = false,
+                label = "Category",
+            ),
+        )
+        assertEquals(
+            lcarsLook.inputShape,
+            resolveThemedDropdownSelectorShape(
+                look = lcarsLook,
+                showLabel = true,
+                label = "   ",
+            ),
+        )
+        assertEquals(
+            lcarsLook.inputShape,
+            resolveThemedDropdownSelectorShape(
+                look = lcarsLook,
+                showLabel = true,
+                label = "",
+            ),
+        )
+
+        for (pack in LayoutPacks.ALL.filter { it.look.card != CardStyle.CAP }) {
+            val look = resolveLook(pack)
+            assertEquals(
+                "${pack.key} labeled dropdown shape must stay inputShape",
+                look.inputShape,
+                resolveThemedDropdownSelectorShape(look = look, showLabel = true, label = "Category"),
+            )
+            assertEquals(
+                "${pack.key} unlabeled dropdown shape must stay inputShape",
+                look.inputShape,
+                resolveThemedDropdownSelectorShape(look = look, showLabel = false, label = "Category"),
+            )
+        }
+    }
+
+    @Test
+    fun lcarsDateTimePickerTriggerCardAndLabeledDropdownKeepBoundedTrailingCorners() {
+        val lcarsPalette = Palettes.byKey("lcars_tng")
+        val backdropColor = Color(0xFF1A2433)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(palette = lcarsPalette, layout = LayoutPacks.LCARS) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(backdropColor)
+                            .padding(8.dp),
+                    ) {
+                        ThemedDateTimePickerRow(
+                            dateTime = LocalDateTime.of(2026, 11, 5, 19, 30),
+                            onDateTimeChange = {},
+                            dateTestTag = "lcars_date_trigger",
+                            timeTestTag = "lcars_time_trigger",
+                        )
+                        ThemedDropdownSelector(
+                            label = "Parcel Category",
+                            selectedValue = "Residential & Waterfront Estates",
+                            expanded = false,
+                            onExpandedChange = {},
+                            showLabel = true,
+                            modifier = Modifier.testTag("lcars_dropdown_labeled"),
+                        ) {}
+                        ThemedDropdownSelector(
+                            label = "Parcel Category",
+                            selectedValue = "Residential",
+                            expanded = false,
+                            onExpandedChange = {},
+                            showLabel = false,
+                            modifier = Modifier.testTag("lcars_dropdown_unlabeled"),
+                        ) {}
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bgArgb = backdropColor.toArgbInt()
+
+        for (tag in listOf("lcars_date_trigger", "lcars_time_trigger", "lcars_dropdown_labeled")) {
+            val bitmap = captureNodeBitmap(rootView, tag)
+            assertTrue("$tag must be wide enough", bitmap.width >= 48)
+            assertTrue("$tag must be tall enough", bitmap.height >= 48)
+            val insideBelow12dpArc = bitmap.getPixel(bitmap.width - 1 - 14, 2) != bgArgb
+            val rightEdgeAtY14 = (bitmap.width - 3 until bitmap.width).any { x ->
+                bitmap.getPixel(x, 14) != bgArgb
+            }
+            assertTrue(
+                "$tag must NOT clip top edge at x=w-15 (bounded 12dp trailing corner)",
+                insideBelow12dpArc,
+            )
+            assertTrue(
+                "$tag must reach the right border by y=14px (bounded 12dp trailing corner)",
+                rightEdgeAtY14,
+            )
+        }
+
+        val unlabeledBitmap = captureNodeBitmap(rootView, "lcars_dropdown_unlabeled")
+        val unlabeledEndPixels = (0..2).map { y -> unlabeledBitmap.getPixel(unlabeledBitmap.width - 1 - 8, y) }
+        val unlabeledEndClipped = unlabeledEndPixels.all { it == bgArgb }
+        assertTrue(
+            "LCARS unlabeled ThemedDropdownSelector must retain 999dp trailing pill cap " +
+                "(size=${unlabeledBitmap.width}x${unlabeledBitmap.height}, bg=${Integer.toHexString(bgArgb)}, " +
+                "pixels=${unlabeledEndPixels.map { Integer.toHexString(it) }})",
+            unlabeledEndClipped,
         )
     }
 
