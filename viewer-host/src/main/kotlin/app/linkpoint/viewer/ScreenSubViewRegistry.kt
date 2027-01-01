@@ -709,16 +709,22 @@ class ScreenSubViewRegistry(
                     code = "07",
                 ),
                 SubViewEntry(
+                    id = "particles",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PARTICLES_SHORT),
+                    code = "08",
+                ),
+                SubViewEntry(
                     id = "align",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT),
-                    code = "08",
+                    code = "09",
                 ),
                 SubViewEntry(
                     id = "array",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ARRAY_SHORT),
-                    code = "09",
+                    code = "10",
                 ),
             ),
             SCREEN_CALENDAR to listOf(
