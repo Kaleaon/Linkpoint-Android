@@ -40,9 +40,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w600dp-h800dp-port")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AdaptiveActionButtonGroupAndHingeModalFocusRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

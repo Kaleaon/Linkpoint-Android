@@ -376,6 +376,7 @@
     <string name="group_titles_filter_assigned_count">Assegnati (%1$d)</string>
     <plurals name="group_titles_hydrating_hint">
         <item quantity="one">Caricamento dei titoli di ruolo per %1$d gruppo rimanente…</item>
+        <item quantity="many">Caricamento dei titoli di ruolo per %1$d gruppi rimanenti…</item>
         <item quantity="other">Caricamento dei titoli di ruolo per %1$d gruppi rimanenti…</item>
     </plurals>
     <string name="group_titles_no_active_group_subtitle">Rimuovi tag del gruppo indossato</string>

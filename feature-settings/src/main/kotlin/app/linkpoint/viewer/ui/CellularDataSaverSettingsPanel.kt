@@ -47,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 
 /**
  * Top-level Cellular Data Saver settings panel exposing metered-network mode, texture presets,
@@ -244,7 +245,7 @@ fun CellularDataSaverSettingsPanel(
             }
             val forecastDisplayValue = if (forecastRateText != null) {
                 val baseRate = stringResource(
-                    FeatureSettingsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
+                    ViewerUiComponentsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
                     forecastRateText,
                 )
                 val etaMinutes = meteredTrafficSnapshot.forecast.estimatedMinutesToSessionBudget
@@ -267,7 +268,7 @@ fun CellularDataSaverSettingsPanel(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_usage_label, sessionMbText),
+                    text = stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_usage_label, sessionMbText),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurface,
                     modifier = Modifier
@@ -310,14 +311,14 @@ fun CellularDataSaverSettingsPanel(
                     val breakdown = meteredTrafficSnapshot.breakdown
                     for (subsystem in MeteredTrafficSubsystem.entries) {
                         val subsystemLabel = when (subsystem) {
-                            MeteredTrafficSubsystem.TEXTURES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_textures)
-                            MeteredTrafficSubsystem.MESHES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_meshes)
-                            MeteredTrafficSubsystem.MATERIALS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_materials)
-                            MeteredTrafficSubsystem.SCULPTS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_sculpts)
-                            MeteredTrafficSubsystem.UDP -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_udp)
-                            MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
-                            MeteredTrafficSubsystem.VOICE -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_voice)
-                            MeteredTrafficSubsystem.OTHER -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_other)
+                            MeteredTrafficSubsystem.TEXTURES -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_textures)
+                            MeteredTrafficSubsystem.MESHES -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_meshes)
+                            MeteredTrafficSubsystem.MATERIALS -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_materials)
+                            MeteredTrafficSubsystem.SCULPTS -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_sculpts)
+                            MeteredTrafficSubsystem.UDP -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_udp)
+                            MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
+                            MeteredTrafficSubsystem.VOICE -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_voice)
+                            MeteredTrafficSubsystem.OTHER -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_other)
                         }
                         val subsystemBytes = breakdown.bytesFor(subsystem)
                         val subsystemMbText = remember(subsystemBytes, activeLocaleTags) {

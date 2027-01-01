@@ -110,6 +110,33 @@ class LiveRegionsAndPanelFocusTest {
         assertEquals("No pending MCP approvals.", McpHudAnnouncementDefaults.formatPendingCountStatus(0))
         assertEquals("1 pending MCP approval.", McpHudAnnouncementDefaults.formatPendingCountStatus(1))
         assertEquals("4 pending MCP approvals.", McpHudAnnouncementDefaults.formatPendingCountStatus(4))
+
+        val localizedLabels = McpHudAnnouncementLabels(
+            resolveCategoryLabel = { "ソーシャル" },
+            resolveToolTitle = { toolName, fallbackTitle ->
+                if (toolName == "send_local_chat") "ローカルチャットを送信" else fallbackTitle
+            },
+        )
+        assertEquals(
+            "Agent action request: Claude Desktop wants to run ローカルチャットを送信 (ソーシャル). Expires in 60 seconds.",
+            McpHudAnnouncementDefaults.formatApprovalRequestAnnouncement(
+                pending = pending,
+                initialRemainingSec = 60L,
+                labels = localizedLabels,
+            ),
+        )
+
+        val customFormatterLabels = localizedLabels.copy(
+            formatApprovalRequest = { client, title, category, sec -> "$client|$title|$category|$sec" },
+        )
+        assertEquals(
+            "Claude Desktop|ローカルチャットを送信|ソーシャル|45",
+            McpHudAnnouncementDefaults.formatApprovalRequestAnnouncement(
+                pending = pending,
+                initialRemainingSec = 45L,
+                labels = customFormatterLabels,
+            ),
+        )
     }
 
     @Test

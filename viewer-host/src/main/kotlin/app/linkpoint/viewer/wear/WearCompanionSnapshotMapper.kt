@@ -9,8 +9,14 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
+import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -41,9 +47,11 @@ import java.util.UUID
  *   [PrivacyShieldPolicy.redactLocation] when RLVa `@showloc` (or Privacy Shield) forbids location.
  * - [hideNearby] suppresses nearby avatar entries and counts in radar snapshots when RLVa
  *   `@shownearby=n` (or Privacy Shield) forbids showing nearby avatars.
- * - [hideInventory] suppresses saved outfits and active outfit metadata in Wear OS companion
- *   snapshots (and blocks remote watch outfit or inventory-touching routine triggers) when RLVa
- *   `@showinv=n` (or Privacy Shield) forbids inventory access.
+ * - [hideInventory] suppresses saved outfits, active outfit metadata, and active gestures in Wear
+ *   OS companion snapshots (and blocks remote watch outfit, gesture, or inventory-touching routine
+ *   triggers) when RLVa `@showinv=n` (or Privacy Shield) forbids inventory access.
+ * - [hideLocalChat] suppresses nearby local chat entries when RLVa `@recvchat=n` (or Privacy
+ *   Shield) forbids reading incoming local chat.
  */
 data class WearCompanionPrivacyPolicy(
     val privacyShieldActive: Boolean = false,
@@ -51,6 +59,7 @@ data class WearCompanionPrivacyPolicy(
     val hideLocation: Boolean = false,
     val hideNearby: Boolean = false,
     val hideInventory: Boolean = false,
+    val hideLocalChat: Boolean = false,
 ) {
     fun toRlvaPrivacyPolicy(): RlvaPrivacyPolicy = RlvaPrivacyPolicy(
         canShowLocation = !hideLocation,
@@ -67,6 +76,7 @@ data class WearCompanionPrivacyPolicy(
             canShowLocation: Boolean = true,
             canShowNearby: Boolean = true,
             canOpenInventory: Boolean = true,
+            canReceiveChat: Boolean = true,
         ): WearCompanionPrivacyPolicy {
             val notificationPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
                 privacyShieldActive = privacyShieldActive,
@@ -79,6 +89,7 @@ data class WearCompanionPrivacyPolicy(
                 hideLocation = notificationPolicy.hideLocation,
                 hideNearby = privacyShieldActive || !canShowNearby,
                 hideInventory = privacyShieldActive || !canOpenInventory,
+                hideLocalChat = privacyShieldActive || !canReceiveChat,
             )
         }
     }
@@ -571,6 +582,78 @@ object WearCompanionSnapshotMapper {
             activeOutfitId = snapshot.activeBaseOutfitId?.toString(),
             activeOutfitTitle = snapshot.activeOutfitTitle,
             outfits = outfits,
+        ).normalized()
+    }
+
+    fun mapLocalChat(
+        connectionState: ConnectionState,
+        chatEntries: List<ChatEntry>,
+        knownNameLookup: (UUID) -> String? = { null },
+        privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+        redactedResidentLabel: String = DEFAULT_REDACTED_RESIDENT_LABEL,
+    ): WearLocalChatSnapshot {
+        if (connectionState != ConnectionState.CONNECTED) {
+            return WearLocalChatSnapshot.EMPTY
+        }
+        if (privacyPolicy.privacyShieldActive || privacyPolicy.hideLocalChat) {
+            return WearLocalChatSnapshot(
+                connected = true,
+                messages = emptyList(),
+            )
+        }
+        val mapped = chatEntries.mapNotNull { entry ->
+            if (entry.kind != ChatKind.LOCAL) return@mapNotNull null
+            val trimmedText = entry.text.trim()
+            if (trimmedText.isEmpty()) return@mapNotNull null
+            val rawName = entry.fromName.trim().takeIf { it.isNotEmpty() }
+                ?: entry.fromId?.let(knownNameLookup)?.trim()?.takeIf { it.isNotEmpty() }
+            val resolvedName = PrivacyShieldPolicy.redactName(
+                rawName = rawName,
+                hideNames = privacyPolicy.hideNames,
+                fallback = redactedResidentLabel,
+            ) ?: redactedResidentLabel
+            WearLocalChatMessage(
+                id = entry.id,
+                senderName = resolvedName,
+                text = trimmedText,
+                timestampMs = entry.timestampMs,
+                outgoing = entry.outgoing,
+                chatType = WearLocalChatType.fromWireChatType(entry.chatType),
+            )
+        }
+        return WearLocalChatSnapshot(
+            connected = true,
+            messages = mapped,
+        ).normalized()
+    }
+
+    fun mapActiveGestures(
+        connectionState: ConnectionState,
+        activeGestures: List<ActiveGesture>,
+        privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+    ): WearGesturesSnapshot {
+        if (connectionState != ConnectionState.CONNECTED) {
+            return WearGesturesSnapshot.EMPTY
+        }
+        if (privacyPolicy.privacyShieldActive || privacyPolicy.hideInventory) {
+            return WearGesturesSnapshot(
+                connected = true,
+                gestures = emptyList(),
+            )
+        }
+        val items = activeGestures.mapNotNull { gesture ->
+            if (!gesture.loaded) return@mapNotNull null
+            val resolvedName = gesture.name.trim().ifEmpty { gesture.trigger.trim() }
+            if (resolvedName.isEmpty()) return@mapNotNull null
+            WearGestureItem(
+                itemId = gesture.itemId.toString(),
+                name = resolvedName,
+                trigger = gesture.trigger.trim(),
+            )
+        }
+        return WearGesturesSnapshot(
+            connected = true,
+            gestures = items,
         ).normalized()
     }
 }

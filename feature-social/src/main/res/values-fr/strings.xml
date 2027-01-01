@@ -376,6 +376,7 @@
     <string name="group_titles_filter_assigned_count">Attribués (%1$d)</string>
     <plurals name="group_titles_hydrating_hint">
         <item quantity="one">Chargement des titres de rôle pour %1$d groupe restant…</item>
+        <item quantity="many">Chargement des titres de rôle pour %1$d groupes restants…</item>
         <item quantity="other">Chargement des titres de rôle pour %1$d groupes restants…</item>
     </plurals>
     <string name="group_titles_no_active_group_subtitle">Retirer le titre de groupe porté</string>
