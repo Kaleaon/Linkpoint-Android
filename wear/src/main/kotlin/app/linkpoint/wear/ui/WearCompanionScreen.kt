@@ -95,6 +95,11 @@ object WearCompanionTestTags {
     const val NAV_OUTFITS_CHIP = "wear_nav_outfits_chip"
     const val BACK_CHIP = "wear_back_chip"
 
+    const val SECTION_PRESENCE_VOICE = "wear_section_presence_voice"
+    const val SECTION_COMPANION = "wear_section_companion"
+    const val SECTION_SAFETY_WATCH = "wear_section_safety_watch"
+    const val CHIP_ICON_PREFIX = "wear_chip_icon_"
+
     const val IM_LIST = "wear_im_list"
     const val IM_OFFLINE_BANNER = "wear_im_offline_banner"
     const val IM_THREAD_OFFLINE_BANNER = "wear_im_thread_offline_banner"
@@ -436,10 +441,6 @@ fun WearCompanionScreen(
             null
         }
 
-    val popBack: () -> Unit = {
-        val _ = navController.popBackStack()
-    }
-
     LinkpointWearTheme(paletteKey = norm.paletteKey) {
         val palette = LocalWearStatusColors.current
         AppScaffold(
@@ -500,7 +501,6 @@ fun WearCompanionScreen(
                                     launchSingleTop = true
                                 }
                             },
-                            onBack = popBack,
                         )
                     }
                 }
@@ -518,7 +518,6 @@ fun WearCompanionScreen(
                             feedbackBanner = feedbackBanner,
                             onTriggerGesture = ::dispatchCommand,
                             onSendEmoteChat = ::dispatchCommand,
-                            onBack = popBack,
                         )
                     }
                 }
@@ -536,7 +535,6 @@ fun WearCompanionScreen(
                                     launchSingleTop = true
                                 }
                             },
-                            onBack = popBack,
                         )
                     }
                 }
@@ -555,7 +553,6 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onSendReply = ::dispatchCommand,
-                            onBack = popBack,
                         )
                     }
                 }
@@ -566,7 +563,6 @@ fun WearCompanionScreen(
                             isConnected = norm.connected,
                             radar = nearbyRadar,
                             listState = listState,
-                            onBack = popBack,
                         )
                     }
                 }
@@ -581,7 +577,6 @@ fun WearCompanionScreen(
                             feedbackBanner = feedbackBanner,
                             onRunRoutine = ::dispatchCommand,
                             onStopRoutine = { dispatchCommand(WearCommand.StopQuickRoutine) },
-                            onBack = popBack,
                         )
                     }
                 }
@@ -595,7 +590,6 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onCapture = ::dispatchCommand,
-                            onBack = popBack,
                         )
                     }
                 }
@@ -609,7 +603,6 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onRespondToOffer = ::dispatchCommand,
-                            onBack = popBack,
                         )
                     }
                 }
@@ -623,7 +616,6 @@ fun WearCompanionScreen(
                             isSending = isSending,
                             feedbackBanner = feedbackBanner,
                             onWearOutfit = ::dispatchCommand,
-                            onBack = popBack,
                         )
                     }
                 }
