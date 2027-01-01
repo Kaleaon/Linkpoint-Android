@@ -68,29 +68,24 @@ internal fun resolveRegionHealthBadgeStyle(
         }
     val hostBackdrops = if (normalizedHostBackdrop != null) {
         val hostIsLight = ColorContrast.isLightSurface(normalizedHostBackdrop)
-        buildList {
-            add(normalizedHostBackdrop)
-            when (look.surfaceTreatment) {
-                SurfaceTreatment.GLOSS -> {
-                    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
-                    add(ColorContrast.aeroGlossCompositedSurface(normalizedHostBackdrop, glossHighlight))
-                    if (ColorContrast.isLightSurface(look.glossCardSurface) == hostIsLight) {
-                        add(look.glossCardSurface)
-                    }
-                }
-
-                SurfaceTreatment.FROSTED -> {
-                    look.frostedCardEnvelope
-                        .filter { ColorContrast.isLightSurface(it) == hostIsLight }
-                        .forEach(::add)
-                }
-
-                SurfaceTreatment.STANDARD,
-                SurfaceTreatment.BEVEL,
-                SurfaceTreatment.AQUA_PORCELAIN,
-                -> Unit
-            }
-        }.distinct()
+        look.contrastBackdropsFor(
+            baseSurface = normalizedHostBackdrop,
+            colorScheme = colorScheme,
+            highContrast = effectiveHighContrast,
+            specularHighlight = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                ColorContrast.specularHighlightFor(colorScheme)
+            } else {
+                look.specularHighlight
+            },
+            frostedBackdrops = look.frostedCardEnvelope.filter {
+                ColorContrast.isLightSurface(it) == hostIsLight
+            },
+            extraGlossBackdrops = if (ColorContrast.isLightSurface(look.glossCardSurface) == hostIsLight) {
+                listOf(look.glossCardSurface)
+            } else {
+                emptyList()
+            },
+        )
     } else {
         (look.cardContrastBackdrops + colorScheme.surface).distinct()
     }

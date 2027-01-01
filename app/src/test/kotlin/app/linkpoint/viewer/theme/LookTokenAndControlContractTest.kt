@@ -744,7 +744,6 @@ class LookTokenAndControlContractTest {
             LayoutPacks.BRUTALIST.key,
             LayoutPacks.LCARS.key,
             LayoutPacks.METRO.key,
-            LayoutPacks.PIP_BOY.key,
         )
         val expectedBevelKeys = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
         val palette = Palettes.ALL.first()
@@ -804,6 +803,107 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.FRUTIGER_AERO))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WIN95))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
+    }
+
+    @Test
+    fun pipBoyLayoutResolvesElevatedShadowPolicyAndNonZeroFloaterElevation() {
+        assertEquals(
+            "CanonicalLayoutPacks.PIP_BOY must emit ShadowPolicy.ELEVATED",
+            ShadowPolicy.ELEVATED,
+            CanonicalLayoutPacks.PIP_BOY.shadowPolicy,
+        )
+        assertEquals(
+            "LayoutPacks.PIP_BOY must use ShadowPolicy.ELEVATED",
+            ShadowPolicy.ELEVATED,
+            LayoutPacks.PIP_BOY.shadowPolicy,
+        )
+
+        val palette = Palettes.requireByKey("pipboy_blue")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, scheme)
+        val resolvedLook = LookResolver.resolve(
+            layout = LayoutPacks.PIP_BOY,
+            colorScheme = scheme,
+            extra = extra,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+        )
+        assertEquals(ShadowPolicy.ELEVATED, resolvedLook.shadowPolicy)
+        assertTrue("PIP_BOY resolved look must enable elevatedChrome", resolvedLook.elevatedChrome)
+
+        val activeChrome = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.PIP_BOY,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = resolvedLook.desktopAdaptation,
+            isLight = palette.light,
+        )
+        assertTrue("Active PIP_BOY desktop floater must have shadow enabled", activeChrome.shadow.enabled)
+        assertNotEquals("Active PIP_BOY desktop floater shadow must not be NONE", DesktopShadowSpec.NONE, activeChrome.shadow)
+        assertTrue("Active PIP_BOY desktop floater must have non-zero elevation", activeChrome.elevation > 0.dp)
+
+        val inactiveChrome = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.PIP_BOY,
+            colorScheme = scheme,
+            isActive = false,
+            isShaded = false,
+            desktopAdaptation = resolvedLook.desktopAdaptation,
+            isLight = palette.light,
+        )
+        assertTrue("Inactive PIP_BOY desktop floater must retain shadow enabled", inactiveChrome.shadow.enabled)
+        assertTrue("Inactive PIP_BOY desktop floater must have non-zero elevation", inactiveChrome.elevation > 0.dp)
+        assertTrue(
+            "Active PIP_BOY floater elevation must exceed inactive elevation",
+            activeChrome.elevation > inactiveChrome.elevation,
+        )
+    }
+
+    @Test
+    fun sevenSyncedPalettesMatchUpstreamDesktopChromeProfiles() {
+        data class ExpectedChrome(
+            val headerStyle: DesktopHeaderStyle,
+            val cornerStyle: DesktopCornerStyle,
+            val panelRadiusDp: Float,
+            val controlRadiusDp: Float,
+            val borderWidthDp: Float,
+        )
+
+        val expectedProfiles = mapOf(
+            "pipboy_blue" to ExpectedChrome(DesktopHeaderStyle.TERMINAL_BAR, DesktopCornerStyle.SHARP, 2f, 2f, 2f),
+            "pipboy_white" to ExpectedChrome(DesktopHeaderStyle.TERMINAL_BAR, DesktopCornerStyle.SHARP, 2f, 2f, 2f),
+            "pipboy_manual" to ExpectedChrome(DesktopHeaderStyle.TERMINAL_BAR, DesktopCornerStyle.SHARP, 2f, 2f, 2f),
+            "cyber_ice" to ExpectedChrome(DesktopHeaderStyle.GLASS, DesktopCornerStyle.PILL, 20f, 14f, 1f),
+            "stargate_sg1" to ExpectedChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6f, 4f, 1f),
+            "stargate_destiny" to ExpectedChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6f, 4f, 1f),
+            "stargate_atlantis" to ExpectedChrome(DesktopHeaderStyle.GLASS, DesktopCornerStyle.ROUNDED, 16f, 14f, 1f),
+        )
+
+        val defaultLayout = LayoutPacks.POLISHED.copy(desktopAdaptation = DesktopAdaptation.DEFAULT)
+        for ((key, expected) in expectedProfiles) {
+            val palette = Palettes.requireByKey(key)
+            val paletteWc = requireNotNull(palette.desktopAdaptation) {
+                "$key must declare palette desktopAdaptation"
+            }.windowChrome
+            assertEquals("$key palette headerStyle", expected.headerStyle, paletteWc.headerStyle)
+            assertEquals("$key palette cornerStyle", expected.cornerStyle, paletteWc.cornerStyle)
+            assertEquals("$key palette panelRadius", expected.panelRadiusDp.dp, paletteWc.panelRadius)
+            assertEquals("$key palette controlRadius", expected.controlRadiusDp.dp, paletteWc.controlRadius)
+            assertEquals("$key palette borderWidth", expected.borderWidthDp.dp, paletteWc.borderWidth)
+
+            val scheme = buildLinkpointColorScheme(palette, defaultLayout)
+            val extra = buildLinkpointExtraColors(palette, defaultLayout, scheme)
+            val resolvedWc = LookResolver.resolve(
+                layout = defaultLayout,
+                colorScheme = scheme,
+                extra = extra,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            ).desktopAdaptation.windowChrome
+            assertEquals("$key resolved headerStyle on default layout", expected.headerStyle, resolvedWc.headerStyle)
+            assertEquals("$key resolved cornerStyle on default layout", expected.cornerStyle, resolvedWc.cornerStyle)
+            assertEquals("$key resolved panelRadius on default layout", expected.panelRadiusDp.dp, resolvedWc.panelRadius)
+            assertEquals("$key resolved controlRadius on default layout", expected.controlRadiusDp.dp, resolvedWc.controlRadius)
+            assertEquals("$key resolved borderWidth on default layout", expected.borderWidthDp.dp, resolvedWc.borderWidth)
+        }
     }
 
     @Test
@@ -4391,7 +4491,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 15 ShadowPolicy.ELEVATED packs", 15, elevatedCount)
+        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
     }
 
     @Test
@@ -4941,7 +5041,7 @@ class LookTokenAndControlContractTest {
     fun terminalWireframePackMatchesCanonicalTokensGeometryAndTightDefaultTypography() {
         val pack = LayoutPacks.TERMINAL
         val canonical = CanonicalLayoutPacks.TERMINAL
-        assertEquals(canonical, pack.copy(desktopAdaptation = canonical.desktopAdaptation))
+        assertEquals(CanonicalLayoutPacks.TERMINAL, LayoutPacks.TERMINAL)
         assertEquals("terminal", pack.key)
         assertEquals(NavChrome.BOTTOM_TERMINAL, pack.navChrome)
         assertEquals(1.dp, pack.borderWidth)
@@ -4951,6 +5051,19 @@ class LookTokenAndControlContractTest {
         assertEquals(PackFontRegistry.JETBRAINS_MONO, pack.displayFontFamily)
         assertEquals(PackFontRegistry.JETBRAINS_MONO, pack.bodyFontFamily)
 
+        val desktopAdaptation = pack.desktopAdaptation
+        assertEquals(DesktopCornerStyle.SHARP, desktopAdaptation.windowChrome.cornerStyle)
+        assertEquals(4.dp, desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(canonical.desktopAdaptation.windowChrome.shadow, desktopAdaptation.windowChrome.shadow)
+        assertTrue("TERMINAL windowChrome shadow must be enabled", desktopAdaptation.windowChrome.shadow.enabled)
+        assertEquals(Color(0x99000000), desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(canonical.desktopAdaptation.menuBar.dropdownShadow, desktopAdaptation.menuBar.dropdownShadow)
+        assertTrue("TERMINAL menuBar dropdownShadow must be enabled", desktopAdaptation.menuBar.dropdownShadow.enabled)
+        assertEquals(Color(0x99000000), desktopAdaptation.menuBar.dropdownShadow.color)
+        assertEquals(canonical.desktopAdaptation.cameraHud.shadow, desktopAdaptation.cameraHud.shadow)
+        assertTrue("TERMINAL cameraHud shadow must be enabled", desktopAdaptation.cameraHud.shadow.enabled)
+        assertEquals(Color(0x80000000), desktopAdaptation.cameraHud.shadow.color)
+
         val geometry = LpLayoutModel.geometryFor(pack.key)
         assertEquals(12, geometry.minMetadataDp)
 
@@ -4958,6 +5071,32 @@ class LookTokenAndControlContractTest {
         val scheme = buildLinkpointColorScheme(palette, pack)
         val extra = buildLinkpointExtraColors(palette, pack)
         val resolved = LookResolver.resolve(pack, scheme, extra)
+        assertEquals(canonical.desktopAdaptation, resolved.desktopAdaptation)
+        assertTrue("TERMINAL keeps flat wireframe overlay chrome contract", resolved.flatOverlayChrome)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val floaterChrome = resolved.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                val tag = "TERMINAL active=$isActive shaded=$isShaded"
+                assertEquals("$tag cornerStyle must be SHARP", DesktopCornerStyle.SHARP, floaterChrome.cornerStyle)
+                assertEquals("$tag panelRadius must stay 4.dp", 4.dp, floaterChrome.panelRadius)
+                assertEquals("$tag bottomCornerRadius must stay 4.dp", 4.dp, floaterChrome.bottomCornerRadius)
+                assertEquals("$tag shape must preserve 4.dp corners", RoundedCornerShape(4.dp), floaterChrome.shape)
+                assertEquals("$tag borderWidth must stay 1.dp", 1.dp, floaterChrome.borderWidth)
+            }
+        }
+
+        val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(desktopAdaptation = resolved.desktopAdaptation)
+        assertEquals(canonical.desktopAdaptation.menuBar.dropdownShadow, menuBarChrome.dropdownShadow)
+        assertTrue("TERMINAL menuBar dropdownShadow must be enabled", menuBarChrome.dropdownShadow.enabled)
+        assertEquals(Color(0x99000000), menuBarChrome.dropdownShadow.color)
+        assertTrue("TERMINAL menuBar dropdownShadowElevation must be > 0.dp", menuBarChrome.dropdownShadowElevation > 0.dp)
+
+        val cameraHudChrome = LookResolver.resolveDesktopCameraHudChrome(desktopAdaptation = resolved.desktopAdaptation)
+        assertEquals(canonical.desktopAdaptation.cameraHud.shadow, cameraHudChrome.shadow)
+        assertTrue("TERMINAL cameraHud shadow must be enabled", cameraHudChrome.shadow.enabled)
+        assertEquals(Color(0x80000000), cameraHudChrome.shadow.color)
+        assertTrue("TERMINAL cameraHud shadowElevation must be > 0.dp", cameraHudChrome.shadowElevation > 0.dp)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolved.previewCardChrome)
         assertNotEquals(PreviewCardChrome.CRT_TERMINAL, resolved.previewCardChrome)
         assertEquals(1.dp, resolved.cardBorder?.width)

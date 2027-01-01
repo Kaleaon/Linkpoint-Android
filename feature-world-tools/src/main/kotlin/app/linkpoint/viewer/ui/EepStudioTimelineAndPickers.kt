@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import java.util.UUID
@@ -257,6 +258,7 @@ internal fun EepDayCycleTimelineCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .edgeDragGestureExclusion()
                     .semantics { contentDescription = timelineDescription }
                     .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1).toFloat() }
                     .linkpointDpadCapture(

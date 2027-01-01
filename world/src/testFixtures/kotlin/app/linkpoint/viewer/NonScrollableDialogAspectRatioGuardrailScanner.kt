@@ -5,9 +5,10 @@ import java.io.File
 
 /**
  * Fast JVM static CI guardrail scanner enforcing that [ThemedDialog] calls with
- * `scrollableBody = false` and [ThemedModalDialog] calls (including scrollable `verticalScroll`
- * bodies) do not contain unbounded `.aspectRatio(...)` views that can clip or overflow
- * content or controls on compact landscape phone viewports.
+ * `scrollableBody = false`, [ThemedModalDialog] calls (including scrollable `verticalScroll`
+ * bodies), [ThemedBottomSheet] calls, and [ModalBottomSheet] calls — along with same-file
+ * helper composables reachable from their bodies — do not contain unbounded `.aspectRatio(...)`
+ * views that can clip or overflow content or controls on compact landscape phone viewports.
  *
  * Placed in `world/src/testFixtures` alongside [CompactChromeLazyScrollGuardrailScanner] so
  * guardrail tests remain fast, self-contained, and compliant with
@@ -31,13 +32,20 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
 
     /**
      * Audited legacy files outside the current fix scope that still contain an unbounded
-     * `aspectRatio(...)` inside `ThemedDialog(..., scrollableBody = false)`.
+     * `aspectRatio(...)` inside `ThemedDialog(..., scrollableBody = false)`, `ThemedModalDialog`,
+     * `ThemedBottomSheet`, or `ModalBottomSheet` (or their same-file helpers).
      * Stale entries fail the scan once remediated so the allowlist ratchets downward.
      */
-    val LEGACY_ALLOWLIST: Set<String> = emptySet()
+    val LEGACY_ALLOWLIST: Set<String> = setOf(
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryTexturePreviewDialog.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/AlphaBodyMapSheet.kt",
+    )
 
     private val THEMED_DIALOG_CALL_RE = Regex("""\bThemedDialog\s*\(""")
     private val THEMED_MODAL_DIALOG_CALL_RE = Regex("""\bThemedModalDialog\s*\(""")
+    private val THEMED_BOTTOM_SHEET_CALL_RE = Regex("""\bThemedBottomSheet\s*\(""")
+    private val MODAL_BOTTOM_SHEET_CALL_RE = Regex("""\bModalBottomSheet\s*\(""")
     private val SCROLLABLE_BODY_FALSE_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val ASPECT_RATIO_CALL_RE = Regex("""\.\s*aspectRatio\s*\(""")
     private val BOX_WITH_CONSTRAINTS_CALL_RE = Regex("""\bBoxWithConstraints\s*[({]""")
@@ -120,6 +128,7 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
     ): List<String> {
         val violations = mutableListOf<String>()
         val reportedOffsets = mutableSetOf<Int>()
+        val bfsSeeds = mutableListOf<Pair<IntRange, String>>()
 
         for (match in THEMED_DIALOG_CALL_RE.findAll(masked)) {
             val openParen = masked.indexOf('(', match.range.first)
@@ -129,6 +138,7 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
             if (!SCROLLABLE_BODY_FALSE_RE.containsMatchIn(argsText)) continue
 
             val bodyRange = findDialogBodyBraceRange(masked, closeParen) ?: continue
+            bfsSeeds += bodyRange to "ThemedDialog(scrollableBody = false)"
             scanBodyRangeForUnboundedAspectRatio(
                 relPath = relPath,
                 masked = masked,
@@ -139,30 +149,36 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
             )
         }
 
-        val modalBodyRanges = mutableListOf<IntRange>()
-        for (match in THEMED_MODAL_DIALOG_CALL_RE.findAll(masked)) {
-            val openParen = masked.indexOf('(', match.range.first)
-            if (openParen < 0) continue
-            val closeParen = findMatchingDelimiter(masked, openParen, '(', ')') ?: continue
-            val bodyRange = findDialogBodyBraceRange(masked, closeParen) ?: continue
-            modalBodyRanges += bodyRange
-            scanBodyRangeForUnboundedAspectRatio(
-                relPath = relPath,
-                masked = masked,
-                bodyRange = bodyRange,
-                contextLabel = "ThemedModalDialog",
-                reportedOffsets = reportedOffsets,
-                violations = violations,
-            )
+        val unconditionalSurfaces = listOf(
+            THEMED_MODAL_DIALOG_CALL_RE to "ThemedModalDialog",
+            THEMED_BOTTOM_SHEET_CALL_RE to "ThemedBottomSheet",
+            MODAL_BOTTOM_SHEET_CALL_RE to "ModalBottomSheet",
+        )
+        for ((callRegex, surfaceLabel) in unconditionalSurfaces) {
+            for (match in callRegex.findAll(masked)) {
+                val openParen = masked.indexOf('(', match.range.first)
+                if (openParen < 0) continue
+                val closeParen = findMatchingDelimiter(masked, openParen, '(', ')') ?: continue
+                val bodyRange = findDialogBodyBraceRange(masked, closeParen) ?: continue
+                bfsSeeds += bodyRange to surfaceLabel
+                scanBodyRangeForUnboundedAspectRatio(
+                    relPath = relPath,
+                    masked = masked,
+                    bodyRange = bodyRange,
+                    contextLabel = surfaceLabel,
+                    reportedOffsets = reportedOffsets,
+                    violations = violations,
+                )
+            }
         }
 
-        if (modalBodyRanges.isNotEmpty()) {
+        if (bfsSeeds.isNotEmpty()) {
             val sameFileFunctions = indexSameFileFunctions(masked)
-            val queue = ArrayDeque<IntRange>()
+            val queue = ArrayDeque<Pair<IntRange, String>>()
             val visitedFunctions = mutableSetOf<String>()
-            modalBodyRanges.forEach { queue.addLast(it) }
+            bfsSeeds.forEach { queue.addLast(it) }
             while (queue.isNotEmpty()) {
-                val range = queue.removeFirst()
+                val (range, ownerLabel) = queue.removeFirst()
                 val text = masked.substring(range.first, range.last + 1)
                 for (callMatch in IDENTIFIER_CALL_RE.findAll(text)) {
                     val fnName = callMatch.groupValues[1]
@@ -173,11 +189,11 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
                             relPath = relPath,
                             masked = masked,
                             bodyRange = fnRange,
-                            contextLabel = "ThemedModalDialog helper $fnName",
+                            contextLabel = "$ownerLabel helper $fnName",
                             reportedOffsets = reportedOffsets,
                             violations = violations,
                         )
-                        queue.addLast(fnRange)
+                        queue.addLast(fnRange to ownerLabel)
                     }
                 }
             }

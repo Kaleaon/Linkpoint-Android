@@ -13,6 +13,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceBakeStage
+import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.model.InventoryFolder
@@ -820,6 +821,226 @@ class AppearanceBakeCoordinatorTest {
             postSignal.awaitCondition(timeoutMs = 4_000) { postedVersions.size == 3 }
             assertEquals(listOf(5, 6, 8), postedVersions.toList())
             assertEquals(2, refreshCount.get())
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun http200InvalidPayloadsTriggerCofRefreshRetryAndFailWithDiagnosticDetail() = runBlocking {
+        data class InvalidPayloadCase(
+            val name: String,
+            val body: ByteArray,
+            val expectedDetailFragment: String?,
+        )
+
+        val cases = listOf(
+            InvalidPayloadCase(
+                name = "empty body",
+                body = ByteArray(0),
+                expectedDetailFragment = "Empty LLSD",
+            ),
+            InvalidPayloadCase(
+                name = "malformed XML",
+                body = "<html><body>502 Bad Gateway</body></html>".toByteArray(Charsets.UTF_8),
+                expectedDetailFragment = "Invalid LLSD",
+            ),
+            InvalidPayloadCase(
+                name = "non-map LLSD array",
+                body = Llsd.toXml(listOf("unexpected")).toByteArray(Charsets.UTF_8),
+                expectedDetailFragment = "Expected LLSD map",
+            ),
+            InvalidPayloadCase(
+                name = "integer success 0",
+                body = Llsd.toXml(mapOf("success" to 0)).toByteArray(Charsets.UTF_8),
+                expectedDetailFragment = null,
+            ),
+            InvalidPayloadCase(
+                name = "error-only map without truthy success",
+                body = Llsd.toXml(mapOf("error" to "  bake service busy  ")).toByteArray(Charsets.UTF_8),
+                expectedDetailFragment = "bake service busy",
+            ),
+        )
+
+        for (testCase in cases) {
+            val scope = liveIoTestScope()
+            val postCount = AtomicInteger(0)
+            val refreshCount = AtomicInteger(0)
+            val states = CopyOnWriteArrayList<AppearanceSyncState>()
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = postCount.incrementAndGet()
+                    return HttpResponse(200, testCase.body)
+                }
+            }
+            val coordinator = AppearanceBakeCoordinator(
+                http = http,
+                scope = scope,
+                cofVersionProvider = { 5 },
+                refreshCof = {
+                    val _ = refreshCount.incrementAndGet()
+                    5
+                },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                onBakeState = { states += it },
+                debounceMs = 0L,
+                retryBaseDelayMs = 5L,
+                maxRetries = 2,
+            )
+            try {
+                coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+                val succeeded = coordinator.requestBakeAndAwait(emitBakeState = true)
+                assertFalse(
+                    "Expected false bake result for ${testCase.name}",
+                    succeeded,
+                )
+                assertEquals("Expected maxRetries + 1 attempts for ${testCase.name}", 3, postCount.get())
+                assertEquals("Expected COF refresh on each retry for ${testCase.name}", 2, refreshCount.get())
+                assertTrue(
+                    "Must never emit Succeeded for ${testCase.name}, states=$states",
+                    states.none { it is AppearanceSyncState.Succeeded },
+                )
+                val failedState = states.lastOrNull() as? AppearanceSyncState.Failed
+                assertNotNull("Expected terminal Failed state for ${testCase.name}, states=$states", failedState)
+                val reason = failedState?.failureReason as? AppearanceSyncFailureReason.GridBakeRequestFailed
+                assertNotNull("Expected GridBakeRequestFailed for ${testCase.name}, reason=${failedState?.failureReason}", reason)
+                val expectedFragment = testCase.expectedDetailFragment
+                if (expectedFragment != null) {
+                    val detail = reason?.detail
+                    assertNotNull("Expected non-null diagnostic detail for ${testCase.name}", detail)
+                    assertTrue(
+                        "Expected detail '$detail' to contain '$expectedFragment' for ${testCase.name}",
+                        detail!!.contains(expectedFragment),
+                    )
+                }
+            } finally {
+                coordinator.onDisconnected()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun http200ValidEmptyMapAndNumericSuccessOneSucceed() = runBlocking {
+        val validBodies = listOf(
+            "empty LLSD map" to Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8),
+            "numeric success = 1" to Llsd.toXml(mapOf("success" to 1, "cof_version" to 5)).toByteArray(Charsets.UTF_8),
+            "whitespace-only error" to Llsd.toXml(mapOf("error" to "   ")).toByteArray(Charsets.UTF_8),
+            "truthy success with error message" to Llsd.toXml(mapOf("success" to true, "error" to "non-fatal")).toByteArray(Charsets.UTF_8),
+        )
+
+        for ((name, body) in validBodies) {
+            val scope = liveIoTestScope()
+            val postCount = AtomicInteger(0)
+            val states = CopyOnWriteArrayList<AppearanceSyncState>()
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = postCount.incrementAndGet()
+                    return HttpResponse(200, body)
+                }
+            }
+            val coordinator = AppearanceBakeCoordinator(
+                http = http,
+                scope = scope,
+                cofVersionProvider = { 5 },
+                refreshCof = { 5 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                onBakeState = { states += it },
+                debounceMs = 0L,
+                retryBaseDelayMs = 5L,
+                maxRetries = 2,
+            )
+            try {
+                coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+                val succeeded = coordinator.requestBakeAndAwait(emitBakeState = true)
+                assertTrue("Expected true bake result for $name", succeeded)
+                assertEquals("Expected single attempt for $name", 1, postCount.get())
+                assertEquals(
+                    "Expected terminal BakedOnGrid state for $name",
+                    AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.BakedOnGrid),
+                    states.lastOrNull(),
+                )
+            } finally {
+                coordinator.onDisconnected()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun http200InvalidPayloadRecoversAfterCofRefreshAndValidRetry() = runBlocking {
+        val scope = liveIoTestScope()
+        val currentVersion = AtomicInteger(5)
+        val refreshCount = AtomicInteger(0)
+        val attemptCounter = AtomicInteger(0)
+        val states = CopyOnWriteArrayList<AppearanceSyncState>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val parsed = Llsd.parseXml(body).asLlsdMap()!!
+                val ver = (parsed["cof_version"] as Number).toInt()
+                return when (attemptCounter.incrementAndGet()) {
+                    1 -> HttpResponse(200, ByteArray(0))
+                    2 -> HttpResponse(200, Llsd.toXml(mapOf("success" to 0, "error" to "temporary")).toByteArray(Charsets.UTF_8))
+                    else -> HttpResponse(200, Llsd.toXml(mapOf("success" to 1, "cof_version" to ver)).toByteArray(Charsets.UTF_8))
+                }
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { currentVersion.get() },
+            refreshCof = {
+                val updated = currentVersion.incrementAndGet()
+                val _ = refreshCount.incrementAndGet()
+                updated
+            },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            onBakeState = { states += it },
+            debounceMs = 0L,
+            retryBaseDelayMs = 5L,
+            maxRetries = 3,
+        )
+        try {
+            coordinator.configureRegion("https://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            val succeeded = coordinator.requestBakeAndAwait(emitBakeState = true)
+            assertTrue(succeeded)
+            assertEquals(3, attemptCounter.get())
+            assertEquals(2, refreshCount.get())
+            assertEquals(
+                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.BakedOnGrid),
+                states.lastOrNull(),
+            )
         } finally {
             coordinator.onDisconnected()
             scope.cancel()

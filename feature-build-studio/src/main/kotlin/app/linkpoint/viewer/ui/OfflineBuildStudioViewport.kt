@@ -147,6 +147,7 @@ fun OfflineBuildStudioViewport(
     sceneTransformVersion: Int = 0,
     projectAssetsVersion: Int = 0,
     arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview? = null,
+    particlePreviewOverride: app.linkpoint.core.scene.ParticlePreviewOverride? = null,
     editedMeshRevision: Long = 0L,
     lastEditedMeshLocalId: Long? = null,
     subObjectEditLocalId: Long? = null,
@@ -333,14 +334,11 @@ fun OfflineBuildStudioViewport(
             activeRenderer?.markSceneTransformsDirty()
         }
     }
-    LaunchedEffect(activeRenderer, arrayGhostPreview) {
-        activeRenderer?.setArrayGhostPreview(arrayGhostPreview)
-    }
-    DisposableEffect(activeRenderer) {
-        onDispose {
-            activeRenderer?.setArrayGhostPreview(null)
-        }
-    }
+    SyncBuildStudioViewportPreviewEffects(
+        activeRenderer = activeRenderer,
+        arrayGhostPreview = arrayGhostPreview,
+        particlePreviewOverride = particlePreviewOverride,
+    )
     LaunchedEffect(activeRenderer, editedMeshRevision, lastEditedMeshLocalId) {
         if (editedMeshRevision > 0L) {
             val dirtyId = lastEditedMeshLocalId
@@ -746,6 +744,26 @@ private fun SubObjectMeshOverlay(
                     center = center,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SyncBuildStudioViewportPreviewEffects(
+    activeRenderer: BuildStudioViewportRenderer?,
+    arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview?,
+    particlePreviewOverride: app.linkpoint.core.scene.ParticlePreviewOverride?,
+) {
+    LaunchedEffect(activeRenderer, arrayGhostPreview) {
+        activeRenderer?.setArrayGhostPreview(arrayGhostPreview)
+    }
+    LaunchedEffect(activeRenderer, particlePreviewOverride) {
+        activeRenderer?.setParticlePreviewOverride(particlePreviewOverride)
+    }
+    DisposableEffect(activeRenderer) {
+        onDispose {
+            activeRenderer?.setArrayGhostPreview(null)
+            activeRenderer?.setParticlePreviewOverride(null)
         }
     }
 }
