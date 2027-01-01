@@ -751,9 +751,7 @@ class LitShaderContractTest {
             "prim_blend",
             "prim_blend_2pass",
             "prim_lit",
-            "prim_lit_low",
             "prim_lit_mask",
-            "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
@@ -792,7 +790,6 @@ class LitShaderContractTest {
             "avatar_skin_sss_mask",
             "prim_mirror",
             "terrain",
-            "terrain_low",
         )
         for (name in shadowCastingMaterials) {
             val parsed = MatFileParser.parse(mat("$name.mat"))
@@ -807,6 +804,30 @@ class LitShaderContractTest {
                 filterMask and Material.UserVariantFilterBit.VSM,
             )
         }
+
+        val lowTierMaterials = listOf(
+            "prim_lit_low",
+            "prim_lit_low_instanced",
+            "prim_lit_mask_low",
+            "prim_lit_mask_low_instanced",
+            "terrain_low",
+        )
+        for (name in lowTierMaterials) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertTrue(
+                "$name.mat must filter 'vsm' in variantFilter (CONSTRAINED caps shadows at PCF)",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
+            assertTrue(
+                "$name.mat must filter 'motionVectors' in variantFilter (CONSTRAINED disables TAA motion vectors)",
+                parsed.variantFilter.any { it.equals("motionVectors", ignoreCase = true) },
+            )
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertTrue(
+                "$name.mat MobileMaterialCompiler variantFilter mask must set UserVariantFilterBit.VSM",
+                (filterMask and Material.UserVariantFilterBit.VSM) != 0,
+            )
+        }
     }
 
     @Test
@@ -818,9 +839,7 @@ class LitShaderContractTest {
             "prim_blend",
             "prim_blend_2pass",
             "prim_lit",
-            "prim_lit_low",
             "prim_lit_mask",
-            "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
@@ -843,13 +862,10 @@ class LitShaderContractTest {
         val staticShadowCasters = setOf(
             "prim_mirror",
             "terrain",
-            "terrain_low",
             "prim_instanced",
             "prim_mask_instanced",
             "prim_lit_instanced",
-            "prim_lit_low_instanced",
             "prim_lit_mask_instanced",
-            "prim_lit_mask_low_instanced",
             "prim_lit_ext_instanced",
             "prim_lit_ext_mask_instanced",
             "prim_lit_ext_probe_instanced",
@@ -918,6 +934,43 @@ class LitShaderContractTest {
                     hasVsSkinnedDepthMnt,
                 )
             }
+        }
+
+        val lowTierBundles = listOf(
+            "prim_lit_low",
+            "prim_lit_low_instanced",
+            "prim_lit_mask_low",
+            "prim_lit_mask_low_instanced",
+            "terrain_low",
+        )
+        for (name in lowTierBundles) {
+            val filamat = File(assetDir, "$name.filamat")
+            assertTrue("Expected compiled $name.filamat under $assetDir", filamat.isFile)
+            val chunks = parseFilamatChunks(filamat.readBytes())
+            val vflt = chunks["MAT_VFLT"]
+            assertNotNull("$name.filamat missing MAT_VFLT chunk", vflt)
+            val variantFilterMask = ByteBuffer.wrap(vflt!!).order(ByteOrder.LITTLE_ENDIAN).int
+            assertTrue(
+                "$name.filamat MAT_VFLT must filter UserVariantFilterBit.VSM on CONSTRAINED low-tier bundle",
+                (variantFilterMask and Material.UserVariantFilterBit.VSM) != 0,
+            )
+            val spir = chunks["MAT_SPIR"]
+            assertNotNull("$name.filamat missing MAT_SPIR chunk", spir)
+            val spirBuf = ByteBuffer.wrap(spir!!).order(ByteOrder.LITTLE_ENDIAN)
+            val shaderCount = spirBuf.long.toInt()
+            assertTrue("$name.filamat MAT_SPIR must declare at least one shader", shaderCount > 0)
+            var hasDepthMnt = false
+            var hasSkinnedDepthMnt = false
+            for (i in 0 until shaderCount) {
+                val _ = spirBuf.get()
+                val variant = spirBuf.get().toInt() and 0xFF
+                val _ = spirBuf.get()
+                val _ = spirBuf.int
+                if (variant == 0x28) hasDepthMnt = true
+                if (variant == 0x2c) hasSkinnedDepthMnt = true
+            }
+            assertFalse("$name.filamat MAT_SPIR must omit VSM depth-moment variant 0x28", hasDepthMnt)
+            assertFalse("$name.filamat MAT_SPIR must omit skinned VSM depth-moment variant 0x2c", hasSkinnedDepthMnt)
         }
     }
 
@@ -1421,10 +1474,22 @@ class LitShaderContractTest {
                 "$fileName must never filter 'ssr' variant",
                 parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) },
             )
-            assertFalse(
-                "$fileName must never filter 'vsm' variant",
-                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
-            )
+            val isLowTier = fileName.endsWith("_low.mat")
+            if (isLowTier) {
+                assertTrue(
+                    "$fileName must filter 'vsm' variant on CONSTRAINED low-tier material",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+                assertTrue(
+                    "$fileName must filter 'motionVectors' variant on CONSTRAINED low-tier material",
+                    parsed.variantFilter.any { it.equals("motionVectors", ignoreCase = true) },
+                )
+            } else {
+                assertFalse(
+                    "$fileName must never filter 'vsm' variant",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+            }
             val paramsByName = parsed.parameters.associateBy { it.name }
             for ((paramName, expectedType) in expectedAerialParams) {
                 assertEquals(
@@ -1448,11 +1513,18 @@ class LitShaderContractTest {
                 0,
                 filterMask and Material.UserVariantFilterBit.SSR,
             )
-            assertEquals(
-                "$fileName variantFilter mask must not set UserVariantFilterBit.VSM",
-                0,
-                filterMask and Material.UserVariantFilterBit.VSM,
-            )
+            if (isLowTier) {
+                assertTrue(
+                    "$fileName variantFilter mask must set UserVariantFilterBit.VSM",
+                    (filterMask and Material.UserVariantFilterBit.VSM) != 0,
+                )
+            } else {
+                assertEquals(
+                    "$fileName variantFilter mask must not set UserVariantFilterBit.VSM",
+                    0,
+                    filterMask and Material.UserVariantFilterBit.VSM,
+                )
+            }
         }
     }
 

@@ -692,6 +692,20 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
         }
 
+        for (litLowSkinnedName in listOf(
+            Materials.MATERIAL_PRIM_LIT_LOW,
+            Materials.MATERIAL_PRIM_LIT_MASK_LOW,
+        )) {
+            val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litLowSkinnedName, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "Low-tier skinned material $litLowSkinnedName must use SKINNED_SCENE_VARIANT_MASK without SSR or VSM",
+                expectedSkinnedMask,
+                maskSsrAndVsm,
+            )
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.SSR)
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.VSM)
+        }
+
         for (litLowStaticName in listOf(
             "terrain_low",
             Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
@@ -699,12 +713,13 @@ class AsyncMaterialPreloadAndStagedInitTest {
         )) {
             val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litLowStaticName, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
-                "Low-tier static material $litLowStaticName must use SCENE_VARIANT_MASK | VSM without SKINNING or SSR",
-                expectedSceneMask or Material.UserVariantFilterBit.VSM,
+                "Low-tier static material $litLowStaticName must use SCENE_VARIANT_MASK without SKINNING, SSR, or VSM",
+                expectedSceneMask,
                 maskSsrAndVsm,
             )
             assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.SKINNING)
             assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.SSR)
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.VSM)
         }
 
         for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")) {
