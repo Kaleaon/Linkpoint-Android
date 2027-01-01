@@ -22,6 +22,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost.StreamingCacheResetAudioMode
 import app.linkpoint.viewer.audio.AndroidHeadsetRouteDetector
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.InventorySoundPreviewContract
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -131,6 +132,8 @@ interface ViewerHostAudioVoiceDomain {
     fun previewIncomingVoiceCallRingtone(): Boolean
     fun previewMissedVoiceCallTone(): Boolean
     val inventorySoundPreview: InventorySoundPreviewController
+    val inventorySoundPreviewContract: InventorySoundPreviewContract
+        get() = inventorySoundPreview
     fun hasRequestedMicrophonePermission(): Boolean
     fun markMicrophonePermissionRequested()
     val openSoundTargetKey: MutableStateFlow<String?>

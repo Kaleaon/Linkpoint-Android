@@ -43,6 +43,10 @@ dependencies {
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
     implementation(libs.kotlinx.coroutines.android)
     if (hasViewerHostUiTestSources) {
         if (hasCoreTestFixtures) {

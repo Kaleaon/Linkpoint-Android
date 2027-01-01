@@ -54,7 +54,6 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":viewer-contracts"))
     implementation(libs.androidx.core)
-    implementation(libs.androidx.tracing)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

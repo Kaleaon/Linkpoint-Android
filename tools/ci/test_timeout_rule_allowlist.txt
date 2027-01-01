@@ -592,7 +592,7 @@ feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/GyroViewfinderLifecy
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/LslScriptEditorContrastTest.kt
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/LslScriptEditorErgonomicsTest.kt
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/ObjectBuyRootResolutionTest.kt
-feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioObjectEditGuardTest.kt
+feature-build-studio/src/test/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioObjectEditGuardTest.kt
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinatorTest.kt
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/PspXmbFrostedContrastTest.kt
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/RailOverflowScrollPolicyTest.kt

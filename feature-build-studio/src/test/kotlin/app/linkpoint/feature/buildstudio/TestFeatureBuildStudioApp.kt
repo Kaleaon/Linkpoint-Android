@@ -2,7 +2,6 @@ package app.linkpoint.feature.buildstudio
 
 import app.linkpoint.core.TestResetRegistry
 import app.linkpoint.viewer.BaseTestViewerHostApp
-import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -13,7 +12,6 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 class TestFeatureBuildStudioApp : BaseTestViewerHostApp() {
     override fun onTerminate() {
         runBestEffortTeardown { RenderBackendProbe.resetGpuRendererCacheForTests() }
-        runBestEffortTeardown { VoiceCallNotifications.clearTrackedNotificationsForTest() }
         runBestEffortTeardown { MobileMaterialCompiler.resetForTests() }
         runBestEffortTeardown { NativeJ2kDecoder.resetTelemetry() }
         runBestEffortTeardown { TestResetRegistry.drain() }
