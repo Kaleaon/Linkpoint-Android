@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.net.Http
@@ -28,6 +29,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.PI
@@ -35,6 +37,9 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 class AvatarKinematicsAndGroundingTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun locomotionSpeedStaysSteadyFromDecodedVelocityAndCollisionPlaneGroundsPelvis() {
