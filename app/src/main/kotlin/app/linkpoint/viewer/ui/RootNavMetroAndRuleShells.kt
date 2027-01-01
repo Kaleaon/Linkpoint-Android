@@ -85,6 +85,7 @@ internal fun MetroPivotShell(
     )
     val compactPhoneMode = !state.isWide
     val compactWorldMode = isMetroCompactWorldMode(state) && renderedNavChromeMode != RenderedNavChromeMode.START_RAIL
+    val hasSubscreenHeader = state.subscreenHeader != null
     val compactHeaderMinHeight = resolveMetroCompactHeaderMinHeight(
         isWide = state.isWide,
         toolbarHeight = packGeometry.toolbarHeightDp.dp,
@@ -186,7 +187,6 @@ internal fun MetroPivotShell(
                         .testTag("shell_metro_pivot"),
                 ) {
                     val ultraCompactMetro = renderedNavChromeMode == RenderedNavChromeMode.COMPACT_BAR
-                    val hasSubscreenHeader = state.subscreenHeader != null
                     val headerTitleStyle = if (hasSubscreenHeader) {
                         MaterialTheme.typography.headlineSmall
                     } else {
@@ -200,18 +200,20 @@ internal fun MetroPivotShell(
                         1.4.sp
                     }
                     if (ultraCompactMetro) {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = 0.dp),
-                            titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
-                            subtitleText = "",
-                            titleStyle = headerTitleStyle,
-                            titleColor = headerTitleColor,
-                            titleFontWeight = headerTitleFontWeight,
-                            titleLetterSpacing = headerTitleLetterSpacing,
-                            minHeight = 48.dp,
-                            subscreenTitleTransform = { it.lowercase() },
-                        )
+                        if (!compactWorldMode || hasSubscreenHeader) {
+                            ShellHeaderRow(
+                                state = state,
+                                modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = 0.dp),
+                                titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
+                                subtitleText = "",
+                                titleStyle = headerTitleStyle,
+                                titleColor = headerTitleColor,
+                                titleFontWeight = headerTitleFontWeight,
+                                titleLetterSpacing = headerTitleLetterSpacing,
+                                minHeight = 48.dp,
+                                subscreenTitleTransform = { it.lowercase() },
+                            )
+                        }
                     } else if (!compactWorldMode) {
                         // Crisp WP7/Zune uppercase app eyebrow row (or 24sp Light lowercase pivot title for hosted subscreens)
                         ShellHeaderRow(
@@ -295,68 +297,89 @@ internal fun MetroPivotShell(
                                 iconSize = 16.dp,
                             )
                         }
-                        AdaptiveCompactNavBar(
-                            items = state.navLayout.compactItems,
-                            selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                            contentPadding = PaddingValues(
-                                horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
-                                vertical = 2.dp,
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
-                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
-                            overflowFadeColor = cs.surfaceContainerLow,
-                            overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
-                            overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
-                            overflowInlineIconReservedWidthDp = 16.dp + metroInlineIconSpacing,
-                            overflowPerTabInlineReservedWidthDp = { dest -> metroPerTabBadgeExtraWidthDp[dest] ?: 0.dp },
-                        ) { dest, itemModifier, isScrollable ->
-                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            val badgeCount = state.badgeCount(dest)
-                            val fg = if (active) cs.primary else lp.mutedTabOnBackground
-                            Column(
-                                modifier =
-                                itemModifier
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(navShape)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = navShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 2.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterVertically),
-                            ) {
-                                Box(
-                                    modifier =
-                                    Modifier
-                                        .width(if (active) 24.dp else 0.dp)
-                                        .height(2.dp)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                        val showUltraCompactWorldOverflow = compactWorldMode && !hasSubscreenHeader
+                        val metroCompactBarAvailableWidthDp = if (showUltraCompactWorldOverflow) {
+                            val baseWidthDp = LocalCompactNavBarAvailableWidth.current
+                                ?: rememberCompactNavBarAvailableWidthDp(
+                                    viewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp }
+                                        ?: rememberWindowWidthDp(),
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            (baseWidthDp - METRO_COMPACT_APPBAR_MORE_BUTTON_WIDTH).coerceAtLeast(0.dp)
+                        } else {
+                            null
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AdaptiveCompactNavBar(
+                                items = state.navLayout.compactItems,
+                                selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(
+                                    horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
+                                    vertical = 2.dp,
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                                scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                                availableWidthDp = metroCompactBarAvailableWidthDp,
+                                overflowFadeColor = cs.surfaceContainerLow,
+                                overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
+                                overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
+                                overflowInlineIconReservedWidthDp = 16.dp + metroInlineIconSpacing,
+                                overflowPerTabInlineReservedWidthDp = { dest -> metroPerTabBadgeExtraWidthDp[dest] ?: 0.dp },
+                            ) { dest, itemModifier, isScrollable ->
+                                val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
+                                val badgeCount = state.badgeCount(dest)
+                                val fg = if (active) cs.primary else lp.mutedTabOnBackground
+                                Column(
+                                    modifier =
+                                    itemModifier
+                                        .minimumInteractiveComponentSize()
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clip(navShape)
+                                        .shellTabSelectable(
+                                            selected = active,
+                                            shape = navShape,
+                                            onClick = { state.onSelectDestination(dest) },
+                                        ).padding(vertical = 2.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing)
+                                        .testTag("nav_tab_${dest.testTagKey}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterVertically),
                                 ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = badgeCount,
-                                        tint = fg,
-                                        iconSize = 16.dp,
-                                        active = active,
+                                    Box(
+                                        modifier =
+                                        Modifier
+                                            .width(if (active) 24.dp else 0.dp)
+                                            .height(2.dp)
+                                            .background(if (active) cs.primary else Color.Transparent),
                                     )
-                                    Text(
-                                        text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Light,
-                                        color = fg,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    ) {
+                                        ShellBadgedTabIcon(
+                                            destination = dest,
+                                            badgeCount = badgeCount,
+                                            tint = fg,
+                                            iconSize = 16.dp,
+                                            active = active,
+                                        )
+                                        Text(
+                                            text = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Light,
+                                            color = fg,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
+                            }
+                            if (showUltraCompactWorldOverflow) {
+                                MetroUltraCompactWorldOverflowActions(state = state)
                             }
                         }
                     }

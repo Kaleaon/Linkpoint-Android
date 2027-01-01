@@ -10,6 +10,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_LOWER_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_UPPER_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_BYTES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_ENTRIES
+import app.linkpoint.viewer.world.gles.DeferredSharedBufferRetirement
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
@@ -120,20 +121,23 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
 internal fun WorldRendererSceneSyncDelegate.ensureJellyDollSilhouetteFaces(
     retainWireframeIndices: Boolean,
 ): List<GpuFace> = with(host) {
-    val existing = jellyDollSilhouetteFaces
-    if (existing != null && (!retainWireframeIndices || existing.all { it.wireframeTriangleIndices != null })) {
-        return existing
-    }
-    existing?.forEach { it.destroy(engine) }
-    val uploaded = listOf(
-        Geometry.upload(
-            engine = engine,
-            f = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
-            retainWireframeIndices = retainWireframeIndices,
-        ),
+    DeferredSharedBufferRetirement.resolveOrUpload(
+        current = jellyDollSilhouetteFaces,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+        canReuse = { existing ->
+            !retainWireframeIndices || existing.all { it.wireframeTriangleIndices != null }
+        },
+        setCurrent = { jellyDollSilhouetteFaces = it },
+        upload = {
+            listOf(
+                Geometry.upload(
+                    engine = engine,
+                    f = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
+                    retainWireframeIndices = retainWireframeIndices,
+                ),
+            )
+        },
     )
-    jellyDollSilhouetteFaces = uploaded
-    uploaded
 }
 
 internal fun WorldRendererSceneSyncDelegate.clearReadyFlexGeometryImpl() {

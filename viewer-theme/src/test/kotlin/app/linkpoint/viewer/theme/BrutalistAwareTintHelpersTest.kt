@@ -2,6 +2,7 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -318,5 +319,72 @@ class BrutalistAwareTintHelpersTest {
             "Non-Brutalist viewportOverlaySurface must preserve translucent alpha (got ${stdLook.viewportOverlaySurface.alpha})",
             stdLook.viewportOverlaySurface.alpha < 1f,
         )
+    }
+
+    @Test
+    fun chromeProfileAndResolvedLookUsesWireframeChromePolicyCoverBrutalistAndTerminalCrt() {
+        assertTrue(ChromeProfile.BRUTALIST.usesWireframeChromePolicy)
+        assertTrue(ChromeProfile.TERMINAL_CRT.usesWireframeChromePolicy)
+        assertFalse(ChromeProfile.STANDARD.usesWireframeChromePolicy)
+
+        val terminalPacks = LayoutPacks.ALL.filter { LookResolver.chromeProfileFor(it) == ChromeProfile.TERMINAL_CRT }
+        assertTrue("Expected at least one TERMINAL_CRT layout pack", terminalPacks.isNotEmpty())
+        assertTrue("Expected LayoutPacks.TERMINAL in TERMINAL_CRT packs", terminalPacks.any { it.key == LayoutPacks.TERMINAL.key })
+
+        for (layout in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(defaultPalette, layout, highContrast = false)
+            val extra = buildLinkpointExtraColors(defaultPalette, layout, cs, highContrast = false)
+            val look = LookResolver.resolve(layout, cs, extra, highContrast = false)
+            assertEquals(
+                "${layout.key}: ResolvedLook.usesWireframeChromePolicy must delegate to chromeProfile",
+                look.chromeProfile.usesWireframeChromePolicy,
+                look.usesWireframeChromePolicy,
+            )
+        }
+    }
+
+    @Test
+    fun resolvedLookBrutalistAwareBorderColorReturnsOpaqueBorderForTerminalCrtAndBrutalist() {
+        val wireframePacks = LayoutPacks.ALL.filter { LookResolver.chromeProfileFor(it).usesWireframeChromePolicy }
+        assertTrue(wireframePacks.any { LookResolver.chromeProfileFor(it) == ChromeProfile.BRUTALIST })
+        assertTrue(wireframePacks.any { LookResolver.chromeProfileFor(it) == ChromeProfile.TERMINAL_CRT })
+
+        for (palette in Palettes.ALL) {
+            for (pack in wireframePacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = false)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+
+                val border = look.brutalistAwareBorderColor(color = cs.primary, alpha = 0.45f)
+                assertEquals(
+                    "${palette.key}/${pack.key}: brutalistAwareBorderColor must be opaque in standard contrast",
+                    1f,
+                    border.alpha,
+                    0.0001f,
+                )
+                assertEquals(cs.primary.copy(alpha = 1f), border)
+
+                val transparentFallback = look.brutalistAwareBorderColor(
+                    color = cs.primary,
+                    alpha = 0.45f,
+                    opaqueFallback = Color.Transparent,
+                )
+                assertEquals(1f, transparentFallback.alpha, 0.0001f)
+                assertEquals(look.controlBorder.copy(alpha = 1f), transparentFallback)
+            }
+        }
+
+        // Standard chrome profile preserves translucency in standard contrast and turns opaque in high contrast.
+        val stdCs = buildLinkpointColorScheme(defaultPalette, standardLayout, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(defaultPalette, standardLayout, stdCs, highContrast = false)
+        val stdLook = LookResolver.resolve(standardLayout, stdCs, stdExtra, highContrast = false)
+        val stdBorder = stdLook.brutalistAwareBorderColor(color = stdCs.primary, alpha = 0.45f)
+        assertEquals(0.45f, stdBorder.alpha, 0.005f)
+
+        val hcCs = buildLinkpointColorScheme(defaultPalette, standardLayout, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(defaultPalette, standardLayout, hcCs, highContrast = true)
+        val hcLook = LookResolver.resolve(standardLayout, hcCs, hcExtra, highContrast = true)
+        val hcBorder = hcLook.brutalistAwareBorderColor(color = hcCs.primary, alpha = 0.45f)
+        assertEquals(1f, hcBorder.alpha, 0.0001f)
     }
 }

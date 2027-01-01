@@ -127,7 +127,7 @@ fun ColumnScope.LoginGridSelectorField(
                     onClick = onRefreshGridHealth,
                     enabled = !working && !gridHealthRefreshing,
                     modifier = Modifier
-                        .size(48.dp)
+                        .requiredSize(48.dp)
                         .testTag("login_grid_health_refresh"),
                 ) {
                     Icon(
