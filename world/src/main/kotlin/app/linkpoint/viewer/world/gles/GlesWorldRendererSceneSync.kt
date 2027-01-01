@@ -67,6 +67,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             neighborTrimCooldown.clear()
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
+            offscreenPassCoordinator.reset()
             bgPrepWorker.invalidate()
             frameTelemetry.resetWindow()
             skipFrameStats.reset()
