@@ -937,4 +937,76 @@ class WornWearablesStoreTest {
         }
         assertFalse("Subsequent unchanged update in new region must not trigger legacy sync", postRegionUnchanged)
     }
+
+    @Test
+    fun localMutationsExceedingMaxWornWearablesAreRejectedWhileServerUpdateStillApplies() {
+        val store = WornWearablesStore()
+        val baseAlphas = List(WearableType.MAX_WORN_WEARABLES) { idx ->
+            wearable(WearableType.ALPHA, "Alpha $idx")
+        }
+        val extraAlpha = wearable(WearableType.ALPHA, "Alpha 61")
+        val replacementAlpha = wearable(WearableType.ALPHA, "Alpha Replacement")
+        val baseSnapshot = mapOf(WearableType.ALPHA to baseAlphas)
+        store.seedForTest(baseSnapshot, syncedFromServer = true)
+        val serialBefore = store.currentSerial()
+        val transmitted = CopyOnWriteArrayList<Map<WearableType, List<WornWearable>>>()
+
+        // 1. Local mutateWithOutcome attempting 61 wearables must be rejected without transmitting or advancing serial.
+        val rejectedOutcome = store.mutateWithOutcome(transmit = { snap ->
+            val _ = transmitted.add(snap)
+            true
+        }) { current, _ ->
+            val overCap = mapOf(WearableType.ALPHA to (current[WearableType.ALPHA].orEmpty() + extraAlpha))
+            WornWearablesStore.MutationDecision(
+                nextWearables = overCap,
+                result = "attempted",
+                commit = true,
+                transmit = true,
+            )
+        }
+        assertFalse("Local mutation exceeding 60 wearables must not commit", rejectedOutcome.committed)
+        assertEquals(baseSnapshot, rejectedOutcome.nextWearables)
+        assertEquals(baseSnapshot, store.snapshot())
+        assertTrue("Rejected over-cap mutation must not transmit", transmitted.isEmpty())
+        assertEquals(serialBefore, store.currentSerial())
+
+        // 2. Local updateAndTransmit attempting 61 wearables must also be rejected and return the existing snapshot.
+        val updateResult = store.updateAndTransmit(transmit = { snap ->
+            val _ = transmitted.add(snap)
+            true
+        }) { current ->
+            mapOf(WearableType.ALPHA to (current[WearableType.ALPHA].orEmpty() + extraAlpha))
+        }
+        assertEquals(baseSnapshot, updateResult)
+        assertEquals(baseSnapshot, store.snapshot())
+        assertTrue(transmitted.isEmpty())
+        assertEquals(serialBefore, store.currentSerial())
+
+        // 3. Replacing an existing layer at 60 wearables keeps count at 60 and must succeed.
+        val replacedSnapshot = mapOf(WearableType.ALPHA to (baseAlphas.dropLast(1) + replacementAlpha))
+        val allowedOutcome = store.mutateWithOutcome(transmit = { snap ->
+            val _ = transmitted.add(snap)
+            true
+        }) { _, _ ->
+            WornWearablesStore.MutationDecision(
+                nextWearables = replacedSnapshot,
+                result = "replaced",
+                commit = true,
+                transmit = true,
+            )
+        }
+        assertTrue("Replacing a layer at 60 wearables must commit", allowedOutcome.committed)
+        assertEquals(replacedSnapshot, store.snapshot())
+        assertEquals(1, transmitted.size)
+        assertEquals(serialBefore + 1L, store.currentSerial())
+
+        // 4. Authoritative simulator AgentWearablesUpdate exceeding 60 wearables must still be accepted.
+        val serverOverCap = mapOf(WearableType.ALPHA to (baseAlphas + extraAlpha))
+        val serverApplied = store.applyServerUpdate(serialNum = 10L, isCircuitConnected = true) {
+            serverOverCap
+        }
+        assertTrue("applyServerUpdate must accept authoritative simulator snapshots above 60", serverApplied)
+        assertEquals(WearableType.MAX_WORN_WEARABLES + 1, WornWearablesStore.countWornWearables(store.snapshot()))
+        assertEquals(serverOverCap, store.snapshot())
+    }
 }

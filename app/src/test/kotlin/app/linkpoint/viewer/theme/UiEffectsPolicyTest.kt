@@ -461,6 +461,11 @@ class UiEffectsPolicyTest {
         assertTrue("Expected WinampEqVisualizer before MacAquaTrafficLights", winampStart in 0 until winampEnd)
         val winampBody = shaders.substring(winampStart, winampEnd)
         assertTrue("WinampEqVisualizer must check LocalDecorativeMotionAllowed", winampBody.contains("LocalDecorativeMotionAllowed.current"))
+        assertTrue("WinampEqVisualizer must check LocalHighContrastEnabled", winampBody.contains("LocalHighContrastEnabled.current"))
+        assertTrue(
+            "WinampEqVisualizer must gate decorative animation on !highContrast",
+            winampBody.contains("requested = active && !highContrast"),
+        )
         val liquidGlassBody = themeShaders.substringAfter("fun Modifier.liquidGlassSurface(")
         assertTrue(
             "liquidGlassSurface must guard RuntimeShader behind glassEnabled",
