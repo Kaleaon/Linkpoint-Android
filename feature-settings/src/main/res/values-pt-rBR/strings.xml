@@ -1241,7 +1241,6 @@
     <string name="settings_search_keywords_diagnostics">desenvolvedor diagnóstico erro relatório registros falha desempenho monitor</string>
     <string name="settings_search_keywords_display_accessibility">tela acessibilidade densidade compacto texto grande janelas flutuantes área de trabalho reduzir movimento tamanho fonte</string>
     <string name="settings_search_keywords_display_name">nome de exibição nome de usuário legado avatar formato</string>
-    <string name="settings_search_keywords_firebase_account">firebase conta email google entrar nuvem perfil firestore</string>
     <string name="settings_search_keywords_graphics">gráficos qualidade quadros distância desenho sombras detalhe economia bateria memória avatar complexidade impostor predefinição térmico complexity preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">sobreposição layout escala espaçamento área segura margem</string>
     <string name="settings_search_keywords_keyword_alerts">palavras-chave alertas bate-papo destaque menção tom vigia</string>
