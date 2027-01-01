@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -283,9 +284,20 @@ internal fun DesktopTaskbar(
         useMacAquaFloatingDock -> LookResolver.buttonShapeFor(state.layout)
         else -> taskbarChrome.quickChatShape
     }
+    val porcelainOwnsFill = !useFrostedGlass &&
+        !useFrostedCapsuleChrome &&
+        isAquaPorcelain &&
+        barContainerColor != Color.Transparent
     val taskbarSurfaceModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = taskbarMinHeight + sharpBevelInset * 2)
+        .then(
+            if (porcelainOwnsFill && taskbarShadowElevation > 0.dp) {
+                Modifier.shadow(elevation = taskbarShadowElevation, shape = dockShape, clip = false)
+            } else {
+                Modifier
+            },
+        )
         .then(
             when {
                 useFrostedGlass ->
@@ -303,7 +315,11 @@ internal fun DesktopTaskbar(
 
                 useFrostedCapsuleChrome -> Modifier.consumeDesktopOverlayPointers()
 
-                isAquaPorcelain -> Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
+                isAquaPorcelain -> Modifier.macAquaPorcelainSurface(
+                    cornerRadius = state.layout.cornerLarge,
+                    containerColor = barContainerColor,
+                    paintBaseFill = porcelainOwnsFill,
+                )
 
                 else -> Modifier
             },
@@ -313,13 +329,14 @@ internal fun DesktopTaskbar(
     DesktopTaskbarFrame(
         isFloatingDock = isFloatingDock,
         dockShape = dockShape,
-        containerColor = if (useFrostedGlass) Color.Transparent else barContainerColor,
+        containerColor = if (useFrostedGlass || porcelainOwnsFill) Color.Transparent else barContainerColor,
         contentColor = barColors.primaryText,
         border = barBorder,
-        shadowElevation = taskbarShadowElevation,
-        applySurfaceTreatment = !isFloatingDock && !useFrostedGlass,
+        shadowElevation = if (porcelainOwnsFill) 0.dp else taskbarShadowElevation,
+        applySurfaceTreatment = !isFloatingDock && !useFrostedGlass && !porcelainOwnsFill,
         modifier = outerDockModifier,
         surfaceModifier = taskbarSurfaceModifier,
+        backdropColor = if (porcelainOwnsFill) barContainerColor else null,
     ) {
         FrostedBackdropScope(
             active = useFrostedGlass,

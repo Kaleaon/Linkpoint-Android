@@ -1205,6 +1205,7 @@ data class ResolvedLook(
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
     val glossCardSurface: Color = cardContrastSurface,
     val frostedCardEnvelope: List<Color> = emptyList(),
+    val aquaPorcelainCardEnvelope: List<Color> = emptyList(),
     // Mac Aqua horizontal pinstripe contrast-verified foreground tokens
     val macAquaPinstripeForeground: Color = Color.Unspecified,
     val macAquaPinstripeSecondaryForeground: Color = Color.Unspecified,
@@ -1227,8 +1228,9 @@ data class ResolvedLook(
      * surfaces (badges, filter chips, and feedback icon boxes) rendered inside themed cards.
      *
      * Always includes [cardContrastSurface], adds [glossCardSurface] when
-     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], and appends [frostedCardEnvelope] when
-     * [surfaceTreatment] is [SurfaceTreatment.FROSTED].
+     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], appends [frostedCardEnvelope] when
+     * [surfaceTreatment] is [SurfaceTreatment.FROSTED], and appends [aquaPorcelainCardEnvelope]
+     * when [surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN].
      */
     val cardContrastBackdrops: List<Color>
         get() = buildList {
@@ -1238,9 +1240,10 @@ data class ResolvedLook(
 
                 SurfaceTreatment.FROSTED -> addAll(frostedCardEnvelope)
 
+                SurfaceTreatment.AQUA_PORCELAIN -> addAll(aquaPorcelainCardEnvelope)
+
                 SurfaceTreatment.STANDARD,
                 SurfaceTreatment.BEVEL,
-                SurfaceTreatment.AQUA_PORCELAIN,
                 -> Unit
             }
         }.distinct()

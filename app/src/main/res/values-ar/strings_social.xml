@@ -1028,6 +1028,7 @@
     <string name="social_profile_delete_pick_title">حذف المختار؟</string>
     <string name="social_profile_err_fl_photo_uuid">أدخل معرّف UUID صالحاً لصورة الحياة الواقعية أو اتركه فارغاً.</string>
     <string name="social_profile_err_sl_portrait_uuid">أدخل معرّف UUID صالحاً لصورة SL أو اتركه فارغاً.</string>
+    <string name="social_profile_error_offer_calling_card">تعذّر تقديم بطاقة التعريف</string>
     <string name="social_profile_error_save_notes">تعذر حفظ الملاحظات.</string>
     <string name="social_profile_error_save_profile">تعذر حفظ الملف الشخصي.</string>
     <string name="social_profile_error_send_friend_request">تعذر إرسال طلب الصداقة.</string>
@@ -1082,6 +1083,7 @@
     <string name="social_profile_no_description">(بدون وصف)</string>
     <string name="social_profile_notes_private_hint">ملاحظات خاصة محفوظة على الشبكة (مرئية لك فقط)</string>
     <string name="social_profile_notes_unsaved">تغييرات غير محفوظة · مرئية لك فقط</string>
+    <string name="social_profile_offer_calling_card">تقديم بطاقة تعريف</string>
     <string name="social_profile_pick_detail_failed">تعذر تحميل تفاصيل %1$s.</string>
     <string name="social_profile_pick_loading_details">جارٍ تحميل تفاصيل الاختيار…</string>
     <string name="social_profile_pick_tap_to_inspect">انقر لفحص الموقع</string>
@@ -1108,6 +1110,7 @@
         <item quantity="other">%1$d مجموعة مشتركة</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">تم حظر %1$s.</string>
+    <string name="social_profile_status_calling_card_offered">تم تقديم بطاقة التعريف إلى %1$s</string>
     <string name="social_profile_status_deleted_classified">تم حذف الإعلان المبوّب.</string>
     <string name="social_profile_status_deleted_pick">تم حذف الاختيار.</string>
     <string name="social_profile_status_saved">تم حفظ الملف الشخصي على الشبكة.</string>

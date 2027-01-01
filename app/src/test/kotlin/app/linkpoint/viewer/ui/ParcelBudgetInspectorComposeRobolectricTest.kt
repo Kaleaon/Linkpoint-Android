@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -56,6 +58,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
@@ -1025,5 +1028,95 @@ class ParcelBudgetInspectorComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parcel_budget_severity_101").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("parcel_budget_severity_202").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun inspectorContentVirtualizesLargeRowListInBoundedPinnedChromeAndRespectsUnifiedScroll() {
+        val rows = (1..40).map { idx ->
+            ParcelBudgetObjectRow(
+                localId = 1_000L + idx,
+                fullId = UUID.randomUUID(),
+                name = "Parcel Prop $idx",
+                ownerId = null,
+                ownerName = null,
+                worldPos = Vec3(10f + idx, 20f, 25f),
+                distanceMeters = idx.toFloat(),
+                primCount = idx,
+                landImpact = 50 - idx,
+                costData = null,
+                scriptMemoryBytes = idx * 16L * 1024L,
+                scriptMemoryKb = idx * 16L,
+                scriptUrls = 1,
+                estimatedTextureVramBytes = idx * 512L * 1024L,
+                uniqueTextureCount = 1,
+                residentTextureCount = 1,
+                combinedScore = idx.toDouble(),
+            )
+        }
+        val largeSnapshot = ParcelBudgetSnapshot(
+            rows = rows,
+            totalLinksetCount = rows.size,
+            costScannedCount = rows.size,
+            totalPrimCount = rows.sumOf { it.primCount },
+            totalLandImpact = rows.sumOf { it.landImpact ?: 0 },
+            totalScriptMemoryBytes = rows.sumOf { it.scriptMemoryBytes ?: 0L },
+            totalScriptMemoryKb = rows.sumOf { it.scriptMemoryKb ?: 0L },
+            totalScriptUrls = rows.sumOf { it.scriptUrls ?: 0 },
+            totalEstimatedTextureVramBytes = rows.sumOf { it.estimatedTextureVramBytes },
+            uniqueParcelTextureCount = rows.size,
+            residentParcelTextureCount = rows.size,
+        )
+        var unifiedScroll by mutableStateOf(false)
+        var focusedLocalId: Long? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("amber")) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides unifiedScroll) {
+                    val containerModifier = if (unifiedScroll) {
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                    Box(modifier = containerModifier) {
+                        ParcelBudgetInspectorContent(
+                            snapshot = largeSnapshot,
+                            parcelName = "Dense Gallery",
+                            parcelMaxPrims = 1500,
+                            parcelTotalPrims = 820,
+                            activeMetric = ParcelBudgetMetric.LAND_IMPACT,
+                            onSelectMetric = {},
+                            xrayEnabled = false,
+                            onToggleXRay = {},
+                            isConnected = true,
+                            canManage = false,
+                            scanProgress = null,
+                            getObjectCostAvailable = true,
+                            landResourcesAvailable = true,
+                            activeBeacon = null,
+                            highlightedLocalId = null,
+                            onRefresh = {},
+                            onFocusObject = { focusedLocalId = it.localId },
+                            onToggleBeacon = {},
+                            onInspectObject = null,
+                            onRequestReturn = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        // Pinned chrome (unifiedScroll == false) uses LazyColumn: far-down row is virtualized until scrolled to.
+        composeRule.onNodeWithTag("parcel_budget_row_1040").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_budget_inspector_content")
+            .performScrollToNode(hasTestTag("parcel_budget_row_1040"))
+        composeRule.onNodeWithTag("parcel_budget_row_1040").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_focus_1040").performClick()
+        assertEquals(1_040L, focusedLocalId)
+
+        // Switching to compact unified scroll renders keyed Column inside ancestor verticalScroll without crashing.
+        unifiedScroll = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_budget_row_1001").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_budget_row_1040").performScrollTo().assertIsDisplayed()
     }
 }
