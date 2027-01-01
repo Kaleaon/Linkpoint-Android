@@ -62,11 +62,6 @@ internal fun canPackSplitSheenTransforms(
 ): Boolean = sheenColor == sheenRoughness ||
     (isUnitPeriodicTransform(sheenColor) && isUnitPeriodicTransform(sheenRoughness))
 
-internal fun canPackSheenTransforms(
-    color: TextureTransform,
-    roughness: TextureTransform,
-): Boolean = canPackSplitSheenTransforms(color, roughness)
-
 internal fun SplitSheenKey.hasUnsupportedTransforms(): Boolean = !canPackSplitSheenTransforms(sheenColorTransform, sheenRoughnessTransform)
 
 /**

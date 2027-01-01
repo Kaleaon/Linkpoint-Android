@@ -58,11 +58,6 @@ internal fun canPackSplitClearcoatTransforms(
 ): Boolean = clearcoat == clearcoatRoughness ||
     (isUnitPeriodicTransform(clearcoat) && isUnitPeriodicTransform(clearcoatRoughness))
 
-internal fun canPackClearcoatTransforms(
-    clearcoat: TextureTransform,
-    roughness: TextureTransform,
-): Boolean = canPackSplitClearcoatTransforms(clearcoat, roughness)
-
 internal fun SplitClearcoatKey.hasUnsupportedTransforms(): Boolean = !canPackSplitClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)
 
 /**
