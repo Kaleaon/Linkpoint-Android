@@ -154,11 +154,15 @@ internal class WorldRendererDiagnosticsDelegate(
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.trimMemory(aggressive)
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.trimMemory(aggressive)
+            }
             terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
             geometryWorker.trimMemory(aggressive)
             Geometry.releaseScratchBuffers()
+            scratchLifecycleCoordinator.onMemoryTrim(tier)
             clearReadyFlexGeometry()
             reclaimUnusedRetiredMaterials()
             val activeFaces = collectActiveGpuFaces()
@@ -183,7 +187,6 @@ internal class WorldRendererDiagnosticsDelegate(
                         disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
                     )
                 }
-                avatarRenderer.trimBoneStagingBuffers()
                 pickingSupport.clearSculptFaceCache()
                 view.isShadowingEnabled = false
                 val _ = localProbeCapturePass.setShadowingEnabled(
@@ -493,6 +496,12 @@ internal class WorldRendererDiagnosticsDelegate(
                     newMaxBytes = budget.gpuOrmRepackCacheBytes,
                 )
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+                )
+            }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             materials.resizeCaches(
                 maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
@@ -647,6 +656,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                     clearcoatIridescenceGpuCache.clear()
                 }
+                if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                    diffuseTransmissionGpuCache.clear()
+                }
                 terrainCoordinator.resetPbrCaches()
                 terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -698,6 +710,7 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             neighborTrimCooldown.clear()
             geometryWorker.invalidate()
+            scratchLifecycleCoordinator.onRegionChange()
             clearReadyFlexGeometry()
             cachedHeightmapSnapshot = null
             cachedHeightmapSnapshotVersion = -1
@@ -723,6 +736,9 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.clear()
+            }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.clear()
             }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()

@@ -103,7 +103,7 @@
         <item quantity="many">إلغاء حظر %1$d مقيمًا</item>
         <item quantity="other">إلغاء حظر %1$d مقيم</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">لا تعلن هذه المنطقة عن قدرة GroupBanList، لذا فإن عناصر التحكم بحظر المجموعة معطلة هنا.</string>
+    <string name="group_bans_cap_unavailable_body">لا تدعم هذه المنطقة قوائم حظر المجموعات، لذلك تم تعطيل أدوات الحظر هنا.</string>
     <string name="group_bans_cap_unavailable_title">قائمة حظر المجموعة غير متوفرة</string>
     <string name="group_bans_empty">لا يوجد مقيمون محظورون من هذه المجموعة حالياً.</string>
     <string name="group_bans_loading">جارٍ تحميل قائمة الحظر…</string>
@@ -440,8 +440,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">سماعة طبية</string>
     <string name="pocket_mode_voice_route_speaker">مكبر الصوت</string>
     <string name="pocket_mode_voice_standby">الصوت في وضع الاستعداد</string>
-    <string name="radar_alerts_section_age">تنبيهات العمر</string>
+    <string name="radar_alert_young_avatar_custom_days">الحد الأقصى لعمر الحساب</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d يوم</string>
+    <string name="radar_alert_young_avatar_decrease_cd">تقليل الحد الأقصى لعمر الحساب</string>
+    <string name="radar_alert_young_avatar_desc">تنبيه عند دخول حساب جديد إلى المنطقة</string>
+    <string name="radar_alert_young_avatar_increase_cd">زيادة الحد الأقصى لعمر الحساب</string>
+    <string name="radar_alert_young_avatar_threshold_label">حد التنبيه</string>
+    <string name="radar_alert_young_avatar_title">تنبيه الحسابات الجديدة</string>
     <string name="radar_alerts_section_delivery">التوصيل</string>
+    <string name="radar_alerts_section_young_avatar">تنبيه الحسابات الجديدة</string>
     <string name="radar_alerts_section_zones">مناطق التنبيه</string>
     <string name="radar_elevation_level">نفس المستوى</string>
     <string name="roleplay_dice_expression_hint">مثال: 2d6+3 أو 1d20</string>

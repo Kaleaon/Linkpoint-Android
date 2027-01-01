@@ -69,12 +69,16 @@ internal class ViewerSessionSocialState(
     val _friends = MutableStateFlow<List<Friend>>(emptyList())
     val _outgoingFriendRequests = MutableStateFlow<Set<UUID>>(emptySet())
     val radarPresenceTracker = RadarPresenceTracker()
-    val avatarAgeCache = AvatarAgeCache(clock = { session.clock() })
-
-    @Volatile var radarAgeAlertEnabled: Boolean = false
-
-    @Volatile var radarAgeAlertThresholdDays: Int = AvatarAgeCache.DEFAULT_AGE_ALERT_DAYS
     val _radarPresenceEvents = MutableSharedFlow<RadarPresenceEvent>(extraBufferCapacity = 64)
+    val avatarAgeDaysCache = ConcurrentHashMap<UUID, Int>()
+    val avatarAgeRequestLock = Any()
+    val avatarAgePendingQueue = ArrayDeque<UUID>()
+    val avatarAgeRequestedIds = ConcurrentHashMap.newKeySet<UUID>()
+    var avatarAgeRequestJob: Job? = null
+
+    @Volatile var youngAvatarAlertEnabled: Boolean = false
+
+    @Volatile var youngAvatarAlertMaxDays: Int = 7
     val recentPeopleTracker = RecentPeopleTracker { session._region.value?.name to session._parcel.value?.name }
     val _recentPeople = MutableStateFlow<List<RecentPerson>>(emptyList())
     val _balance = MutableStateFlow<Int?>(null)
@@ -307,18 +311,26 @@ internal val ViewerSession._unreadImCounts get() = socialState._unreadImCounts
 internal val ViewerSession._unreadGroupCounts get() = socialState._unreadGroupCounts
 internal val ViewerSession._unreadConferenceCounts get() = socialState._unreadConferenceCounts
 internal val ViewerSession.radarPresenceTracker get() = socialState.radarPresenceTracker
-internal val ViewerSession.avatarAgeCache get() = socialState.avatarAgeCache
-internal var ViewerSession.radarAgeAlertEnabled: Boolean
-    get() = socialState.radarAgeAlertEnabled
-    set(value) {
-        socialState.radarAgeAlertEnabled = value
-    }
-internal var ViewerSession.radarAgeAlertThresholdDays: Int
-    get() = socialState.radarAgeAlertThresholdDays
-    set(value) {
-        socialState.radarAgeAlertThresholdDays = value
-    }
 internal val ViewerSession._radarPresenceEvents get() = socialState._radarPresenceEvents
+internal val ViewerSession.avatarAgeDaysCache get() = socialState.avatarAgeDaysCache
+internal val ViewerSession.avatarAgeRequestLock get() = socialState.avatarAgeRequestLock
+internal val ViewerSession.avatarAgePendingQueue get() = socialState.avatarAgePendingQueue
+internal val ViewerSession.avatarAgeRequestedIds get() = socialState.avatarAgeRequestedIds
+internal var ViewerSession.avatarAgeRequestJob: Job?
+    get() = socialState.avatarAgeRequestJob
+    set(value) {
+        socialState.avatarAgeRequestJob = value
+    }
+internal var ViewerSession.youngAvatarAlertEnabled: Boolean
+    get() = socialState.youngAvatarAlertEnabled
+    set(value) {
+        socialState.youngAvatarAlertEnabled = value
+    }
+internal var ViewerSession.youngAvatarAlertMaxDays: Int
+    get() = socialState.youngAvatarAlertMaxDays
+    set(value) {
+        socialState.youngAvatarAlertMaxDays = value
+    }
 internal val ViewerSession.recentPeopleTracker get() = socialState.recentPeopleTracker
 internal val ViewerSession._recentPeople get() = socialState._recentPeople
 internal val ViewerSession._balanceReplySequence get() = socialState._balanceReplySequence

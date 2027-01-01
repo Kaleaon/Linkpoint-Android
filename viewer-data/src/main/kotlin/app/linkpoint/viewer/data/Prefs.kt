@@ -321,6 +321,7 @@ class Prefs private constructor(
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
+        const val KEY_GUEST_HANDOFF_SCREEN_PINNING = "guest_handoff_screen_pinning_enabled"
         internal const val DEFAULT_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100
         internal const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         internal const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000
@@ -394,14 +395,14 @@ class Prefs private constructor(
         const val KEY_RADAR_ALERT_CHAT_RANGE = "radar_alert_chat_range"
         const val KEY_RADAR_ALERT_DRAW_DISTANCE = "radar_alert_draw_distance"
         const val KEY_RADAR_ALERT_REGION = "radar_alert_region"
-        const val KEY_RADAR_ALERT_AGE_ENABLED = "radar_alert_age_enabled"
-        const val KEY_RADAR_ALERT_AGE_DAYS = "radar_alert_age_days"
-        const val DEFAULT_RADAR_ALERT_AGE_DAYS = 7
-        const val MIN_RADAR_ALERT_AGE_DAYS = 1
-        const val MAX_RADAR_ALERT_AGE_DAYS = 3650
         const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
         const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
         const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
+        const val KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED = "radar_alert_young_avatar_enabled"
+        const val KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = "radar_alert_young_avatar_max_days"
+        const val DEFAULT_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 7
+        const val MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 1
+        const val MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 365
         const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
         const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
         const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"

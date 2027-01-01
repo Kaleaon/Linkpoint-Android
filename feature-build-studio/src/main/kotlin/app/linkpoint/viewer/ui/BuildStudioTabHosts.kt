@@ -257,6 +257,7 @@ fun BuildStudioCreateTabHost(
     onRequestDelete: () -> Unit,
     onOpenRezStudioPlan: () -> Unit,
     onOpenImportOxp: () -> Unit,
+    onOpenFloorplanEditor: () -> Unit = {},
     gridSettings: BuildGridSettings,
     onUpdateGridSettings: ((BuildGridSettings) -> BuildGridSettings) -> Unit,
     defaultCreationPermissions: app.linkpoint.core.model.DefaultCreationPermissions,
@@ -282,6 +283,7 @@ fun BuildStudioCreateTabHost(
         onRequestDelete = onRequestDelete,
         onOpenRezStudioPlan = onOpenRezStudioPlan,
         onOpenImportOxp = onOpenImportOxp,
+        onOpenFloorplanEditor = onOpenFloorplanEditor,
         gridSettings = gridSettings,
         onUpdateGridSettings = onUpdateGridSettings,
         defaultCreationPermissions = defaultCreationPermissions,
@@ -708,6 +710,22 @@ fun BuildStudioScopedBulkContentPermissionsHost(
 ) {
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val linksetMembers = rememberScopedLinksetMembers(session, liveSelectedObject ?: selectedObject)
+    LaunchedEffect(selectedObject.localId, linksetMembers) {
+        val effectiveMembers = linksetMembers.ifEmpty { listOf(selectedObject) }
+        for (prim in effectiveMembers) {
+            val fullId = prim.fullId ?: continue
+            val cached = session.objectProperties.value[fullId]
+            val hasVerified = cached != null &&
+                cached.ownerMask != 0L &&
+                (
+                    cached.ownerId?.let { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } == true ||
+                        cached.groupId?.let { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } == true
+                    )
+            if (!hasVerified) {
+                session.requestObjectProperties(localId = prim.localId, fullId = fullId)
+            }
+        }
+    }
     BuildStudioBulkContentPermissionsHost(
         backend = backend,
         selectedObject = selectedObject,

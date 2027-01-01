@@ -1,18 +1,13 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -21,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -52,6 +46,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -437,30 +432,33 @@ fun SelfAvatarComplexityMetricsContent(
                 null
             }
 
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(look.badgeShape)
-                    .background(cs.surfaceContainerHighest),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fillFraction)
-                        .fillMaxHeight()
-                        .clip(look.badgeShape)
-                        .background(complexityColors.badgeAccent),
+            val meterContentDescription = stringResource(UiComponentsR.string.outfits_arc_meter_cd)
+            val meterStateDescription = if (isAboveLimit) {
+                stringResource(
+                    UiComponentsR.string.outfits_arc_meter_state_above,
+                    formattedScore,
+                    formattedLimit!!,
                 )
-                if (ceilingFraction != null) {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = maxWidth * ceilingFraction)
-                            .width(2.dp)
-                            .fillMaxHeight()
-                            .background(complexityColors.ceilingMarkerColor),
-                    )
-                }
+            } else {
+                stringResource(
+                    UiComponentsR.string.outfits_arc_meter_state_within,
+                    formattedScore,
+                    formattedLimit!!,
+                )
             }
+
+            ThemedLinearTrack(
+                progress = fillFraction,
+                fillColor = complexityColors.badgeAccent,
+                trackFillColor = cs.surfaceContainerHighest,
+                height = 8.dp,
+                shape = look.badgeShape,
+                markerFraction = ceilingFraction,
+                markerColor = complexityColors.ceilingMarkerColor,
+                contentDescription = meterContentDescription,
+                stateDescription = meterStateDescription,
+                modifier = Modifier.testTag("self_avatar_complexity_bar"),
+            )
         }
     }
 }
@@ -784,9 +782,9 @@ fun RadarAvatarSortDropdown(
                 Triple(RadarAvatarSort.NAME, ViewerResourceBridge.stringResByName("radar_sort_name"), "radar_sort_option_name" to !hideNames),
                 Triple(RadarAvatarSort.ALTITUDE, ViewerResourceBridge.stringResByName("radar_sort_altitude"), "radar_sort_option_altitude" to !hideLocation),
                 Triple(RadarAvatarSort.FRIENDS_FIRST, ViewerResourceBridge.stringResByName("radar_sort_friends_first"), "radar_sort_option_friends_first" to true),
-                Triple(RadarAvatarSort.COMPLEXITY, ViewerResourceBridge.stringResByName("radar_sort_complexity"), "radar_sort_option_complexity" to true),
                 Triple(RadarAvatarSort.AGE, ViewerResourceBridge.stringResByName("radar_sort_age"), "radar_sort_option_age" to !hideNames),
                 Triple(RadarAvatarSort.TIME_IN_REGION, ViewerResourceBridge.stringResByName("radar_sort_time_in_region"), "radar_sort_option_time_in_region" to true),
+                Triple(RadarAvatarSort.COMPLEXITY, ViewerResourceBridge.stringResByName("radar_sort_complexity"), "radar_sort_option_complexity" to true),
             )
             for ((sort, labelRes, tagAndEnabled) in options) {
                 val (tag, enabled) = tagAndEnabled

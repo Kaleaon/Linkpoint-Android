@@ -367,6 +367,14 @@ def validate_pss_soak_candidate(
                 str(workflow_path),
                 baseline_source=str(candidate_path),
             )
+        if artifact_key == "physical_pss_soak":
+            emulator_pss_path = repo_root / TARGET_REL_PATHS["pss_soak"]
+            if emulator_pss_path.is_file():
+                report_pss_soak.validate_distinct_backends(
+                    validated,
+                    str(emulator_pss_path),
+                    baseline_source=str(candidate_path),
+                )
     except (OSError, ValueError) as exc:
         raise PromotionValidationError(
             f"PSS soak candidate ({artifact_key}) failed validation: {exc}"
@@ -873,6 +881,19 @@ def apply_ci_ratchets(
         ):
             activated.append(
                 "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256"
+            )
+        if _replace_ratchet_token(
+            guardrails_path,
+            (
+                r'^if os\.environ\.get\("JVM_BENCHMARK_STRICT"\) == "1" or baseline_has_calibrated_metadata\(\n'
+                r'\s+"tools/ci/benchmark_baseline\.json", "jvm"\n'
+                r'\):\n'
+                r'\s+jvm_args\.append\("--require-run-provenance"\)$'
+            ),
+            'jvm_args.append("--require-run-provenance")',
+        ):
+            activated.append(
+                "check_repo_guardrails.sh: unconditional --require-run-provenance for benchmark_baseline.json"
             )
 
     if "macrobenchmark" in promoted_keys:

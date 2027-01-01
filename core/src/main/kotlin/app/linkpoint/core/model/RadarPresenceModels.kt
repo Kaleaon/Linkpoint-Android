@@ -2,7 +2,7 @@ package app.linkpoint.core.model
 
 import java.util.UUID
 
-/** Spatial zone monitored by [app.linkpoint.core.RadarPresenceTracker]. */
+/** Spatial zone or resident alert condition monitored by [app.linkpoint.core.RadarPresenceTracker]. */
 enum class RadarPresenceZone {
     /** Local Say chat range (20m). */
     CHAT_RANGE,
@@ -13,7 +13,7 @@ enum class RadarPresenceZone {
     /** Simulator region presence. */
     REGION,
 
-    /** Newly arrived resident whose account age is at or below the configured day threshold. */
+    /** Newly detected resident whose account age is at or below the configured young-avatar threshold. */
     YOUNG_AVATAR,
 }
 
@@ -24,7 +24,8 @@ enum class RadarPresenceTransition {
 }
 
 /**
- * Pure-Kotlin transition event emitted when another avatar enters or leaves a monitored radar zone.
+ * Pure-Kotlin transition event emitted when another avatar enters or leaves a monitored radar zone
+ * or triggers a young-avatar age alert.
  */
 data class RadarPresenceEvent(
     val avatarId: UUID,
@@ -33,5 +34,5 @@ data class RadarPresenceEvent(
     val transition: RadarPresenceTransition,
     val distanceMeters: Double?,
     val timestampMs: Long,
-    val accountAgeDays: Int? = null,
+    val ageDays: Int? = null,
 )

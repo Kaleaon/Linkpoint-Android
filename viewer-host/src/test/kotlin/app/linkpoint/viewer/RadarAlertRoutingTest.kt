@@ -247,8 +247,8 @@ class RadarAlertRoutingTest {
             Prefs.KEY_RADAR_ALERT_CHAT_RANGE,
             Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE,
             Prefs.KEY_RADAR_ALERT_REGION,
-            Prefs.KEY_RADAR_ALERT_AGE_ENABLED,
-            Prefs.KEY_RADAR_ALERT_AGE_DAYS,
+            Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED,
+            Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
             Prefs.KEY_RADAR_ALERT_LOCAL_CHAT,
             Prefs.KEY_RADAR_ALERT_TOAST,
             Prefs.KEY_RADAR_ALERT_SOUND,
@@ -261,78 +261,64 @@ class RadarAlertRoutingTest {
     }
 
     @Test
-    fun formatterHandlesYoungAvatarAlertsWithSingularPluralRlvaAndThresholdSuppression() {
-        val rookie = UUID.randomUUID()
-        val pluralEvent = RadarPresenceEvent(
-            avatarId = rookie,
-            displayName = "Mina Sol",
+    fun youngAvatarAlertFormatsAgeAndRespectsEnabledMutedAndRlvaNameRestrictions() {
+        val newbie = UUID.randomUUID()
+        val event = RadarPresenceEvent(
+            avatarId = newbie,
+            displayName = "Aria Vance",
             zone = RadarPresenceZone.YOUNG_AVATAR,
             transition = RadarPresenceTransition.ENTER,
-            distanceMeters = 18.0,
+            distanceMeters = 12.0,
             timestampMs = 5_000L,
-            accountAgeDays = 3,
-        )
-        val singularEvent = pluralEvent.copy(accountAgeDays = 1)
-
-        assertEquals(
-            "Mina Sol is 3 days old",
-            RadarAlertFormatter.formatMessage(pluralEvent, canShowNames = true, canShowLocation = true),
-        )
-        assertEquals(
-            "Someone is 3 days old",
-            RadarAlertFormatter.formatMessage(pluralEvent, canShowNames = false, canShowLocation = true),
-        )
-        assertEquals(
-            "Mina Sol is 1 day old",
-            RadarAlertFormatter.formatMessage(singularEvent, canShowNames = true, canShowLocation = true),
+            ageDays = 3,
         )
 
-        // Suppressed when age alerts disabled
+        assertEquals(
+            "Aria Vance entered the region (account age 3d)",
+            RadarAlertFormatter.formatMessage(event, canShowNames = true, canShowLocation = true),
+        )
         assertTrue(
             RadarAlertFormatter.shouldSuppress(
-                event = pluralEvent,
+                event = event,
                 mutedIds = emptySet(),
                 chatRangeEnabled = true,
                 drawDistanceEnabled = true,
                 regionEnabled = true,
-                ageAlertEnabled = false,
-                ageAlertThresholdDays = 7,
+                youngAvatarEnabled = false,
+                canShowNames = true,
             ),
         )
-        // Suppressed when muted
         assertTrue(
             RadarAlertFormatter.shouldSuppress(
-                event = pluralEvent,
-                mutedIds = setOf(rookie),
-                chatRangeEnabled = false,
-                drawDistanceEnabled = false,
-                regionEnabled = false,
-                ageAlertEnabled = true,
-                ageAlertThresholdDays = 7,
+                event = event,
+                mutedIds = setOf(newbie),
+                chatRangeEnabled = true,
+                drawDistanceEnabled = true,
+                regionEnabled = true,
+                youngAvatarEnabled = true,
+                canShowNames = true,
             ),
         )
-        // Suppressed when age exceeds threshold
         assertTrue(
             RadarAlertFormatter.shouldSuppress(
-                event = pluralEvent.copy(accountAgeDays = 10),
+                event = event,
                 mutedIds = emptySet(),
-                chatRangeEnabled = false,
-                drawDistanceEnabled = false,
-                regionEnabled = false,
-                ageAlertEnabled = true,
-                ageAlertThresholdDays = 7,
+                chatRangeEnabled = true,
+                drawDistanceEnabled = true,
+                regionEnabled = true,
+                youngAvatarEnabled = true,
+                canShowNames = false,
             ),
         )
-        // Allowed when enabled, unmuted, and within threshold
         assertFalse(
             RadarAlertFormatter.shouldSuppress(
-                event = pluralEvent,
+                event = event,
                 mutedIds = emptySet(),
                 chatRangeEnabled = false,
                 drawDistanceEnabled = false,
                 regionEnabled = false,
-                ageAlertEnabled = true,
-                ageAlertThresholdDays = 7,
+                youngAvatarEnabled = true,
+                canShowNames = true,
             ),
         )
     }

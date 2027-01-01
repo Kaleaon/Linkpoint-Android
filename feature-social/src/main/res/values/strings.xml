@@ -95,7 +95,7 @@
         <item quantity="one">Unban %1$d resident</item>
         <item quantity="other">Unban %1$d residents</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">This region does not advertise the GroupBanList capability, so group ban controls are disabled here.</string>
+    <string name="group_bans_cap_unavailable_body">This region does not support group ban lists, so group ban controls are disabled here.</string>
     <string name="group_bans_cap_unavailable_title">Group Ban List Unavailable</string>
     <string name="group_bans_empty">No residents are currently banned from this group.</string>
     <string name="group_bans_loading">Loading ban list…</string>
@@ -386,8 +386,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Hearing Aid</string>
     <string name="pocket_mode_voice_route_speaker">Speaker</string>
     <string name="pocket_mode_voice_standby">Voice Standby</string>
-    <string name="radar_alerts_section_age">Age Alerts</string>
+    <string name="radar_alert_young_avatar_custom_days">Max account age</string>
+    <string name="radar_alert_young_avatar_days_short">%1$dd</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Decrease max account age</string>
+    <string name="radar_alert_young_avatar_desc">Alert when a newly created account enters the region</string>
+    <string name="radar_alert_young_avatar_increase_cd">Increase max account age</string>
+    <string name="radar_alert_young_avatar_threshold_label">Alert threshold</string>
+    <string name="radar_alert_young_avatar_title">Young avatar alert</string>
     <string name="radar_alerts_section_delivery">Delivery</string>
+    <string name="radar_alerts_section_young_avatar">Young Avatar Alert</string>
     <string name="radar_alerts_section_zones">Alert Zones</string>
     <string name="radar_elevation_hidden" translatable="false">—</string>
     <string name="radar_elevation_level">LEVEL</string>

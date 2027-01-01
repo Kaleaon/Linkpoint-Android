@@ -17,6 +17,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.isOrbitalHudLayout
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -40,6 +41,9 @@ import app.linkpoint.viewer.ui.components.resolveOrbitalSwitchColors
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -2936,6 +2940,148 @@ class OrbitalHudFrostedContrastTest {
                             assertMinContrast(
                                 "${palette.key} milestone(reached=$reached,failed=$isFailed,hc=$highContrast) border vs env[$idx]",
                                 milestone.borderColor,
+                                bg,
+                                chromeFloor,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun orbitalFloaterBorderAndBeacon_meetChromeFloorAndStayDistinctAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertTrue(isOrbitalHudLayout(LayoutPacks.ORBITAL))
+        for (pack in LayoutPacks.ALL) {
+            if (pack != LayoutPacks.ORBITAL) {
+                assertFalse("${pack.key} must not match isOrbitalHudLayout", isOrbitalHudLayout(pack))
+            }
+        }
+
+        // Verify non-Orbital packs do not set isOrbitalHudChrome or orbitalBeaconColor.
+        val nonOrbitalPalette = Palettes.byKey("liquid_glass")
+        for (pack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.POLISHED, LayoutPacks.PSP_XMB, LayoutPacks.STARGATE, LayoutPacks.DEFAULT)) {
+            val scheme = buildLinkpointColorScheme(nonOrbitalPalette, pack)
+            val extra = buildLinkpointExtraColors(nonOrbitalPalette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+            assertFalse("${pack.key} must not enable isOrbitalHudChrome", chrome.isOrbitalHudChrome)
+            assertEquals("${pack.key} must keep orbitalBeaconColor unspecified", Color.Unspecified, chrome.orbitalBeaconColor)
+        }
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.ORBITAL,
+                    colorScheme = scheme,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                for (isShaded in listOf(false, true)) {
+                    val activeChrome = look.resolveFloaterChrome(isActive = true, isShaded = isShaded)
+                    val inactiveChrome = look.resolveFloaterChrome(isActive = false, isShaded = isShaded)
+                    val label = "${palette.key}(hc=$highContrast,shaded=$isShaded)"
+
+                    assertTrue("$label active must enable isOrbitalHudChrome", activeChrome.isOrbitalHudChrome)
+                    assertTrue("$label inactive must enable isOrbitalHudChrome", inactiveChrome.isOrbitalHudChrome)
+                    assertNotEquals(
+                        "$label active orbitalBeaconColor must be specified",
+                        Color.Unspecified,
+                        activeChrome.orbitalBeaconColor,
+                    )
+                    assertNotEquals(
+                        "$label inactive orbitalBeaconColor must be specified",
+                        Color.Unspecified,
+                        inactiveChrome.orbitalBeaconColor,
+                    )
+
+                    val activeBorderColor = (activeChrome.border?.brush as? SolidColor)?.value
+                    val inactiveBorderColor = (inactiveChrome.border?.brush as? SolidColor)?.value
+                    assertNotNull("$label active border must use SolidColor", activeBorderColor)
+                    assertNotNull("$label inactive border must use SolidColor", inactiveBorderColor)
+                    assertNotEquals(
+                        "$label active and inactive Orbital floater borders must be distinct",
+                        activeBorderColor,
+                        inactiveBorderColor,
+                    )
+
+                    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                    val cardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = activeChrome.windowSurface,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = textFloor,
+                    )
+                    val panelEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = activeChrome.windowSurface,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = ORBITAL_GLASS_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = textFloor,
+                    )
+                    val borderBackgrounds = listOf(activeChrome.windowSurface.copy(alpha = 1f)) + cardEnvelope + panelEnvelope
+
+                    for ((stateName, borderColor, chrome) in listOf(
+                        Triple("active", requireNotNull(activeBorderColor), activeChrome),
+                        Triple("inactive", requireNotNull(inactiveBorderColor), inactiveChrome),
+                    )) {
+                        borderBackgrounds.forEachIndexed { idx, bg ->
+                            assertMinContrast(
+                                "$label $stateName border vs windowBg[$idx]",
+                                borderColor,
+                                bg,
+                                chromeFloor,
+                            )
+                        }
+
+                        val opaqueTitleBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+                        val opaqueTitleTint = chrome.titleBarBackground.copy(alpha = 1f)
+                        val beaconBackgrounds = buildList {
+                            add(opaqueTitleBg)
+                            add(opaqueTitleTint)
+                            if (!highContrast) {
+                                val frostedTitleAlpha = chrome.titleBarBackground.alpha.coerceIn(0.72f, 0.90f)
+                                addAll(
+                                    ColorContrast.frostedControlCompositeEnvelope(
+                                        baseSurface = opaqueTitleTint,
+                                        alpha = frostedTitleAlpha,
+                                        highlight = extra.specularHighlight,
+                                        isLight = extra.isLight,
+                                        refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                                        overlayColor = overlayColor,
+                                        overlayOpacity = overlayOpacity,
+                                        overlayBlendMode = overlayBlendMode,
+                                        minTextContrast = textFloor,
+                                    ),
+                                )
+                                if (chrome.titleBarBackground.alpha < 0.999f) {
+                                    borderBackgrounds.forEach { bg ->
+                                        add(ColorContrast.compositeOver(chrome.titleBarBackground, bg))
+                                    }
+                                }
+                            }
+                        }
+                        beaconBackgrounds.forEachIndexed { idx, bg ->
+                            assertMinContrast(
+                                "$label $stateName orbitalBeaconColor vs titleBg[$idx]",
+                                chrome.orbitalBeaconColor,
                                 bg,
                                 chromeFloor,
                             )

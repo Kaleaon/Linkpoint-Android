@@ -27,7 +27,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.MuteEntry
@@ -35,6 +37,7 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactLink
 import app.linkpoint.core.tools.LinkService
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -159,9 +162,16 @@ class ContactsScreenComposeRobolectricTest {
         val _ = addBtn.performClick()
         composeRule.waitForIdle()
 
+        // Manual name/UUID inputs are hidden behind disclosure while note input is directly accessible.
+        composeRule.onNodeWithTag("add_contact_name_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("add_contact_uuid_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("add_contact_note_input").performTextInput("Scripter · Vehicle HUDs")
+
+        val _ = composeRule.onNodeWithTag("add_contact_manual_uuid_toggle").performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("add_contact_name_input").performTextInput("Devon Brooks")
         composeRule.onNodeWithTag("add_contact_uuid_input").performTextInput(manualId.toString())
-        composeRule.onNodeWithTag("add_contact_note_input").performTextInput("Scripter · Vehicle HUDs")
         val _ = composeRule.onNodeWithTag("add_contact_save_button").performClick()
         composeRule.waitForIdle()
 
@@ -467,6 +477,93 @@ class ContactsScreenComposeRobolectricTest {
             )
         } finally {
             app.host.deleteContact(aria.id)
+        }
+    }
+
+    @Test
+    fun addContactDialogSearchesDirectoryAndSavesUnlistedResidentWithoutManualUuid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val unlistedId = UUID.fromString("99999999-1111-4111-8111-111111111111")
+        app.host.contacts.value = emptyList()
+        app.host.subViews.reset()
+        setSessionFlow(
+            app.host.session,
+            "_gridSearch",
+            GridSearchState(
+                people = listOf(
+                    DirPeopleResult(
+                        agentId = unlistedId,
+                        firstName = "Soren",
+                        lastName = "Kestrel",
+                        online = true,
+                    ),
+                ),
+            ),
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ContactsScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("contacts_add_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("add_contact_uuid_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("add_contact_search_input").performTextInput("Soren")
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("add_contact_candidate_$unlistedId").assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("add_contact_note_input").performTextInput("Met at sandbox")
+            val _ = composeRule.onNodeWithTag("add_contact_save_button").performClick()
+            composeRule.waitForIdle()
+
+            val saved = app.host.contacts.value.firstOrNull { it.id == unlistedId.toString() }
+            assertNotNull("Expected directory resident to be saved without manual UUID", saved)
+            assertEquals("Soren Kestrel", saved?.name)
+            assertEquals("Met at sandbox", saved?.note)
+        } finally {
+            app.host.deleteContact(unlistedId.toString())
+            setSessionFlow(app.host.session, "_gridSearch", GridSearchState())
+        }
+    }
+
+    @Test
+    fun addContactDialogHidesDirectorySearchWhenRlvaHidesNames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val controllerId = UUID.fromString("dddd0000-0000-4000-8000-000000000009")
+        val previousRlva = app.host.rlvaEnabled.value
+        app.host.contacts.value = emptyList()
+        app.host.subViews.reset()
+        app.host.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@shownames=n")
+        setSessionFlow(
+            app.host.session,
+            "_rlvaRestrictions",
+            app.host.session.rlva.activeRestrictions(),
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ContactsScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("contacts_add_button").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("add_contact_rlva_hidden_banner").assertIsDisplayed()
+            composeRule.onNodeWithTag("add_contact_search_input").assertDoesNotExist()
+        } finally {
+            val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@clear")
+            setSessionFlow(app.host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            app.host.setRlvaEnabled(previousRlva)
         }
     }
 }

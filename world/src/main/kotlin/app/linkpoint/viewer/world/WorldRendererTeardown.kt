@@ -8,6 +8,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     cubemapCapture.onLifecycleStoppedOrDestroyed()
     clearFirstFrameCallback()
     firstFrameGate.markDestroyed()
+    regionFirstFrameGate.markDestroyed()
     trimDispatcher.cancel()
     cancelPendingMaterialWarmups()
     val recorder = videoRecorder
@@ -16,7 +17,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     attachedSurface = null
     detachExternalDisplay()
     viewportPicker.shutdown()
-    bgPrepWorker.shutdown()
+    scratchLifecycleCoordinator.onDestroy()
     geometryWorker.shutdown()
     clearReadyFlexGeometry()
     cachedHeightmapSnapshot = null
@@ -210,6 +211,10 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.onBeforeDestroyTexture = null
                 clearcoatIridescenceGpuCache.destroy()
+            }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.onBeforeDestroyTexture = null
+                diffuseTransmissionGpuCache.destroy()
             }
             planarMirrorPass.destroy()
             waterPlanarReflectionPass.destroy()

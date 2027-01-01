@@ -161,89 +161,119 @@ class RadarPresenceTrackerTest {
     }
 
     @Test
-    fun firstSeenMsPersistsAcrossUpdatesAndResetsOnRegionChangeOrDeparture() {
+    fun tracksArrivalTimestampPreservesAcrossUpdatesAndResetsAfterDeparture() {
         val tracker = RadarPresenceTracker()
         val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
 
-        assertTrue(tracker.update(listOf(avatar(alice, "Alice", 25.0)), 64.0, 10_000L).isEmpty())
-        assertEquals(10_000L, tracker.firstSeenMs(alice))
+        // Seed Alice at t=1_000L
+        assertTrue(tracker.update(listOf(avatar(alice, "Alice", 12.0)), 64.0, 1_000L).isEmpty())
+        assertEquals(1_000L, tracker.firstSeenMs(alice))
 
-        // Subsequent updates keep original firstSeenMs
-        val _ = tracker.update(listOf(avatar(alice, "Alice", 12.0)), 64.0, 45_000L)
-        assertEquals(10_000L, tracker.firstSeenMs(alice))
+        // Bob arrives at t=5_000L; Alice remains at t=1_000L
+        tracker.update(
+            listOf(avatar(alice, "Alice", 15.0), avatar(bob, "Bob", 30.0)),
+            64.0,
+            5_000L,
+        )
+        assertEquals(1_000L, tracker.firstSeenMs(alice))
+        assertEquals(5_000L, tracker.firstSeenMs(bob))
 
-        // Missing for 1 packet (grace period) keeps firstSeenMs
-        val _ = tracker.update(emptyList(), 64.0, 50_000L)
-        assertEquals(10_000L, tracker.firstSeenMs(alice))
+        // Bob misses 1 packet (grace): timestamp preserved
+        tracker.update(listOf(avatar(alice, "Alice", 15.0)), 64.0, 6_000L)
+        assertEquals(5_000L, tracker.firstSeenMs(bob))
 
-        // Missing for 2nd packet removes avatar
-        val _ = tracker.update(emptyList(), 64.0, 55_000L)
-        assertEquals(null, tracker.firstSeenMs(alice))
+        // Bob misses 2nd packet: departed and removed
+        tracker.update(listOf(avatar(alice, "Alice", 15.0)), 64.0, 7_000L)
+        assertEquals(null, tracker.firstSeenMs(bob))
 
-        // Re-arrival starts a fresh firstSeenMs
-        val _ = tracker.update(listOf(avatar(alice, "Alice", 30.0)), 64.0, 90_000L)
-        assertEquals(90_000L, tracker.firstSeenMs(alice))
+        // Bob returns at t=12_000L: fresh arrival timestamp
+        tracker.update(
+            listOf(avatar(alice, "Alice", 15.0), avatar(bob, "Bob", 30.0)),
+            64.0,
+            12_000L,
+        )
+        assertEquals(12_000L, tracker.firstSeenMs(bob))
 
-        // Reset clears all firstSeenMs
         tracker.reset()
         assertEquals(null, tracker.firstSeenMs(alice))
+        assertEquals(null, tracker.firstSeenMs(bob))
     }
 
     @Test
-    fun evaluateAgeAlertSuppressesInitialSeedAndFiresOncePerVisitWithinThreshold() {
+    fun evaluateYoungAvatarAlertFiresOncePerVisitAndResetsAfterDeparture() {
         val tracker = RadarPresenceTracker()
-        val seededYoung = UUID.randomUUID()
-        val newcomerYoung = UUID.randomUUID()
-        val newcomerVeteran = UUID.randomUUID()
+        val newbie = UUID.randomUUID()
+        val veteran = UUID.randomUUID()
 
-        // Initial seed includes seededYoung — age alert must be suppressed
-        assertTrue(tracker.update(listOf(avatar(seededYoung, "Seeded", 15.0)), 64.0, 1_000L).isEmpty())
-        assertEquals(
-            null,
-            tracker.evaluateAgeAlert(seededYoung, accountAgeDays = 2, thresholdDays = 7, timestampMs = 1_500L),
-        )
-
-        // Newcomer arrivals after seed
-        val _ = tracker.update(
-            listOf(
-                avatar(seededYoung, "Seeded", 15.0),
-                avatar(newcomerYoung, "Rookie", 18.0),
-                avatar(newcomerVeteran, "Veteran", 22.0),
-            ),
+        assertTrue(tracker.update(emptyList(), 64.0, 1_000L).isEmpty())
+        tracker.update(
+            listOf(avatar(newbie, "Newbie", 18.0), avatar(veteran, "Veteran", 22.0)),
             64.0,
             2_000L,
         )
 
-        // Veteran above threshold does not alert
+        // Disabled config emits nothing
         assertEquals(
             null,
-            tracker.evaluateAgeAlert(newcomerVeteran, accountAgeDays = 400, thresholdDays = 7, timestampMs = 2_500L),
+            tracker.evaluateYoungAvatarAlert(
+                avatarId = newbie,
+                ageDays = 3,
+                enabled = false,
+                maxDays = 7,
+                timestampMs = 2_500L,
+            ),
         )
 
-        // Rookie at or below threshold fires once
-        val alert = tracker.evaluateAgeAlert(newcomerYoung, accountAgeDays = 3, thresholdDays = 7, timestampMs = 2_600L)
-        assertTrue(alert != null)
-        assertEquals(RadarPresenceZone.YOUNG_AVATAR, alert!!.zone)
-        assertEquals(RadarPresenceTransition.ENTER, alert.transition)
-        assertEquals(3, alert.accountAgeDays)
-        assertEquals("Rookie", alert.displayName)
+        // Veteran above threshold emits nothing
+        assertEquals(
+            null,
+            tracker.evaluateYoungAvatarAlert(
+                avatarId = veteran,
+                ageDays = 400,
+                enabled = true,
+                maxDays = 7,
+                timestampMs = 2_500L,
+            ),
+        )
+
+        // Newbie at or below threshold fires once
+        val firstAlert = tracker.evaluateYoungAvatarAlert(
+            avatarId = newbie,
+            ageDays = 3,
+            enabled = true,
+            maxDays = 7,
+            timestampMs = 2_500L,
+        )
+        assertEquals(RadarPresenceZone.YOUNG_AVATAR, firstAlert?.zone)
+        assertEquals(RadarPresenceTransition.ENTER, firstAlert?.transition)
+        assertEquals(3, firstAlert?.ageDays)
+        assertEquals("Newbie", firstAlert?.displayName)
 
         // Second evaluation during the same visit is deduplicated
         assertEquals(
             null,
-            tracker.evaluateAgeAlert(newcomerYoung, accountAgeDays = 3, thresholdDays = 7, timestampMs = 3_000L),
+            tracker.evaluateYoungAvatarAlert(
+                avatarId = newbie,
+                ageDays = 3,
+                enabled = true,
+                maxDays = 7,
+                timestampMs = 3_000L,
+            ),
         )
 
-        // After departing and re-entering, alert can fire once again for the new visit
-        val _ = tracker.update(listOf(avatar(seededYoung, "Seeded", 15.0)), 64.0, 4_000L)
-        val _ = tracker.update(listOf(avatar(seededYoung, "Seeded", 15.0)), 64.0, 5_000L)
-        val _ = tracker.update(
-            listOf(avatar(seededYoung, "Seeded", 15.0), avatar(newcomerYoung, "Rookie", 16.0)),
-            64.0,
-            6_000L,
+        // After departing (2 missing packets) and re-entering, alert can fire again
+        tracker.update(emptyList(), 64.0, 4_000L)
+        tracker.update(emptyList(), 64.0, 5_000L)
+        tracker.update(listOf(avatar(newbie, "Newbie", 18.0)), 64.0, 6_000L)
+        val secondVisitAlert = tracker.evaluateYoungAvatarAlert(
+            avatarId = newbie,
+            ageDays = 3,
+            enabled = true,
+            maxDays = 7,
+            timestampMs = 6_500L,
         )
-        val secondVisitAlert = tracker.evaluateAgeAlert(newcomerYoung, accountAgeDays = 3, thresholdDays = 7, timestampMs = 6_500L)
-        assertTrue(secondVisitAlert != null)
-        assertEquals(RadarPresenceZone.YOUNG_AVATAR, secondVisitAlert!!.zone)
+        assertEquals(RadarPresenceZone.YOUNG_AVATAR, secondVisitAlert?.zone)
+        assertEquals(3, secondVisitAlert?.ageDays)
     }
 }

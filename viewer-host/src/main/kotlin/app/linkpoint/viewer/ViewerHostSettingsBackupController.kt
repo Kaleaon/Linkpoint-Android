@@ -104,13 +104,13 @@ import app.linkpoint.viewer.data.playTypingAnimation
 import app.linkpoint.viewer.data.progressiveDrawDistanceEnabled
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.quickTouchEnabled
-import app.linkpoint.viewer.data.radarAlertAgeDays
-import app.linkpoint.viewer.data.radarAlertAgeEnabled
 import app.linkpoint.viewer.data.radarAlertChatRange
 import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
 import app.linkpoint.viewer.data.radarAlertToast
+import app.linkpoint.viewer.data.radarAlertYoungAvatarEnabled
+import app.linkpoint.viewer.data.radarAlertYoungAvatarMaxDays
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.renderFriendsOnly
@@ -420,11 +420,11 @@ class ViewerHostSettingsBackupController(
         host.radarAlertChatRange.value = prefs.radarAlertChatRange
         host.radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
         host.radarAlertRegion.value = prefs.radarAlertRegion
-        host.radarAlertAgeEnabled.value = prefs.radarAlertAgeEnabled
-        host.radarAlertAgeDays.value = prefs.radarAlertAgeDays
-        host.session.configureRadarAgeAlert(
-            enabled = prefs.radarAlertAgeEnabled,
-            thresholdDays = prefs.radarAlertAgeDays,
+        host.radarAlertYoungAvatarEnabled.value = prefs.radarAlertYoungAvatarEnabled
+        host.radarAlertYoungAvatarMaxDays.value = prefs.radarAlertYoungAvatarMaxDays
+        host.session.setYoungAvatarAlertConfig(
+            enabled = prefs.radarAlertYoungAvatarEnabled,
+            maxDays = prefs.radarAlertYoungAvatarMaxDays,
         )
         host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
         host.radarAlertToast.value = prefs.radarAlertToast

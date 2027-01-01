@@ -20,6 +20,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_CROSSHAIR_ALPHA
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
+import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
@@ -32,6 +33,7 @@ enum class RadarAvatarFilter {
     ALL,
     CHAT_RANGE,
     FRIENDS,
+    SAME_PARCEL,
     SAME_ALTITUDE,
     HEAVY,
 }
@@ -41,9 +43,9 @@ enum class RadarAvatarSort {
     NAME,
     ALTITUDE,
     FRIENDS_FIRST,
-    COMPLEXITY,
     AGE,
     TIME_IN_REGION,
+    COMPLEXITY,
 }
 
 enum class RadarObjectFilter {
@@ -69,7 +71,10 @@ object RadarFilterSortLogic {
 
     fun effectiveAvatarSearchQuery(query: String, hideNames: Boolean): String = if (hideNames) "" else query.trim()
 
-    fun effectiveAvatarFilter(filter: RadarAvatarFilter, hideLocation: Boolean): RadarAvatarFilter = if (hideLocation && filter == RadarAvatarFilter.SAME_ALTITUDE) {
+    fun effectiveAvatarFilter(filter: RadarAvatarFilter, hideLocation: Boolean): RadarAvatarFilter = if (
+        hideLocation &&
+        (filter == RadarAvatarFilter.SAME_ALTITUDE || filter == RadarAvatarFilter.SAME_PARCEL)
+    ) {
         RadarAvatarFilter.ALL
     } else {
         filter
@@ -84,6 +89,21 @@ object RadarFilterSortLogic {
         hideLocation && sort == RadarAvatarSort.ALTITUDE -> RadarAvatarSort.DISTANCE
         else -> sort
     }
+
+    /** Formats a resident's dwell time in the current region as fixed-width `HH:MM:SS` tabular numerals. */
+    fun formatRadarDwellTime(elapsedMs: Long): String {
+        val totalSeconds = (elapsedMs.coerceAtLeast(0L)) / 1_000L
+        val hours = totalSeconds / 3_600L
+        val minutes = (totalSeconds % 3_600L) / 60L
+        val seconds = totalSeconds % 60L
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+
+    /** Formats a resident's account age in whole days using locale-aware grouping separators. */
+    fun formatRadarAgeDays(
+        ageDays: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String = NumberFormat.getIntegerInstance(locale).format(ageDays.coerceAtLeast(0))
 
     fun effectiveObjectSort(sort: RadarObjectSort, hideLocation: Boolean): RadarObjectSort = if (hideLocation && sort == RadarObjectSort.ALTITUDE) {
         RadarObjectSort.DISTANCE
@@ -137,6 +157,8 @@ object RadarFilterSortLogic {
                     avatarDistanceMeters(avatar, selfX, selfY) <= RadarAccessibility.SAY_RANGE_METERS
 
                 RadarAvatarFilter.FRIENDS -> avatar.id in friendIds
+
+                RadarAvatarFilter.SAME_PARCEL -> avatar.isOnSameParcel
 
                 RadarAvatarFilter.SAME_ALTITUDE -> isSameAltitude(avatar.z.toFloat(), selfZ)
 
@@ -201,25 +223,9 @@ object RadarFilterSortLogic {
                 a.id.toString().compareTo(b.id.toString())
             }
 
-            RadarAvatarSort.COMPLEXITY -> Comparator<NearbyAvatar> { a, b ->
-                val scoreA = complexityReports[a.id]?.score
-                val scoreB = complexityReports[b.id]?.score
-                val scoreCmp = when {
-                    scoreA == null && scoreB == null -> 0
-                    scoreA == null -> 1
-                    scoreB == null -> -1
-                    else -> scoreB.compareTo(scoreA)
-                }
-                if (scoreCmp != 0) return@Comparator scoreCmp
-                val distCmp = avatarDistanceMeters(a, selfX, selfY)
-                    .compareTo(avatarDistanceMeters(b, selfX, selfY))
-                if (distCmp != 0) return@Comparator distCmp
-                a.id.toString().compareTo(b.id.toString())
-            }
-
             RadarAvatarSort.AGE -> Comparator<NearbyAvatar> { a, b ->
-                val ageA = a.accountAgeDays?.takeIf { it >= 0 }
-                val ageB = b.accountAgeDays?.takeIf { it >= 0 }
+                val ageA = a.ageDays
+                val ageB = b.ageDays
                 val ageCmp = when {
                     ageA == null && ageB == null -> 0
                     ageA == null -> 1
@@ -238,16 +244,15 @@ object RadarFilterSortLogic {
             }
 
             RadarAvatarSort.TIME_IN_REGION -> Comparator<NearbyAvatar> { a, b ->
-                val seenA = a.firstSeenMs
-                val seenB = b.firstSeenMs
-                // Most recent arrival first (largest firstSeenMs = shortest time in region); unknown last.
-                val seenCmp = when {
-                    seenA == null && seenB == null -> 0
-                    seenA == null -> 1
-                    seenB == null -> -1
-                    else -> seenB.compareTo(seenA)
+                val firstA = a.firstSeenMs
+                val firstB = b.firstSeenMs
+                val firstCmp = when {
+                    firstA == null && firstB == null -> 0
+                    firstA == null -> 1
+                    firstB == null -> -1
+                    else -> firstA.compareTo(firstB)
                 }
-                if (seenCmp != 0) return@Comparator seenCmp
+                if (firstCmp != 0) return@Comparator firstCmp
                 val distCmp = avatarDistanceMeters(a, selfX, selfY)
                     .compareTo(avatarDistanceMeters(b, selfX, selfY))
                 if (distCmp != 0) return@Comparator distCmp
@@ -255,6 +260,22 @@ object RadarFilterSortLogic {
                     val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
                     if (nameCmp != 0) return@Comparator nameCmp
                 }
+                a.id.toString().compareTo(b.id.toString())
+            }
+
+            RadarAvatarSort.COMPLEXITY -> Comparator<NearbyAvatar> { a, b ->
+                val scoreA = complexityReports[a.id]?.score
+                val scoreB = complexityReports[b.id]?.score
+                val scoreCmp = when {
+                    scoreA == null && scoreB == null -> 0
+                    scoreA == null -> 1
+                    scoreB == null -> -1
+                    else -> scoreB.compareTo(scoreA)
+                }
+                if (scoreCmp != 0) return@Comparator scoreCmp
+                val distCmp = avatarDistanceMeters(a, selfX, selfY)
+                    .compareTo(avatarDistanceMeters(b, selfX, selfY))
+                if (distCmp != 0) return@Comparator distCmp
                 a.id.toString().compareTo(b.id.toString())
             }
         }
@@ -331,48 +352,6 @@ object RadarFilterSortLogic {
         b: String?,
         nameComparator: Comparator<String?>,
     ): Int = nameComparator.compare(a, b)
-
-    /**
-     * Compact account-age readout (`4.2y`, `3d`, or neutral pending dash `—` when unknown).
-     */
-    fun formatAccountAgeShort(ageDays: Int?): String = when {
-        ageDays == null || ageDays < 0 -> "—"
-        ageDays >= 365 -> String.format(Locale.US, "%.1fy", ageDays / 365.0)
-        else -> "${ageDays}d"
-    }
-
-    /**
-     * Compact warning pill readout (`3d old`) for avatars at or below the configured age alert threshold.
-     */
-    fun formatYoungAvatarBadge(ageDays: Int): String = "${ageDays.coerceAtLeast(0)}d old"
-
-    /**
-     * Compact time-in-region duration readout (`<1m`, `2m`, `1h 15m`, or `—` when unknown).
-     */
-    fun formatTimeInRegionShort(firstSeenMs: Long?, nowMs: Long): String {
-        if (firstSeenMs == null) return "—"
-        val elapsedSeconds = ((nowMs - firstSeenMs).coerceAtLeast(0L)) / 1_000L
-        return when {
-            elapsedSeconds < 60L -> "<1m"
-
-            elapsedSeconds < 3_600L -> "${elapsedSeconds / 60L}m"
-
-            else -> {
-                val hours = elapsedSeconds / 3_600L
-                val minutes = (elapsedSeconds % 3_600L) / 60L
-                if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
-            }
-        }
-    }
-
-    /**
-     * Returns true when [ageDays] is resolved and triggers the active young-avatar threshold.
-     */
-    fun isYoungAvatar(
-        ageDays: Int?,
-        ageAlertEnabled: Boolean,
-        thresholdDays: Int,
-    ): Boolean = ageAlertEnabled && ageDays != null && thresholdDays > 0 && ageDays in 0..thresholdDays
 }
 
 @Immutable

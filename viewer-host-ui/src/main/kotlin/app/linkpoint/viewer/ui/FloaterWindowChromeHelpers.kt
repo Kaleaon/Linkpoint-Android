@@ -41,6 +41,7 @@ val MAC_AQUA_ORB_DIAMETER: Dp = 12.dp
 val MAC_AQUA_ORB_GAP: Dp = 8.dp
 val STARGATE_CHEVRON_BADGE_WIDTH: Dp = 16.dp
 val STARGATE_CHEVRON_BADGE_HEIGHT: Dp = 12.dp
+val ORBITAL_BEACON_DIAMETER: Dp = 8.dp
 
 /**
  * Typed non-color symbol glyphs rendered inside [MacAquaTrafficLightOrbButton] on hover, press,
@@ -186,10 +187,13 @@ fun shouldCollapseFloaterCaptionActions(
     }
     val hasStargateChevronBadge = chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL
     val stargateBadgeWidth = if (hasStargateChevronBadge) STARGATE_CHEVRON_BADGE_WIDTH else 0.dp
+    val hasOrbitalBeacon = chrome.isOrbitalHudChrome
+    val orbitalBeaconWidth = if (hasOrbitalBeacon) ORBITAL_BEACON_DIAMETER else 0.dp
     val rowChildCount = 2 +
         (if (useTrafficLightControls) 1 else 0) +
         (if (chrome.elbowBadge.visible) 1 else 0) +
         (if (hasStargateChevronBadge) 1 else 0) +
+        (if (hasOrbitalBeacon) 1 else 0) +
         (if (extraActionWidth > 0.dp) 1 else 0)
     val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
     val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
@@ -197,6 +201,7 @@ fun shouldCollapseFloaterCaptionActions(
     val requiredInlineWidth = horizontalPadding +
         elbowBadgeWidth +
         stargateBadgeWidth +
+        orbitalBeaconWidth +
         gapsWidth +
         minTitleWidth +
         buttonsWidth +

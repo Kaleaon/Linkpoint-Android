@@ -183,6 +183,7 @@ internal fun ViewerHost.syncForegroundServiceImpl(
                 liveSetNotificationState = liveSetNotificationState,
                 clearLiveSetNotificationState = liveSetNotificationState == null,
                 privacyPolicy = privacyPolicy,
+                foregroundEligible = foregroundEligible,
             )
         }
         return

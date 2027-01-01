@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -20,7 +19,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -37,15 +35,14 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlin.math.atan2
 import kotlin.math.min
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -69,10 +66,10 @@ fun RadarPresenceAlertsBottomSheet(
     onBackgroundChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     soundSummary: String? = null,
-    ageAlertEnabled: Boolean = false,
-    onAgeAlertEnabledChange: (Boolean) -> Unit = {},
-    ageAlertDays: Int = 7,
-    onAgeAlertDaysChange: (Int) -> Unit = {},
+    youngAvatarEnabled: Boolean = false,
+    onYoungAvatarEnabledChange: (Boolean) -> Unit = {},
+    youngAvatarMaxDays: Int = 7,
+    onYoungAvatarMaxDaysChange: (Int) -> Unit = {},
 ) {
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -85,136 +82,12 @@ fun RadarPresenceAlertsBottomSheet(
         val contentCs = MaterialTheme.colorScheme
         val look = LocalLinkpointLook.current
         val density = look.densityTokens
-        val ageThresholdPresets = remember { listOf(7, 14, 30) }
-        var customThresholdExpanded by remember { mutableStateOf(false) }
-        var customThresholdInput by remember(ageAlertDays) { mutableStateOf(ageAlertDays.toString()) }
-        val isCustomAgeThreshold = ageAlertDays !in ageThresholdPresets
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(look.sectionCardStackSpacing),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("radar_alerts_age_section"),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureSocialR.string.radar_alerts_section_age),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentCs.primary,
-                    modifier = Modifier.testTag("radar_alerts_age_heading"),
-                )
-                ThemedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("radar_alerts_age_card"),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        ThemedSwitchRow(
-                            title = stringResource(ViewerResourceBridge.stringResByName("radar_alert_age_title", "Young avatar alerts")),
-                            summary = stringResource(ViewerResourceBridge.stringResByName("radar_alert_age_desc", "Warn when a new account enters the region")),
-                            checked = ageAlertEnabled,
-                            onCheckedChange = onAgeAlertEnabledChange,
-                            modifier = Modifier.testTag("radar_alert_age_switch"),
-                        )
-                        ThemedHorizontalDivider()
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(ViewerResourceBridge.stringResByName("radar_alert_age_threshold_title", "Alert threshold")),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = contentCs.onSurfaceVariant,
-                            )
-                            ThemedFlowActionRow(
-                                horizontalSpacing = 8.dp,
-                                verticalSpacing = 6.dp,
-                            ) {
-                                ageThresholdPresets.forEach { presetDays ->
-                                    ThemedChip(
-                                        selected = ageAlertDays == presetDays && !customThresholdExpanded,
-                                        onClick = {
-                                            customThresholdExpanded = false
-                                            onAgeAlertDaysChange(presetDays)
-                                        },
-                                        label = { Text("${presetDays}d") },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("radar_alert_age_threshold_$presetDays"),
-                                    )
-                                }
-                                val customLabel = if (isCustomAgeThreshold) {
-                                    stringResource(
-                                        ViewerResourceBridge.stringResByName("radar_alert_age_threshold_custom_days", "Custom (%1\$dd)"),
-                                        ageAlertDays,
-                                    )
-                                } else {
-                                    stringResource(ViewerResourceBridge.stringResByName("radar_alert_age_threshold_custom", "Custom"))
-                                }
-                                ThemedChip(
-                                    selected = isCustomAgeThreshold || customThresholdExpanded,
-                                    onClick = {
-                                        customThresholdInput = ageAlertDays.toString()
-                                        customThresholdExpanded = !customThresholdExpanded
-                                    },
-                                    label = { Text(customLabel) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("radar_alert_age_threshold_custom"),
-                                )
-                            }
-                            if (customThresholdExpanded) {
-                                val parsedDays = customThresholdInput.trim().toIntOrNull()
-                                val isValidCustom = parsedDays != null && parsedDays in 1..3650
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                                ) {
-                                    ThemedTextField(
-                                        value = customThresholdInput,
-                                        onValueChange = { input ->
-                                            if (input.length <= 4 && input.all { it.isDigit() }) {
-                                                customThresholdInput = input
-                                            }
-                                        },
-                                        singleLine = true,
-                                        label = {
-                                            Text(stringResource(ViewerResourceBridge.stringResByName("radar_alert_age_threshold_days_label", "Days")))
-                                        },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("radar_alert_age_threshold_custom_input"),
-                                    )
-                                    ThemedButton(
-                                        onClick = {
-                                            if (parsedDays != null && isValidCustom) {
-                                                onAgeAlertDaysChange(parsedDays)
-                                                customThresholdExpanded = false
-                                            }
-                                        },
-                                        enabled = isValidCustom,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("radar_alert_age_threshold_custom_apply"),
-                                    ) {
-                                        Text(stringResource(ViewerResourceBridge.stringResByName("radar_alert_age_threshold_apply", "Apply")))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -257,6 +130,125 @@ fun RadarPresenceAlertsBottomSheet(
                             onCheckedChange = onRegionChange,
                             modifier = Modifier.testTag("radar_alert_region_switch"),
                         )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("radar_alerts_young_avatar_section"),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(FeatureSocialR.string.radar_alerts_section_young_avatar),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentCs.primary,
+                    modifier = Modifier.testTag("radar_alerts_young_avatar_heading"),
+                )
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("radar_alerts_young_avatar_card"),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedSwitchRow(
+                            title = stringResource(FeatureSocialR.string.radar_alert_young_avatar_title),
+                            summary = stringResource(FeatureSocialR.string.radar_alert_young_avatar_desc),
+                            checked = youngAvatarEnabled,
+                            onCheckedChange = onYoungAvatarEnabledChange,
+                            modifier = Modifier.testTag("radar_alert_young_avatar_switch"),
+                        )
+                        if (youngAvatarEnabled) {
+                            ThemedHorizontalDivider()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = density.listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            ) {
+                                Text(
+                                    text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_threshold_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = contentCs.onSurfaceVariant,
+                                )
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 6.dp,
+                                    verticalSpacing = 6.dp,
+                                ) {
+                                    for (presetDays in listOf(1, 7, 14, 30)) {
+                                        ThemedChip(
+                                            selected = youngAvatarMaxDays == presetDays,
+                                            onClick = { onYoungAvatarMaxDaysChange(presetDays) },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_days_short, presetDays),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("radar_alert_young_avatar_preset_$presetDays"),
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_custom_days),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = contentCs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                    ) {
+                                        ThemedIconButton(
+                                            onClick = { onYoungAvatarMaxDaysChange((youngAvatarMaxDays - 1).coerceAtLeast(1)) },
+                                            enabled = youngAvatarMaxDays > 1,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("radar_alert_young_avatar_decrement"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.Decrease,
+                                                contentDescription = stringResource(FeatureSocialR.string.radar_alert_young_avatar_decrease_cd),
+                                            )
+                                        }
+                                        Text(
+                                            text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_days_short, youngAvatarMaxDays),
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = contentCs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("radar_alert_young_avatar_days_value"),
+                                        )
+                                        ThemedIconButton(
+                                            onClick = { onYoungAvatarMaxDaysChange((youngAvatarMaxDays + 1).coerceAtMost(365)) },
+                                            enabled = youngAvatarMaxDays < 365,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("radar_alert_young_avatar_increment"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.Add,
+                                                contentDescription = stringResource(FeatureSocialR.string.radar_alert_young_avatar_increase_cd),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

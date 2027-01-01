@@ -317,14 +317,14 @@
     <string name="material_editor_alpha_mask">마스크</string>
     <string name="material_editor_alpha_opaque">불투명</string>
     <string name="material_editor_discard_confirm">버리기</string>
-    <string name="material_editor_error_capability_unavailable">이 리전은 UpdateMaterialAgentInventory를 지원하지 않습니다.</string>
+    <string name="material_editor_error_capability_unavailable">이 리전은 PBR 머티리얼 저장을 지원하지 않습니다.</string>
     <string name="material_editor_error_create_timeout">시뮬레이터에서 머티리얼 생성을 기다리는 중 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="material_editor_error_create_timeout_named">시뮬레이터에서 “%1$s” 머티리얼 생성을 기다리는 중 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="material_editor_error_in_trash">편집하기 전에 휴지통에서 이 머티리얼을 복원하세요.</string>
     <string name="material_editor_error_invalid_asset_id">리전이 잘못된 머티리얼 에셋 ID를 반환했습니다.</string>
     <string name="material_editor_error_library_folder_read_only">라이브러리 안에는 머티리얼을 만들 수 없습니다.</string>
     <string name="material_editor_error_library_read_only">라이브러리 머티리얼은 읽기 전용입니다. 다른 이름으로 저장을 사용해 인벤토리로 복사하세요.</string>
-    <string name="material_editor_error_malformed_response">잘못된 형식의 UpdateMaterialAgentInventory 응답입니다.</string>
+    <string name="material_editor_error_malformed_response">머티리얼을 저장하는 동안 리전에서 예기치 않은 응답을 반환했습니다.</string>
     <string name="material_editor_error_no_modify">이 머티리얼을 수정할 권한이 없습니다.</string>
     <string name="material_editor_error_no_modify_named">“%1$s”을(를) 수정할 권한이 없습니다.</string>
     <string name="material_editor_error_not_a_material">이 항목은 PBR 머티리얼이 아닙니다.</string>
@@ -406,8 +406,10 @@
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>
     <string name="radar_action_mute_owner">소유자 음소거</string>
+    <string name="radar_age_alert_indicator">연령 알림 ≤ %1$d일</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">%1$s일</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d avatars · %2$d 채팅 범위</item>
     </plurals>
@@ -415,6 +417,10 @@
         <item quantity="other">%1$d / %2$d 아바타 · %3$d 채팅 범위</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">현재 검색 또는 필터와 일치하는 아바타가 없습니다.</string>
+    <string name="radar_badge_on_parcel">같은 구획</string>
+    <string name="radar_badge_sitting">앉아 있음</string>
+    <string name="radar_badge_typing">입력 중</string>
+    <string name="radar_badge_young_avatar">신규 (%1$s일)</string>
     <string name="radar_band_chat">채팅</string>
     <string name="radar_band_far">범위 밖</string>
     <string name="radar_band_shout">외치기</string>
@@ -429,7 +435,9 @@
     <string name="radar_filter_heavy">고부하</string>
     <string name="radar_filter_lights">조명</string>
     <string name="radar_filter_same_altitude">같은 고도</string>
+    <string name="radar_filter_same_parcel">같은 구획</string>
     <string name="radar_filter_scripted">스크립트</string>
+    <string name="radar_filters_and_utilities">필터 및 유틸리티</string>
     <string name="radar_jellydoll_toggle_enable">젤리돌</string>
     <string name="radar_moderation_avatar_header">관리자 — 길게 누르기</string>
     <string name="radar_moderation_no_land_permission">토지 또는 영지 관리 권한이 필요합니다</string>
@@ -451,22 +459,23 @@
     <string name="radar_object_unnamed">의문자</string>
     <string name="radar_objects_empty">주변 장면 객체가 감지되지 않았습니다.</string>
     <string name="radar_objects_filtered_empty">현재 검색 또는 필터와 일치하는 오브젝트가 없습니다.</string>
+    <string name="radar_overflow_object_actions">오브젝트 작업</string>
+    <string name="radar_overflow_secondary_actions">보조 작업</string>
     <string name="radar_ring_chat_label">채팅 20m</string>
     <string name="radar_ring_shout_label">외치기 100m</string>
     <string name="radar_ring_whisper_label">속삭임 10m</string>
-    <string name="radar_row_age_seen">나이 %1$s · 체류 %2$s</string>
     <string name="radar_search_avatars_hidden_placeholder">RLVa에 의해 이름이 숨겨짐</string>
     <string name="radar_search_avatars_placeholder">아바타 검색…</string>
     <string name="radar_search_clear_cd">검색 지우기</string>
     <string name="radar_search_objects_placeholder">오브젝트 검색…</string>
-    <string name="radar_sort_age">계정 나이</string>
+    <string name="radar_sort_age">계정 연령</string>
     <string name="radar_sort_altitude">고도</string>
     <string name="radar_sort_chip_label">정렬: %1$s</string>
     <string name="radar_sort_complexity">복잡도 (ARC)</string>
     <string name="radar_sort_distance">거리</string>
     <string name="radar_sort_friends_first">친구 우선</string>
     <string name="radar_sort_name">이름</string>
-    <string name="radar_sort_time_in_region">리전 체류 시간</string>
+    <string name="radar_sort_time_in_region">지역 체류 시간</string>
     <string name="radar_toggle_moderation_action">관리 작업 전환</string>
     <string name="region_restart_dismiss">공지사항</string>
     <string name="region_restart_landmark_fallback_name">랜드마크</string>
@@ -556,6 +565,11 @@
     <string name="social_contacts_add_name_label">주민 이름</string>
     <string name="social_contacts_add_note_label">메모 (선택 사항)</string>
     <string name="social_contacts_add_pick_section">친구 및 최근 주민</string>
+    <string name="social_contacts_add_rlva_hidden">RLVa 개인정보 제한이 활성화된 동안 주민 이름과 디렉터리 검색이 숨겨집니다.</string>
+    <string name="social_contacts_add_search_clear_cd">주민 검색 지우기</string>
+    <string name="social_contacts_add_search_empty">일치하는 주민을 찾을 수 없습니다. 필요한 경우 아래에 UUID를 직접 입력하세요.</string>
+    <string name="social_contacts_add_search_label">주민 검색</string>
+    <string name="social_contacts_add_search_placeholder">주민 이름 입력…</string>
     <string name="social_contacts_add_uuid_label">주민 UUID</string>
     <string name="social_contacts_blocked_empty">차단된 주민, 오브젝트 또는 그룹이 없습니다.</string>
     <string name="social_contacts_blocked_filter_empty">“%1$s”와 일치하는 차단 항목이 없습니다.</string>
@@ -740,6 +754,7 @@
     <string name="social_people_perm_short_edit">편집</string>
     <string name="social_people_perm_short_map">지도</string>
     <string name="social_people_perm_short_online">온라인</string>
+    <string name="social_people_permissions_and_actions">권한 및 작업</string>
     <string name="social_people_profile">프로필</string>
     <string name="social_people_radar_legend_blocked">팟캐스트</string>
     <string name="social_people_radar_legend_friend">친구</string>

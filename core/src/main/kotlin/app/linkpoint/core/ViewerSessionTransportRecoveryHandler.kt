@@ -159,8 +159,11 @@ internal suspend fun ViewerSession.enterSimulator(
             clearGroupSessionReadiness()
             resetInventoryRepository()
 
+            val _ = regionBorderMonitor.reset()
             if (initialPosition != null && initialPosition.size >= 3) {
-                _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
+                val pos = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
+                _agentPosition.value = pos
+                updateRegionBorderMonitor(pos)
             }
             AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()

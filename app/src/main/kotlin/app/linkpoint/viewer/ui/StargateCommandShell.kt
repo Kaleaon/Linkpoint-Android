@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -35,16 +36,12 @@ import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 
-private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
-private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
-private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 112.dp
-private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 92.dp
-private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
-private val STARGATE_COMPACT_INLINE_READOUT_MAX_WIDTH: Dp = 56.dp
-internal val STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH: Dp = 112.dp
-private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 6.dp
-internal val STARGATE_FULL_STRIP_MAX_WIDTH: Dp = 168.dp
-private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
+private val STARGATE_COMPACT_INLINE_READOUT_MAX_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.headerCompactInlineReadoutMaxWidth
+internal val STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.headerCompactHairlineStripMaxWidth
+internal val STARGATE_FULL_STRIP_MAX_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.headerFullStripMaxWidth
 
 internal enum class StargateHeaderChevronMode {
     FULL_ROW,
@@ -78,31 +75,32 @@ internal fun resolveStargateHeaderChevronLayout(
     viewportWidth: Dp,
     fontScale: Float = 1f,
 ): StargateHeaderChevronLayout {
+    val telemetry = CanonicalLayoutPacks.STARGATE_TELEMETRY
     if (!collapseHeaderToSingleLine) {
         return StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.FULL_ROW,
-            stripWidth = STARGATE_FULL_STRIP_MAX_WIDTH,
-            stripHeight = STARGATE_FULL_STRIP_HEIGHT,
+            stripWidth = telemetry.headerFullStripMaxWidth,
+            stripHeight = telemetry.headerFullStripHeight,
         )
     }
     val effectiveWidth = (viewportWidth.coerceAtLeast(0.dp).value / fontScale.coerceAtLeast(1f)).dp
     return when {
-        effectiveWidth >= STARGATE_COMPACT_INLINE_WIDE_WIDTH -> StargateHeaderChevronLayout(
+        effectiveWidth >= telemetry.headerCompactInlineWideWidth -> StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.COMPACT_INLINE,
-            stripWidth = STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH,
-            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+            stripWidth = telemetry.headerCompactInlineStripWideWidth,
+            stripHeight = telemetry.headerCompactInlineStripHeight,
         )
 
-        effectiveWidth >= STARGATE_COMPACT_INLINE_MIN_WIDTH -> StargateHeaderChevronLayout(
+        effectiveWidth >= telemetry.headerCompactInlineMinWidth -> StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.COMPACT_INLINE,
-            stripWidth = STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH,
-            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+            stripWidth = telemetry.headerCompactInlineStripCompactWidth,
+            stripHeight = telemetry.headerCompactInlineStripHeight,
         )
 
         else -> StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.COMPACT_HAIRLINE,
-            stripWidth = STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH,
-            stripHeight = STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT,
+            stripWidth = telemetry.headerCompactHairlineStripMaxWidth,
+            stripHeight = telemetry.headerCompactHairlineStripHeight,
         )
     }
 }

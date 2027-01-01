@@ -921,14 +921,33 @@ internal fun ViewerSession.mergeLiveInventoryUpdate(
         } else {
             st.folders
         }
-        val mutableLists = HashMap<UUID, ArrayList<InventoryItem>>()
+        val stagedFolders = HashMap<UUID, LinkedHashMap<UUID, InventoryItem>>()
         val foldersToSort = LinkedHashSet<UUID>()
+        fun stageExistingFolder(folderId: UUID): LinkedHashMap<UUID, InventoryItem>? = stagedFolders[folderId] ?: st.items[folderId]?.let { existing ->
+            LinkedHashMap<UUID, InventoryItem>(existing.size).also { map ->
+                for (entry in existing) {
+                    map[entry.id] = entry
+                }
+                stagedFolders[folderId] = map
+            }
+        }
+
+        fun stageFolder(folderId: UUID): LinkedHashMap<UUID, InventoryItem> = stagedFolders.getOrPut(folderId) {
+            val existing = st.items[folderId]
+            val map = LinkedHashMap<UUID, InventoryItem>((existing?.size ?: 0) + 1)
+            if (existing != null) {
+                for (entry in existing) {
+                    map[entry.id] = entry
+                }
+            }
+            map
+        }
+
         if (replaceItemIds.isNotEmpty()) {
             for (replaceId in replaceItemIds) {
                 val priorFolder = index.remove(replaceId) ?: continue
-                val prevList = mutableLists[priorFolder]
-                    ?: st.items[priorFolder]?.let { ArrayList(it).also { copy -> mutableLists[priorFolder] = copy } }
-                if (prevList != null && prevList.removeAll { it.id == replaceId }) {
+                val prevMap = stageExistingFolder(priorFolder)
+                if (prevMap != null && prevMap.remove(replaceId) != null) {
                     touchedFolders += priorFolder
                 }
             }
@@ -939,19 +958,11 @@ internal fun ViewerSession.mergeLiveInventoryUpdate(
             val priorFolder = index[raw.id]
             var priorItem: InventoryItem? = null
             if (priorFolder != null && priorFolder != raw.parentId) {
-                val prevList = mutableLists[priorFolder]
-                    ?: st.items[priorFolder]?.let { ArrayList(it).also { copy -> mutableLists[priorFolder] = copy } }
-                if (prevList != null) {
-                    priorItem = prevList.firstOrNull { it.id == raw.id }
-                    val _ = prevList.removeAll { it.id == raw.id }
-                }
+                priorItem = stageExistingFolder(priorFolder)?.remove(raw.id)
             }
-            val destList = mutableLists.getOrPut(raw.parentId) {
-                ArrayList(st.items[raw.parentId].orEmpty())
-            }
-            val existingIdx = destList.indexOfFirst { it.id == raw.id }
-            if (priorItem == null && existingIdx >= 0) {
-                priorItem = destList[existingIdx]
+            val destMap = stageFolder(raw.parentId)
+            if (priorItem == null) {
+                priorItem = destMap[raw.id]
             }
             val mergedMetadata = preserveOmittedItemMetadata(raw, priorItem)
             val item = if (mergedMetadata.crc32 != 0L) {
@@ -959,22 +970,28 @@ internal fun ViewerSession.mergeLiveInventoryUpdate(
             } else {
                 mergedMetadata.copy(crc32 = mergedMetadata.computeCrc32())
             }
-            if (existingIdx >= 0) {
-                destList[existingIdx] = item
-            } else {
-                destList.add(item)
-            }
+            destMap[item.id] = item
             index[item.id] = item.parentId
             val _ = confirmedMissingInventoryItemIds.remove(item.id)
             foldersToSort += item.parentId
             touchedFolders += item.parentId
         }
-        val nextItems = if (mutableLists.isNotEmpty()) {
-            for (fid in foldersToSort) {
-                mutableLists[fid]?.sortBy { it.name.lowercase() }
+        val updatedFolders = if (stagedFolders.isNotEmpty()) {
+            LinkedHashMap<UUID, List<InventoryItem>>(stagedFolders.size).also { out ->
+                for ((folderId, stagedMap) in stagedFolders) {
+                    val list = ArrayList(stagedMap.values)
+                    if (folderId in foldersToSort) {
+                        list.sortBy { it.name.lowercase() }
+                    }
+                    out[folderId] = list
+                }
             }
+        } else {
+            emptyMap()
+        }
+        val nextItems = if (updatedFolders.isNotEmpty()) {
             LinkedHashMap<UUID, List<InventoryItem>>(st.items).apply {
-                putAll(mutableLists)
+                putAll(updatedFolders)
             }
         } else {
             st.items
@@ -982,7 +999,7 @@ internal fun ViewerSession.mergeLiveInventoryUpdate(
         st.copyWithFolderItemsDelta(
             folders = nextFolders,
             items = nextItems,
-            updatedFolders = mutableLists,
+            updatedFolders = updatedFolders,
         )
     }
     _inventoryDeliveries.tryEmit(

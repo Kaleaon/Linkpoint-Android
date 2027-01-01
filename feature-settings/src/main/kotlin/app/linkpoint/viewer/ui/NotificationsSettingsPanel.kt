@@ -41,6 +41,7 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.friendPresenceLocalChat
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
@@ -128,8 +129,8 @@ fun NotificationsSettingsPanel(
     val radarAlertChatRange by host.radarAlertChatRange.collectAsStateWithLifecycle()
     val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsStateWithLifecycle()
     val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
-    val radarAlertAgeEnabled by host.radarAlertAgeEnabled.collectAsStateWithLifecycle()
-    val radarAlertAgeDays by host.radarAlertAgeDays.collectAsStateWithLifecycle()
+    val radarAlertYoungAvatarEnabled by host.radarAlertYoungAvatarEnabled.collectAsStateWithLifecycle()
+    val radarAlertYoungAvatarMaxDays by host.radarAlertYoungAvatarMaxDays.collectAsStateWithLifecycle()
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -413,13 +414,13 @@ fun NotificationsSettingsPanel(
         )
         val settingsAgePresets = remember { listOf(7, 14, 30) }
         var settingsCustomAgeExpanded by remember { mutableStateOf(false) }
-        var settingsCustomAgeInput by remember(radarAlertAgeDays) { mutableStateOf(radarAlertAgeDays.toString()) }
-        val isSettingsCustomAge = radarAlertAgeDays !in settingsAgePresets
+        var settingsCustomAgeInput by remember(radarAlertYoungAvatarMaxDays) { mutableStateOf(radarAlertYoungAvatarMaxDays.toString()) }
+        val isSettingsCustomAge = radarAlertYoungAvatarMaxDays !in settingsAgePresets
         ThemedSwitchRow(
             title = viewerStringResource("radar_alert_age_title", "Young avatar alerts"),
             summary = viewerStringResource("radar_alert_age_desc", "Warn when a new account enters the region"),
-            checked = radarAlertAgeEnabled,
-            onCheckedChange = { host.setRadarAlertAgeEnabled(it) },
+            checked = radarAlertYoungAvatarEnabled,
+            onCheckedChange = { host.setRadarAlertYoungAvatarEnabled(it) },
             modifier = Modifier.testTag("settings_radar_alert_age_toggle"),
         )
         Text(
@@ -433,10 +434,10 @@ fun NotificationsSettingsPanel(
         ) {
             settingsAgePresets.forEach { presetDays ->
                 ThemedChip(
-                    selected = radarAlertAgeDays == presetDays && !settingsCustomAgeExpanded,
+                    selected = radarAlertYoungAvatarMaxDays == presetDays && !settingsCustomAgeExpanded,
                     onClick = {
                         settingsCustomAgeExpanded = false
-                        host.setRadarAlertAgeDays(presetDays)
+                        host.setRadarAlertYoungAvatarMaxDays(presetDays)
                     },
                     label = { Text("${presetDays}d") },
                     modifier = Modifier
@@ -445,14 +446,14 @@ fun NotificationsSettingsPanel(
                 )
             }
             val customLabel = if (isSettingsCustomAge) {
-                viewerStringResource("radar_alert_age_threshold_custom_days", "Custom (%1\$dd)", radarAlertAgeDays)
+                viewerStringResource("radar_alert_age_threshold_custom_days", "Custom (%1\$dd)", radarAlertYoungAvatarMaxDays)
             } else {
                 viewerStringResource("radar_alert_age_threshold_custom", "Custom")
             }
             ThemedChip(
                 selected = isSettingsCustomAge || settingsCustomAgeExpanded,
                 onClick = {
-                    settingsCustomAgeInput = radarAlertAgeDays.toString()
+                    settingsCustomAgeInput = radarAlertYoungAvatarMaxDays.toString()
                     settingsCustomAgeExpanded = !settingsCustomAgeExpanded
                 },
                 label = { Text(customLabel) },
@@ -463,7 +464,8 @@ fun NotificationsSettingsPanel(
         }
         if (settingsCustomAgeExpanded) {
             val parsedDays = settingsCustomAgeInput.trim().toIntOrNull()
-            val isValidCustom = parsedDays != null && parsedDays in 1..3650
+            val isValidCustom = parsedDays != null &&
+                parsedDays in Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS..Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -472,7 +474,7 @@ fun NotificationsSettingsPanel(
                 ThemedTextField(
                     value = settingsCustomAgeInput,
                     onValueChange = { input ->
-                        if (input.length <= 4 && input.all { it.isDigit() }) {
+                        if (input.length <= 3 && input.all { it.isDigit() }) {
                             settingsCustomAgeInput = input
                         }
                     },
@@ -486,7 +488,7 @@ fun NotificationsSettingsPanel(
                 ThemedButton(
                     onClick = {
                         if (parsedDays != null && isValidCustom) {
-                            host.setRadarAlertAgeDays(parsedDays)
+                            host.setRadarAlertYoungAvatarMaxDays(parsedDays)
                             settingsCustomAgeExpanded = false
                         }
                     },
