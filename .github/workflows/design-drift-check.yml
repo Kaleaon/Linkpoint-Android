@@ -35,6 +35,7 @@ jobs:
       - name: Check pinned design release against latest tag and main HEAD
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           RELEASE_OUT="$(mktemp "${RUNNER_TEMP:-/tmp}/design-latest-release.XXXXXX")"
@@ -78,11 +79,16 @@ jobs:
             exit 1
           fi
 
-          python3 tools/ci/sync_design_release.py check-drift \
-            --latest-tag "${LATEST_TAG}" \
-            --latest-head "${LATEST_HEAD}" \
-            --summary-file "${GITHUB_STEP_SUMMARY}" \
-            --fail-on-drift
+          DRIFT_ARGS=(
+            --latest-tag "${LATEST_TAG}"
+            --latest-head "${LATEST_HEAD}"
+            --summary-file "${GITHUB_STEP_SUMMARY}"
+          )
+          if [ "${EVENT_NAME:-}" != "pull_request" ]; then
+            DRIFT_ARGS+=(--fail-on-drift)
+          fi
+
+          python3 tools/ci/sync_design_release.py check-drift "${DRIFT_ARGS[@]}"
 
   verify-design-tokens-parity:
     name: Verify Generated Kotlin Design Token Catalogs Parity
