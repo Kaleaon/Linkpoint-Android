@@ -59,12 +59,15 @@
     <string name="commerce_grid_search_traffic">Tráfico: %1$s</string>
     <string name="commerce_guardrail_ack_label">He revisado este aviso y quiero continuar</string>
     <string name="commerce_guardrail_adjust_button">Ajustar límites de gasto</string>
+    <string name="commerce_guardrail_category_cap_exceeded">Este pago eleva el gasto de %1$s a %2$s y supera tu límite mensual de categoría de %3$s.</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Este pago eleva el gasto de hoy a L$ %1$d, superando tu límite diario de L$ %2$d.</string>
     <string name="commerce_guardrail_duplicate_detected">Posible pago duplicado: ya enviaste L$ %1$d a %2$s a las %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Aumenta o flexibiliza tu límite de gasto en Transacciones para enviar este pago.</string>
     <string name="commerce_guardrail_hard_block_title">Bloqueado por límite de gasto</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">Este pago eleva el gasto de este mes a %1$s y supera tu límite mensual de %2$s.</string>
     <string name="commerce_guardrail_single_limit_exceeded">Este pago (L$ %1$d) alcanza o supera tu umbral por pago de L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Aviso de límite de gasto</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">Este pago eleva el gasto de esta semana a %1$s y supera tu límite semanal de %2$s.</string>
     <string name="commerce_inv_dismiss_unpack_cd">Descartar estado de desempaquetado</string>
     <string name="commerce_inv_grid_sent_no_inventory">La red no envió ningún inventario.</string>
     <string name="commerce_inv_share_tab_friends">Amigos</string>
@@ -313,6 +316,14 @@
     <string name="transactions_buy_linden_subtitle">Elige un paquete de LindeX o introduce un importe de L$ personalizado antes de abrir el pago web.</string>
     <string name="transactions_buy_linden_title">Comprar Linden Dollars</string>
     <string name="transactions_buy_lindex_launched">Abriendo pago en LindeX para %1$s</string>
+    <string name="transactions_category_events_tips">Eventos y propinas</string>
+    <string name="transactions_category_filter_active">Categoría: %1$s</string>
+    <string name="transactions_category_filter_clear">Limpiar</string>
+    <string name="transactions_category_gifts_transfers">Regalos y transferencias</string>
+    <string name="transactions_category_other">Otros</string>
+    <string name="transactions_category_rent_land">Alquiler y terreno</string>
+    <string name="transactions_category_shopping_fashion">Compras y moda</string>
+    <string name="transactions_category_uploads_fees">Subidas y tarifas</string>
     <string name="transactions_clear_history">Borrar historial</string>
     <string name="transactions_clear_history_confirm">Borrar</string>
     <string name="transactions_clear_history_done">Libro local de L$ borrado.</string>
@@ -338,6 +349,7 @@
     <string name="transactions_filtered_count">Movimientos</string>
     <string name="transactions_filtered_label_format">%1$s (Filtrado)</string>
     <string name="transactions_guardrails_button">Límites de gasto</string>
+    <string name="transactions_guardrails_category_caps_title">Límites mensuales por categoría (opcional, 0 = desactivado)</string>
     <string name="transactions_guardrails_daily_cap_label">Tope diario (L$, 0 = desactivado)</string>
     <string name="transactions_guardrails_duplicate_window_label">Ventana de pago duplicado (segundos, 0 = desactivado)</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -349,16 +361,51 @@
     <string name="transactions_guardrails_mode_hard">Bloqueo estricto</string>
     <string name="transactions_guardrails_mode_label">Aplicación del límite</string>
     <string name="transactions_guardrails_mode_soft">Aviso suave</string>
+    <string name="transactions_guardrails_monthly_cap_label">Límite mensual de gasto (L$, 0 = desactivado)</string>
+    <string name="transactions_guardrails_reset_day_label">Día de reinicio del presupuesto mensual (1–28)</string>
+    <string name="transactions_guardrails_reset_day_range_error">Introduce un día entre 1 y 28.</string>
     <string name="transactions_guardrails_save">Guardar</string>
     <string name="transactions_guardrails_saved">Límites de gasto guardados.</string>
     <string name="transactions_guardrails_single_limit_label">Umbral de aviso por pago (L$, 0 = desactivado)</string>
     <string name="transactions_guardrails_title">Límites de gasto L$</string>
+    <string name="transactions_guardrails_weekly_cap_label">Límite semanal de gasto (L$, 0 = desactivado)</string>
     <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (aprox., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Ingresos</string>
     <string name="transactions_insights_mode_net">Flujo neto</string>
     <string name="transactions_insights_mode_outflow">Gastos</string>
     <string name="transactions_insights_title">Análisis y límites</string>
+    <string name="transactions_monthly_budget_over">Límite mensual alcanzado (+%1$s de exceso)</string>
+    <string name="transactions_monthly_budget_progress">%1$s / %2$s este ciclo</string>
+    <string name="transactions_monthly_budget_resets">Se reinicia el %1$s</string>
+    <string name="transactions_monthly_budget_title">Presupuesto mensual de L$</string>
     <string name="transactions_net_flow">Flujo neto</string>
+    <string name="transactions_receipt_category_auto">Automático</string>
+    <string name="transactions_receipt_category_override_hint">Toca para cambiar la categoría</string>
+    <string name="transactions_receipt_category_reset">Categoría restablecida a automático (%1$s).</string>
+    <string name="transactions_receipt_category_updated">Categoría actualizada a %1$s.</string>
+    <string name="transactions_receipt_label_category">Categoría</string>
+    <string name="transactions_runway_burn_detail">Consumo medio %1$s/día (30 d) · Agotamiento est. %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">Consumo medio %1$s/día (30 d)</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="one">Queda %1$d día</item>
+        <item quantity="many">Quedan %1$d días</item>
+        <item quantity="other">Quedan %1$d días</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">Saldo neto positivo (30 d)</string>
+    <string name="transactions_runway_net_positive_detail">El flujo neto de 30 días es positivo o estable.</string>
+    <string name="transactions_runway_no_burn">Sin gasto neto (30 d)</string>
+    <string name="transactions_runway_title">Autonomía del saldo</string>
+    <string name="transactions_runway_unavailable">Saldo no disponible</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="one">Los artículos de compra de la lista (-%1$s) reducen la autonomía en %2$d día</item>
+        <item quantity="many">Los artículos de compra de la lista (-%1$s) reducen la autonomía en %2$d días</item>
+        <item quantity="other">Los artículos de compra de la lista (-%1$s) reducen la autonomía en %2$d días</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">Saldo agotado</string>
+    <string name="transactions_spend_by_category_filtered_hint">Filtrado por: %1$s (toca de nuevo para limpiar)</string>
+    <string name="transactions_spend_by_category_hint">Toca una categoría para filtrar el registro</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s (%2$d%%)</string>
+    <string name="transactions_spend_by_category_title">Gasto por categoría (30 d)</string>
     <string name="transactions_summary_copied">Resumen copiado al portapapeles</string>
     <string name="transactions_summary_export_30d">30 días: Ingresos %1$s | Gastos %2$s | Neto %3$s</string>
     <string name="transactions_summary_export_7d">7 días: Ingresos %1$s | Gastos %2$s | Neto %3$s</string>
@@ -371,6 +418,9 @@
     <string name="transactions_today_outflow">Gasto de hoy</string>
     <string name="transactions_top_payers_title">Principales pagadores</string>
     <string name="transactions_top_recipients_title">Principales destinatarios</string>
+    <string name="transactions_weekly_budget_over">Límite semanal alcanzado (+%1$s de exceso)</string>
+    <string name="transactions_weekly_budget_progress">%1$s / %2$s esta semana</string>
+    <string name="transactions_weekly_budget_title">Presupuesto semanal de L$</string>
     <string name="transactions_window_30d">30 días</string>
     <string name="transactions_window_7d">7 días</string>
     <string name="transactions_window_all">Todo</string>

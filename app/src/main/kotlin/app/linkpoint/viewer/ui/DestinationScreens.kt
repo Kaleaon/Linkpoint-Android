@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -42,11 +43,15 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
+import app.linkpoint.core.model.SpendCategoryClassifier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.WishlistDecision
+import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -64,6 +69,8 @@ import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -72,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -213,7 +221,11 @@ internal object TransactionsLogic {
         TransactionsTimeWindow.DAYS_30 -> R.string.transactions_30d_outflow
     }
 
-    fun isFiltered(subView: String, query: String): Boolean = !subView.equals("all", ignoreCase = true) || query.isNotBlank()
+    fun isFiltered(
+        subView: String,
+        query: String,
+        categoryFilter: SpendCategory? = null,
+    ): Boolean = !subView.equals("all", ignoreCase = true) || query.isNotBlank() || categoryFilter != null
 
     fun filterNotices(
         notices: List<PaymentNotice>,
@@ -221,6 +233,7 @@ internal object TransactionsLogic {
         query: String,
         timeWindow: TransactionsTimeWindow = TransactionsTimeWindow.ALL,
         sessionNoticeIds: Set<Long>? = null,
+        categoryFilter: SpendCategory? = null,
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<PaymentNotice> {
@@ -253,6 +266,9 @@ internal object TransactionsLogic {
                 else -> true
             }
             if (!matchesTab) return@filter false
+            if (categoryFilter != null && SpendCategoryClassifier.resolve(notice) != categoryFilter) {
+                return@filter false
+            }
             if (q.isEmpty()) {
                 true
             } else {
@@ -550,32 +566,35 @@ fun TransactionsScreen(
     val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val wishlistState by host.shoppingWishlistController.state.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
     var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedCategoryFilter by remember { mutableStateOf<SpendCategory?>(null) }
     var insightsExpanded by remember { mutableStateOf(false) }
     var showRecipientPicker by remember { mutableStateOf(false) }
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showBuyLindenSheet by rememberSaveable { mutableStateOf(false) }
     var showBuyLindenKeypad by rememberSaveable { mutableStateOf(false) }
-    var selectedReceipt by remember { mutableStateOf<PaymentNotice?>(null) }
+    var selectedReceiptId by remember { mutableStateOf<Long?>(null) }
     var statusBanner by remember { mutableStateOf<TransactionsStatusBanner?>(null) }
     val splitSelection = LocalNonWorldSplitSelection.current
 
-    val filtered = remember(notices, activeSubView, activeWindow, sessionNoticeIds, searchQuery) {
+    val filtered = remember(notices, activeSubView, activeWindow, sessionNoticeIds, searchQuery, selectedCategoryFilter) {
         TransactionsLogic.filterNotices(
             notices = notices,
             subView = activeSubView,
             query = searchQuery,
             timeWindow = activeWindow,
             sessionNoticeIds = sessionNoticeIds,
+            categoryFilter = selectedCategoryFilter,
         )
     }
     val totals = remember(filtered) { TransactionsLogic.computeTotals(filtered) }
-    val isFiltered = remember(activeSubView, searchQuery) {
-        TransactionsLogic.isFiltered(activeSubView, searchQuery)
+    val isFiltered = remember(activeSubView, searchQuery, selectedCategoryFilter) {
+        TransactionsLogic.isFiltered(activeSubView, searchQuery, selectedCategoryFilter)
     }
     val baseInflowLabel = stringResource(TransactionsLogic.inflowLabelRes(activeWindow))
     val baseOutflowLabel = stringResource(TransactionsLogic.outflowLabelRes(activeWindow))
@@ -595,6 +614,36 @@ fun TransactionsScreen(
     val todayOutflow = remember(notices) { TransactionsLogic.computeTodayOutflow(notices) }
     val sevenDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 7L) }
     val thirtyDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 30L) }
+    val weeklyOutflow = remember(notices) { LindenSpendGuardrailEvaluator.computeWeeklyOutflow(notices) }
+    val monthlyCycle = remember(spendGuardrails.budgetResetDayOfMonth) {
+        LindenSpendGuardrailEvaluator.currentMonthlyCycle(
+            today = LocalDate.now(),
+            resetDayOfMonth = spendGuardrails.budgetResetDayOfMonth,
+        )
+    }
+    val monthlyOutflow = remember(notices, spendGuardrails.budgetResetDayOfMonth) {
+        LindenSpendGuardrailEvaluator.computeMonthlyOutflow(
+            notices = notices,
+            resetDayOfMonth = spendGuardrails.budgetResetDayOfMonth,
+        )
+    }
+    val categoryBreakdown = remember(notices) {
+        LindenSpendGuardrailEvaluator.computeCategoryBreakdown(notices, days = 30L)
+    }
+    val plannedWishlistBuyLinden = remember(wishlistState.items) {
+        wishlistState.items
+            .filter { it.decision == WishlistDecision.BUY }
+            .sumOf { it.priceLinden.coerceAtLeast(0).toLong() }
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+    }
+    val balanceRunway = remember(balance, notices, plannedWishlistBuyLinden) {
+        LindenSpendGuardrailEvaluator.computeBalanceRunway(
+            currentBalanceLinden = balance,
+            notices = notices,
+            wishlistBuyLinden = plannedWishlistBuyLinden,
+        )
+    }
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
     val topRecipients = remember(filtered, activeLocaleTags, defaultLocale) {
@@ -753,6 +802,17 @@ fun TransactionsScreen(
                         sevenDayOutflow = sevenDayOutflow,
                         thirtyDayOutflow = thirtyDayOutflow,
                         dailyCapLinden = spendGuardrails.dailyCapLinden,
+                        weeklyOutflow = weeklyOutflow,
+                        weeklyCapLinden = spendGuardrails.weeklyCapLinden,
+                        monthlyOutflow = monthlyOutflow,
+                        monthlyCapLinden = spendGuardrails.monthlyCapLinden,
+                        monthlyCycle = monthlyCycle,
+                        balanceRunway = balanceRunway,
+                        categoryBreakdown = categoryBreakdown,
+                        selectedCategoryFilter = selectedCategoryFilter,
+                        onToggleCategoryFilter = { category ->
+                            selectedCategoryFilter = if (selectedCategoryFilter == category) null else category
+                        },
                         topPayers = topPayers,
                         topRecipients = topRecipients,
                         hasNotices = notices.isNotEmpty(),
@@ -799,6 +859,33 @@ fun TransactionsScreen(
                             .worldTextInputFocus(host.worldInput)
                             .testTag("transactions_search_input"),
                     )
+                }
+                selectedCategoryFilter?.let { activeCategory ->
+                    item(key = "active_category_filter") {
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("transactions_active_category_filter_bar"),
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 6.dp,
+                        ) {
+                            ThemedChip(
+                                selected = true,
+                                onClick = { selectedCategoryFilter = null },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            R.string.transactions_category_filter_active,
+                                            spendCategoryLabel(activeCategory),
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("transactions_active_category_filter_chip"),
+                            )
+                        }
+                    }
                 }
                 statusBanner?.let { banner ->
                     item(key = "status_banner") {
@@ -852,7 +939,7 @@ fun TransactionsScreen(
                                 if (splitSelection?.isSplitDetailPaneActive == true) {
                                     splitSelection.selectTransaction(notice.id)
                                 } else {
-                                    selectedReceipt = notice
+                                    selectedReceiptId = notice.id
                                 }
                             },
                             onOpenProfile = { targetId, targetName ->
@@ -980,6 +1067,9 @@ fun TransactionsScreen(
         )
     }
 
+    val selectedReceipt = remember(notices, selectedReceiptId) {
+        selectedReceiptId?.let { id -> notices.firstOrNull { it.id == id } }
+    }
     selectedReceipt?.let { receipt ->
         val locale = Locale.getDefault()
         val receiptLabels = rememberReceiptLabels()
@@ -989,19 +1079,40 @@ fun TransactionsScreen(
         }
         val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
         ThemedAlertDialog(
-            onDismissRequest = { selectedReceipt = null },
+            onDismissRequest = { selectedReceiptId = null },
             icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(stringResource(R.string.transactions_receipt_title)) },
             text = {
                 val frostedCs = MaterialTheme.colorScheme
-                ThemedCard(
-                    shape = look.tileShape,
+                Column(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
-                    Text(
-                        text = formattedReceipt,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = frostedCs.onSurface,
+                    ThemedCard(
+                        shape = look.tileShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = formattedReceipt,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                            color = frostedCs.onSurface,
+                        )
+                    }
+                    ReceiptCategoryOverrideSection(
+                        notice = receipt,
+                        onSelectCategory = { chosen ->
+                            scope.launch {
+                                host.updateLindenTransactionCategory(receipt.id, chosen)
+                                val effectiveCategory = chosen ?: SpendCategoryClassifier.classifyAutomatic(receipt)
+                                val label = ctx.getString(spendCategoryLabelRes(effectiveCategory))
+                                val msg = if (chosen == null) {
+                                    ctx.getString(R.string.transactions_receipt_category_reset, label)
+                                } else {
+                                    ctx.getString(R.string.transactions_receipt_category_updated, label)
+                                }
+                                statusBanner = TransactionsStatusBanner(msg, isError = false)
+                            }
+                        },
                     )
                 }
             },
@@ -1013,7 +1124,7 @@ fun TransactionsScreen(
                                 ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
                             )
                             statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
-                            selectedReceipt = null
+                            selectedReceiptId = null
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
@@ -1025,7 +1136,7 @@ fun TransactionsScreen(
             },
             dismissButton = {
                 ThemedButton(
-                    onClick = { selectedReceipt = null },
+                    onClick = { selectedReceiptId = null },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
@@ -1034,7 +1145,7 @@ fun TransactionsScreen(
                 if (residentTargetId != null) {
                     ThemedButton(
                         onClick = {
-                            selectedReceipt = null
+                            selectedReceiptId = null
                             host.openProfile(residentTargetId, receipt.targetName)
                         },
                         modifier = Modifier

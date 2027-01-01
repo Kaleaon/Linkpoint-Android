@@ -132,6 +132,7 @@
     <string name="commerce_texture_uuid_clip_label">テクスチャUUID</string>
     <string name="commerce_upload_copied">コピー済み</string>
     <string name="commerce_wishlist_all_category">すべて (%1$d)</string>
+    <string name="commerce_wishlist_budget_hard_block_hint">チェックアウトで支出上限のハードブロックが有効です。</string>
     <string name="commerce_wishlist_buy_tour_started">%1$dか所の購入ツアーを開始しました</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_close_cd">ショッピングほしい物リストを閉じる</string>
@@ -154,11 +155,20 @@
     <string name="commerce_wishlist_mark_purchased_body">「%1$s」を購入しました。ほしい物リストで購入済みにしますか？</string>
     <string name="commerce_wishlist_mark_purchased_confirm">購入済みにする</string>
     <string name="commerce_wishlist_mark_purchased_title">購入済みにしますか？</string>
+    <string name="commerce_wishlist_monthly_cap_left">月間上限 %2$s の残り %1$s</string>
+    <string name="commerce_wishlist_monthly_cap_over">月間上限 %2$s を %1$s 超過</string>
+    <string name="commerce_wishlist_monthly_spent">今月の支出：%1$s</string>
     <string name="commerce_wishlist_no_daily_cap">1日の支出上限は未設定です</string>
     <string name="commerce_wishlist_planned_total">予定 %1$s</string>
     <string name="commerce_wishlist_price_less">%1$s お得</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s をリストから削除</string>
+    <plurals name="commerce_wishlist_runway_days">
+        <item quantity="other">残高ランウェイ予測：%1$d 日</item>
+    </plurals>
+    <plurals name="commerce_wishlist_runway_impact">
+        <item quantity="other">残高ランウェイが %1$d 日短縮（残り %2$d 日）</item>
+    </plurals>
     <string name="commerce_wishlist_teleport_cd">%1$s へテレポート</string>
     <string name="commerce_wishlist_title">ショッピングほしい物リスト</string>
     <string name="commerce_wishlist_today_spent">本日: %1$s</string>

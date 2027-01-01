@@ -309,6 +309,7 @@ private fun ShoppingWishlistOpenDrawerHost(
 ) {
     val ledgerEntries by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val currentBalance by host.session.balance.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -321,11 +322,12 @@ private fun ShoppingWishlistOpenDrawerHost(
     val snackbarHostState = remember { SnackbarHostState() }
     var undoSnackbarJob by remember { mutableStateOf<Job?>(null) }
 
-    val budgetRollup = remember(wishlistState.items, ledgerEntries, spendGuardrails) {
+    val budgetRollup = remember(wishlistState.items, ledgerEntries, spendGuardrails, currentBalance) {
         ShoppingWishlistBudgetCalculator.calculate(
             items = wishlistState.items,
             ledger = ledgerEntries,
             config = spendGuardrails,
+            currentBalanceLinden = currentBalance,
         )
     }
 

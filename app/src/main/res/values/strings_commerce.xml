@@ -58,12 +58,15 @@
     <string name="commerce_grid_search_traffic">Traffic: %1$s</string>
     <string name="commerce_guardrail_ack_label">I have reviewed this warning and want to continue</string>
     <string name="commerce_guardrail_adjust_button">Adjust Spend Guardrails</string>
+    <string name="commerce_guardrail_category_cap_exceeded">This payment brings %1$s spend to %2$s, exceeding your %3$s monthly category limit.</string>
     <string name="commerce_guardrail_daily_cap_exceeded" tools:ignore="PluralsCandidate">This payment brings today\'s spend to L$ %1$d, exceeding your L$ %2$d daily limit.</string>
     <string name="commerce_guardrail_duplicate_detected">Possible duplicate payment: you already sent L$ %1$d to %2$s at %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Raise or relax your spend limit in Transactions to send this payment.</string>
     <string name="commerce_guardrail_hard_block_title">Blocked by Spend Guardrail</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">This payment brings this month\'s spend to %1$s, exceeding your %2$s monthly limit.</string>
     <string name="commerce_guardrail_single_limit_exceeded" tools:ignore="PluralsCandidate">This payment (L$ %1$d) meets or exceeds your L$ %2$d single-payment threshold.</string>
     <string name="commerce_guardrail_warning_title">Spend Guardrail Warning</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">This payment brings this week\'s spend to %1$s, exceeding your %2$s weekly limit.</string>
     <string name="commerce_inv_dismiss_unpack_cd">Dismiss unpack status</string>
     <string name="commerce_inv_grid_sent_no_inventory">The grid sent no inventory.</string>
     <string name="commerce_inv_share_tab_friends">Friends</string>
@@ -306,6 +309,14 @@
     <string name="transactions_buy_linden_subtitle">Select a LindeX package or enter a custom L$ amount before opening web checkout.</string>
     <string name="transactions_buy_linden_title">Buy Linden Dollars</string>
     <string name="transactions_buy_lindex_launched">Opening LindeX checkout for %1$s</string>
+    <string name="transactions_category_events_tips">Events &amp; Tips</string>
+    <string name="transactions_category_filter_active">Category: %1$s</string>
+    <string name="transactions_category_filter_clear">Clear</string>
+    <string name="transactions_category_gifts_transfers">Gifts &amp; Transfers</string>
+    <string name="transactions_category_other">Other</string>
+    <string name="transactions_category_rent_land">Rent &amp; Land</string>
+    <string name="transactions_category_shopping_fashion">Shopping &amp; Fashion</string>
+    <string name="transactions_category_uploads_fees">Uploads &amp; Fees</string>
     <string name="transactions_clear_history">Clear History</string>
     <string name="transactions_clear_history_confirm">Clear</string>
     <string name="transactions_clear_history_done">Local L$ ledger cleared.</string>
@@ -330,6 +341,7 @@
     <string name="transactions_filtered_count">Entries</string>
     <string name="transactions_filtered_label_format">%1$s (Filtered)</string>
     <string name="transactions_guardrails_button">Spend Guardrails</string>
+    <string name="transactions_guardrails_category_caps_title">Category monthly caps (optional, 0 = off)</string>
     <string name="transactions_guardrails_daily_cap_label">Daily spend cap (L$, 0 = off)</string>
     <string name="transactions_guardrails_duplicate_window_label">Duplicate-payment alert window (seconds, 0 = off)</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -340,16 +352,49 @@
     <string name="transactions_guardrails_mode_hard">Hard Block</string>
     <string name="transactions_guardrails_mode_label">Limit Enforcement</string>
     <string name="transactions_guardrails_mode_soft">Soft Warning</string>
+    <string name="transactions_guardrails_monthly_cap_label">Monthly spend cap (L$, 0 = off)</string>
+    <string name="transactions_guardrails_reset_day_label">Monthly budget reset day (1–28)</string>
+    <string name="transactions_guardrails_reset_day_range_error">Enter a day between 1 and 28.</string>
     <string name="transactions_guardrails_save">Save</string>
     <string name="transactions_guardrails_saved">Spend guardrails saved.</string>
     <string name="transactions_guardrails_single_limit_label">Single-payment warning threshold (L$, 0 = off)</string>
     <string name="transactions_guardrails_title">L$ Spend Guardrails</string>
+    <string name="transactions_guardrails_weekly_cap_label">Weekly spend cap (L$, 0 = off)</string>
     <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (est., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Inflow</string>
     <string name="transactions_insights_mode_net">Net Cashflow</string>
     <string name="transactions_insights_mode_outflow">Outflow</string>
     <string name="transactions_insights_title">Insights &amp; Guardrails</string>
+    <string name="transactions_monthly_budget_over">Monthly limit reached (+%1$s over)</string>
+    <string name="transactions_monthly_budget_progress">%1$s / %2$s this cycle</string>
+    <string name="transactions_monthly_budget_resets">Resets %1$s</string>
+    <string name="transactions_monthly_budget_title">Monthly L$ Budget</string>
     <string name="transactions_net_flow">Net Flow</string>
+    <string name="transactions_receipt_category_auto">Auto</string>
+    <string name="transactions_receipt_category_override_hint">Tap to change category</string>
+    <string name="transactions_receipt_category_reset">Category reset to automatic (%1$s).</string>
+    <string name="transactions_receipt_category_updated">Category updated to %1$s.</string>
+    <string name="transactions_receipt_label_category">Category</string>
+    <string name="transactions_runway_burn_detail">Avg burn %1$s/day (30d) · Est. zero %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">Avg burn %1$s/day (30d)</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="one">%1$d day remaining</item>
+        <item quantity="other">%1$d days remaining</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">Net positive (30d)</string>
+    <string name="transactions_runway_net_positive_detail">30d net flow is positive or flat.</string>
+    <string name="transactions_runway_no_burn">No 30d net spend</string>
+    <string name="transactions_runway_title">Balance Runway</string>
+    <string name="transactions_runway_unavailable">Balance unavailable</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="one">Wishlist BUY items (-%1$s) reduce runway by %2$d day</item>
+        <item quantity="other">Wishlist BUY items (-%1$s) reduce runway by %2$d days</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">Balance depleted</string>
+    <string name="transactions_spend_by_category_filtered_hint">Filtered by: %1$s (tap again to clear)</string>
+    <string name="transactions_spend_by_category_hint">Tap a category to filter ledger</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s (%2$d%%)</string>
+    <string name="transactions_spend_by_category_title">Spend by Category (30d)</string>
     <string name="transactions_summary_copied">Summary copied to clipboard</string>
     <string name="transactions_summary_export_30d">30-Day: Inflow %1$s | Outflow %2$s | Net %3$s</string>
     <string name="transactions_summary_export_7d">7-Day: Inflow %1$s | Outflow %2$s | Net %3$s</string>
@@ -362,6 +407,9 @@
     <string name="transactions_today_outflow">Today Outflow</string>
     <string name="transactions_top_payers_title">Top Payers</string>
     <string name="transactions_top_recipients_title">Top Recipients</string>
+    <string name="transactions_weekly_budget_over">Weekly limit reached (+%1$s over)</string>
+    <string name="transactions_weekly_budget_progress">%1$s / %2$s this week</string>
+    <string name="transactions_weekly_budget_title">Weekly L$ Budget</string>
     <string name="transactions_window_30d">30 Days</string>
     <string name="transactions_window_7d">7 Days</string>
     <string name="transactions_window_all">All</string>

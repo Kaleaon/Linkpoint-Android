@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,11 +44,16 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.BalanceRunwayForecast
+import app.linkpoint.viewer.data.BalanceRunwayStatus
+import app.linkpoint.viewer.data.CategorySpendTotal
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
+import app.linkpoint.viewer.data.MonthlyBudgetCycle
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -56,6 +63,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1138,5 +1146,261 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
                 layout.isLineEllipsized(lineIndex),
             )
         }
+    }
+
+    @Test
+    fun transactionsInsightsSectionRendersRunwayMonthlyWeeklyBudgetsAndCategoryFilter() {
+        var selectedCategory by mutableStateOf<SpendCategory?>(null)
+        val runway = BalanceRunwayForecast(
+            currentBalanceLinden = 18_450,
+            status = BalanceRunwayStatus.BURNING,
+            daysRemaining = 24,
+            avgDailyNetBurnLinden = 768.0,
+            rolling30DayNetLinden = -23_040,
+            estimatedZeroDate = java.time.LocalDate.of(2026, 1, 24),
+            wishlistBuyLinden = 1_800,
+            wishlistRunwayDeltaDays = 2,
+        )
+        val breakdown = listOf(
+            CategorySpendTotal(
+                category = SpendCategory.RENT_AND_LAND,
+                totalOutflowLinden = 12_000,
+                transactionCount = 2,
+                shareFraction = 0.56f,
+                sharePercent = 56,
+            ),
+            CategorySpendTotal(
+                category = SpendCategory.SHOPPING_AND_FASHION,
+                totalOutflowLinden = 6_450,
+                transactionCount = 5,
+                shareFraction = 0.30f,
+                sharePercent = 30,
+            ),
+        )
+        val cycle = MonthlyBudgetCycle(
+            startDateInclusive = java.time.LocalDate.of(2026, 1, 1),
+            nextResetDateExclusive = java.time.LocalDate.of(2026, 2, 1),
+            resetDayOfMonth = 1,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TransactionsInsightsSection(
+                    expanded = true,
+                    onToggleExpanded = {},
+                    todayOutflow = 800,
+                    sevenDayOutflow = 4_200,
+                    thirtyDayOutflow = 18_450,
+                    dailyCapLinden = 2_000,
+                    weeklyOutflow = 4_200,
+                    weeklyCapLinden = 6_000,
+                    monthlyOutflow = 18_450,
+                    monthlyCapLinden = 25_000,
+                    monthlyCycle = cycle,
+                    balanceRunway = runway,
+                    categoryBreakdown = breakdown,
+                    selectedCategoryFilter = selectedCategory,
+                    onToggleCategoryFilter = { category ->
+                        selectedCategory = if (selectedCategory == category) null else category
+                    },
+                    topRecipients = emptyList(),
+                    hasNotices = true,
+                    compactCardPadding = PaddingValues(12.dp),
+                    onOpenGuardrails = {},
+                    onRequestClearHistory = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("transactions_balance_runway_card").assertExists()
+        val _ = composeRule.onNodeWithTag("transactions_balance_runway_headline").assertExists()
+        val _ = composeRule.onNodeWithTag("transactions_balance_runway_wishlist_delta").assertExists()
+        val _ = composeRule.onNodeWithTag("transactions_monthly_budget_card").assertExists()
+        val _ = composeRule.onNodeWithTag("transactions_weekly_budget_card").assertExists()
+        val _ = composeRule.onNodeWithTag("transactions_daily_budget_card").assertExists()
+        val _ = composeRule.onNodeWithTag("transactions_spend_by_category_card").assertExists()
+
+        // Tap Rent & Land row to filter, tap again to clear
+        val rentRow = composeRule.onNodeWithTag("transactions_category_row_${SpendCategory.RENT_AND_LAND.name}")
+        val _ = rentRow.performClick()
+        composeRule.waitForIdle()
+        assertEquals(SpendCategory.RENT_AND_LAND, selectedCategory)
+        val _ = composeRule.onNodeWithText("Filtered by: Rent & Land (tap again to clear)", substring = true).assertExists()
+
+        val _ = rentRow.performClick()
+        composeRule.waitForIdle()
+        assertNull(selectedCategory)
+    }
+
+    @Test
+    fun spendGuardrailBannerDisplaysWeeklyMonthlyAndCategoryCapAlerts() {
+        val nowMs = System.currentTimeMillis()
+        val ledger = listOf(
+            PaymentNotice(
+                id = 1L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = null,
+                targetName = "CasperVend Boutique",
+                isResident = false,
+                amount = 1_900,
+                timestampMs = nowMs - 60_000L,
+            ),
+        )
+        val evaluation = LindenSpendGuardrailEvaluator.evaluate(
+            amount = 300,
+            targetId = UUID.randomUUID(),
+            targetName = "CasperVend Dress",
+            ledger = ledger,
+            config = LindenSpendGuardrailConfig(
+                weeklyCapLinden = 2_000,
+                monthlyCapLinden = 2_100,
+                categoryMonthlyCaps = mapOf(SpendCategory.SHOPPING_AND_FASHION to 2_000),
+                mode = SpendGuardrailMode.SOFT_WARNING,
+            ),
+            nowMs = nowMs,
+            category = SpendCategory.SHOPPING_AND_FASHION,
+        )
+        assertTrue(evaluation.exceedsWeeklyCap)
+        assertTrue(evaluation.exceedsMonthlyCap)
+        assertTrue(evaluation.exceedsCategoryMonthlyCap)
+        assertTrue(evaluation.requiresExplicitConfirmation)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SpendGuardrailBanner(
+                    evaluation = evaluation,
+                    paymentAmount = 300,
+                    acknowledged = false,
+                    onAcknowledgedChange = {},
+                    bannerTestTag = "test_monthly_guardrail_banner",
+                    ackToggleTestTag = "test_monthly_guardrail_ack",
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_monthly_guardrail_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("weekly limit", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("monthly limit", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("monthly category limit", substring = true).assertExists()
+        val _ = composeRule.onNodeWithTag("test_monthly_guardrail_ack").assertIsDisplayed()
+    }
+
+    @Test
+    fun spendGuardrailBannerHardBlocksWeeklyAndMonthlyCaps() {
+        val nowMs = System.currentTimeMillis()
+        val ledger = listOf(
+            PaymentNotice(
+                id = 2L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = null,
+                targetName = "Mainland Tier Box",
+                isResident = false,
+                amount = 4_800,
+                timestampMs = nowMs - 60_000L,
+            ),
+        )
+        val evaluation = LindenSpendGuardrailEvaluator.evaluate(
+            amount = 500,
+            targetId = UUID.randomUUID(),
+            targetName = "Mainland Tier Box",
+            ledger = ledger,
+            config = LindenSpendGuardrailConfig(
+                weeklyCapLinden = 5_000,
+                monthlyCapLinden = 5_000,
+                mode = SpendGuardrailMode.HARD_BLOCK,
+            ),
+            nowMs = nowMs,
+            category = SpendCategory.RENT_AND_LAND,
+        )
+        assertTrue(evaluation.exceedsWeeklyCap)
+        assertTrue(evaluation.exceedsMonthlyCap)
+        assertTrue(evaluation.isHardBlocked)
+        assertFalse(evaluation.requiresExplicitConfirmation)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SpendGuardrailBanner(
+                    evaluation = evaluation,
+                    paymentAmount = 500,
+                    acknowledged = false,
+                    onAcknowledgedChange = {},
+                    bannerTestTag = "test_hard_block_guardrail_banner",
+                    ackToggleTestTag = "test_hard_block_guardrail_ack",
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_hard_block_guardrail_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Blocked by Spend Guardrail", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("weekly limit", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("monthly limit", substring = true).assertExists()
+        composeRule.onNodeWithTag("test_hard_block_guardrail_ack").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun transactionsScreenCategoryRowTapFiltersLedgerRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountKey = app.host.activeAccountKey()
+        val now = System.currentTimeMillis()
+        app.host.lindenLedger.onSessionNoticesChanged(
+            accountKey,
+            listOf(
+                PaymentNotice(
+                    id = 801L,
+                    targetId = UUID.randomUUID(),
+                    targetName = "Bellisseria Tier Box",
+                    amount = 2_500,
+                    direction = PaymentDirection.OUTGOING,
+                    isResident = false,
+                    status = PaymentStatus.CONFIRMED,
+                    description = "Monthly land tier",
+                    timestampMs = now - 60_000L,
+                ),
+                PaymentNotice(
+                    id = 802L,
+                    targetId = UUID.randomUUID(),
+                    targetName = "CasperVend Couture",
+                    amount = 900,
+                    direction = PaymentDirection.OUTGOING,
+                    isResident = false,
+                    status = PaymentStatus.CONFIRMED,
+                    description = "Mesh outfit purchase",
+                    timestampMs = now - 120_000L,
+                ),
+            ),
+        )
+        app.host.lindenLedger.updateSpendGuardrails(
+            accountKey,
+            LindenSpendGuardrailConfig(
+                dailyCapLinden = 5_000,
+                monthlyCapLinden = 15_000,
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 411.dp, height = 891.dp)) {
+                    TransactionsScreen(host = app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("transactions_insights_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val rentCategoryTag = "transactions_category_row_${SpendCategory.RENT_AND_LAND.name}"
+        val _ = composeRule.onNodeWithTag("transactions_notices_list")
+            .performScrollToNode(hasTestTag(rentCategoryTag))
+        val _ = composeRule.onNodeWithTag(rentCategoryTag).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("transactions_notices_list")
+            .performScrollToNode(hasTestTag("transactions_notice_row_801"))
+        val _ = composeRule.onNodeWithTag("transactions_notice_row_801").assertExists()
+        composeRule.onNodeWithTag("transactions_notice_row_802").assertDoesNotExist()
     }
 }

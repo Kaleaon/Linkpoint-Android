@@ -147,6 +147,7 @@
     <string name="commerce_texture_uuid_clip_label">UUID текстуры</string>
     <string name="commerce_upload_copied">Скопировано</string>
     <string name="commerce_wishlist_all_category">Все (%1$d)</string>
+    <string name="commerce_wishlist_budget_hard_block_hint">При оплате активна жёсткая блокировка лимита расходов.</string>
     <string name="commerce_wishlist_buy_tour_started">Тур покупок запущен (%1$d остановок)</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_close_cd">Закрыть список покупок</string>
@@ -169,11 +170,26 @@
     <string name="commerce_wishlist_mark_purchased_body">Вы только что купили \"%1$s\". Отметить как Куплено в списке покупок?</string>
     <string name="commerce_wishlist_mark_purchased_confirm">Отметить купленным</string>
     <string name="commerce_wishlist_mark_purchased_title">Отметить как купленное?</string>
+    <string name="commerce_wishlist_monthly_cap_left">Осталось %1$s из месячного лимита %2$s</string>
+    <string name="commerce_wishlist_monthly_cap_over">Превышение на %1$s сверх месячного лимита %2$s</string>
+    <string name="commerce_wishlist_monthly_spent">Потрачено за месяц: %1$s</string>
     <string name="commerce_wishlist_no_daily_cap">Дневной лимит расходов не задан</string>
     <string name="commerce_wishlist_planned_total">Запланировано %1$s</string>
     <string name="commerce_wishlist_price_less">на %1$s дешевле</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Удалить %1$s из списка</string>
+    <plurals name="commerce_wishlist_runway_days">
+        <item quantity="one">Ориент. запас баланса: %1$d день</item>
+        <item quantity="few">Ориент. запас баланса: %1$d дня</item>
+        <item quantity="many">Ориент. запас баланса: %1$d дней</item>
+        <item quantity="other">Ориент. запас баланса: %1$d дня</item>
+    </plurals>
+    <plurals name="commerce_wishlist_runway_impact">
+        <item quantity="one">Сократит запас баланса на %1$d день (останется %2$d)</item>
+        <item quantity="few">Сократит запас баланса на %1$d дня (останется %2$d)</item>
+        <item quantity="many">Сократит запас баланса на %1$d дней (останется %2$d)</item>
+        <item quantity="other">Сократит запас баланса на %1$d дня (останется %2$d)</item>
+    </plurals>
     <string name="commerce_wishlist_teleport_cd">Телепортироваться к %1$s</string>
     <string name="commerce_wishlist_title">Список покупок</string>
     <string name="commerce_wishlist_today_spent">Сегодня: %1$s</string>

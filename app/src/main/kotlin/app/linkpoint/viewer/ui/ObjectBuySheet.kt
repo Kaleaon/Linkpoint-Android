@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.SpendCategoryClassifier
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.PickHit
@@ -349,12 +350,18 @@ fun ObjectBuySheet(
     val price = props.salePrice.coerceAtLeast(0)
     val objectTitle = props.name.ifBlank { displayName }
     val guardrailEvaluation = remember(price, targetId, objectTitle, ledgerNotices, spendGuardrails) {
+        val objectCategory = SpendCategoryClassifier.classifyTarget(
+            targetName = objectTitle,
+            isResident = false,
+            description = "buy",
+        )
         LindenSpendGuardrailEvaluator.evaluate(
             amount = price,
             targetId = targetId,
             targetName = objectTitle,
             ledger = ledgerNotices,
             config = spendGuardrails,
+            category = objectCategory,
         )
     }
     val remaining = ObjectBuySheetLogic.remainingBalance(balance, price)

@@ -729,6 +729,7 @@ data class PaymentNotice(
     val simulatorMessage: String = "",
     val balanceAfter: Int? = null,
     val timestampMs: Long,
+    val categoryOverride: SpendCategory? = null,
 )
 
 /** Outcome of `ViewerSession.submitConfirmedPayment`. */

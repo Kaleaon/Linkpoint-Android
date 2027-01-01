@@ -38,6 +38,7 @@ import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentSubmissionResult
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.model.SpendCategoryClassifier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
@@ -1087,9 +1088,19 @@ internal fun rememberLindenPaymentDerivedMetrics(
         evaluation.effectiveAmount,
         target,
         recipientName,
+        paymentNote,
         ledgerNotices,
         spendGuardrails,
     ) {
+        val paymentCategory = if (target.isAssetUploadFeeTarget()) {
+            app.linkpoint.core.model.SpendCategory.UPLOADS_AND_FEES
+        } else {
+            SpendCategoryClassifier.classifyTarget(
+                targetName = recipientName,
+                description = paymentNote,
+                isResident = target.isResident,
+            )
+        }
         app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator.evaluate(
             amount = evaluation.effectiveAmount ?: 0,
             targetId = target.targetId,
@@ -1097,6 +1108,7 @@ internal fun rememberLindenPaymentDerivedMetrics(
             ledger = ledgerNotices,
             config = spendGuardrails,
             checkDuplicate = !target.isAssetUploadFeeTarget(),
+            category = paymentCategory,
         )
     }
     val currentGuardrailKey = "${evaluation.effectiveAmount}:$step"
