@@ -460,9 +460,11 @@ class HeadingSemanticsContractTest {
             minHeadings = 2,
             description = "attach linkpointHeading() to brandHeader and auto-reconnect title",
         )
-        assertScreenExposesProgrammaticHeadings(
-            screenFile = "LoginStartupOverlay.kt",
-            description = "attach linkpointHeading() to overlayTitle",
+        val loginStartupOverlaySource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt")
+        assertTrue(
+            "LoginStartupOverlay.kt must delegate its overlayTitle heading to ThemedScreenHeader",
+            loginStartupOverlaySource.contains("ThemedScreenHeader(") &&
+                loginStartupOverlaySource.contains("title = overlayTitle"),
         )
         assertScreenExposesProgrammaticHeadings(
             screenFile = "ChatScreen.kt",
