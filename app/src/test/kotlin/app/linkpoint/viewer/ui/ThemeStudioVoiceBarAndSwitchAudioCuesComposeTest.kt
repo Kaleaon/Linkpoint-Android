@@ -31,6 +31,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.ParcelAudioPlayer
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiAudioPolicyCoordinator
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -265,6 +268,55 @@ class ThemeStudioVoiceBarAndSwitchAudioCuesComposeTest {
         assertFalse(coordinator.canPlayInteraction(volume = 1f, userInitiated = true))
         assertFalse(coordinator.canPlayInteraction(volume = 1f, userInitiated = false))
         setVoiceStateForTest(host.session.voice, VoiceSessionState.IDLE)
+    }
+
+    @Test
+    fun chatVoiceBarMusicIndicatorSuppressesTapAudioWhenOpeningSoundControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousParcelAudioState = host.parcelAudio.state.value
+        setVoiceStateForTest(host.session.voice, VoiceSessionState.IDLE)
+        setParcelAudioStateForTest(
+            host.parcelAudio,
+            previousParcelAudioState.copy(music = StreamStatus.PLAYING),
+        )
+
+        val captured = mutableListOf<UiInteractionSound>()
+        var controlsOpened = 0
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                        ChatVoiceBar(
+                            host = host,
+                            activeSubView = "local",
+                            onOpenControls = { controlsOpened++ },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("chat_voice_bar_music_indicator").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(1, controlsOpened)
+            assertEquals(emptyList<UiInteractionSound>(), captured)
+        } finally {
+            setParcelAudioStateForTest(host.parcelAudio, previousParcelAudioState)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setParcelAudioStateForTest(
+        player: ParcelAudioPlayer,
+        state: ParcelAudioState,
+    ) {
+        val field = ParcelAudioPlayer::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(player) as kotlinx.coroutines.flow.MutableStateFlow<ParcelAudioState>).value = state
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.FocusRingStyle
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointFocusIndication
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.computeInsetFocusOutline
@@ -1275,6 +1277,13 @@ class LinkpointFocusIndicationTest {
                         Text("CAM")
                     }
 
+                    DesktopStatusActionButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("win95_status_action_order"),
+                    ) {
+                        Text("FPS")
+                    }
+
                     ThemedSegmentedSubViewBar(
                         entries = subViews,
                         selectedId = "one",
@@ -1291,7 +1300,57 @@ class LinkpointFocusIndicationTest {
         assertFocusRingPrecedesBevel("desktop_taskbar_chat_say")
         assertFocusRingPrecedesBevel("win95_window_pill_order")
         assertFocusRingPrecedesBevel("win95_taskbar_toggle_order")
+        assertFocusRingPrecedesBevel("win95_status_action_order")
         assertFocusRingPrecedesBevel("win95_seg_one")
+    }
+
+    @Test
+    fun win95MoreHubTilesAndProfileCardPlaceFocusRingBeforeBevelFrame() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WIN95) {
+                val layout = LocalLinkpointLayout.current
+                val look = LocalLinkpointLook.current
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = layout,
+                    look = look,
+                    glassEnabled = false,
+                )
+                Column {
+                    MoreProfileCard(
+                        accountLabel = "Resident Tester",
+                        presenceStatus = PresenceStatus.ONLINE,
+                        layout = layout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        glassEnabled = false,
+                        onClick = {},
+                    )
+                    MoreHubTileGrid(
+                        tiles = listOf(
+                            MoreHubTileModel(
+                                testTag = "win95_more_hub_tile_order",
+                                title = "Settings",
+                                subtitle = "Viewer preferences",
+                                icon = Icons.Filled.Settings,
+                                onClick = {},
+                            ),
+                        ),
+                        columns = 1,
+                        layout = layout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        tileShape = look.tileShape,
+                        tileSurfaceColor = hubChrome.tileSurfaceColor,
+                        profileAndTileBorder = hubChrome.profileAndTileBorder,
+                        isFrosted = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFocusRingPrecedesBevel("more_item_my_profile")
+        assertFocusRingPrecedesBevel("win95_more_hub_tile_order")
     }
 
     @Test

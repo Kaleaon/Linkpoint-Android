@@ -380,6 +380,7 @@ internal fun WorldMapControlsSheet(
     onPanSouth: () -> Unit,
     onPanEast: () -> Unit,
     onDismiss: () -> Unit,
+    onOpenPassport: (() -> Unit)? = null,
 ) {
     val density = LocalLinkpointDensity.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -454,6 +455,23 @@ internal fun WorldMapControlsSheet(
                     )
                     Spacer(Modifier.width(density.compactSpacing))
                     Text(stringResource(R.string.world_map_legend_title))
+                }
+                if (onOpenPassport != null) {
+                    ThemedButton(
+                        onClick = onOpenPassport,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("map_passport_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.TravelExplore,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(density.compactSpacing))
+                        Text(stringResource(R.string.world_map_passport_title))
+                    }
                 }
             }
             ThemedHorizontalDivider()

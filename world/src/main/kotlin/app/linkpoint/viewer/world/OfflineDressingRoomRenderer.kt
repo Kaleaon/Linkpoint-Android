@@ -688,6 +688,7 @@ class OfflineDressingRoomRenderer(
         dynResOptions.enabled = resProfile.enabled
         dynResOptions.minScale = resProfile.minScale
         dynResOptions.maxScale = resProfile.maxScale
+        dynResOptions.homogeneousScaling = resProfile.homogeneousScaling
         dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         v.dynamicResolutionOptions = dynResOptions
         applyStudioViewShadowAndSsao(
@@ -1291,7 +1292,7 @@ class OfflineDressingRoomRenderer(
         drawnFaces.clear()
         textureBudgetController.clearCpuOnly()
         setDecodedAssets(null)
-        avatarRenderer.clear()
+        avatarRenderer.clearCpuOnly()
         shadowCatcherFloor.abandonCpuOnly()
         lightingRig.abandonCpuOnly()
         colorGrading = null

@@ -471,6 +471,7 @@ fun ThemedClickableSurface(
     allowNeutralCardFillNormalization: Boolean = true,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    frameModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -627,6 +628,7 @@ fun ThemedClickableSurface(
             shape = style.shape,
             stateTokens = stateTokens,
         )
+        .then(frameModifier)
         .themedViewportOverlayTacticalFrame(
             look = look,
             layout = layout,
