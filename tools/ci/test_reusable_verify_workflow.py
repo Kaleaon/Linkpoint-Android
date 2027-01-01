@@ -2262,6 +2262,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         roborazzi_job = self._jobs["app-roborazzi"]
         self.assertEqual(roborazzi_job.get("needs"), ["detect-changes", "lib-compile-debug", "app-compile-debug"])
         self.assertEqual(roborazzi_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(roborazzi_job.get("timeout-minutes"), 45)
         roborazzi_steps = roborazzi_job["steps"]
         roborazzi_by_id = {
             s.get("id"): (idx, s) for idx, s in enumerate(roborazzi_steps) if isinstance(s, dict) and s.get("id")
@@ -2271,10 +2272,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         roborazzi_run = str(roborazzi_step.get("run") or "")
         self.assertIn(":app:verifyRoborazziDebug", roborazzi_run)
         self.assertIn("-Plinkpoint.roborazziOnly=true", roborazzi_run)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=35", roborazzi_run)
         self.assertNotIn("-Plinkpoint.excludeRoborazzi=true", roborazzi_run)
         self.assertIn("--dependency-verification=strict", roborazzi_run)
         self.assertIn("--continue", roborazzi_run)
         self.assertNotIn(":app:lintDebug", roborazzi_run)
+        _, roborazzi_restore_config_step = roborazzi_by_id["restore-config-cache"]
+        roborazzi_restore_task_signature = str(roborazzi_restore_config_step.get("with", {}).get("task-signature") or "")
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=35", roborazzi_restore_task_signature)
 
         roborazzi_junit_steps = [
             s for s in roborazzi_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
