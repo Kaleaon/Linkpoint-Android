@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_graphics_slider_effective_value">%1$s (active %2$s)</string>
+</resources>

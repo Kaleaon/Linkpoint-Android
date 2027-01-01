@@ -53,7 +53,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     with(boxScope) {
         with(metrics) {
             val activeToolbarPickerEdge = toolbarButtonsPickerEdge
-            if (activeToolbarPickerEdge != null) {
+            if (activeToolbarPickerEdge != null && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                 HudToolbarToyboxSheet(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,
@@ -368,11 +368,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.GRIEF_GUARD_TRAY -> {
-                                        val evidenceRevision by host.incidentEvidenceLockerStore.revision.collectAsStateWithLifecycle()
                                         val evidenceAccountScope = host.activeEvidenceAccountScope()
-                                        val evidenceCount = remember(evidenceRevision, evidenceAccountScope) {
-                                            host.incidentEvidenceLockerStore.loadDossiers(evidenceAccountScope).size
-                                        }
+                                        val evidenceDossiers by remember(evidenceAccountScope) {
+                                            host.incidentEvidenceLockerStore.observeDossiers(evidenceAccountScope)
+                                        }.collectAsStateWithLifecycle()
+                                        val evidenceCount = evidenceDossiers.size
                                         GriefGuardQuarantineTraySheet(
                                             panicShield = griefPanicShield,
                                             griefGuardState = griefGuardState,
