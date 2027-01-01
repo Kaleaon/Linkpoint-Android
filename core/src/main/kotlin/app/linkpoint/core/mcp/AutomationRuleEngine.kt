@@ -81,6 +81,34 @@ sealed interface AutomationTriggerPayload {
         override val triggerType: AutomationTriggerType get() = AutomationTriggerType.SCHEDULE_WINDOW_START
     }
 
+    data class BatteryBelow(
+        override val ruleName: String,
+        val batteryPercent: Int,
+        val thresholdPercent: Int,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.BATTERY_BELOW
+    }
+
+    data class BatteryAtLeast(
+        override val ruleName: String,
+        val batteryPercent: Int,
+        val thresholdPercent: Int,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.BATTERY_AT_LEAST
+    }
+
+    data class ChargerConnected(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.CHARGER_CONNECTED
+    }
+
+    data class ChargerDisconnected(
+        override val ruleName: String,
+    ) : AutomationTriggerPayload {
+        override val triggerType: AutomationTriggerType get() = AutomationTriggerType.CHARGER_DISCONNECTED
+    }
+
     data class BatterySaverActivated(
         override val ruleName: String,
     ) : AutomationTriggerPayload {
@@ -160,6 +188,14 @@ sealed interface AutomationTriggerPayload {
         is FriendOnline -> "$ruleName ran when a matching friend came online"
 
         is ScheduleWindowStarted -> "$ruleName ran at scheduled window ${scheduleWindow.format()}"
+
+        is BatteryBelow -> "$ruleName ran when battery dropped to $batteryPercent% (below $thresholdPercent%)"
+
+        is BatteryAtLeast -> "$ruleName ran when battery reached $batteryPercent% (at least $thresholdPercent%)"
+
+        is ChargerConnected -> "$ruleName ran when charger connected"
+
+        is ChargerDisconnected -> "$ruleName ran when charger disconnected"
 
         is BatterySaverActivated -> "$ruleName ran when Battery Saver activated"
 
@@ -245,6 +281,7 @@ class AutomationRuleEngine(
     private val pendingJobs = LinkedHashMap<String, Job>()
     private val lastFiredAtMs = LinkedHashMap<String, Long>()
     private val crowdHysteresisLatched = HashSet<String>()
+    private val batteryHysteresisLatched = HashSet<String>()
 
     private val _events = MutableSharedFlow<AutomationRuleEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<AutomationRuleEvent> = _events.asSharedFlow()
@@ -273,6 +310,7 @@ class AutomationRuleEngine(
             if (gridChanged) {
                 cancelAllPendingLocked()
                 crowdHysteresisLatched.clear()
+                batteryHysteresisLatched.clear()
             }
             previousSnapshot = next
         }
@@ -284,11 +322,13 @@ class AutomationRuleEngine(
                 cancelPending(rule.id)
                 synchronized(lock) {
                     val _ = crowdHysteresisLatched.remove(rule.id)
+                    val _ = batteryHysteresisLatched.remove(rule.id)
                 }
                 continue
             }
 
             updateCrowdHysteresisLatch(rule, next)
+            updateBatteryHysteresisLatch(rule, next)
 
             // If primary trigger or any guard condition reverted while a debounce timer was pending, cancel it.
             if (!isConditionActive(rule, next)) {
@@ -316,6 +356,7 @@ class AutomationRuleEngine(
         synchronized(lock) {
             cancelAllPendingLocked()
             crowdHysteresisLatched.clear()
+            batteryHysteresisLatched.clear()
             previousSnapshot = null
         }
     }
@@ -333,6 +374,7 @@ class AutomationRuleEngine(
         synchronized(lock) {
             pendingJobs.remove(ruleId)?.cancel()
             val _ = crowdHysteresisLatched.remove(ruleId)
+            val _ = batteryHysteresisLatched.remove(ruleId)
         }
     }
 
@@ -446,6 +488,11 @@ class AutomationRuleEngine(
             ) {
                 val _ = crowdHysteresisLatched.add(rule.id)
             }
+            if (rule.triggerType == AutomationTriggerType.BATTERY_BELOW ||
+                rule.triggerType == AutomationTriggerType.BATTERY_AT_LEAST
+            ) {
+                val _ = batteryHysteresisLatched.add(rule.id)
+            }
             val _ = _events.tryEmit(
                 AutomationRuleEvent.Fired(
                     rule = rule,
@@ -498,6 +545,42 @@ class AutomationRuleEngine(
                 if (snapshot.nearbyAvatarCount >= resetAt) {
                     synchronized(lock) {
                         val _ = crowdHysteresisLatched.remove(rule.id)
+                    }
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun updateBatteryHysteresisLatch(
+        rule: AutomationRule,
+        snapshot: AutomationContextSnapshot,
+    ) {
+        val percent = snapshot.batteryPercent ?: return
+        when (rule.triggerType) {
+            AutomationTriggerType.BATTERY_BELOW -> {
+                val threshold = AutomationBatteryThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+                )
+                val resetAt = (threshold + AutomationBatteryThreshold.HYSTERESIS_PERCENT).coerceAtMost(100)
+                if (percent >= resetAt) {
+                    synchronized(lock) {
+                        val _ = batteryHysteresisLatched.remove(rule.id)
+                    }
+                }
+            }
+
+            AutomationTriggerType.BATTERY_AT_LEAST -> {
+                val threshold = AutomationBatteryThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+                )
+                val resetAt = (threshold - AutomationBatteryThreshold.HYSTERESIS_PERCENT).coerceAtLeast(0)
+                if (percent <= resetAt) {
+                    synchronized(lock) {
+                        val _ = batteryHysteresisLatched.remove(rule.id)
                     }
                 }
             }
@@ -562,6 +645,28 @@ class AutomationRuleEngine(
             val window = AutomationScheduleWindow.parse(rule.matchValue) ?: return false
             window.isActiveAt(snapshot.localMinuteOfDay, snapshot.localDayOfWeek)
         }
+
+        AutomationTriggerType.BATTERY_BELOW -> {
+            val percent = snapshot.batteryPercent ?: return false
+            val threshold = AutomationBatteryThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+            )
+            percent <= threshold
+        }
+
+        AutomationTriggerType.BATTERY_AT_LEAST -> {
+            val percent = snapshot.batteryPercent ?: return false
+            val threshold = AutomationBatteryThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+            )
+            percent >= threshold
+        }
+
+        AutomationTriggerType.CHARGER_CONNECTED -> snapshot.isCharging
+
+        AutomationTriggerType.CHARGER_DISCONNECTED -> !snapshot.isCharging
 
         AutomationTriggerType.BATTERY_SAVER -> snapshot.batterySaverActive
 
@@ -644,6 +749,28 @@ class AutomationRuleEngine(
             val window = AutomationScheduleWindow.parse(condition.matchValue) ?: return false
             window.isActiveAt(snapshot.localMinuteOfDay, snapshot.localDayOfWeek)
         }
+
+        AutomationConditionType.BATTERY_BELOW -> {
+            val percent = snapshot.batteryPercent ?: return false
+            val threshold = AutomationBatteryThreshold.parseThreshold(
+                condition.matchValue,
+                AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+            )
+            percent <= threshold
+        }
+
+        AutomationConditionType.BATTERY_AT_LEAST -> {
+            val percent = snapshot.batteryPercent ?: return false
+            val threshold = AutomationBatteryThreshold.parseThreshold(
+                condition.matchValue,
+                AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+            )
+            percent >= threshold
+        }
+
+        AutomationConditionType.CHARGING -> snapshot.isCharging
+
+        AutomationConditionType.ON_BATTERY -> !snapshot.isCharging
 
         AutomationConditionType.BATTERY_SAVER_ACTIVE -> snapshot.batterySaverActive
 
@@ -796,6 +923,62 @@ class AutomationRuleEngine(
                         ruleName = rule.name,
                         scheduleWindow = window,
                     )
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.BATTERY_BELOW -> {
+                val latched = synchronized(lock) { rule.id in batteryHysteresisLatched }
+                if (latched) return null
+                val prevPercent = prev.batteryPercent ?: return null
+                val nextPercent = next.batteryPercent ?: return null
+                val threshold = AutomationBatteryThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+                )
+                if (prevPercent > threshold && nextPercent <= threshold) {
+                    AutomationTriggerPayload.BatteryBelow(
+                        ruleName = rule.name,
+                        batteryPercent = nextPercent,
+                        thresholdPercent = threshold,
+                    )
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.BATTERY_AT_LEAST -> {
+                val latched = synchronized(lock) { rule.id in batteryHysteresisLatched }
+                if (latched) return null
+                val prevPercent = prev.batteryPercent ?: return null
+                val nextPercent = next.batteryPercent ?: return null
+                val threshold = AutomationBatteryThreshold.parseThreshold(
+                    rule.matchValue,
+                    AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+                )
+                if (prevPercent < threshold && nextPercent >= threshold) {
+                    AutomationTriggerPayload.BatteryAtLeast(
+                        ruleName = rule.name,
+                        batteryPercent = nextPercent,
+                        thresholdPercent = threshold,
+                    )
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.CHARGER_CONNECTED -> {
+                if (!prev.isCharging && next.isCharging) {
+                    AutomationTriggerPayload.ChargerConnected(ruleName = rule.name)
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.CHARGER_DISCONNECTED -> {
+                if (prev.isCharging && !next.isCharging) {
+                    AutomationTriggerPayload.ChargerDisconnected(ruleName = rule.name)
                 } else {
                     null
                 }

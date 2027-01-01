@@ -274,6 +274,7 @@ internal fun ViewerSession.standUpInternal(
         setStandUpLatchUntilMs(monotonicLatchDeadline(STAND_UP_LATCH_MS))
         _isSeated.value = false
         _isGroundSitting.value = false
+        clearMovementAndSprintState()
         val nextSwimming = computeIsSwimming(
             agentZ = _agentPosition.value?.z,
             waterHeight = _region.value?.waterHeight,
@@ -294,6 +295,7 @@ internal fun ViewerSession.standUpInternal(
         effect
     }
     syncLslBridgeLocomotionState()
+    syncSimulatorAlwaysRun()
     sendAgentUpdate()
     agentUpdateWake.trySend(Unit)
     if (standTpEffect != null) {

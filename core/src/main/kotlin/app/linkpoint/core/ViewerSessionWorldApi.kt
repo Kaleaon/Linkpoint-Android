@@ -542,6 +542,7 @@ interface ViewerSessionWorldApi {
         assetId: UUID,
         parcelLocalId: Int? = null,
     ): ParsedEnvironmentSettings?
+    suspend fun resetEnvironmentOnGrid(parcelLocalId: Int? = null): Boolean
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = this.parcel.value): UUID?
     suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport>
     suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport>
@@ -562,6 +563,13 @@ interface ViewerSessionWorldApi {
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): String
+    suspend fun resolveRemoteParcelId(
+        localX: Float,
+        localY: Float,
+        localZ: Float,
+        regionId: UUID? = null,
+        regionHandle: Long? = null,
+    ): UUID?
     suspend fun requestParcelInfo(parcelId: UUID): ParcelDirectoryInfo?
     suspend fun teleportToParcel(parcelId: UUID): Boolean
     suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean
@@ -630,7 +638,9 @@ interface ViewerSessionWorldApi {
         simAccess: Int,
         restrictPushObject: Boolean,
         allowParcelChanges: Boolean,
+        allowEnvironmentOverride: Boolean? = null,
     )
+    suspend fun setRegionAllowEnvironmentOverride(allow: Boolean): Boolean
     fun setRegionDebug(
         disableScripts: Boolean,
         disableCollisions: Boolean,
@@ -830,6 +840,7 @@ interface ViewerSessionWorldApi {
     fun clearPointAtTarget(force: Boolean = false): Boolean
     fun updateDrawDistance(meters: Float)
     fun setFlying(enabled: Boolean)
+    fun setAlwaysFlyAfterTeleport(enabled: Boolean)
     fun setMouselook(active: Boolean)
     fun haltMovement()
     fun setMovement(

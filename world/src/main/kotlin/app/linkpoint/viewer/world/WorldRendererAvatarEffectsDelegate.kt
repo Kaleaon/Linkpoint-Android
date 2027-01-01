@@ -631,6 +631,7 @@ internal class WorldRendererAvatarEffectsDelegate(
             val isAnimesh = animeshRoot != null
             val isBodyAttachment = ownerAvatar != null
             val assetId = o.sculpt!!.assetId
+            val fovZoomPolicy = resolveFovZoomPolicy()
             val priority = WorldMeshRequestTracker.priorityForAvatarOrAnimesh(
                 isSelfAvatar = ownerAvatar?.localId == selfLocalId,
                 isAvatarAttachment = isBodyAttachment,
@@ -638,6 +639,8 @@ internal class WorldRendererAvatarEffectsDelegate(
                 distanceMeters = dist,
                 meshRadiusMeters = meshRadius(o),
                 fovDegrees = effectiveLodFovDegrees(),
+                maxFovZoomMultiplier = fovZoomPolicy.maxZoomMultiplier,
+                allowForegroundPriorityBoost = fovZoomPolicy.allowForegroundPriorityBoost,
             )
             sceneSyncDelegate.meshRequestTracker.recordRequested(o.localId, assetId, lod, meshes)
             val _ = meshes.request(assetId, preferredLod = lod, priority = priority, ownerId = o.localId)

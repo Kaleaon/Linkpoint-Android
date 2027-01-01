@@ -762,12 +762,13 @@ internal fun DesktopOverlayModalContainer(
         contentAlignment = Alignment.Center,
     ) {
         ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
             borderColor = look.controlBorder,
             shadowElevation = modalShadowElevation,
+            showTacticalChevronNotches = true,
             modifier = Modifier
                 .widthIn(min = 420.dp, max = 960.dp)
                 .heightIn(max = 760.dp)

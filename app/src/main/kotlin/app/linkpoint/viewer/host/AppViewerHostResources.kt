@@ -139,6 +139,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_MOTION_PROFILE_REDUCED -> R.string.enum_motion_profile_reduced
         ViewerHostStringKey.ENUM_MOTION_PROFILE_STANDARD -> R.string.enum_motion_profile_standard
         ViewerHostStringKey.ENUM_MUTE_TYPE_OBJECT -> R.string.enum_mute_type_object
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT -> R.string.enum_parcel_admin_tab_environment
         ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_EXPERIENCES -> R.string.enum_parcel_admin_tab_experiences
         ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_GENERAL -> R.string.enum_parcel_admin_tab_general
         ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_MEDIA -> R.string.enum_parcel_admin_tab_media
@@ -444,6 +445,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_1 -> ViewerHostR.string.quick_routine_battery_saver_step_1
         ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_2 -> ViewerHostR.string.quick_routine_battery_saver_step_2
         ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_SUMMARY -> ViewerHostR.string.quick_routine_battery_saver_summary
+        ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_NAME -> ViewerHostR.string.quick_routine_charger_restore_name
+        ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_0 -> ViewerHostR.string.quick_routine_charger_restore_step_0
+        ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_1 -> ViewerHostR.string.quick_routine_charger_restore_step_1
+        ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_2 -> ViewerHostR.string.quick_routine_charger_restore_step_2
+        ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_3 -> ViewerHostR.string.quick_routine_charger_restore_step_3
+        ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_SUMMARY -> ViewerHostR.string.quick_routine_charger_restore_summary
         ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_NAME -> ViewerHostR.string.quick_routine_club_arrival_name
         ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_0 -> ViewerHostR.string.quick_routine_club_arrival_step_0
         ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_1 -> ViewerHostR.string.quick_routine_club_arrival_step_1
@@ -454,6 +461,16 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_1 -> ViewerHostR.string.quick_routine_commute_mode_step_1
         ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_2 -> ViewerHostR.string.quick_routine_commute_mode_step_2
         ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_SUMMARY -> ViewerHostR.string.quick_routine_commute_mode_summary
+        ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_NAME -> ViewerHostR.string.quick_routine_critical_3d_pause_name
+        ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_STEP_0 -> ViewerHostR.string.quick_routine_critical_3d_pause_step_0
+        ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_STEP_1 -> ViewerHostR.string.quick_routine_critical_3d_pause_step_1
+        ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_STEP_2 -> ViewerHostR.string.quick_routine_critical_3d_pause_step_2
+        ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_SUMMARY -> ViewerHostR.string.quick_routine_critical_3d_pause_summary
+        ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_NAME -> ViewerHostR.string.quick_routine_low_battery_endurance_name
+        ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_STEP_0 -> ViewerHostR.string.quick_routine_low_battery_endurance_step_0
+        ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_STEP_1 -> ViewerHostR.string.quick_routine_low_battery_endurance_step_1
+        ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_STEP_2 -> ViewerHostR.string.quick_routine_low_battery_endurance_step_2
+        ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_SUMMARY -> ViewerHostR.string.quick_routine_low_battery_endurance_summary
         ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_NAME -> R.string.quick_routine_photo_studio_name
         ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_0 -> R.string.quick_routine_photo_studio_step_0
         ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_1 -> R.string.quick_routine_photo_studio_step_1
@@ -693,6 +710,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SUBVIEW_OFFLINE_GRID_STATUS -> ViewerHostR.string.shell_subview_offline_grid_status
         ViewerHostStringKey.SHELL_SUBVIEW_OUTFITS_APPEARANCE_SHORT -> ViewerHostR.string.shell_subview_outfits_appearance_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ACCESS_SHORT -> ViewerHostR.string.shell_subview_parcel_access_short
+        ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ENVIRONMENT_SHORT -> ViewerHostR.string.shell_subview_parcel_environment_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ESTATE_SHORT -> ViewerHostR.string.shell_subview_parcel_estate_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_EXPERIENCES_SHORT -> ViewerHostR.string.shell_subview_parcel_experiences_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_GENERAL_SHORT -> ViewerHostR.string.shell_subview_parcel_general_short

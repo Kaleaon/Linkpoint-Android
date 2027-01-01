@@ -54,6 +54,7 @@ internal fun TouchCockpitDrivePadColumn(
     driveState: TouchCockpitDriveState,
     driveCallbacks: TouchCockpitDriveCallbacks,
     driveInteractions: TouchCockpitDriveInteractions,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -98,13 +99,13 @@ internal fun TouchCockpitDrivePadColumn(
             leftSteerInteraction = driveInteractions.left,
             rightSteerInteraction = driveInteractions.right,
             onPulseSteerStep = driveCallbacks.onPulseTurnStep,
-            modifier = Modifier.testTag("world_touch_cockpit_drive_deck"),
+            modifier = modifier.testTag("world_touch_cockpit_drive_deck"),
         )
         return
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .widthIn(min = 156.dp, max = 220.dp)
             .testTag("world_touch_cockpit_drive_deck"),
         horizontalAlignment = Alignment.CenterHorizontally,

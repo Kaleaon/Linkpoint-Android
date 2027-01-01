@@ -471,10 +471,10 @@ class SplitPaneAttachmentConflictCoordinatorRobolectricTest {
                 }
             }
 
-            // At 38 attachments, Wear on attachable item opens AttachmentConflictResolverSheet
+            // At 38 attachments, Add on an unseen attachable item opens AttachmentConflictResolverSheet in cap mode
             composeRule.runOnUiThread { selectionState.selectInventoryItem(candidateAttachment) }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").assertIsEnabled().performClick()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_add").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("attachment_conflict_resolver_sheet").assertIsDisplayed()
 
@@ -522,6 +522,54 @@ class SplitPaneAttachmentConflictCoordinatorRobolectricTest {
         } finally {
             app.host.session.clearRlvaRestrictions()
             app.host.setRlvaEnabled(false)
+            setWornAttachmentIds(app.host.session, emptySet())
+            setSessionFlow(app.host.session, "_inventory", InventoryState())
+            detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun inventoryDetailWearAtAttachmentCapDefersDefaultPointReplaceWithoutOpeningConflictSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val (circuitScope, circuit) = attachTestCircuit(app.host.session)
+        val (inv, wornAttachments) = buildFixture(wornAttachmentCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS)
+        val selectionState = NonWorldSplitSelectionState()
+        val candidateAttachment = inv.findItem(candidateAttachmentId)!!
+
+        try {
+            setSessionFlow(app.host.session, "_inventory", inv)
+            setWornAttachmentIds(app.host.session, wornAttachments.map { it.id }.toSet())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        selectionState = selectionState,
+                    ) {
+                        Text("Primary")
+                    }
+                }
+            }
+
+            // At 38 attachments, Wear on an unseen attachable item defers default-point Replace to the simulator
+            // instead of opening AttachmentConflictResolverSheet in cap mode.
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(candidateAttachment) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(0, composeRule.onAllNodesWithTag("attachment_conflict_resolver_sheet").fetchSemanticsNodes().size)
+            assertTrue(candidateAttachment.id in app.host.session.wornAttachmentIds.value)
+        } finally {
             setWornAttachmentIds(app.host.session, emptySet())
             setSessionFlow(app.host.session, "_inventory", InventoryState())
             detachTestCircuit(app.host.session, circuitScope, circuit)

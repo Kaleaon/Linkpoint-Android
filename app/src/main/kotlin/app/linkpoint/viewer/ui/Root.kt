@@ -79,8 +79,10 @@ import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.TelemetryPauseController
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -92,6 +94,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveEffectiveTelemetryPaused
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.ui.update.UpdateGate
@@ -148,6 +151,25 @@ fun LinkpointApp(
     val layoutKey by host.layout.collectAsStateWithLifecycle()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+    val telemetryPausedOverride by host.telemetryPausedOverride.collectAsStateWithLifecycle()
+    val systemReducedMotion = rememberReducedMotionEnabled()
+    val effectiveReducedMotion = reduceMotionEnabled || systemReducedMotion
+    val effectiveTelemetryPaused = resolveEffectiveTelemetryPaused(
+        override = telemetryPausedOverride,
+        reducedMotionEnabled = effectiveReducedMotion,
+    )
+    val telemetryPauseController = remember(
+        effectiveTelemetryPaused,
+        telemetryPausedOverride,
+        effectiveReducedMotion,
+        host,
+    ) {
+        TelemetryPauseController(
+            isPaused = effectiveTelemetryPaused,
+            isPausedByReducedMotionDefault = telemetryPausedOverride == null && effectiveReducedMotion,
+            onSetPaused = { paused -> host.setTelemetryPausedOverride(paused) },
+        )
+    }
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
@@ -198,6 +220,7 @@ fun LinkpointApp(
         LocalHapticsEnabled provides hapticsEnabled,
         LocalUiAudioFeedback provides uiAudioFeedback,
         LocalReduceMotionPreference provides reduceMotionEnabled,
+        LocalTelemetryPauseController provides telemetryPauseController,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
         LocalLinkpointWindowClass provides windowClass,

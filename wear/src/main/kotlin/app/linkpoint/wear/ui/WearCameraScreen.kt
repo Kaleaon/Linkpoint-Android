@@ -32,12 +32,12 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun WearCameraScreen(
+    isConnected: Boolean,
     cameraStatus: WearCameraStatusSnapshot,
     listState: TransformingLazyColumnState,
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onCapture: (WearCommand.CaptureSnapshot) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = cameraStatus.normalized()
@@ -46,6 +46,7 @@ internal fun WearCameraScreen(
     val currentEmitFeedback by rememberUpdatedState(rememberWearFeedback())
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     LaunchedEffect(localCountdown) {
         if (localCountdown > 0) {
@@ -76,7 +77,7 @@ internal fun WearCameraScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.CAMERA_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -102,6 +103,18 @@ internal fun WearCameraScreen(
             }
         }
 
+        if (!isConnected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.CAMERA_OFFLINE_BANNER),
+                )
+            }
+        }
+
         item {
             val statusText = when {
                 localCountdown > 0 -> stringResource(R.string.wear_camera_countdown, localCountdown)
@@ -122,7 +135,7 @@ internal fun WearCameraScreen(
             }
             val statusColor = when {
                 localCountdown > 0 || norm.state == WearCameraCaptureState.CAPTURING -> palette.away
-                norm.state == WearCameraCaptureState.SAVED -> palette.online
+                norm.state == WearCameraCaptureState.SAVED -> palette.positive
                 norm.state == WearCameraCaptureState.ERROR -> palette.error
                 else -> palette.textSecondary
             }
@@ -169,7 +182,7 @@ internal fun WearCameraScreen(
                     localCountdown = 0
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 0))
                 },
-                enabled = !isSending && !isCapturing,
+                enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.buttonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
                 label = {
@@ -192,7 +205,7 @@ internal fun WearCameraScreen(
                     localCountdown = 3
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 3))
                 },
-                enabled = !isSending && !isCapturing,
+                enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
                 label = {
@@ -206,26 +219,6 @@ internal fun WearCameraScreen(
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.CAMERA_TIMER_CHIP),
-            )
-        }
-
-        item {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
             )
         }
     }
