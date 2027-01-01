@@ -202,6 +202,23 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
 }
 
 @Composable
+internal fun WorldScreenState.SyncTimelapseRecordingState() {
+    LaunchedEffect(renderer) {
+        renderer.videoRecordingState.collect { snapshot ->
+            val timelapseActive = snapshot.isRecording && snapshot.isTimelapseMode
+            if (isTimelapseRecordingActive != timelapseActive) {
+                isTimelapseRecordingActive = timelapseActive
+            }
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            isTimelapseRecordingActive = false
+        }
+    }
+}
+
+@Composable
 internal fun WorldScreenState.WorldToolAndSessionEffects() {
     val buildGridSettings = host.buildGridSettings.collectAsStateWithLifecycle().value
     val quickTouchEnabled = host.quickTouchEnabled.collectAsStateWithLifecycle().value
@@ -462,10 +479,6 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     )
     LaunchedEffect(renderer) {
         renderer.videoRecordingState.collect { snapshot ->
-            val timelapseActive = snapshot.isRecording && snapshot.isTimelapseMode
-            if (isTimelapseRecordingActive != timelapseActive) {
-                isTimelapseRecordingActive = timelapseActive
-            }
             if (!snapshot.isRecording && !snapshot.isBusy) {
                 if (skyHyperlapseRestoreState != null) {
                     restoreSkyHyperlapseEnvironment()
@@ -478,7 +491,6 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     }
     DisposableEffect(renderer) {
         onDispose {
-            isTimelapseRecordingActive = false
             if (skyHyperlapseRestoreState != null) {
                 restoreSkyHyperlapseEnvironment()
             }
