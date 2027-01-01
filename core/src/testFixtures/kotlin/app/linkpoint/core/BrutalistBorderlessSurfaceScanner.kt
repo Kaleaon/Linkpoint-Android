@@ -4,15 +4,15 @@ import java.io.File
 
 /**
  * Static guardrail scanner ensuring `ThemedSurface(..., useDefaultBorder = false)` calls across
- * `viewer-ui-components/src/main/kotlin` and `app/src/main/kotlin` explicitly declare their
- * Brutalist border intent via `allowBorderlessInBrutalist = ...` or supply a non-null `border`
- * (or `borderColor`) argument.
+ * all manifest UI modules declared in `tools/ci/ui_token_exemption_manifest.json` explicitly
+ * declare their Brutalist border intent via `allowBorderlessInBrutalist = ...` or supply a
+ * non-null `border` (or `borderColor`) argument.
  *
  * In Brutalist mode, `ThemedSurface` enforces a four-sided 1dp default border whenever `border`
  * is `null` and `allowBorderlessInBrutalist` is `false`, even when `useDefaultBorder = false`.
- * Shared chrome primitives that draw their own single hairline divider or remain intentionally
- * transparent when idle must pass `allowBorderlessInBrutalist` explicitly so they do not render
- * spurious box borders or double hairlines.
+ * Docked bars with their own edge dividers and intentionally borderless rows must pass
+ * `allowBorderlessInBrutalist = true`, while cards, tiles, and badges that rely on Brutalist's
+ * 1dp outline must pass `allowBorderlessInBrutalist = false` explicitly.
  */
 object BrutalistBorderlessSurfaceScanner {
 
@@ -25,50 +25,6 @@ object BrutalistBorderlessSurfaceScanner {
             "allowBorderlessInBrutalist and does not supply a non-null border -> ${line.trim()}"
     }
 
-    /**
-     * Ratcheted per-file ceiling for pre-existing `:app` surfaces (such as cards, badges, and
-     * tiles) that intentionally rely on Brutalist's forced 1dp default border while remaining
-     * borderless in non-Brutalist packs.
-     *
-     * `viewer-ui-components` has zero allowlisted files. Any new `ThemedSurface(..., useDefaultBorder = false)`
-     * call in either module must pass `allowBorderlessInBrutalist` explicitly (either `true`, `false`,
-     * or a boolean expression) or supply a non-null `border` / `borderColor`.
-     */
-    val LEGACY_APP_FORCED_BORDER_ALLOWLIST: Map<String, Int> = linkedMapOf(
-        "app/linkpoint/viewer/ui/BomLayerCards.kt" to 1,
-        "app/linkpoint/viewer/ui/ChatIntelligenceUi.kt" to 2,
-        "app/linkpoint/viewer/ui/ChatLocalSection.kt" to 1,
-        "app/linkpoint/viewer/ui/ChatMessagesSection.kt" to 1,
-        "app/linkpoint/viewer/ui/ChatScreen.kt" to 2,
-        "app/linkpoint/viewer/ui/ChatVoiceBar.kt" to 1,
-        "app/linkpoint/viewer/ui/ContactSheetStudioComponents.kt" to 1,
-        "app/linkpoint/viewer/ui/FavoritesBar.kt" to 1,
-        "app/linkpoint/viewer/ui/GroupChatPanels.kt" to 1,
-        "app/linkpoint/viewer/ui/GroupNoticeCard.kt" to 1,
-        "app/linkpoint/viewer/ui/GroupRoleAndBanDialogs.kt" to 1,
-        "app/linkpoint/viewer/ui/GroupsChat.kt" to 1,
-        "app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt" to 1,
-        "app/linkpoint/viewer/ui/InventoryContentListSection.kt" to 1,
-        "app/linkpoint/viewer/ui/LindenSpendGuardrailUi.kt" to 4,
-        "app/linkpoint/viewer/ui/LslScriptEditorToolbars.kt" to 1,
-        "app/linkpoint/viewer/ui/MarketplaceListingsView.kt" to 1,
-        "app/linkpoint/viewer/ui/McpControlCenterScreen.kt" to 3,
-        "app/linkpoint/viewer/ui/MetroMoreTileGrid.kt" to 1,
-        "app/linkpoint/viewer/ui/NotificationBellAndToastHost.kt" to 1,
-        "app/linkpoint/viewer/ui/NotificationCardActionRows.kt" to 2,
-        "app/linkpoint/viewer/ui/NotificationCenterUi.kt" to 1,
-        "app/linkpoint/viewer/ui/ObjectBuySheet.kt" to 1,
-        "app/linkpoint/viewer/ui/ParcelAdminScreen.kt" to 1,
-        "app/linkpoint/viewer/ui/ParcelAdminTabs.kt" to 1,
-        "app/linkpoint/viewer/ui/PeopleScreens.kt" to 1,
-        "app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt" to 4,
-        "app/linkpoint/viewer/ui/PresenceSettingsDialog.kt" to 1,
-        "app/linkpoint/viewer/ui/RecentPeopleScreen.kt" to 1,
-        "app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt" to 2,
-        "app/linkpoint/viewer/ui/WorldHudTopOverlay.kt" to 1,
-        "app/linkpoint/viewer/ui/WorldMapSimInfoCard.kt" to 1,
-    )
-
     private val THEMED_SURFACE_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])ThemedSurface\s*\(""")
     private val FUN_DECL_PREFIX_REGEX = Regex("""\bfun\s+$""")
     private val USE_DEFAULT_BORDER_FALSE_ARG_REGEX = Regex("""^useDefaultBorder\s*=\s*false$""")
@@ -76,37 +32,14 @@ object BrutalistBorderlessSurfaceScanner {
     private val BORDER_ARG_REGEX = Regex("""^border\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
     private val BORDER_COLOR_ARG_REGEX = Regex("""^borderColor\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
 
-    fun resolveViewerUiComponentsMainRoot(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): File = File(repoRoot, "viewer-ui-components/src/main/kotlin")
+    fun resolveMainKotlinRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot)
 
-    fun resolveAppMainRoot(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): File = File(repoRoot, "app/src/main/kotlin")
-
-    fun scanViewerUiComponents(
-        mainRoot: File = resolveViewerUiComponentsMainRoot(),
+    fun scanManifestUiModules(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
     ): List<Violation> {
-        check(mainRoot.isDirectory) {
-            "Expected viewer-ui-components main root at ${mainRoot.absolutePath}"
-        }
         val violations = mutableListOf<Violation>()
-        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(listOf(mainRoot))) {
-            violations += scanSource("viewer-ui-components/src/main/kotlin/$relativePath", file.readText())
-        }
-        return violations
-    }
-
-    fun scanAppMain(
-        mainRoot: File = resolveAppMainRoot(),
-        allowlist: Map<String, Int> = LEGACY_APP_FORCED_BORDER_ALLOWLIST,
-    ): List<Violation> {
-        check(mainRoot.isDirectory) {
-            "Expected app main root at ${mainRoot.absolutePath}"
-        }
-        val violations = mutableListOf<Violation>()
-        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(listOf(mainRoot))) {
-            val fileViolations = scanSource("app/src/main/kotlin/$relativePath", file.readText())
-            val maxAllowed = allowlist[relativePath] ?: 0
-            if (fileViolations.size > maxAllowed) {
-                violations += fileViolations
-            }
+        for ((repoRelativePath, file) in UiSourceRootManifest.listRepoRelativeMainKotlinFiles(repoRoot)) {
+            violations += scanSource(repoRelativePath, file.readText())
         }
         return violations
     }

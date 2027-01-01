@@ -1028,7 +1028,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         }
                     }
                 }
-
                 // Decoupled Performance & Lag overlays cluster (defaults directly below Top Essentials bar)
                 if (perfLagActive || hud2dEditLayoutMode) {
                     val startPad = perfLagLayout.startPaddingDp
@@ -1353,6 +1352,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                             containerColor = cs.tertiary,
                                             contentColor = cs.onTertiary,
                                             useDefaultBorder = false,
+                                            allowBorderlessInBrutalist = false,
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .size(8.dp)

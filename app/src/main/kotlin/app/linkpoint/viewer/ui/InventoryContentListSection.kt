@@ -646,6 +646,7 @@ internal fun InventoryBulkActionBar(
         shape = RectangleShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()

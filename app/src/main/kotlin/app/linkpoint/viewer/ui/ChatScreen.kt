@@ -836,6 +836,7 @@ internal fun BubbleChatPanel(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -872,6 +873,7 @@ internal fun BubbleChatPanel(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bubble_chat_disconnected_banner"),

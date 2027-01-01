@@ -315,11 +315,7 @@ fun PocketModeCommuterDeckContent(
                                 },
                             )
                             val playPauseStateDesc = stringResource(
-                                if (isParcelAudioPlaying) {
-                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_playing
-                                } else {
-                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_paused
-                                },
+                                if (isParcelAudioPlaying) FeatureSocialR.string.pocket_mode_parcel_audio_state_playing else FeatureSocialR.string.pocket_mode_parcel_audio_state_paused,
                             )
                             ThemedSurface(
                                 checked = isParcelAudioPlaying,
@@ -329,6 +325,7 @@ fun PocketModeCommuterDeckContent(
                                 containerColor = contentCs.surfaceContainerHigh,
                                 contentColor = contentCs.primary,
                                 useDefaultBorder = false,
+                                allowBorderlessInBrutalist = false,
                                 semanticRole = Role.Button,
                                 onClickLabel = playPauseCd,
                                 modifier = Modifier
@@ -373,6 +370,7 @@ fun PocketModeCommuterDeckContent(
                                 containerColor = contentCs.surfaceContainerHigh,
                                 contentColor = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
                                 useDefaultBorder = false,
+                                allowBorderlessInBrutalist = false,
                                 semanticRole = Role.Button,
                                 onClickLabel = muteCd,
                                 modifier = Modifier
@@ -455,6 +453,7 @@ fun PocketModeCommuterDeckContent(
                                 containerColor = if (isMicMuted) frostedCs.errorContainer else frostedCs.surfaceContainerHigh,
                                 contentColor = if (isMicMuted) frostedCs.onErrorContainer else frostedCs.onSurface,
                                 useDefaultBorder = false,
+                                allowBorderlessInBrutalist = false,
                                 semanticRole = Role.Button,
                                 onClickLabel = micLabel,
                                 modifier = Modifier
@@ -671,6 +670,7 @@ fun PocketModeCommuterDeckContent(
                     containerColor = cs.primaryContainer,
                     contentColor = cs.onPrimaryContainer,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     interactionSource = resume3dInteractionSource,
                     modifier = Modifier
                         .fillMaxWidth()

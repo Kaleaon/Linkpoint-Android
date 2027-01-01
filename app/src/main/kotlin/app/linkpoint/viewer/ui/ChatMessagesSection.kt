@@ -365,7 +365,6 @@ internal fun Messages(
             }
         }
     }
-
     LaunchedEffect(confPendingVersion, confCoalescer) {
         if (confCoalescer.hasPending) {
             val waitMs = confCoalescer.remainingDelayMs(System.currentTimeMillis())
@@ -402,6 +401,7 @@ internal fun Messages(
                 shape = RectangleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 val partitioned = partitionImSwitcherIndices(

@@ -650,6 +650,7 @@ fun ChatVoiceBar(
                 enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
                 role = ThemedSurfaceRole.BADGE,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 containerColor = actionContainerColor,
                 contentColor = actionContentColor,
                 shape = look.chipShape,
@@ -687,7 +688,6 @@ fun ChatVoiceBar(
             }
         }
     }
-
     val musicIndicatorControl: @Composable () -> Unit = {
         if (showMusicIndicator) {
             val musicCd = stringResource(ViewerResourceBridge.stringResByName("shell_login_sound", "Sound"))
@@ -695,6 +695,7 @@ fun ChatVoiceBar(
                 onClick = onOpenControls,
                 role = ThemedSurfaceRole.BADGE,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 playInteractionSound = false,
                 containerColor = if (parcelAudioError) cs.errorContainer else cs.surfaceContainerHighest,
                 contentColor = if (parcelAudioError) cs.onErrorContainer else cs.primary,
@@ -728,7 +729,6 @@ fun ChatVoiceBar(
             }
         }
     }
-
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainer,
