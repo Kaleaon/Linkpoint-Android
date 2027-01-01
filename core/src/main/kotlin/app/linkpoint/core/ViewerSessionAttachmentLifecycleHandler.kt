@@ -1209,7 +1209,7 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
         val rawIds = attachmentStateReconciler.itemIdsAtPoint(pt.id, scene, selfId)
         val entriesByKey = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
         for (rawId in rawIds) {
-            if (rawId == Messages.NULL_UUID) continue
+            if (rawId == Messages.NULL_UUID || attachmentStateReconciler.isRecentlyDetached(rawId)) continue
             val cid = canonicalId(rawId)
             if (cid == Messages.NULL_UUID || cid in temporaryCanonicalIds || attachmentStateReconciler.isRecentlyDetached(cid)) continue
             if (cid !in entriesByKey) {
