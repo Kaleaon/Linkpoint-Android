@@ -1158,6 +1158,9 @@
         <item quantity="other">[虚拟形象健康] 已停止 %1$d 个动画并撤销 %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">已购买地块“%1$s”（%2$s）的通行证</string>
+    <string name="core_syschat_calling_card_accepted">%1$s 接受了你的名片。</string>
+    <string name="core_syschat_calling_card_declined">%1$s 拒绝了你的名片。</string>
+    <string name="core_syschat_calling_card_offered">已发送名片</string>
     <string name="core_syschat_canceled_parcel_sale">已取消地块“%1$s”的出售</string>
     <string name="core_syschat_cof_sync_failed">无法为“%1$s”同步当前服装文件夹。</string>
     <string name="core_syschat_conference_closed">多人会话“%1$s”已关闭</string>

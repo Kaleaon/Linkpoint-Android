@@ -509,7 +509,7 @@ else:
                 self.assertIn(f"missing effective rule type {missing_type}", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
-    def test_verify_effective_fails_when_pull_request_review_flag_disabled(self) -> None:
+    def test_verify_effective_fails_when_pull_request_review_flag_enabled(self) -> None:
         for flag in (
             "dismiss_stale_reviews_on_push",
             "required_review_thread_resolution",
@@ -518,20 +518,20 @@ else:
                 payload = _build_matching_effective_rules()
                 for rule in payload:
                     if rule["type"] == "pull_request":
-                        rule["parameters"][flag] = False
+                        rule["parameters"][flag] = True
                 result, _ = self._run_verify_effective(payload)
                 self.assertEqual(result.returncode, 1)
-                self.assertIn(f"pull_request.{flag} must be true", result.stderr)
+                self.assertIn(f"pull_request.{flag} must be false", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
     def test_verify_effective_fails_when_pull_request_parameter_drifts(self) -> None:
         base_pr = next(r for r in _build_matching_effective_rules() if r["type"] == "pull_request")
         mutations = {
             "required_approving_review_count": base_pr["parameters"]["required_approving_review_count"] + 1,
-            "dismiss_stale_reviews_on_push": False,
+            "dismiss_stale_reviews_on_push": True,
             "require_code_owner_review": True,
             "require_last_push_approval": not base_pr["parameters"]["require_last_push_approval"],
-            "required_review_thread_resolution": False,
+            "required_review_thread_resolution": True,
         }
         for key, bad_value in mutations.items():
             with self.subTest(parameter=key):
@@ -555,7 +555,7 @@ else:
             "dismiss_stale_reviews_on_push",
             "required_review_thread_resolution",
         ):
-            self.assertIn(f"pull_request.{flag} must be true", result.stderr)
+            self.assertIn(f"pull_request.{flag} must be false", result.stderr)
         for key in (
             "required_approving_review_count",
             "require_last_push_approval",

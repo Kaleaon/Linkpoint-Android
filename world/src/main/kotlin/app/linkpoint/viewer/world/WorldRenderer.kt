@@ -1012,6 +1012,7 @@ class WorldRenderer(
      * (via [SwapChain.setFrameCompletedCallback] dispatched on [mainHandler]).
      */
     internal val firstFrameGate = FirstFrameSignalGate()
+    internal val regionFirstFrameGate = RegionFirstFrameSignalGate()
     var onFirstFrameRendered: (() -> Unit)?
         get() = firstFrameGate.onFirstFrameRendered
         set(value) {
@@ -1023,6 +1024,9 @@ class WorldRenderer(
         if (firstFrameGate.onBackendFrameCompleted()) {
             app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
         }
+        if (regionFirstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.regionFirst3DFrame {}
+        }
     }
     internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
@@ -1031,7 +1035,7 @@ class WorldRenderer(
     internal val swapChainFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
         val _ = gpuCompletionTracker.onFrameCompleted(System.nanoTime())
-        if (!firstFrameGate.hasCompleted) {
+        if (!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) {
             val _ = mainHandler.post(firstFrameCompletedRunnable)
         }
     }
@@ -1839,6 +1843,17 @@ class WorldRenderer(
                 forceSync = true
             }
         }
+
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal val fovLodSyncDebouncer = FovLodSyncDebouncer()
 
     /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
     override var avatarPhysicsDetail: Float

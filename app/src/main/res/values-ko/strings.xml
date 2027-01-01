@@ -575,6 +575,7 @@
     <string name="inventory_bulk_verb_sharing">공유하기</string>
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
+    <string name="inventory_calling_card_conference_unavailable">회의 채팅을 시작할 유효한 콜링 카드 연락처가 없습니다.</string>
     <string name="inventory_clear_filters">필터 지우기</string>
     <string name="inventory_clipboard_clear">비우기</string>
     <string name="inventory_clipboard_copied">\"%1$s\" 복사됨 — 폴더를 열고 붙여넣기를 선택하세요.</string>
@@ -1487,6 +1488,7 @@
     <string name="system_dialog_anonymous_resident">한 주민</string>
     <string name="system_dialog_block_object">오브젝트 차단</string>
     <string name="system_dialog_block_owner">소유자 차단</string>
+    <string name="system_dialog_category_calling_card_offer">콜링 카드 제안</string>
     <string name="system_dialog_category_conference_invitation">회의 초대</string>
     <string name="system_dialog_category_estate_message">에스테이트 메시지</string>
     <string name="system_dialog_category_experience_permission">익스피리언스 권한</string>
@@ -1507,6 +1509,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">가입비: %1$s (가입 시 청구됨)</string>
     <string name="system_dialog_object_fallback">오브젝트</string>
     <string name="system_dialog_offer_accept">수락</string>
+    <string name="system_dialog_offer_action_calling_card">님이 콜링 카드를 제안했습니다</string>
     <string name="system_dialog_offer_action_friend">님이 친구 요청을 보냈습니다</string>
     <string name="system_dialog_offer_action_lure">님이 텔레포트를 초대했습니다</string>
     <string name="system_dialog_offer_action_tp_request">님이 텔레포트를 요청했습니다</string>

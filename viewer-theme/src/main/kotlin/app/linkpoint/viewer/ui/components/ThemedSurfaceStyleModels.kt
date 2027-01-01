@@ -362,23 +362,48 @@ fun resolveThemedSurfaceStyle(
         else -> resolvedContainer
     }
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS && resolvedContainer != Color.Transparent
-    val resolvedContent = contentColor ?: if (isGloss) {
-        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
-        ColorContrast.bestOnGlossedColor(
-            base = contrastBg,
-            highlight = glossHighlight,
-            preferred = if (usesDefaultCardSurface) {
-                look.cardContentColor
-            } else {
-                colorScheme.onSurface
-            },
-            alternate = colorScheme.onBackground,
-            minRatio = look.textFloor,
-        )
-    } else if (usesDefaultCardSurface) {
-        look.cardContentColor
-    } else {
-        ColorContrast.ensureMinContrast(
+    val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && resolvedContainer != Color.Transparent
+    val resolvedContent = contentColor ?: when {
+        isGloss -> {
+            val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
+            ColorContrast.bestOnGlossedColor(
+                base = contrastBg,
+                highlight = glossHighlight,
+                preferred = if (usesDefaultCardSurface) {
+                    look.cardContentColor
+                } else {
+                    colorScheme.onSurface
+                },
+                alternate = colorScheme.onBackground,
+                minRatio = look.textFloor,
+            )
+        }
+
+        isAquaPorcelain -> {
+            val isLightBackdrop = ColorContrast.isLightSurface(contrastBg)
+            val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
+                colorScheme = colorScheme,
+                isLightBackdrop = isLightBackdrop,
+                specularHighlight = look.specularHighlight,
+            )
+            ColorContrast.bestOnAquaPorcelainColor(
+                base = contrastBg,
+                highlight = porcelainHighlight,
+                shadow = colorScheme.scrim,
+                preferred = if (usesDefaultCardSurface) {
+                    look.cardContentColor
+                } else {
+                    colorScheme.onSurface
+                },
+                alternate = colorScheme.onBackground,
+                isLightBackdrop = isLightBackdrop,
+                minRatio = look.textFloor,
+            )
+        }
+
+        usesDefaultCardSurface -> look.cardContentColor
+
+        else -> ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
             contrastBg,
             look.textFloor,

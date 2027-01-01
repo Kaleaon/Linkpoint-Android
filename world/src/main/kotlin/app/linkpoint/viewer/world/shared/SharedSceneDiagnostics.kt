@@ -280,18 +280,34 @@ object SharedSceneDiagnostics {
             )
             val renderState = when {
                 attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint) -> "HUD_ATTACHMENT"
+
                 o.localId in waterHiddenLocalIds -> "WATER_PRIM"
+
                 o.localId in filter.hiddenLocalIds -> "HIDDEN_BY_DIAG"
+
                 filter.isolatedLocalId != null && filter.isolatedLocalId != o.localId -> "ISOLATED_OTHER"
+
                 !filterAllows -> "FILTERED_LAYER"
+
                 ownerAv != null && isJellyDolled(ownerAv.localId) -> "JELLYDOLL_SKIPPED"
+
                 isMeshObj && meshes.failure(o.sculpt!!.assetId) != null -> "MESH_FAILED"
-                isMeshObj && meshes.peekCached(o.sculpt!!.assetId, MeshLod.selectLodName(sqrt(d2), radius, lodFactor)) == null -> "MESH_PENDING"
+
+                isMeshObj && meshes.peekCached(
+                    o.sculpt!!.assetId,
+                    MeshLod.selectLodName(sqrt(d2), radius, lodFactor, fovDegrees = fov),
+                ) == null -> "MESH_PENDING"
+
                 isSculptObj && sculpts.failure(o.sculpt!!.assetId) != null -> "SCULPT_FAILED"
+
                 isSculptObj && sculpts.peek(o.sculpt!!.assetId) == null -> "SCULPT_PENDING"
+
                 o.particles != null -> "PARTICLE_EMITTER"
+
                 !inFrustum -> "FRUSTUM_CULLED"
+
                 d2 > maxDistSq -> "BEYOND_DRAW_DISTANCE"
+
                 else -> "NOT_DRAWN_BUDGET"
             }
 
@@ -873,7 +889,12 @@ object SharedSceneDiagnostics {
         }
         val assetStr = d?.meshAssetId ?: o.sculpt?.assetId?.toString()
         val lodStr = d?.meshLod ?: if (o.sculpt?.kind == SculptKind.MESH) {
-            MeshLod.selectLodName(coverage.distanceMeters, (0.5f * o.scale.length()).coerceAtLeast(0.05f), lodFactor)
+            MeshLod.selectLodName(
+                coverage.distanceMeters,
+                (0.5f * o.scale.length()).coerceAtLeast(0.05f),
+                lodFactor,
+                fovDegrees = fov,
+            )
         } else {
             null
         }

@@ -954,7 +954,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("places_drawer_stargate_chevron_accent").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("places_tab_strip").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("tool_panel_close")
+            val _ = composeRule.onNodeWithTag("places_drawer_close")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
@@ -967,7 +967,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("places_drawer_stargate_chevron_accent").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("places_tab_strip").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("tool_panel_close")
+            val _ = composeRule.onNodeWithTag("places_drawer_close")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
@@ -3868,5 +3868,171 @@ class StargateTacticalFramingComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
         assertEquals(stargateDiagBounds.width, unframedDiagBounds.width)
         assertEquals(stargateDiagBounds.height, unframedDiagBounds.height)
+    }
+
+    @Test
+    fun themedToolPanelStargateChevronSlotRendersBelowHeaderAndPreservesNonStargateAndOmittedLayout() {
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var chevronIndex by mutableStateOf<Int?>(2)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = stargatePalettes.first(), layout = activePack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ThemedToolPanel(
+                        title = "Telemetry Panel",
+                        subtitle = "Active channel",
+                        embeddedInSheet = true,
+                        stargateChevronIndex = chevronIndex,
+                        modifier = Modifier.testTag("telemetry_tool_panel"),
+                    ) {
+                        Text(
+                            text = "Body content",
+                            modifier = Modifier.testTag("telemetry_tool_panel_body"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Stargate Command with stargateChevronIndex renders chevron strip directly below header.
+        val headerBounds = composeRule
+            .onNodeWithTag("tool_panel_chrome_header")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val chevronBounds = composeRule
+            .onNodeWithTag("tool_panel_stargate_chevron_accent")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule
+            .onNodeWithTag("telemetry_tool_panel_body")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Chevron strip top (${chevronBounds.top}) must sit below header bottom (${headerBounds.bottom})",
+            chevronBounds.top >= headerBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Chevron strip bottom (${chevronBounds.bottom}) must sit above body top (${bodyBounds.top})",
+            chevronBounds.bottom <= bodyBounds.top + 0.5.dp,
+        )
+
+        // 2. Non-Stargate layout pack omits chevron strip and has identical height with/without index.
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_stargate_chevron_accent").assertDoesNotExist()
+        val defaultHeightWithIndex = composeRule
+            .onNodeWithTag("telemetry_tool_panel")
+            .getUnclippedBoundsInRoot()
+            .height
+
+        composeRule.runOnIdle { chevronIndex = null }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_stargate_chevron_accent").assertDoesNotExist()
+        val defaultHeightWithoutIndex = composeRule
+            .onNodeWithTag("telemetry_tool_panel")
+            .getUnclippedBoundsInRoot()
+            .height
+        assertEquals(
+            "Non-Stargate layout pack height must not change when stargateChevronIndex is set",
+            defaultHeightWithoutIndex.value,
+            defaultHeightWithIndex.value,
+            0.5f,
+        )
+
+        // 3. Stargate Command with stargateChevronIndex == null omits chevron strip.
+        composeRule.runOnIdle { activePack = LayoutPacks.STARGATE }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_stargate_chevron_accent").assertDoesNotExist()
+    }
+
+    @Test
+    fun allSixDockedWorldDrawersRenderStargateChevronTelemetryAccentViaThemedToolPanel() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.openPlacesDrawer(PlacesTab.FAVORITES)
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var activeDrawer by mutableStateOf("places")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = stargatePalettes.first(), layout = activePack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ThemedDockedSheetSurface(
+                        showDragHandle = false,
+                        applyNavigationBarsPadding = false,
+                        applyImePadding = false,
+                        accentColor = if (activeDrawer == "phototools" || activeDrawer == "poser") {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    ) {
+                        when (activeDrawer) {
+                            "places" -> PlacesDrawer(
+                                host = host,
+                                onDismiss = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "phototools" -> PhototoolsDrawer(
+                                host = host,
+                                cameraRig = CameraRig(),
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "quick_prefs" -> QuickPrefsDrawer(
+                                host = host,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "poser" -> PoserDrawer(
+                                host = host,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "world_ao" -> WorldAoDrawer(
+                                host = host,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "build_studio" -> BuildStudioSheet(
+                                host = host,
+                                selectedObject = null,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val drawerCases = listOf(
+            "places" to "places_drawer_stargate_chevron_accent",
+            "phototools" to "tool_panel_stargate_chevron_accent",
+            "quick_prefs" to "tool_panel_stargate_chevron_accent",
+            "poser" to "tool_panel_stargate_chevron_accent",
+            "world_ao" to "tool_panel_stargate_chevron_accent",
+            "build_studio" to "tool_panel_stargate_chevron_accent",
+        )
+
+        for ((drawerKey, chevronTag) in drawerCases) {
+            composeRule.runOnIdle {
+                activePack = LayoutPacks.STARGATE
+                activeDrawer = drawerKey
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(chevronTag).assertIsDisplayed()
+
+            composeRule.runOnIdle {
+                activePack = LayoutPacks.DEFAULT
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(chevronTag).assertDoesNotExist()
+        }
     }
 }

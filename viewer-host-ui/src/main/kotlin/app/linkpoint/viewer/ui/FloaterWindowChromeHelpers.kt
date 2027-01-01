@@ -210,6 +210,42 @@ fun shouldCollapseFloaterCaptionActions(
 }
 
 /**
+ * Returns `true` when [extraActionWidth] cannot fit on the titlebar row alongside the elbow
+ * badge, the collapsed caption buttons (overflow + close), gaps, padding, and a minimum title
+ * reservation, so the extra action must move to a second header row instead of squeezing the
+ * weighted title text to zero width (seen at font scale 2.0x on a 346dp LCARS floater).
+ */
+fun shouldWrapFloaterExtraActionToSecondRow(
+    floaterWidthDp: Dp,
+    chrome: ResolvedFloaterChrome,
+    minTouchTarget: Dp,
+    useTrafficLightControls: Boolean,
+    canClose: Boolean,
+    extraActionWidth: Dp,
+    measuredElbowBadgeWidth: Dp?,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    minTitleWidth: Dp = 24.dp,
+): Boolean {
+    if (extraActionWidth <= 0.dp) return false
+    val collapsedButtonsWidth = if (useTrafficLightControls) {
+        (if (canClose) MAC_AQUA_ORB_DIAMETER else 0.dp) + minTouchTarget
+    } else {
+        minTouchTarget * (1 + if (canClose) 1 else 0)
+    }
+    val elbowWidth = if (chrome.elbowBadge.visible) {
+        measuredElbowBadgeWidth?.coerceAtLeast(0.dp) ?: chrome.elbowBadge.elbowWidth
+    } else {
+        0.dp
+    }
+    val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
+        chrome.titleBarPadding.calculateRightPadding(layoutDirection)
+    val gapsWidth = chrome.titleBarGap * 3
+    val requiredWidth = horizontalPadding + elbowWidth + gapsWidth +
+        minTitleWidth + collapsedButtonsWidth + extraActionWidth
+    return floaterWidthDp < requiredWidth
+}
+
+/**
  * Resolves whether [FloaterWindowFrame]'s drag state overlay should stroke a flat interactive
  * border. Suppresses flat borders for both sharp retro bevels and rounded Skeuomorph bevels,
  * matching [FloaterCaptionButton].
