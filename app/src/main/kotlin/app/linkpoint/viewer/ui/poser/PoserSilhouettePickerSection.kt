@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
@@ -119,39 +121,28 @@ fun PoserSilhouettePickerSection(
     ) {
         // FK / IK Mode + Per-Foot Grounding controls
         ThemedSectionTitle(stringResource(R.string.world_poser_mode_section_title))
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = false,
+                    label = stringResource(R.string.world_poser_mode_fk),
+                    testTag = "poser_mode_fk_chip",
+                ),
+                ThemedSegmentedOption(
+                    value = true,
+                    label = stringResource(R.string.world_poser_mode_ik),
+                    testTag = "poser_mode_ik_chip",
+                ),
+            ),
+            selectedValue = ikMode,
+            onSelect = onIkModeChange,
+            role = Role.RadioButton,
+            compact = true,
+        )
         ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
             horizontalSpacing = 6.dp,
             verticalSpacing = 6.dp,
         ) {
-            ThemedChip(
-                selected = !ikMode,
-                onClick = { onIkModeChange(false) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.world_poser_mode_fk),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_mode_fk_chip"),
-            )
-            ThemedChip(
-                selected = ikMode,
-                onClick = { onIkModeChange(true) },
-                label = {
-                    Text(
-                        text = stringResource(R.string.world_poser_mode_ik),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_mode_ik_chip"),
-            )
             val leftGrounded = IkLimb.LEFT_LEG in groundedFeet
             ThemedChip(
                 selected = leftGrounded,
@@ -227,64 +218,51 @@ fun PoserSilhouettePickerSection(
             }
         }
 
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-        ) {
-            ThemedChip(
-                selected = pickerView == PoserPickerView.BODY,
-                onClick = { pickerView = PoserPickerView.BODY },
-                label = {
-                    Text(
-                        text = stringResource(R.string.world_poser_silhouette_back_to_body),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_silhouette_body_tab"),
-            )
-            ThemedChip(
-                selected = pickerView == PoserPickerView.HAND && activeHandSide == BentoHandSide.LEFT,
-                onClick = {
-                    pickerView = PoserPickerView.HAND
-                    activeHandSide = BentoHandSide.LEFT
-                    val targetBone = activeFinger.bonesFor(BentoHandSide.LEFT).first()
-                    onSelectBoneAndGroup(targetBone, PoseBoneGroup.HANDS)
-                },
-                label = {
-                    Text(
-                        text = stringResource(R.string.world_poser_silhouette_zoom_left_hand),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_silhouette_left_hand_tab"),
-            )
-            ThemedChip(
-                selected = pickerView == PoserPickerView.HAND && activeHandSide == BentoHandSide.RIGHT,
-                onClick = {
-                    pickerView = PoserPickerView.HAND
-                    activeHandSide = BentoHandSide.RIGHT
-                    val targetBone = activeFinger.bonesFor(BentoHandSide.RIGHT).first()
-                    onSelectBoneAndGroup(targetBone, PoseBoneGroup.HANDS)
-                },
-                label = {
-                    Text(
-                        text = stringResource(R.string.world_poser_silhouette_zoom_right_hand),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_silhouette_right_hand_tab"),
-            )
+        val activeSilhouetteTab = when {
+            pickerView == PoserPickerView.BODY -> 0
+            activeHandSide == BentoHandSide.LEFT -> 1
+            else -> 2
         }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = 0,
+                    label = stringResource(R.string.world_poser_silhouette_back_to_body),
+                    testTag = "poser_silhouette_body_tab",
+                ),
+                ThemedSegmentedOption(
+                    value = 1,
+                    label = stringResource(R.string.world_poser_silhouette_zoom_left_hand),
+                    testTag = "poser_silhouette_left_hand_tab",
+                ),
+                ThemedSegmentedOption(
+                    value = 2,
+                    label = stringResource(R.string.world_poser_silhouette_zoom_right_hand),
+                    testTag = "poser_silhouette_right_hand_tab",
+                ),
+            ),
+            selectedValue = activeSilhouetteTab,
+            onSelect = { tab ->
+                when (tab) {
+                    0 -> pickerView = PoserPickerView.BODY
+
+                    1 -> {
+                        pickerView = PoserPickerView.HAND
+                        activeHandSide = BentoHandSide.LEFT
+                        val targetBone = activeFinger.bonesFor(BentoHandSide.LEFT).first()
+                        onSelectBoneAndGroup(targetBone, PoseBoneGroup.HANDS)
+                    }
+
+                    else -> {
+                        pickerView = PoserPickerView.HAND
+                        activeHandSide = BentoHandSide.RIGHT
+                        val targetBone = activeFinger.bonesFor(BentoHandSide.RIGHT).first()
+                        onSelectBoneAndGroup(targetBone, PoseBoneGroup.HANDS)
+                    }
+                }
+            },
+            compact = true,
+        )
 
         when (pickerView) {
             PoserPickerView.BODY -> {
