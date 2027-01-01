@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -150,7 +151,7 @@ fun FloorplanEditorDialog(
         val _ = scope.launch {
             try {
                 val summary = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                    context.contentResolver.openOutputStream(uri, SafDocumentWriter.WRITE_TRUNCATE_MODE)?.use { out ->
                         PrimforgeProjectCodec.write(projectToWrite, out)
                     } ?: error("Unable to open output stream")
                 }
@@ -526,7 +527,18 @@ fun FloorplanEditorDialog(
                     label = viewerStringResource("world_build_floorplan_export_pfs", "Export .pfs"),
                     icon = LinkpointIcons.Action.UploadFile,
                     enabled = compilation.totalPrimCount > 0,
-                    onClick = { savePfsLauncher.launch("${document.name.ifBlank { "floorplan" }}.pfs") },
+                    onClick = {
+                        val _ = savePfsLauncher.safeLaunch("${document.name.ifBlank { "floorplan" }}.pfs") {
+                            val msg = context.getString(
+                                ViewerResourceBridge.stringResByName(
+                                    "picker_file_unavailable",
+                                    "No file picker app is available on this device.",
+                                ),
+                            )
+                            exportStatus = msg to true
+                            onStatus(msg, true)
+                        }
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("floorplan_export_pfs"),

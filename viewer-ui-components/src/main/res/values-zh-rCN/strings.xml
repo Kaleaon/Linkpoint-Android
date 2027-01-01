@@ -1034,6 +1034,15 @@
     <string name="core_notice_group_join_failed">无法加入群组</string>
     <string name="core_notice_group_land_contribution_negative">土地贡献不能为负数。</string>
     <string name="core_notice_group_leave_failed">无法退出群组</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">访客交接模式启用期间，对象编辑与建造已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">访客交接模式启用期间，发出的会议聊天已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">访客交接模式启用期间，发出的群组聊天已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">访客交接模式启用期间，发出的即时消息已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">访客交接模式启用期间，物品栏更改已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">访客交接模式启用期间，发出的聊天已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_payment">访客交接模式启用期间，L$ 付款已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">访客交接模式启用期间，社交与群组更改已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">访客交接模式启用期间，传送已阻止。</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="other">余额不足：需要 L$%1$d，当前可用 L$%2$d。</item>
     </plurals>
