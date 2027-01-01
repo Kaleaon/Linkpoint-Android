@@ -1,10 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -13,7 +24,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -37,8 +52,11 @@ import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -789,5 +807,162 @@ class LslScriptEditorComposeRobolectricTest {
             "Expected lsl_status_banner top (${bannerBounds.top}) to sit below lsl_source_input bottom (${sourceBounds.bottom}) on 390.dp phone",
             bannerBounds.top >= sourceBounds.bottom - 1.dp,
         )
+    }
+
+    @Test
+    fun readOnlySourceInputSkipsWorldFocusLeaseAndReleasesWhenToggledToReadOnly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var readOnly by mutableStateOf(false)
+        var showEditor by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides app.host.worldInput) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showEditor) {
+                        LslScriptEditorDialog(
+                            host = app.host,
+                            inventoryItem = sampleInventoryScript(),
+                            onDismiss = {},
+                            readOnly = readOnly,
+                            isNewScript = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        try {
+            // Switch to read-only once starter source has loaded.
+            readOnly = true
+            composeRule.waitForIdle()
+
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            val _ = sourceInput.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = sourceInput.assertIsFocused()
+            assertFalse(
+                "Read-only script editor must not acquire world text input focus",
+                app.host.worldInput.textInputFocused,
+            )
+
+            // Switching to editable and re-focusing acquires the world text input focus lease.
+            readOnly = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_search_toggle_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_find_input").performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = sourceInput.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = sourceInput.assertIsFocused()
+            assertTrue(
+                "Editable script editor must acquire world text input focus when focused",
+                app.host.worldInput.textInputFocused,
+            )
+
+            // Switching back to readOnly at runtime while focused releases the world focus lease.
+            readOnly = true
+            composeRule.waitForIdle()
+            assertFalse(
+                "Switching script editor to read-only must release world text input focus",
+                app.host.worldInput.textInputFocused,
+            )
+        } finally {
+            showEditor = false
+            composeRule.waitForIdle()
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun sourceAndReplaceInputsDisableAutocorrectAndReplaceImeSubmitsOnlyWithMatches() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastEditorInfo: EditorInfo? = null
+        val interceptor = PlatformTextInputInterceptor { request, nextHandler ->
+            val captured = EditorInfo()
+            val _ = request.createInputConnection(captured)
+            lastEditorInfo = captured
+            nextHandler.startInputMethod(request)
+        }
+
+        composeRule.setContent {
+            InterceptPlatformTextInput(interceptor = interceptor) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = sampleInventoryScript(),
+                        onDismiss = {},
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        val _ = sourceInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+
+        val sourceEditorInfo = lastEditorInfo
+        assertNotNull("Expected EditorInfo for lsl_source_input", sourceEditorInfo)
+        val sourceInputType = sourceEditorInfo!!.inputType
+        assertEquals(
+            "lsl_source_input must disable autocorrect",
+            0,
+            sourceInputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT,
+        )
+        val capMask = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+            InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        assertEquals(
+            "lsl_source_input must disable auto-capitalization",
+            0,
+            sourceInputType and capMask,
+        )
+
+        // Open Find & Replace toolbar and inspect Replace field IME configuration.
+        val _ = composeRule.onNodeWithTag("lsl_search_toggle_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_replace_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        val findInput = composeRule.onNodeWithTag("lsl_find_input")
+        val replaceInput = composeRule.onNodeWithTag("lsl_replace_input")
+        val _ = replaceInput.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done))
+
+        lastEditorInfo = null
+        val _ = replaceInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val replaceEditorInfo = lastEditorInfo
+        assertNotNull("Expected EditorInfo for lsl_replace_input", replaceEditorInfo)
+        assertEquals(
+            "lsl_replace_input must disable autocorrect",
+            0,
+            replaceEditorInfo!!.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT,
+        )
+        assertEquals(
+            "lsl_replace_input must expose IME_ACTION_DONE",
+            EditorInfo.IME_ACTION_DONE,
+            replaceEditorInfo.imeOptions and EditorInfo.IME_MASK_ACTION,
+        )
+
+        // When there are no matches, Replace IME Done must be a no-op.
+        findInput.performTextInput("NO_SUCH_IDENTIFIER")
+        replaceInput.performTextInput("Replaced")
+        composeRule.waitForIdle()
+        replaceInput.performImeAction()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("lsl_unsaved_indicator").assertDoesNotExist()
+        val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+
+        // When matches exist, Replace IME Done replaces the current match and marks dirty.
+        findInput.performTextReplacement("Hello")
+        composeRule.waitForIdle()
+        replaceInput.performImeAction()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
+        val _ = sourceInput.assertTextContains("Replaced, Avatar!", substring = true)
     }
 }

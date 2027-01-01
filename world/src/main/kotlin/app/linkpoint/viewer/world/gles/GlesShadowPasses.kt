@@ -907,6 +907,33 @@ internal fun resolveGlesSunShadowCasterPolicy(
     )
 }
 
+/**
+ * Pure-Kotlin helper resolving the outer orthographic half-extent used to size the spherical
+ * [app.linkpoint.viewer.world.shared.SunShadowCullingVolume] for [deviceTier] and governor
+ * [sunCascadeReduction].
+ *
+ * When 2 cascades are active (`STANDARD` and `HIGH_END` tiers with `sunCascadeReduction < 2`),
+ * the atlas renders the far cascade at [GLES_SUN_SHADOW_FAR_HALF_EXTENT] (`96m`), so the culling
+ * volume must match the far cascade extent rather than the legacy single-cascade [policy] extent.
+ * Single-cascade tiers (`CONSTRAINED`) continue using [policy.halfExtent].
+ */
+internal fun resolveGlesSunShadowCullingHalfExtent(
+    deviceTier: DeviceTier,
+    sunCascadeReduction: Int = 0,
+    policy: GlesSunShadowCasterPolicy = resolveGlesSunShadowCasterPolicy(
+        deviceTier = deviceTier,
+        sunCascadeReduction = sunCascadeReduction,
+    ),
+): Float = if (resolveGlesSunShadowCascadeCount(
+        deviceTier = deviceTier,
+        sunCascadeReduction = sunCascadeReduction,
+    ) >= 2
+) {
+    GLES_SUN_SHADOW_FAR_HALF_EXTENT
+} else {
+    policy.halfExtent
+}
+
 private val GLES_SHADOW_CASTER_DISTANCE_COMPARATOR = Comparator<GlesDrawItem<*>> { a, b ->
     val da = if (a.distSq.isFinite()) a.distSq else Float.POSITIVE_INFINITY
     val db = if (b.distSq.isFinite()) b.distSq else Float.POSITIVE_INFINITY

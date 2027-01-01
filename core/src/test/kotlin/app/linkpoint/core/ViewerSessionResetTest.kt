@@ -306,7 +306,7 @@ class ViewerSessionResetTest {
             val _ = session.rlva.processCommand(objectId, "Collar", "@setenv=n")
             assertFalse(session.rlva.canSetEnvironment())
             // Confirm clearFixedEnvironment is blocked by RLVa while setActiveGrid still resets it.
-            session.clearFixedEnvironment()
+            assertFalse(session.clearFixedEnvironment())
             assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
 
             // Populate viewerTime, profileWaits, setDisplayNameWait.

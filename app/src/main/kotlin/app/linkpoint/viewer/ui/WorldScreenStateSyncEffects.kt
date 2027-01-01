@@ -749,12 +749,29 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNametags())
     }
+    val allowAnyAvatarNameplates = remember(rlvaEnabled, rlvaRestrictions) {
+        allowAvatarNames || (rlvaEnabled && host.session.rlva.hasNametagExceptions())
+    }
+    val canShowAvatarNametag: (UUID?, Boolean) -> Boolean = remember(
+        rlvaEnabled,
+        rlvaRestrictions,
+        privacyShield.isActive,
+    ) {
+        { avatarId, isSelf ->
+            when {
+                privacyShield.isActive -> false
+                isSelf -> true
+                !rlvaEnabled -> true
+                else -> host.session.rlva.canShowNametags(avatarId)
+            }
+        }
+    }
     val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canReceiveChat()
     }
     val effectiveShowAvatarNameplates = privacyShield.effectiveShowAvatarNameplates(
         savedShowAvatarNameplates = showAvatarNameplates,
-        rlvaAllowsNames = allowAvatarNames,
+        rlvaAllowsNames = allowAnyAvatarNameplates,
     )
     val effectiveShowChatBubbles = privacyShield.effectiveShowChatBubbles(
         savedShowChatBubbles = showChatBubbles,
@@ -815,7 +832,8 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         host = host,
         renderer = renderer,
         privacyShield = privacyShield,
-        allowAvatarNames = allowAvatarNames,
+        allowAvatarNames = allowAnyAvatarNameplates,
+        nameVisibilityResolver = canShowAvatarNametag,
     )
     LaunchedEffect(
         renderer,
@@ -855,8 +873,8 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val rlvaMouselookForced = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && (host.session.rlva.maxCameraDistanceMeters()?.let { it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE } == true)
     }
-    LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
-        renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
+    LaunchedEffect(renderer, allowAnyAvatarNameplates, privacyShield.isActive) {
+        renderer.allowAvatarNameplateLabels = allowAnyAvatarNameplates && !privacyShield.isActive
     }
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, rlvaEnabled, rlvaVisionSphere) {
@@ -870,6 +888,7 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     this.rlvaEnabled = rlvaEnabled
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
+    this.allowAnyAvatarNameplates = allowAnyAvatarNameplates
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
     this.effectiveShowChatBubbles = effectiveShowChatBubbles
     this.effectiveShowVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles

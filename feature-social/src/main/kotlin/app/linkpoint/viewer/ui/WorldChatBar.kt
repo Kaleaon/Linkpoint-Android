@@ -124,6 +124,7 @@ import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
+import app.linkpoint.viewer.voice.DictationMessage
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.delay
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -230,7 +231,7 @@ fun WorldChatBar(
         onFeedExpandedChange?.invoke(expanded)
     }
     var inputFocused by remember { mutableStateOf(false) }
-    var commandError by rememberSaveable { mutableStateOf<String?>(null) }
+    var commandError by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     var dictationBaseText by rememberSaveable { mutableStateOf("") }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
 
@@ -431,11 +432,10 @@ fun WorldChatBar(
         }
         when (val result = dispatchChatOrSlashCommand(host, payloadText, range, scope, context = context)) {
             SlashCommandDispatchResult.Ignored -> {
-                commandError = validateSlashCommandError(
+                commandError = validateSlashCommandErrorUiText(
                     raw = payloadText,
                     range = range,
                     commandLineEnabled = chatBarCommandLineEnabled,
-                    context = context,
                 )
             }
 
@@ -456,13 +456,19 @@ fun WorldChatBar(
 
             is SlashCommandDispatchResult.Error -> {
                 slashErrorAnnouncement = result.message
-                commandError = result.message
+                commandError = UiText.DynamicString(result.message)
                 if (result.clearInput) finishSentInput()
             }
         }
     }
 
-    val micPermissionDeniedMsg = stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_dictate_permission_denied", "Microphone permission is required for voice dictation."))
+    val micPermissionDeniedUiText = UiText.StringResource(
+        ViewerResourceBridge.stringResByName(
+            "world_world_chat_bar_dictate_permission_denied",
+            "Microphone permission is required for voice dictation.",
+        ),
+    )
+    val micPermissionDeniedMsg = micPermissionDeniedUiText.asString()
     fun startDictation() {
         dictationBaseText = text
         commandError = null
@@ -477,7 +483,7 @@ fun WorldChatBar(
         onGranted = { startDictation() },
         onDenied = {
             performHaptic(HapticEffect.REJECT)
-            commandError = micPermissionDeniedMsg
+            commandError = micPermissionDeniedUiText
             slashErrorAnnouncement = micPermissionDeniedMsg
         },
     )
@@ -510,9 +516,13 @@ fun WorldChatBar(
                 if (ds.sequence != lastHandledDictationSeq) {
                     lastHandledDictationSeq = ds.sequence
                     performHaptic(HapticEffect.REJECT)
-                    val dictationError = ds.message.asString(context)
-                    commandError = dictationError
-                    slashErrorAnnouncement = dictationError
+                    commandError = when (val msg = ds.message) {
+                        is DictationMessage.DynamicString -> UiText.DynamicString(msg.value)
+
+                        is DictationMessage.StringResource ->
+                            if (msg.resId != 0) UiText.StringResource(msg.resId) else UiText.DynamicString(msg.asString(context))
+                    }
+                    slashErrorAnnouncement = ds.message.asString(context)
                     dictationController.acknowledgeOutcome()
                 }
             }
@@ -597,10 +607,11 @@ fun WorldChatBar(
         // Never attaches a live region; TalkBack relies exclusively on world_chat_live_region.
         val overlayEnter = resolveNearbyChatOverlayEnterTransition(motion)
         val overlayExit = resolveNearbyChatOverlayExitTransition(motion)
+        val resolvedCommandError = commandError?.asString()
         AnimatedVisibility(
             visible = shouldShowNearbyChatOverlay(
                 showFeed = showFeed,
-                commandError = commandError,
+                commandError = resolvedCommandError,
                 activeToasts = activeToasts,
             ),
             enter = overlayEnter,
@@ -675,7 +686,7 @@ fun WorldChatBar(
             )
 
             WorldChatBarBanners(
-                commandError = commandError,
+                commandError = resolvedCommandError,
                 autoReplace = autoReplace,
                 composerAssist = composerAssist,
                 replyTranslateEnabled = replyTranslateEnabled,
@@ -1024,7 +1035,7 @@ fun WorldChatBar(
                             inputFocused = inputFocused,
                             onInputFocusedChange = { inputFocused = it },
                             activeInputDescription = activeInputDescription,
-                            commandError = commandError,
+                            commandError = resolvedCommandError,
                             onSend = { sendCurrentMessage() },
                             onDismissed = onDismissed,
                             onHandlePreviewKeyEvent = composerAssist.handlePreviewKeyEvent,

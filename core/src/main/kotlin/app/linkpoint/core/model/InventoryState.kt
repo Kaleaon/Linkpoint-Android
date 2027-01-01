@@ -712,6 +712,10 @@ data class InventoryState(
 
     fun isItemInSuitcase(item: InventoryItem): Boolean = isItemInSuitcaseHelper(item)
 
+    fun isInMarketplaceListings(folderId: UUID): Boolean = isInMarketplaceListingsHelper(folderId)
+
+    fun isItemInMarketplaceListings(item: InventoryItem): Boolean = isItemInMarketplaceListingsHelper(item)
+
     fun activeWornItemIds(
         wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
         wornAttachmentIds: Set<UUID> = emptySet(),

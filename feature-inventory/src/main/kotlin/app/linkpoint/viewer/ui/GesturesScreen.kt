@@ -33,6 +33,7 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -478,7 +479,7 @@ fun GesturesScreenContent(
 
                     if (filterMode == GestureFilterMode.ALL) {
                         item(key = "sec_inv") {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                             ThemedSectionTitle(
                                 title = stringResource(FeatureInventoryR.string.world_gestures_inventory_section, filtered.inventoryGestures.size),
                                 modifier = Modifier.padding(bottom = headerExtraBottomSpace),
@@ -613,7 +614,7 @@ private fun GesturesControlBar(
                 .testTag("gestures_new_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(stringResource(FeatureInventoryR.string.world_gesture_editor_new_gesture))
         }
     }
@@ -842,7 +843,7 @@ private fun ActiveGestureRow(
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                 )
                             }
                         }

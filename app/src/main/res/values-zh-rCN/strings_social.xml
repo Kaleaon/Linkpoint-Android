@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">在线</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">小号监控</string>
-    <string name="alt_monitor_topbar_badge">小号 · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">打开小号监控</string>
     <string name="camera_permission_recovery_ar_inspector_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在 AR 中放置并检查对象。</string>
     <string name="camera_permission_recovery_ar_inspector_title">用于 AR 空间检查器的相机权限</string>
@@ -588,11 +587,13 @@
     <string name="social_group_notice_meta_from">来自 %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 来自 %2$s</string>
     <string name="social_group_tab_bans">封禁</string>
+    <string name="social_group_tab_experiences">体验</string>
     <string name="social_group_tab_land_and_money">土地与资金</string>
     <string name="social_group_tab_members">成员</string>
     <string name="social_group_tab_notices">公告</string>
     <string name="social_group_tab_overview">概览</string>
     <string name="social_group_tab_roles">角色</string>
+    <string name="social_group_tab_titles">头衔</string>
     <string name="social_groups_grid_sent_no_groups">网格（尚）未发送您的群组。</string>
     <string name="social_info_attached_badge">已附着</string>
     <string name="social_info_by_sender">由%1$s编辑</string>

@@ -223,6 +223,7 @@ fun BuildMarqueeOverlay(
         if (pillText != null) {
             val shellOverlayInsets = LocalShellOverlayInsets.current
             val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val topCenterClearance = LocalShellTopCenterClearance.current
             val composeDensity = LocalDensity.current
             val layoutDirection = LocalLayoutDirection.current
             val uncoveredSafeDrawingSides = resolveWorldHudSafeDrawingSides(
@@ -271,14 +272,25 @@ fun BuildMarqueeOverlay(
                 } else {
                     280.dp
                 }
-                val effectiveTopPadding = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
-                    baseTopClearanceDp = density.sectionSpacing,
-                    topSafeAreaInsetDp = topSafeAreaInsetDp,
-                    containerWidthDp = overlayMetrics.paneWidthDp,
-                    centeredWidthDp = effectivePillWidthDp,
-                    startPaddingDp = overlayStartPaddingDp,
-                    endPaddingDp = overlayEndPaddingDp,
-                    clearanceGapDp = density.listSpacing,
+                val effectiveTopPadding = maxOf(
+                    topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = density.sectionSpacing,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectivePillWidthDp,
+                        startPaddingDp = overlayStartPaddingDp,
+                        endPaddingDp = overlayEndPaddingDp,
+                        clearanceGapDp = density.listSpacing,
+                    ),
+                    topCenterClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = density.sectionSpacing,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectivePillWidthDp,
+                        startPaddingDp = overlayStartPaddingDp,
+                        endPaddingDp = overlayEndPaddingDp,
+                        clearanceGapDp = density.listSpacing,
+                    ),
                 )
                 ThemedViewportOverlay(
                     contentColor = cs.onSurface,

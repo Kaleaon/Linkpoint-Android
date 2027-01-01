@@ -31,8 +31,7 @@ internal fun OfflineBuildStudioState.convertToEditableMeshImpl(
     if (isPrimLocked(localId)) return ConvertEditableMeshResult.Locked
     editableMeshMap[localId]?.let { existing ->
         if (enterEditMode) {
-            subObjectEditLocalId = localId
-            selectedSubObjectIds = emptySet()
+            val _ = enterSubObjectEditMode(localId)
         }
         return ConvertEditableMeshResult.AlreadyEditable(localId, existing)
     }
@@ -88,8 +87,7 @@ internal fun OfflineBuildStudioState.convertToEditableMeshImpl(
     editedMeshRevision++
     sceneGeometryVersion++
     if (enterEditMode) {
-        subObjectEditLocalId = localId
-        selectedSubObjectIds = emptySet()
+        val _ = enterSubObjectEditMode(localId)
     }
     markSceneMutated()
     return ConvertEditableMeshResult.Converted(localId, editable)
@@ -98,6 +96,12 @@ internal fun OfflineBuildStudioState.convertToEditableMeshImpl(
 internal fun OfflineBuildStudioState.enterSubObjectEditModeImpl(localId: Long): Boolean {
     if (isPrimLocked(localId)) return false
     if (scene.get(localId) == null || !editableMeshMap.containsKey(localId)) return false
+    if (localId !in selectedLocalIds) {
+        updateSelectionInternal(
+            nextSelectedLocalIds = listOf(localId),
+            nextSelectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX,
+        )
+    }
     activeSubObjectDragBaseline = null
     subObjectEditLocalId = localId
     selectedSubObjectIds = emptySet()
@@ -108,8 +112,8 @@ internal fun OfflineBuildStudioState.exitSubObjectEditModeImpl() {
     if (activeSubObjectDragBaseline != null) {
         cancelSubObjectTranslation()
     }
-    subObjectEditLocalId = null
     selectedSubObjectIds = emptySet()
+    subObjectEditLocalId = null
 }
 
 internal fun OfflineBuildStudioState.setSubObjectEditModeImpl(mode: SubObjectEditMode) {
@@ -196,7 +200,9 @@ internal fun OfflineBuildStudioState.applySubObjectTranslationImpl(
 internal fun OfflineBuildStudioState.cancelSubObjectTranslationImpl() {
     val (localId, baseline) = activeSubObjectDragBaseline ?: return
     activeSubObjectDragBaseline = null
-    editableMeshMap[localId] = baseline
-    lastEditedMeshLocalId = localId
-    editedMeshRevision++
+    if (scene.get(localId) != null && editableMeshMap.containsKey(localId)) {
+        editableMeshMap[localId] = baseline
+        lastEditedMeshLocalId = localId
+        editedMeshRevision++
+    }
 }

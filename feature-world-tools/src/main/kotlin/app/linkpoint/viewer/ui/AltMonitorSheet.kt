@@ -174,16 +174,18 @@ fun AltMonitorSheetContent(
     val selectedAltScope = selectedAlt?.accountScope
     val currentSelectedScope by rememberUpdatedState(selectedAltScope)
     var composerText by rememberSaveable(selectedAltScope) { mutableStateOf("") }
-    var actionErrorMessage by rememberSaveable(selectedAltScope) { mutableStateOf<String?>(null) }
+    var actionErrorMessage by rememberSaveable(selectedAltScope, stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     var pendingDisconnectAlt by remember(selectedAltScope) { mutableStateOf<CompanionAltState?>(null) }
 
-    val offerAcceptFailedError = stringResource(FeatureWorldToolsR.string.alt_monitor_offer_accept_failed)
-    val offerDeclineFailedError = stringResource(FeatureWorldToolsR.string.alt_monitor_offer_decline_failed)
-    val replyFailedError = stringResource(FeatureWorldToolsR.string.alt_monitor_reply_failed)
-    val reconnectMissingPasswordError = stringResource(FeatureWorldToolsR.string.alt_monitor_reconnect_missing_password)
-    val reconnectTosError = stringResource(ViewerResourceBridge.stringResByName("social_alt_monitor_tos_required", "Accept this grid’s Terms of Service before monitoring."))
-    val reconnectMatchesPrimaryError = stringResource(FeatureWorldToolsR.string.alt_monitor_reconnect_matches_primary)
-    val reconnectFailedError = stringResource(FeatureWorldToolsR.string.alt_monitor_reconnect_failed)
+    val offerAcceptFailedError = UiText.StringResource(FeatureWorldToolsR.string.alt_monitor_offer_accept_failed)
+    val offerDeclineFailedError = UiText.StringResource(FeatureWorldToolsR.string.alt_monitor_offer_decline_failed)
+    val replyFailedError = UiText.StringResource(FeatureWorldToolsR.string.alt_monitor_reply_failed)
+    val reconnectMissingPasswordError = UiText.StringResource(FeatureWorldToolsR.string.alt_monitor_reconnect_missing_password)
+    val reconnectTosError = UiText.StringResource(
+        ViewerResourceBridge.stringResByName("social_alt_monitor_tos_required", "Accept this grid’s Terms of Service before monitoring."),
+    )
+    val reconnectMatchesPrimaryError = UiText.StringResource(FeatureWorldToolsR.string.alt_monitor_reconnect_matches_primary)
+    val reconnectFailedError = UiText.StringResource(FeatureWorldToolsR.string.alt_monitor_reconnect_failed)
 
     val altSelectorStrip: @Composable (Modifier) -> Unit = { stripModifier ->
         if (alts.isNotEmpty() && selectedAlt != null) {
@@ -433,6 +435,7 @@ fun AltMonitorSheetContent(
                         )
                     }
                 } else {
+                    val resolvedActionError = actionErrorMessage?.asString()
                     // Scrollable Unified Inbox Feed (includes action bar, inline error banners, and
                     // on compact heights the alt selector strip so the feed keeps positive height).
                     LazyColumn(
@@ -560,7 +563,7 @@ fun AltMonitorSheetContent(
                         }
 
                         // Inline action error banner for failed offers, IMs, or reconnect attempts
-                        actionErrorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+                        resolvedActionError?.takeIf { it.isNotBlank() }?.let { err ->
                             item(key = "alt_monitor_action_error_banner") {
                                 ThemedInlineStatusBanner(
                                     message = err,
