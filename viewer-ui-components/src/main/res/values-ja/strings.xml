@@ -2478,6 +2478,7 @@
     <string name="settings_graphics_badge_governor_conserve">ガバナー: 省電力</string>
     <string name="settings_graphics_badge_hardware_limit">ハードウェア制限</string>
     <string name="settings_graphics_badge_high_end_tier">ハイエンド層</string>
+    <string name="settings_graphics_badge_low_battery">電池低下</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android ゲームモード（バッテリー）によって管理されています</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">システムの省電力モードによって管理されています</string>

@@ -1248,7 +1248,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
     tex: GlesTextureCache,
     affectedKeys: Set<RegionObjectKey>,
     abortWhenCacheDirty: Boolean,
-    commit: (RegionObjectKey, List<GlesDrawItem<GlesMeshBuffer>>) -> Unit,
+    commitBatch: (Set<RegionObjectKey>, List<GlesDrawItem<GlesMeshBuffer>>) -> Unit,
 ) {
     val fogEye = lastCameraPose.eye
     val budget = currentBudget
@@ -1257,7 +1257,9 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
     val maxDim = textureFetcher.maxDimension
     val highlightTransparent = renderDebugFilter.highlightTransparent
 
-    var extraAttachments: ArrayList<RegionObjectKey>? = null
+    scratchBatchReplacedKeys.clear()
+    scratchBatchDrawItems.clear()
+    scratchExtraAttachmentKeys.clear()
     isRebuildingObjectDrawItems = true
     try {
         for (key in affectedKeys) {
@@ -1275,7 +1277,7 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
             val isShadowOnly = isRootRegion && reflectionCulling.isShadowOnly(key.localId)
             if (d == null || o == null || (d.hiddenByOcclusion && !isShadowOnly)) {
                 pendingTextureIndex.clearObject(key)
-                commit(key, emptyList())
+                val _ = scratchBatchReplacedKeys.add(key)
                 continue
             }
             val prevAvatarPhase = if (isRootRegion && o.isAvatar) avatarRevealCoordinator.snapshotFor(key.localId).phase else null
@@ -1304,42 +1306,54 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 }
             }
             if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-            commit(key, scratchObjectDrawItems)
+            val _ = scratchBatchReplacedKeys.add(key)
+            val _ = scratchBatchDrawItems.addAll(scratchObjectDrawItems)
             if (isRootRegion &&
                 prevAvatarPhase == AvatarLoadPhase.LOADING &&
                 avatarRevealCoordinator.snapshotFor(key.localId).phase != AvatarLoadPhase.LOADING
             ) {
-                val list = extraAttachments ?: ArrayList<RegionObjectKey>().also { extraAttachments = it }
-                collectOwnedRiggedAttachments(key.localId, list)
+                collectOwnedRiggedAttachments(key.localId, scratchExtraAttachmentKeys)
             }
         }
-        extraAttachments?.let { attachments ->
-            for (i in attachments.indices) {
-                val attKey = attachments[i]
-                if (attKey in affectedKeys) continue
-                val d = drawn[attKey.localId] ?: continue
-                val o = session.scene.get(attKey.localId) ?: continue
-                scratchObjectDrawItems.clear()
-                val _ = buildDrawItemsForObject(
-                    tex = tex,
-                    localId = attKey.localId,
-                    d = d,
-                    o = o,
-                    fogEye = fogEye,
-                    budget = budget,
-                    tierPolicy = tierPolicy,
-                    discardBoost = discardBoost,
-                    maxDim = maxDim,
-                    highlightTransparent = highlightTransparent,
-                    outItems = scratchObjectDrawItems,
-                    shadowOnly = reflectionCulling.isShadowOnly(attKey.localId),
-                )
-                if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-                commit(attKey, scratchObjectDrawItems)
+        for (i in scratchExtraAttachmentKeys.indices) {
+            val attKey = scratchExtraAttachmentKeys[i]
+            if (attKey in affectedKeys || attKey in scratchBatchReplacedKeys) continue
+            val d = drawn[attKey.localId] ?: continue
+            val o = session.scene.get(attKey.localId) ?: continue
+            val isShadowOnly = reflectionCulling.isShadowOnly(attKey.localId)
+            if (d.hiddenByOcclusion && !isShadowOnly) {
+                pendingTextureIndex.clearObject(attKey)
+                val _ = scratchBatchReplacedKeys.add(attKey)
+                continue
             }
+            scratchObjectDrawItems.clear()
+            val _ = buildDrawItemsForObject(
+                tex = tex,
+                localId = attKey.localId,
+                d = d,
+                o = o,
+                fogEye = fogEye,
+                budget = budget,
+                tierPolicy = tierPolicy,
+                discardBoost = discardBoost,
+                maxDim = maxDim,
+                highlightTransparent = highlightTransparent,
+                outItems = scratchObjectDrawItems,
+                shadowOnly = isShadowOnly,
+            )
+            if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+            val _ = scratchBatchReplacedKeys.add(attKey)
+            val _ = scratchBatchDrawItems.addAll(scratchObjectDrawItems)
+        }
+        if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+        if (scratchBatchReplacedKeys.isNotEmpty()) {
+            commitBatch(scratchBatchReplacedKeys, scratchBatchDrawItems)
         }
     } finally {
         isRebuildingObjectDrawItems = false
         scratchObjectDrawItems.clear()
+        scratchBatchReplacedKeys.clear()
+        scratchBatchDrawItems.clear()
+        scratchExtraAttachmentKeys.clear()
     }
 }
