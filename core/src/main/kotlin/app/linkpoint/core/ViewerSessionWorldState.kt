@@ -235,6 +235,8 @@ internal class ViewerSessionWorldState(
 
     @Volatile var currentGridKey: String = ""
 
+    @Volatile var currentGrid: app.linkpoint.core.login.Grid? = null
+
     @Volatile var reconnectSnapshot: ReconnectSessionSnapshot? = null
     val _reconnectSnapshotActive = MutableStateFlow(false)
     val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
@@ -548,6 +550,11 @@ internal var ViewerSession.currentGridKey: String
     get() = worldState.currentGridKey
     set(value) {
         worldState.currentGridKey = value
+    }
+internal var ViewerSession.currentGrid: app.linkpoint.core.login.Grid?
+    get() = worldState.currentGrid
+    set(value) {
+        worldState.currentGrid = value
     }
 internal var ViewerSession.reconnectSnapshot: ReconnectSessionSnapshot?
     get() = worldState.reconnectSnapshot

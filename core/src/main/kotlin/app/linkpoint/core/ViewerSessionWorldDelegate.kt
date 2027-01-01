@@ -514,12 +514,29 @@ internal class ViewerSessionWorldDelegate(
     ): Result<Unit> = with(session) { pathfindingHandler.updateLinksetProperties(objectId, useType, walkability) }
     override suspend fun updateTerrainWalkability(walkability: PathfindingWalkability): Result<Unit> = with(session) { pathfindingHandler.updateTerrainWalkability(walkability) }
     override fun resetPathfindingState() = with(session) { pathfindingHandler.reset() }
+    override suspend fun preflightLandPurchase(
+        billableArea: Int,
+        currencyBuy: Int,
+        language: String,
+        grid: app.linkpoint.core.login.Grid?,
+    ): LandPreflightState = with(session) { preflightLandPurchaseImpl(billableArea, currencyBuy, language, grid) }
     override fun buyCurrentParcel(
         buyForGroup: Boolean,
         groupId: UUID?,
         covenantLoaded: Boolean,
         covenantAccepted: Boolean,
-    ): ParcelPurchaseSubmissionResult = with(session) { buyCurrentParcelImpl(buyForGroup, groupId, covenantLoaded, covenantAccepted) }
+        preflightState: LandPreflightState,
+        tierIncreaseAccepted: Boolean,
+    ): ParcelPurchaseSubmissionResult = with(session) {
+        buyCurrentParcelImpl(
+            buyForGroup = buyForGroup,
+            groupId = groupId,
+            covenantLoaded = covenantLoaded,
+            covenantAccepted = covenantAccepted,
+            preflightState = preflightState,
+            tierIncreaseAccepted = tierIncreaseAccepted,
+        )
+    }
     override fun buyParcelPass(): ParcelPurchaseSubmissionResult = with(session) { buyParcelPassImpl() }
     override fun reclaimCurrentParcel() = with(session) { reclaimCurrentParcelImpl() }
     override fun abandonCurrentParcel(): Boolean = with(session) { abandonCurrentParcelImpl() }
