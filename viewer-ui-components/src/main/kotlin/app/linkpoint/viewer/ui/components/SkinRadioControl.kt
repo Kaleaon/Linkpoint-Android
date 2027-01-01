@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -9,13 +11,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
@@ -26,6 +32,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.RadioControlStyle
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /**
  * Skin-native visual indicator for [ThemedRadioRow].
@@ -561,31 +568,12 @@ private fun SkinRadioIndicatorContent(
             }
         }
 
-        RadioControlStyle.M3_EXPRESSIVE_RING -> {
-            val ringShape = resolved.radioShape
-            Box(
-                modifier = modifier
-                    .alpha(disabledAlpha)
-                    .size(22.dp)
-                    .clip(ringShape)
-                    .border(
-                        width = resolveSkinControlBorderWidth(resolved, 2.dp),
-                        color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
-                        shape = ringShape,
-                    )
-                    .testTag("skin_radio_m3_expressive"),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .size(11.dp)
-                            .clip(resolved.controlThumbShape)
-                            .background(resolved.controlTrackOn),
-                    )
-                }
-            }
-        }
+        RadioControlStyle.M3_EXPRESSIVE_RING -> M3ExpressiveRadioIndicator(
+            selected = selected,
+            disabledAlpha = disabledAlpha,
+            resolved = resolved,
+            modifier = modifier,
+        )
 
         RadioControlStyle.DOCK_RING -> {
             val ringShape = resolved.radioShape
@@ -611,6 +599,62 @@ private fun SkinRadioIndicatorContent(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun M3ExpressiveRadioIndicator(
+    selected: Boolean,
+    disabledAlpha: Float,
+    resolved: ResolvedLook,
+    modifier: Modifier,
+) {
+    val ringShape = resolved.radioShape
+    val motion = rememberEffectiveLinkpointMotion()
+    val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
+    val toggleFloatSpec = remember(motion) { motion.toggleSlideSpec<Float>() }
+    val targetBorderColor = if (selected) resolved.controlTrackOn else resolved.controlBorder
+    val animatedBorderColor by animateColorAsState(
+        targetValue = targetBorderColor,
+        animationSpec = toggleColorSpec,
+        label = "skin_radio_m3_expressive_border",
+    )
+    val borderColor = if (motion.isMotionCollapsed) targetBorderColor else animatedBorderColor
+    val targetDotScale = if (selected) 1f else 0f
+    val animatedDotScale by animateFloatAsState(
+        targetValue = targetDotScale,
+        animationSpec = toggleFloatSpec,
+        label = "skin_radio_m3_expressive_dot_scale",
+    )
+    val dotScale = if (motion.isMotionCollapsed) targetDotScale else animatedDotScale
+    Box(
+        modifier = modifier
+            .alpha(disabledAlpha)
+            .size(22.dp)
+            .clip(ringShape)
+            .border(
+                width = resolveSkinControlBorderWidth(resolved, 2.dp),
+                color = borderColor,
+                shape = ringShape,
+            )
+            .testTag("skin_radio_m3_expressive"),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (dotScale > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .graphicsLayer {
+                        val clampedScale = dotScale.coerceAtLeast(0f)
+                        scaleX = clampedScale
+                        scaleY = clampedScale
+                        alpha = dotScale.coerceIn(0f, 1f)
+                    }
+                    .clip(resolved.controlThumbShape)
+                    .background(resolved.controlTrackOn)
+                    .testTag("skin_radio_m3_expressive_dot"),
+            )
         }
     }
 }

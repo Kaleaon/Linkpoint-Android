@@ -1424,7 +1424,7 @@ private fun resolveTextureSlotLabel(
 }
 
 @Composable
-private fun EepTexturePickerRow(
+internal fun EepTexturePickerRow(
     slotLabel: String,
     currentLabel: String,
     icon: ImageVector,
@@ -1442,6 +1442,7 @@ private fun EepTexturePickerRow(
             .testTag(tagPrefix),
         containerColor = cs.surfaceContainerLow,
         contentPadding = density.rowContentPadding,
+        enabled = enabled,
     ) {
         val rowCs = MaterialTheme.colorScheme
         AdaptiveContentActionRow(
@@ -1451,6 +1452,7 @@ private fun EepTexturePickerRow(
                 ThemedSurface(
                     modifier = Modifier.size(36.dp),
                     containerColor = rowCs.surfaceContainerHighest,
+                    enabled = enabled,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(

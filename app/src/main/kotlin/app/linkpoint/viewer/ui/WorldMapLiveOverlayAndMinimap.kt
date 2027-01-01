@@ -555,10 +555,11 @@ internal fun WorldMapMiniStatusChip(
     val nearbyLabel = pluralStringResource(R.plurals.world_minimap_nearby_avatars, nearbyCount, nearbyCount)
     val statusLine = "$northUpLabel · $drawLabel ${drawMeters}m · $nearbyLabel"
     val isUnavailable = tileStatus == WorldMapTileStatus.CDN_UNREACHABLE
+    val isMultiRow = isUnavailable || (!suppressExplorationOverlays && routeGuidance != null)
 
     ThemedViewportOverlay(
         modifier = modifier.testTag("map_mini_status_chip"),
-        shape = look.chipShape,
+        shape = if (isMultiRow) look.tileShape else look.chipShape,
         containerColor = cs.hudOverlaySurface(look),
         borderColor = if (isUnavailable) cs.secondary else null,
     ) {

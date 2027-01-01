@@ -1124,10 +1124,14 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_DESKTOP_FLOATER_SETTINGS -> R.string.shell_desktop_floater_settings
         ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TELEPORT -> R.string.shell_desktop_floater_teleport
         ViewerHostStringKey.SHELL_DESKTOP_FLOATER_TRANSACTIONS -> R.string.shell_desktop_floater_transactions
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_AVATAR -> R.string.shell_desktop_menu_avatar
         ViewerHostStringKey.SHELL_DESKTOP_MENU_BUILD -> R.string.shell_desktop_menu_build
         ViewerHostStringKey.SHELL_DESKTOP_MENU_EDIT -> R.string.shell_desktop_menu_edit
         ViewerHostStringKey.SHELL_DESKTOP_MENU_FILE -> R.string.shell_desktop_menu_file
         ViewerHostStringKey.SHELL_DESKTOP_MENU_HELP -> R.string.shell_desktop_menu_help
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_APPEARANCE -> R.string.shell_desktop_menu_item_avatar_appearance
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_FORCE_REBAKE -> R.string.shell_desktop_menu_item_avatar_force_rebake
+        ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_RESET_SKELETON -> R.string.shell_desktop_menu_item_avatar_reset_skeleton
         ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_AREA_SEARCH -> R.string.shell_desktop_menu_item_build_area_search
         ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_FOCUS -> R.string.shell_desktop_menu_item_build_focus
         ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_BUILD_MOVE -> R.string.shell_desktop_menu_item_build_move
