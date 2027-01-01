@@ -393,6 +393,7 @@ private suspend fun ViewerSession.resolveSingleLandmark(item: InventoryItem, isF
             localY = assetData.localY,
             localZ = assetData.localZ,
             status = ResolvedLandmark.Status.RESOLVED,
+            regionId = assetData.regionId,
         )
     }
 
@@ -434,6 +435,7 @@ private suspend fun ViewerSession.resolveSingleLandmark(item: InventoryItem, isF
                 localY = hint.localY,
                 localZ = hint.localZ,
                 status = ResolvedLandmark.Status.RESOLVED,
+                regionId = cur.regionId,
             )
         }
         return ResolvedLandmark(
