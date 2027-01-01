@@ -354,11 +354,12 @@ fun LiveDesignPreviewCard(
         }
 
         PreviewCardChrome.STARGATE_COMMAND -> {
+            val effectiveHighContrast = highContrast || previewLook.highContrast
             val tactical = stargateTacticalColors(
                 colorScheme = cs,
                 accentColor = cs.primary,
                 surfaceBackground = cardColor,
-                highContrast = previewLook.highContrast,
+                highContrast = effectiveHighContrast,
             )
             Modifier
                 .fillMaxWidth()
@@ -366,6 +367,8 @@ fun LiveDesignPreviewCard(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
                     chamferSize = resolveChamferCutSize(activeLayout, ChamferSurfaceRole.CARD),
+                    sideChevronColor = tactical.chevronSide,
+                    highContrast = effectiveHighContrast,
                 )
         }
 

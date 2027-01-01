@@ -473,6 +473,7 @@ fun ThemedClickableSurface(
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
     frameModifier: Modifier = Modifier,
+    selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -491,7 +492,7 @@ fun ThemedClickableSurface(
     val bevelRaised = rememberBevelRaised(
         look = look,
         interactionSource = resolvedInteractionSource,
-        selectedOrActive = false,
+        selectedOrActive = selected,
         enabled = enabled,
     )
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
