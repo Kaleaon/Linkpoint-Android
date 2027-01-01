@@ -12,7 +12,7 @@ import org.junit.Test
 
 class AdaptiveSplitCockpitTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
+    private fun loadPackage(packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName, symbolName = symbolName)
 
     @Test
     fun splitCockpitPaneIncludesAllCorePanesInTaskOrder() {
@@ -370,7 +370,7 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun adaptiveSplitCockpitRendersAllCorePanesWithThemedToolPanelAndSubViewBarHost() {
-        val src = loadPackage("app", "app.linkpoint.viewer.ui")
+        val src = loadPackage("app.linkpoint.viewer.ui")
 
         assertTrue(src.contains("ThemedToolPanel("))
         assertTrue(src.contains("SubViewBarHost("))
@@ -394,8 +394,9 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun rootKeepsImAndGroupTriggersDockedInWorldAndPassesDockedStateThroughWorldViewport() {
-        val navEffectsSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "DeepLinkNavigationEffect")
-        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "LinkpointApp")
+        val navEffectsSrc = loadPackage("app.linkpoint.viewer.ui", symbolName = "DeepLinkNavigationEffect")
+        val mainEffectsSrc = loadPackage("app.linkpoint.viewer.ui", symbolName = "RootMainNavigationEffects")
+        val rootSrc = loadPackage("app.linkpoint.viewer.ui", symbolName = "LinkpointApp")
 
         val deepLinkHelper =
             navEffectsSrc
@@ -404,15 +405,15 @@ class AdaptiveSplitCockpitTest {
         assertTrue(deepLinkHelper.contains("shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable)"))
         assertTrue(deepLinkHelper.contains("resolveDeepLinkNavigation("))
 
-        val imEffect = rootSrc.substringAfter("val imTarget by").substringBefore("val groupTarget by")
+        val imEffect = mainEffectsSrc.substringAfter("val imTarget by").substringBefore("val groupTarget by")
         assertTrue(imEffect.contains("DeepLinkNavigationEffect("))
         assertTrue(imEffect.contains("target = imTarget"))
-        assertTrue(imEffect.contains("onNavigate = applyDeepLinkNavigation"))
+        assertTrue(imEffect.contains("onNavigate = onApplyDeepLinkNavigation") || imEffect.contains("onNavigate = applyDeepLinkNavigation"))
 
-        val groupEffect = rootSrc.substringAfter("val groupTarget by").substringBefore("val conferenceTarget by")
+        val groupEffect = mainEffectsSrc.substringAfter("val groupTarget by").substringBefore("val conferenceTarget by")
         assertTrue(groupEffect.contains("DeepLinkNavigationEffect("))
         assertTrue(groupEffect.contains("target = groupTarget"))
-        assertTrue(groupEffect.contains("onNavigate = applyDeepLinkNavigation"))
+        assertTrue(groupEffect.contains("onNavigate = onApplyDeepLinkNavigation") || groupEffect.contains("onNavigate = applyDeepLinkNavigation"))
 
         val viewportBlock = rootSrc.substringAfter("val worldViewport =").substringBefore("val activeContent =")
         assertTrue(viewportBlock.contains("movableContentOf"))
@@ -420,7 +421,7 @@ class AdaptiveSplitCockpitTest {
         assertTrue(viewportBlock.contains("onOpenDockedPane ="))
         assertTrue(viewportBlock.contains("splitPaneTab = pane"))
 
-        val uiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val uiSrc = loadPackage("app.linkpoint.viewer.ui")
         assertTrue(uiSrc.contains("internal fun SubViewBarHost("))
         assertTrue(uiSrc.contains("splitMode.isDockedSplitCockpit"))
         assertTrue(uiSrc.contains("splitCockpitWeights(currentWindowClass)"))
@@ -430,7 +431,7 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun worldScreenRedirectsSearchAndVoiceToDockedCockpitAndClearsFloatingToolsWhenDocked() {
-        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app.linkpoint.viewer.ui")
 
         assertTrue(worldSrc.contains("isSplitCockpitDocked: Boolean = false"))
         assertTrue(worldSrc.contains("onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null"))

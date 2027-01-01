@@ -13,13 +13,13 @@ import java.util.UUID
  */
 class AvatarHealthUiContractTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
+    private fun loadPackage(packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName, symbolName = symbolName)
 
     @Test
     fun avatarHealthToolUsesModalSheetPresentationAndIsReachableFromWorldTools() {
         assertEquals(WorldToolPresentationMode.MODAL_SHEET, ActiveWorldTool.AVATAR_HEALTH.presentationMode)
 
-        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldScreen = loadPackage("app.linkpoint.viewer.ui")
         assertTrue(
             "World Tools menu must include Avatar Health chip",
             worldScreen.contains("world_avatar_health_chip") &&
@@ -38,7 +38,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun avatarHealthSheetIncludesAllFiveRecoveryActionsLiveCountsPoliteStatusAndTouchTargets() {
-        val sheet = loadPackage("feature-world-tools", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        val sheet = loadPackage("app.linkpoint.viewer.ui", "AvatarHealthSheet")
         val requiredTags = listOf(
             "avatar_health_sheet",
             "avatar_health_diagnostic_strip",
@@ -63,7 +63,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun outfitsScreenExposesAvatarHealthEntryShortcutNextToBomCard() {
-        val outfits = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfits = loadPackage("app.linkpoint.viewer.ui")
         assertTrue(
             "OutfitsAppearanceScreen must include Avatar Health shortcut button",
             outfits.contains("outfits_open_avatar_health_button") &&
@@ -73,8 +73,8 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun bothFilamentAndGlesRenderersImplementResetAvatarSkeleton() {
-        val filament = loadPackage("world", "app.linkpoint.viewer.world")
-        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val filament = loadPackage("app.linkpoint.viewer.world")
+        val gles = loadPackage("app.linkpoint.viewer.world.gles")
         assertTrue("Filament WorldRenderer must implement resetAvatarSkeleton", filament.contains("override fun resetAvatarSkeleton("))
         assertTrue("GLES GlesWorldRenderer must implement resetAvatarSkeleton", gles.contains("override fun resetAvatarSkeleton("))
     }

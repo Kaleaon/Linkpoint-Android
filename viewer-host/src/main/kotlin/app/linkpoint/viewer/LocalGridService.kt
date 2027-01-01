@@ -489,7 +489,9 @@ object LocalGridRuntime {
         )
         val recoveredProject = result.project
         if (recoveredProject != null) {
-            val _ = store.saveAtomic(recoveredProject, clearJournal = true)
+            if (result.recoveredFromBackup || rawResult.replayedJournalEntries.isNotEmpty() || !store.projectFile.isFile) {
+                val _ = store.saveAtomic(recoveredProject, clearJournal = true)
+            }
             retainProjectResources(recoveredProject)
             val recoveredPrims = recoveredProject.prims
             if (recoveredPrims.isNotEmpty() || replayed.appliedEntries.isNotEmpty()) {
