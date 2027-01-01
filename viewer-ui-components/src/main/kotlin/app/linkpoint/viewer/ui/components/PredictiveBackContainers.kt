@@ -355,6 +355,10 @@ fun PredictiveBackSheetContainer(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onProgressChanged: ((Float) -> Unit)? = null,
+    registerSoftKeys: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRightLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val motion = LocalLinkpointMotion.current
@@ -362,6 +366,22 @@ fun PredictiveBackSheetContainer(
     val previewState = rememberPredictiveBackPreviewState()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnProgressChanged by rememberUpdatedState(onProgressChanged)
+    val defaultCenterSoftKeyLabel = viewerStringResource("shell_soft_key_select", "Select")
+    val defaultBackSoftKeyLabel = viewerStringResource("shell_soft_key_back", "Back")
+
+    RegisterSoftKeys(
+        left = softKeyLeft,
+        center = softKeyCenter ?: SoftKeyAction(
+            label = defaultCenterSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            allowDuringTextInput = true,
+            onInvoke = { currentOnDismiss() },
+        ),
+        enabled = enabled && registerSoftKeys,
+    )
 
     LaunchedEffect(enabled) {
         if (!enabled) {
