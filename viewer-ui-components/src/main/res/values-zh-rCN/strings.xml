@@ -2455,6 +2455,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0.5倍–4.0倍</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">独立于世界图元和地形控制化身附着物上的 glTF 2.0 PBR 材质。仅基础颜色会跳过法线、ORM 和自发光贴图。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">在受限设备上已禁用 — 化身附着物使用传统 Blinn-Phong 材质。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">骨骼化身与 Animesh 通过 Filament 核心材质在 GPU 上蒙皮</string>
@@ -2525,6 +2526,7 @@
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">在受限设备上限制为 %1$dpx 以保护纹理内存。已保存的偏好设置会保留。</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">受 GPU 硬件限制为 %1$dpx。已保存的偏好设置会保留。</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">在受限设备上已禁用 — 正在使用标准非 PBR 材质和地形</string>
     <string name="settings_graphics_pbr_materials_summary_off">已关闭 — 使用标准传统漫反射材质和地形</string>
     <string name="settings_graphics_pbr_materials_summary_on">已开启 — 渲染 glTF 2.0 PBR 材质和 PBR 地形图层</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">在 %1$s 上已自动禁用（需要 Vulkan 1.2+）— 正在使用标准非 PBR 材质和地形</string>

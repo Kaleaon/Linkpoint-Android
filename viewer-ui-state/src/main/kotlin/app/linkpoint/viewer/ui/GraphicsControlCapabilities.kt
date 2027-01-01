@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.blurHappySize
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -61,8 +62,16 @@ enum class BatterySaverSummaryKey {
 
 enum class PbrMaterialsSummaryKey {
     VULKAN_BELOW_1_2,
+    CONSTRAINED_TIER,
     ENABLED,
     DISABLED,
+}
+
+enum class AvatarPbrSummaryKey {
+    VULKAN_BELOW_1_2,
+    CONSTRAINED_TIER,
+    SAFETY_CEILING,
+    AVAILABLE,
 }
 
 enum class DynamicResolutionSummaryKey {
@@ -230,6 +239,16 @@ data class EffectsBudgetControlState(
     val summaryKey: EffectsBudgetSummaryKey,
 )
 
+data class AvatarPbrControlState(
+    val requestedMode: AvatarPbrMaterialsMode,
+    val pbrControlEnabled: Boolean,
+    val isSecondaryMapsClamped: Boolean,
+    val badgeKey: GraphicsCapabilityBadgeKey?,
+    val summaryKey: AvatarPbrSummaryKey,
+) {
+    fun isModeEnabled(mode: AvatarPbrMaterialsMode): Boolean = pbrControlEnabled || mode == AvatarPbrMaterialsMode.OFF
+}
+
 /**
  * Pure-Kotlin policy-driven capability model unifying backend, [RenderTierPolicy],
  * Battery Saver, and thermal protection gating across [GraphicsSettingsPanel] and [PhototoolsDrawer].
@@ -283,11 +302,11 @@ data class GraphicsControlCapabilities(
     val phototoolsPostFxNoticeKey: PhototoolsPostFxNoticeKey?,
     val phototoolsQualityNoteKey: PhototoolsQualityNoteKey?,
     val pbrAutoDisabledForVulkan: Boolean = false,
-    val pbrMaterialsControlEnabled: Boolean = !pbrAutoDisabledForVulkan,
-    val pbrMaterialsBadgeKey: GraphicsCapabilityBadgeKey? = if (pbrAutoDisabledForVulkan) {
-        GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
-    } else {
-        null
+    val pbrMaterialsControlEnabled: Boolean = !pbrAutoDisabledForVulkan && tierPolicy.tier != DeviceTier.CONSTRAINED,
+    val pbrMaterialsBadgeKey: GraphicsCapabilityBadgeKey? = when {
+        pbrAutoDisabledForVulkan -> GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
+        tierPolicy.tier == DeviceTier.CONSTRAINED -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
     },
     val stereoPreviewEnabled: Boolean = true,
     val stereoPreviewBadgeKey: GraphicsCapabilityBadgeKey? = null,
@@ -612,8 +631,51 @@ data class GraphicsControlCapabilities(
 
     fun pbrMaterialsSummaryKey(rawEnabled: Boolean): PbrMaterialsSummaryKey = when {
         pbrAutoDisabledForVulkan -> PbrMaterialsSummaryKey.VULKAN_BELOW_1_2
+        tierPolicy.tier == DeviceTier.CONSTRAINED -> PbrMaterialsSummaryKey.CONSTRAINED_TIER
         rawEnabled -> PbrMaterialsSummaryKey.ENABLED
         else -> PbrMaterialsSummaryKey.DISABLED
+    }
+
+    /**
+     * Resolves avatar PBR chip enablement, badge key, summary key, and secondary-map safety clamp
+     * state without mutating stored user preferences. [AvatarPbrControlState.isSecondaryMapsClamped]
+     * is always `false` when PBR is disabled by Vulkan < 1.2 or [DeviceTier.CONSTRAINED].
+     */
+    fun resolveAvatarPbrControlState(
+        requestedMode: AvatarPbrMaterialsMode,
+        secondaryMapsClampedBySafetyCeiling: Boolean = false,
+        safetyCeilingActive: Boolean = false,
+    ): AvatarPbrControlState {
+        val pbrEnabled = pbrMaterialsControlEnabled
+        val isSecondaryMapsClamped = pbrEnabled && secondaryMapsClampedBySafetyCeiling
+        val badgeKey = when {
+            !pbrEnabled -> pbrMaterialsBadgeKey
+            isSecondaryMapsClamped -> sliderGovernorBadgeKey(true)
+            else -> null
+        }
+        val summaryKey = when {
+            pbrAutoDisabledForVulkan -> AvatarPbrSummaryKey.VULKAN_BELOW_1_2
+
+            tierPolicy.tier == DeviceTier.CONSTRAINED -> AvatarPbrSummaryKey.CONSTRAINED_TIER
+
+            isSecondaryMapsClamped ||
+                (
+                    safetyCeilingActive &&
+                        (
+                            requestedMode == AvatarPbrMaterialsMode.MATCH_WORLD ||
+                                requestedMode == AvatarPbrMaterialsMode.FULL
+                            )
+                    ) -> AvatarPbrSummaryKey.SAFETY_CEILING
+
+            else -> AvatarPbrSummaryKey.AVAILABLE
+        }
+        return AvatarPbrControlState(
+            requestedMode = requestedMode,
+            pbrControlEnabled = pbrEnabled,
+            isSecondaryMapsClamped = isSecondaryMapsClamped,
+            badgeKey = badgeKey,
+            summaryKey = summaryKey,
+        )
     }
     fun effectiveDynamicResolutionChecked(rawEnabled: Boolean): Boolean = when {
         !backend.dynamicResolutionEnabled -> false
@@ -1155,6 +1217,13 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
+    val pbrMaterialsControlEnabled = !status.pbrAutoDisabledForVulkan && !isConstrainedTier
+    val pbrMaterialsBadgeKey = when {
+        status.pbrAutoDisabledForVulkan -> GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+
     return GraphicsControlCapabilities(
         backend = backend,
         tierPolicy = tierPolicy,
@@ -1201,6 +1270,8 @@ fun resolveGraphicsControlCapabilities(
         phototoolsPostFxNoticeKey = phototoolsPostFxNoticeKey,
         phototoolsQualityNoteKey = phototoolsQualityNoteKey,
         pbrAutoDisabledForVulkan = status.pbrAutoDisabledForVulkan,
+        pbrMaterialsControlEnabled = pbrMaterialsControlEnabled,
+        pbrMaterialsBadgeKey = pbrMaterialsBadgeKey,
         stereoPreviewEnabled = stereoPreviewEnabled,
         stereoPreviewBadgeKey = stereoPreviewBadgeKey,
         anisotropyEnabled = anisotropyEnabled,
