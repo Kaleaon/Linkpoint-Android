@@ -1065,4 +1065,225 @@ class HingeSafeOverlayFrameComposeRobolectricTest {
             dismissedTopPx >= hinge.bottom - 1f,
         )
     }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun themedToolPanelKeepsFullHostInBookAndTabletopAndPreservesFlatRowWeight() {
+        val bookHinge = HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 1200)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 588, right = 840, bottom = 612)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var useWeightedFlatRow by mutableStateOf(false)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (useWeightedFlatRow) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            ThemedToolPanel(
+                                title = "Weighted Left Panel",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("flat_weighted_left_panel"),
+                            ) {
+                                Text("Left body")
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("flat_weighted_right_sibling"),
+                            ) {
+                                Text("Right sibling")
+                            }
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            ThemedToolPanel(
+                                title = "Sized Tool Panel",
+                                modifier = Modifier
+                                    .widthIn(max = 560.dp)
+                                    .padding(16.dp)
+                                    .testTag("sized_tool_panel"),
+                            ) {
+                                Text("Panel content")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // BOOK LTR: caller widthIn(max = 560.dp) + padding(16.dp) must not shrink outer host or cross hinge
+        composeRule.waitForIdle()
+        val ltrBounds = composeRule.onNodeWithTag("sized_tool_panel")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "ThemedToolPanel BOOK LTR",
+            ltrBounds,
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // BOOK RTL: stays strictly in physical left pane
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlBounds = composeRule.onNodeWithTag("sized_tool_panel")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "ThemedToolPanel BOOK RTL",
+            rtlBounds,
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
+
+        // TABLETOP: stays strictly in lower pane below horizontal hinge
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        val tabletopBounds = composeRule.onNodeWithTag("sized_tool_panel")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val tabletopTopPx = with(density) { tabletopBounds.top.toPx() }
+        assertTrue(
+            "ThemedToolPanel in TABLETOP must stay below hinge (topPx=$tabletopTopPx, hingeBottom=${tabletopHinge.bottom})",
+            tabletopTopPx >= tabletopHinge.bottom - 1f,
+        )
+
+        // FLAT wide-split Row: RowScope.weight(1f) on ThemedToolPanel must still split 50/50
+        composeRule.runOnUiThread {
+            posture = WindowPostureState.FLAT
+            useWeightedFlatRow = true
+        }
+        composeRule.waitForIdle()
+        val leftBounds = composeRule.onNodeWithTag("flat_weighted_left_panel")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val rightBounds = composeRule.onNodeWithTag("flat_weighted_right_sibling")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val leftWidth = (leftBounds.right - leftBounds.left).value
+        val rightWidth = (rightBounds.right - rightBounds.left).value
+        assertEquals("FLAT weighted ThemedToolPanel should take half width", 420f, leftWidth, 2f)
+        assertEquals("FLAT weighted sibling should take half width", 420f, rightWidth, 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun hingeSafeOverlayFramePassesTapsOutsideBoundsInBookAndTabletop() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(bookPosture)
+        var backgroundClicks by mutableIntStateOf(0)
+        var overlayClicks by mutableIntStateOf(0)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        ThemedButton(
+                            onClick = { backgroundClicks++ },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(12.dp)
+                                .testTag("hinge_overlay_underlying_top_start"),
+                        ) {
+                            Text("Underlying")
+                        }
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                            paneContentAlignment = Alignment.BottomCenter,
+                            paneTestTag = "hinge_overlay_passthrough_pane",
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            ThemedButton(
+                                onClick = { overlayClicks++ },
+                                modifier = Modifier
+                                    .padding(12.dp)
+                                    .testTag("hinge_overlay_foreground_button"),
+                            ) {
+                                Text("Overlay Action")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // BOOK posture: overlay stays in trailing pane, underlying button in leading pane receives tap
+        composeRule.waitForIdle()
+        val bookOverlayBounds = composeRule.onNodeWithTag("hinge_overlay_foreground_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "Overlay button BOOK LTR",
+            bookOverlayBounds,
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+        val _ = composeRule.onNodeWithTag("hinge_overlay_underlying_top_start").performClick()
+        val _ = composeRule.onNodeWithTag("hinge_overlay_foreground_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, backgroundClicks)
+        assertEquals(1, overlayClicks)
+
+        // TABLETOP posture: overlay stays in lower pane, underlying button in upper pane receives tap
+        composeRule.runOnUiThread { posture = tabletopPosture }
+        composeRule.waitForIdle()
+        val tabletopOverlayBounds = composeRule.onNodeWithTag("hinge_overlay_foreground_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val tabletopTopPx = with(density) { tabletopOverlayBounds.top.toPx() }
+        assertTrue(
+            "Overlay button in TABLETOP must stay below hinge (topPx=$tabletopTopPx, hingeBottom=${tabletopHinge.bottom})",
+            tabletopTopPx >= tabletopHinge.bottom - 1f,
+        )
+        val _ = composeRule.onNodeWithTag("hinge_overlay_underlying_top_start").performClick()
+        val _ = composeRule.onNodeWithTag("hinge_overlay_foreground_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, backgroundClicks)
+        assertEquals(2, overlayClicks)
+    }
 }

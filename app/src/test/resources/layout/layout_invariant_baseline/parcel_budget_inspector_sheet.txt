@@ -1,5 +1,0 @@
-parcel_budget_inspector_sheet|overlay_catalog_foldable_book_600dp|horizontal_overflow|node#0 (child='Parcel membership unavailable. Wait for ', ancestor='matrix_surface_host_root_parcel_budget_inspector_sheet')
-parcel_budget_inspector_sheet|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|node#0 (child='Parcel membership unavailable. Wait for ', ancestor='matrix_surface_host_root_parcel_budget_inspector_sheet')
-parcel_budget_inspector_sheet|overlay_matrix_foldable_book_600dp|horizontal_overflow|node#0 (child='Parcel membership unavailable. Wait for ', ancestor='matrix_surface_host_root_parcel_budget_inspector_sheet')
-parcel_budget_inspector_sheet|overlay_matrix_foldable_book_840dp|horizontal_overflow|node#0 (child='Parcel membership unavailable. Wait for ', ancestor='matrix_surface_host_root_parcel_budget_inspector_sheet')
-parcel_budget_inspector_sheet|overlay_matrix_foldable_tabletop_600dp|vertical_clipping|node#0 (child='Parcel membership unavailable. Wait for ', ancestor='matrix_surface_host_root_parcel_budget_inspector_sheet')

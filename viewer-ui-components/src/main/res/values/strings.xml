@@ -1185,6 +1185,9 @@
         <item quantity="other">[Avatar Health] Stopped %1$d animations and revoked %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Bought parcel access pass for \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">%1$s accepted your calling card.</string>
+    <string name="core_syschat_calling_card_declined">%1$s declined your calling card.</string>
+    <string name="core_syschat_calling_card_offered">Calling card offered</string>
     <string name="core_syschat_canceled_parcel_sale">Canceled parcel sale for \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">Failed to sync Current Outfit Folder for \"%1$s\".</string>
     <string name="core_syschat_conference_closed">Conference \"%1$s\" closed</string>

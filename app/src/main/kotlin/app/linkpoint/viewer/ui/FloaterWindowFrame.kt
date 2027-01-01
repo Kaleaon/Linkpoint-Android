@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -509,13 +510,14 @@ internal fun FloaterWindowFrame(
                 chrome.titleBarBackground
             }
             val isMacAquaChrome = chrome.isMacAquaChrome
+            val porcelainOwnsFill = isMacAquaChrome && chrome.windowSurface != Color.Transparent
             val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
             val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
                 ?: if (isFocused) cs.primary else cs.outlineVariant
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 shape = chrome.shape,
-                containerColor = chrome.windowSurface,
+                containerColor = if (porcelainOwnsFill) Color.Transparent else chrome.windowSurface,
                 contentColor = cs.onSurface,
                 border = resolveFloaterSurfaceBorder(
                     chrome = chrome,
@@ -525,11 +527,20 @@ internal fun FloaterWindowFrame(
                 ),
                 borderColor = null,
                 useDefaultBorder = false,
-                shadowElevation = effectiveElevation,
+                tonalElevation = if (porcelainOwnsFill) 0.dp else Dp.Unspecified,
+                shadowElevation = if (porcelainOwnsFill) 0.dp else effectiveElevation,
                 applySurfaceTreatment = !isMacAquaChrome,
+                backdropColor = if (porcelainOwnsFill) chrome.windowSurface else null,
                 contentPadding = PaddingValues(sharpBevelFrameInset),
                 modifier = containerSizeModifier
                     .desktopShadow(spec = chrome.shadow, shape = chrome.shape)
+                    .then(
+                        if (porcelainOwnsFill && effectiveElevation > 0.dp) {
+                            Modifier.shadow(elevation = effectiveElevation, shape = chrome.shape, clip = false)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .themedInteractiveStateOverlay(
                         tokens = stateTokens,
                         shape = chrome.shape,
@@ -558,6 +569,8 @@ internal fun FloaterWindowFrame(
                             isMacAquaChrome -> {
                                 Modifier.macAquaPorcelainSurface(
                                     cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
+                                    containerColor = chrome.windowSurface,
+                                    paintBaseFill = porcelainOwnsFill,
                                 )
                             }
 

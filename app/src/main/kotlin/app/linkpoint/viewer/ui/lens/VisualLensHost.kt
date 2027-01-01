@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.util.Log
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerUriRouter
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.lens.MlKitVisualLensOcrEngine
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensActionItem
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.lens.ZxingVisualLensQrEngine
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
+import app.linkpoint.viewer.ui.classifyUserFacingErrorResId
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -62,10 +65,25 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 internal fun classifyVisualLensTranslationError(
-    rawMessage: String?,
+    rawMessage: String? = null,
     throwable: Throwable? = null,
 ): VisualLensTranslationErrorReason {
-    if (throwable is IOException) return VisualLensTranslationErrorReason.MODEL_UNAVAILABLE
+    if (throwable != null) {
+        if (throwable is IOException) return VisualLensTranslationErrorReason.MODEL_UNAVAILABLE
+        val genericRes = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again.")
+        val offlineRes = ViewerResourceBridge.stringResByName(
+            "core_error_offline",
+            "Unable to reach the server. Check your internet connection and try again.",
+        )
+        val timeoutRes = ViewerResourceBridge.stringResByName(
+            "core_error_timeout",
+            "The request timed out. Please try again.",
+        )
+        val classified = throwable.classifyUserFacingErrorResId(fallbackResId = genericRes)
+        if (classified == offlineRes || classified == timeoutRes) {
+            return VisualLensTranslationErrorReason.MODEL_UNAVAILABLE
+        }
+    }
     val normalized = rawMessage?.lowercase().orEmpty()
     return if (
         "model" in normalized ||
@@ -465,8 +483,9 @@ fun VisualLensHost(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val _ = Log.w("VisualLensHost", "Visual lens translation failed (${e::class.java.simpleName}): ${e.message}", e)
                 translationState = VisualLensTranslationState.Error(
-                    reason = classifyVisualLensTranslationError(rawMessage = e.message, throwable = e),
+                    reason = classifyVisualLensTranslationError(throwable = e),
                 )
             }
         }

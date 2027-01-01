@@ -55,20 +55,44 @@ internal fun SimTelemetry.toJsonSimTelemetry(): JsonSimTelemetry = JsonSimTeleme
     outPps = SceneDiagnosticsFormatter.cleanNullableFloat(outPps),
 )
 
-internal fun StringBuilder.appendSimTelemetryMarkdown(sim: SimTelemetry) {
-    val simFps = sim.simFps?.let(SceneDiagnosticsFormatter::f2) ?: "—"
-    val td = sim.timeDilation?.let(SceneDiagnosticsFormatter::f2) ?: "—"
-    val physFps = sim.physicsFps?.let(SceneDiagnosticsFormatter::f2) ?: "—"
+fun StringBuilder.appendSimTelemetryMarkdown(sim: SimTelemetry) {
+    val simFps = SceneDiagnosticsFormatter.cleanNullableFloat(sim.simFps)
+        ?.let(SceneDiagnosticsFormatter::f2)
+        ?: "—"
+    val td = SceneDiagnosticsFormatter.cleanNullableFloat(sim.timeDilation)
+        ?.let(SceneDiagnosticsFormatter::f2)
+        ?: "—"
+    val physFps = SceneDiagnosticsFormatter.cleanNullableFloat(sim.physicsFps)
+        ?.let(SceneDiagnosticsFormatter::f2)
+        ?: "—"
+    val ping = sim.pingRttMs?.let { "$it ms" } ?: "—"
+    val packetLoss = SceneDiagnosticsFormatter.cleanNullableFloat(sim.packetLossRatio)
+        ?.coerceIn(0f, 1f)
+        ?.let { "${SceneDiagnosticsFormatter.f2(it * 100f)}%" }
+        ?: "—"
     appendLine(
         "- **Simulator:** simFps=`$simFps`, timeDilation=`$td`, physicsFps=`$physFps`, " +
+            "ping=`$ping`, packetLoss=`$packetLoss`, " +
             "agents=`${sim.activeAgents?.toString() ?: "—"}`, scripts=`${sim.activeScripts?.toString() ?: "—"}`",
     )
-    val simFrameMs = sim.frameTimeMs?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" } ?: "—"
-    val simNetMs = sim.netTimeMs?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" } ?: "—"
-    val simPhysicsMs = sim.physicsTimeMs?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" } ?: "—"
-    val simScriptsMs = sim.scriptsTimeMs?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" } ?: "—"
-    val simAgentMs = sim.agentTimeMs?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" } ?: "—"
-    val simImageMs = sim.imageTimeMs?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" } ?: "—"
+    val simFrameMs = SceneDiagnosticsFormatter.cleanNullableFloat(sim.frameTimeMs)
+        ?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" }
+        ?: "—"
+    val simNetMs = SceneDiagnosticsFormatter.cleanNullableFloat(sim.netTimeMs)
+        ?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" }
+        ?: "—"
+    val simPhysicsMs = SceneDiagnosticsFormatter.cleanNullableFloat(sim.physicsTimeMs)
+        ?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" }
+        ?: "—"
+    val simScriptsMs = SceneDiagnosticsFormatter.cleanNullableFloat(sim.scriptsTimeMs)
+        ?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" }
+        ?: "—"
+    val simAgentMs = SceneDiagnosticsFormatter.cleanNullableFloat(sim.agentTimeMs)
+        ?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" }
+        ?: "—"
+    val simImageMs = SceneDiagnosticsFormatter.cleanNullableFloat(sim.imageTimeMs)
+        ?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" }
+        ?: "—"
     val simSpareMs = SceneDiagnosticsFormatter.cleanNullableFloat(sim.spareTimeMs)
         ?.let { "${SceneDiagnosticsFormatter.f2(it)} ms" }
         ?: "—"

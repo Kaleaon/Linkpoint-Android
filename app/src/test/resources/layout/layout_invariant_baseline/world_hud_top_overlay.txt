@@ -1,3 +1,0 @@
-world_hud_top_overlay|overlay_matrix_foldable_book_840dp|collapsed_node|tag='world_chat_channel_label'
-world_hud_top_overlay|overlay_matrix_foldable_book_840dp|collapsed_node|text='Say'
-world_hud_top_overlay|overlay_matrix_foldable_book_840dp|min_touch_target|tag='world_chat_range_toggle'

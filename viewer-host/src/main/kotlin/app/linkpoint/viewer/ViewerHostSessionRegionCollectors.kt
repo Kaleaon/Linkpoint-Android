@@ -313,7 +313,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
     bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
     bugReporter.contextProvider = {
-        val worldStats = latestWorldStats.value
+        val telemetry = captureHostTelemetryBundle()
         AutoBugReporter.SessionContextSnapshot(
             gridName = Grid.byKey(prefs.gridKey, customGrids.value).label,
             avatarName = session.selfName?.takeIf { it.isNotBlank() } ?: "—",
@@ -325,12 +325,18 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             telemetryLines = errorRecoveryManager.telemetryLogs.value.take(20).map {
                 "[${it.code}] ${it.category}: ${it.message}"
             },
-            thermalGovernor = worldStats.thermalGovernor,
-            simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
-            assetTelemetry = assetPipelineTelemetrySnapshot(),
-            networkTelemetry = networkTelemetrySnapshot(),
-            gpuTextureEvictions = worldStats.gpuTextureEvictions,
-            gpuTextureEvictedBytes = worldStats.gpuTextureEvictedBytes,
+            pipelineTelemetry = telemetry.pipelineTelemetry,
+            frameTelemetry = telemetry.frameTelemetry,
+            uiFrameTelemetry = telemetry.uiFrameTelemetry,
+            textureDecodeTelemetry = telemetry.textureDecodeTelemetry,
+            streamerStats = telemetry.streamerStats,
+            avatarComplexity = telemetry.avatarComplexity,
+            thermalGovernor = telemetry.thermalGovernor,
+            simTelemetry = telemetry.simTelemetry,
+            assetTelemetry = telemetry.assetTelemetry,
+            networkTelemetry = telemetry.networkTelemetry,
+            gpuTextureEvictions = telemetry.gpuTextureEvictions,
+            gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
         )
     }
     // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
@@ -955,6 +961,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
                     scriptEditorDrafts.bindAccount(accountKey)
+                    notecardEditorSessions.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)

@@ -345,6 +345,13 @@ object WearCompanionSnapshotMapper {
                     messagePreview = offer.text,
                 )
 
+                is PendingOffer.CallingCard -> WearPendingOfferItem(
+                    id = offer.id.toString(),
+                    kind = WearOfferKind.INVENTORY,
+                    fromName = redactSenderName(offer.fromName),
+                    messagePreview = offer.text,
+                )
+
                 is PendingOffer.InventoryOffer -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.INVENTORY,

@@ -5,10 +5,17 @@ import androidx.compose.ui.res.stringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+data class SettingsPanelSearchText(
+    val subtitles: Map<String, String>,
+    val sectionTitles: Map<String, String>,
+    val categories: Map<String, String>,
+)
+
 /**
- * Searchable header text for every settings panel: the displayed
+ * Searchable header and child-section text for every settings panel: the displayed
  * subtitle vocabulary (all state variants, so a word visible in any
- * state finds its panel) plus the localized category name beside the
+ * state finds its panel), declarative child section titles from
+ * [SettingsPanelDescriptor.sectionTitleResIds], plus the localized category name beside the
  * English enum name [filterSettingsPanels] already appends. Dynamic
  * subtitles computed in [SettingsScreen] are passed in; the rest are
  * resolved here from the same string resources the panels display,
@@ -22,7 +29,7 @@ fun settingsPanelSearchText(
     lovenseSubtitle: String,
     advancedSubtitle: String,
     diagnosticsSubtitle: String,
-): Pair<Map<String, String>, Map<String, String>> {
+): SettingsPanelSearchText {
     val subtitles = mapOf(
         SETTINGS_BRAND_HEADER_KEY to brandSubtitle,
         SETTINGS_APPEARANCE_PANEL_KEY to listOf(
@@ -81,6 +88,25 @@ fun settingsPanelSearchText(
             viewerStringResource("settings_connection_subtitle_battery_restricted", "Battery Restricted"),
             viewerStringResource("settings_connection_subtitle_exact_alarm_allowed", "Alarms allowed"),
             viewerStringResource("settings_connection_subtitle_exact_alarm_restricted", "Alarms restricted"),
+        ).joinToString(" "),
+        SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY to listOf(
+            viewerStringResource("settings_cellular_data_saver_mode_off", "Off"),
+            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_mode_auto),
+            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_mode_always),
+            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_badge_active),
+            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_badge_standby),
+            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_balanced),
+            viewerStringResource("settings_cellular_data_saver_preset_strict", "Strict (256 px)"),
+            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_ultra),
+            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_forecast_label, ""),
+        ).joinToString(" "),
+        SETTINGS_PROXY_HANDOFF_PANEL_KEY to listOf(
+            viewerStringResource("settings_proxy_status_badge_direct", "Direct"),
+            stringResource(FeatureSettingsR.string.settings_proxy_status_badge_active),
+            stringResource(FeatureSettingsR.string.settings_proxy_status_direct),
+            stringResource(FeatureSettingsR.string.settings_proxy_subtitle),
+            stringResource(FeatureSettingsR.string.settings_proxy_handoff_subtitle_handoff_on),
+            stringResource(FeatureSettingsR.string.settings_proxy_handoff_subtitle_handoff_off),
         ).joinToString(" "),
         SETTINGS_MATURITY_PANEL_KEY to listOf(
             stringResource(FeatureSettingsR.string.settings_maturity_subtitle_current_max, "", ""),
@@ -162,8 +188,17 @@ fun settingsPanelSearchText(
             viewerStringResource("settings_backup_panel_subtitle", "Export, selectively restore, or reset viewer settings without touching saved passwords or device keys"),
         SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
     )
+    val sectionTitles = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+        descriptor.key to descriptor.sectionTitleResIds.map { resId ->
+            stringResource(resId)
+        }.joinToString(" ")
+    }
     val categories = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
         descriptor.key to stringResource(descriptor.category.titleRes)
     }
-    return subtitles to categories
+    return SettingsPanelSearchText(
+        subtitles = subtitles,
+        sectionTitles = sectionTitles,
+        categories = categories,
+    )
 }
