@@ -492,6 +492,10 @@ class DestructiveActionGuardsComposeRobolectricTest {
         val priorOverrides = host.soundController.sourceOverrides.value
         assertTrue(priorOverrides.hasOverrides)
 
+        val _ = composeRule.onNodeWithTag("sound_live_mixer_accordion")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("live_spatial_mixer_reset_all")
             .assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)

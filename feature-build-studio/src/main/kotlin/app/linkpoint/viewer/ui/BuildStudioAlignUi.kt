@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -149,14 +151,14 @@ fun BuildStudioAlignTab(
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             if (!hasMultipleLinksets) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
+                ThemedAccordionBodyContainer(
                     containerColor = cs.surfaceContainerLow,
+                    boxedContentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                     modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
-                ) {
+                ) { contentPadding ->
                     val contentCs = MaterialTheme.colorScheme
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                        modifier = Modifier.fillMaxWidth().padding(contentPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -174,14 +176,14 @@ fun BuildStudioAlignTab(
                     }
                 }
             } else if (selectedMode == AlignMode.DISTRIBUTE && !canDistribute) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
+                ThemedAccordionBodyContainer(
                     containerColor = cs.surfaceContainerLow,
+                    boxedContentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                     modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
-                ) {
+                ) { contentPadding ->
                     val frostedCs = MaterialTheme.colorScheme
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                        modifier = Modifier.fillMaxWidth().padding(contentPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {

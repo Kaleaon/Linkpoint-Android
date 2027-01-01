@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -866,7 +867,7 @@ internal fun InventoryGiftBundleComposerContent(
 }
 
 @Composable
-private fun GiftBundleItemsSection(
+internal fun GiftBundleItemsSection(
     visibleEntries: List<GiftBundlePreflightEntry>,
     visibleBlockedEntries: List<GiftBundlePreflightEntry>,
     includedIds: Set<UUID>,
@@ -889,35 +890,41 @@ private fun GiftBundleItemsSection(
             .testTag("gift_bundle_items_section"),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            if (visibleBlockedEntries.isNotEmpty()) {
+                AdaptiveContentActionRow(
+                    content = {
+                        Text(
+                            text = stringResource(R.string.inventory_gift_bundle_section_items),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = onExcludeBlocked,
+                            enabled = !isDelivering,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gift_bundle_exclude_blocked"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.inventory_gift_bundle_exclude_blocked,
+                                    visibleBlockedEntries.size,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                )
+            } else {
                 Text(
                     text = stringResource(R.string.inventory_gift_bundle_section_items),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                if (visibleBlockedEntries.isNotEmpty()) {
-                    ThemedButton(
-                        onClick = onExcludeBlocked,
-                        enabled = !isDelivering,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gift_bundle_exclude_blocked"),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.inventory_gift_bundle_exclude_blocked,
-                                visibleBlockedEntries.size,
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
             }
 
             visibleEntries.forEachIndexed { index, entry ->

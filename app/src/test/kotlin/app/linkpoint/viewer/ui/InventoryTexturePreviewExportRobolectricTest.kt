@@ -3,8 +3,14 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +30,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
@@ -712,5 +719,95 @@ class InventoryTexturePreviewExportRobolectricTest {
             "Expected 9:16 chip (${lastChipBounds.top}) to wrap onto a lower row below Original (${firstChipBounds.bottom})",
             lastChipBounds.top >= firstChipBounds.bottom - 1.dp,
         )
+    }
+
+    @Test
+    fun texturePreviewBlocksDismissalAndDisablesFooterCloseWhileExporting() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Export Guard Texture",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = assetId,
+            ownerMask = InventoryPermissions.PERM_CMT,
+            baseMask = InventoryPermissions.PERM_CMT,
+        )
+        setInventory(app.host, InventoryState(items = mapOf(folderId to listOf(item))))
+
+        val exportStarted = CompletableDeferred<Unit>()
+        val releaseExport = CompletableDeferred<TextureData?>()
+        var loadCalls = 0
+        var dismissed = false
+        val softKeyHost = SoftKeyHost()
+        val fakeRegistryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    val _ = dispatchResult(requestCode, Uri.parse("content://linkpoint.test/export.png"))
+                }
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+                    LocalSoftKeyRegistry provides softKeyHost,
+                ) {
+                    InventoryTexturePreviewDialog(
+                        host = app.host,
+                        item = item,
+                        onDismiss = { dismissed = true },
+                        loadTexture = {
+                            loadCalls++
+                            if (loadCalls == 1) {
+                                sampleTextureData()
+                            } else {
+                                val _ = exportStarted.complete(Unit)
+                                releaseExport.await()
+                            }
+                        },
+                        decodeDispatcher = Dispatchers.Main.immediate,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                androidx.compose.ui.test.hasTestTag("texture_preview_save_as"),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+        val _ = composeRule.onNodeWithTag("texture_preview_footer_close").assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag("texture_preview_save_as").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { exportStarted.isCompleted }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("texture_preview_footer_close").assertIsNotEnabled()
+        assertNull(
+            "Expected no Close right soft key while texture export is active",
+            softKeyHost.activeEntry.value?.right,
+        )
+        assertFalse("Sheet must not dismiss while isExporting is true", dismissed)
+
+        val _ = releaseExport.complete(null)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            softKeyHost.activeEntry.value?.right?.label == "Close"
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("texture_preview_footer_close").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Footer Close button must dismiss once export finishes", dismissed)
     }
 }
