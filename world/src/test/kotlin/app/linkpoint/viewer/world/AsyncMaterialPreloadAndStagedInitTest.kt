@@ -577,18 +577,17 @@ class AsyncMaterialPreloadAndStagedInitTest {
         val expectedSceneMask =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                Material.UserVariantFilterBit.SHADOW_RECEIVER or
-                Material.UserVariantFilterBit.FOG
+                Material.UserVariantFilterBit.SHADOW_RECEIVER
         val expectedSkinnedMask = expectedSceneMask or Material.UserVariantFilterBit.SKINNING
-        val expectedUnlitFogMask = Material.UserVariantFilterBit.FOG
-        val expectedUnlitSkinnedMask = Material.UserVariantFilterBit.FOG or Material.UserVariantFilterBit.SKINNING
+        val expectedUnlitSkinnedMask = Material.UserVariantFilterBit.SKINNING
         val litOnlyBits =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
                 Material.UserVariantFilterBit.SHADOW_RECEIVER or
                 Material.UserVariantFilterBit.SSR
         val alwaysUnusedBits =
-            Material.UserVariantFilterBit.STE or
+            Material.UserVariantFilterBit.FOG or
+                Material.UserVariantFilterBit.STE or
                 Material.UserVariantFilterBit.MOTION_VECTORS
 
         assertEquals(
@@ -619,7 +618,6 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(expectedSceneMask, MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK)
         assertEquals(expectedSkinnedMask, MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK)
         assertEquals(0, MaterialVariantWarmupCoordinator.UNLIT_BASE_VARIANT_MASK)
-        assertEquals(expectedUnlitFogMask, MaterialVariantWarmupCoordinator.UNLIT_FOG_VARIANT_MASK)
         assertEquals(expectedUnlitSkinnedMask, MaterialVariantWarmupCoordinator.UNLIT_SKINNED_VARIANT_MASK)
 
         for (litSkinnedVsmName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass")) {
@@ -767,7 +765,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
-                "Unlit skinned $unlitSkinnedName must warm VSM depth moments alongside FOG | SKINNING",
+                "Unlit skinned $unlitSkinnedName must warm VSM depth moments alongside SKINNING",
                 expectedUnlitSkinnedMask or Material.UserVariantFilterBit.VSM,
                 mask,
             )
@@ -786,18 +784,19 @@ class AsyncMaterialPreloadAndStagedInitTest {
         for (unlitInstancedName in listOf(Materials.MATERIAL_PRIM_INSTANCED, Materials.MATERIAL_PRIM_MASK_INSTANCED)) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitInstancedName, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
-                "Unlit instanced $unlitInstancedName must warm FOG | VSM without SKINNING",
-                expectedUnlitFogMask or Material.UserVariantFilterBit.VSM,
+                "Unlit instanced $unlitInstancedName must warm VSM only without SKINNING or FOG",
+                Material.UserVariantFilterBit.VSM,
                 mask,
             )
             assertEquals("Unlit instanced $unlitInstancedName must omit SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
             assertEquals("Unlit instanced $unlitInstancedName must omit lit/shadow-receiver/SSR bits", 0, mask and litOnlyBits)
+            assertEquals("Unlit instanced $unlitInstancedName must omit unused bits", 0, mask and alwaysUnusedBits)
             assertEquals(
-                expectedUnlitFogMask,
+                0,
                 MaterialVariantWarmupCoordinator.variantMaskFor(unlitInstancedName, vsmEnabled = false),
             )
             assertEquals(
-                expectedUnlitFogMask,
+                0,
                 MaterialVariantWarmupCoordinator.variantMaskFor(unlitInstancedName, vsmEnabled = true, allowShadows = false),
             )
         }
@@ -809,9 +808,10 @@ class AsyncMaterialPreloadAndStagedInitTest {
 
         for (unlitWorldName in listOf("water", "weather_precip", "beacon", "particle", "particle_add", "particle_multiply", "particle_screen", "flat")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitWorldName, ssrEnabled = true, vsmEnabled = true)
-            assertEquals("Unlit world material $unlitWorldName must warm FOG only", expectedUnlitFogMask, mask)
+            assertEquals("Unlit world material $unlitWorldName must use base mask 0", 0, mask)
             assertEquals("Unlit world material $unlitWorldName must omit lit/shadow/SSR/VSM bits", 0, mask and (litOnlyBits or Material.UserVariantFilterBit.VSM))
             assertEquals("Unlit world material $unlitWorldName must omit SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
+            assertEquals("Unlit world material $unlitWorldName must omit unused bits", 0, mask and alwaysUnusedBits)
         }
 
         assertEquals(
@@ -866,10 +866,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
             assertEquals("$litSkinnedName must strip shadow/VSM/skinning when both disallowed", 0, neither and (shadowAndVsmBits or skinningBit))
             assertEquals(
-                "$litSkinnedName with no shadows/skinning/SSR must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING | FOG",
+                "$litSkinnedName with no shadows/skinning/SSR must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING",
                 Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
-                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                    Material.UserVariantFilterBit.FOG,
+                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING,
                 neither,
             )
         }
@@ -884,10 +883,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
             assertEquals("$litStaticName must strip SHADOW_RECEIVER and VSM when allowShadows=false", 0, noShadows and shadowAndVsmBits)
             assertEquals(
-                "$litStaticName must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING | FOG",
+                "$litStaticName must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING",
                 Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
-                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                    Material.UserVariantFilterBit.FOG,
+                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING,
                 noShadows,
             )
         }
@@ -909,7 +907,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 allowSkinning = false,
             )
             assertEquals("$unlitSkinnedName must strip SKINNING when allowSkinning=false", 0, noSkinning and skinningBit)
-            assertEquals("$unlitSkinnedName must keep FOG only when allowShadows=false and allowSkinning=false", Material.UserVariantFilterBit.FOG, noSkinning)
+            assertEquals("$unlitSkinnedName must be 0 when allowShadows=false and allowSkinning=false", 0, noSkinning)
         }
     }
 

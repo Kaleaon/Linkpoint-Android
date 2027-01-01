@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -90,7 +89,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -99,7 +97,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.theme.RadialHudSliceFocusRingPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -112,8 +110,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
-import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
-import app.linkpoint.viewer.ui.components.drawStargateRadialPieChrome
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -121,9 +117,6 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
-import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -779,43 +772,22 @@ internal fun WorldRadialPieMenuContent(
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
         val highContrast = LocalHighContrastEnabled.current
-        val isPipBoy = isPipBoyRadialPieLook(look)
-        val isStargate = look.navChrome == NavChrome.STARGATE_COMMAND
-        val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+        val isCyberpunk = look.radialHudChrome.useOctagonGeometry
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
         val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-        val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-        val cyberpunkColors = remember(isCyberpunk, cs, lp, look, highContrast) {
-            if (isCyberpunk) resolveCyberpunkRadialColors(cs, lp, look, highContrast) else null
-        }
-        val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
-        val pipBoyTokens = remember(isPipBoy, cs, lp, highContrast) {
-            if (isPipBoy) {
-                resolvePipBoyRuntimeContrastTokens(
-                    colorScheme = cs,
-                    isLight = lp.isLight,
-                    trackOutline = lp.trackOutline,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
-        }
-        val stargateChevronColors = remember(isStargate, cs, lp, highContrast) {
-            if (isStargate) {
-                resolveStargateRadialChevronColors(
-                    primary = cs.primary,
-                    secondary = cs.secondary,
-                    tertiary = cs.tertiary,
-                    reticleHalo = lp.reticleHalo,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
-        }
+        val sliceStrokeWidthPx = with(density) { resolveRadialPieSliceStrokeWidth(look).toPx() }
+        val perimeterChromeState = rememberRadialWheelPerimeterChromeState(
+            look = look,
+            colorScheme = cs,
+            extra = lp,
+            glassEnabled = glassEnabled,
+            highContrast = highContrast,
+            sliceStrokeWidthPx = sliceStrokeWidthPx,
+        )
+        val aeroGlossColors = perimeterChromeState.aeroGlossColors
+        val aquaPorcelainHighlight = perimeterChromeState.aquaPorcelainHighlight
         val stateTokens = rememberThemedControlStateTokens()
         val sliceColors = remember(cs, lp, look, glassEnabled, highContrast, stateTokens) {
             resolveRadialPieSliceColors(
@@ -847,14 +819,7 @@ internal fun WorldRadialPieMenuContent(
                 null
             }
         }
-        val sliceStrokeWidthPx = with(density) { resolveRadialPieSliceStrokeWidth(look).toPx() }
-        val sliceStroke = remember(sliceStrokeWidthPx) { Stroke(width = sliceStrokeWidthPx) }
-        val pipBoyReticleHaloStroke = remember(sliceStrokeWidthPx) {
-            Stroke(width = sliceStrokeWidthPx * 3.0f)
-        }
-        val pipBoyReticleRimStroke = remember(sliceStrokeWidthPx) {
-            Stroke(width = sliceStrokeWidthPx * 1.25f)
-        }
+        val sliceStroke = perimeterChromeState.sliceStroke
         val sliceFocusRingShape = resolveRadialPieSliceFocusRingShape(look)
         val wedgePath = remember { Path() }
 
@@ -1068,81 +1033,23 @@ internal fun WorldRadialPieMenuContent(
                     }
                 }
 
-                if (isCyberpunk && cyberpunkColors != null) {
-                    drawCyberpunkRadialPiePerimeters(ringCenter, innerRadiusPx, outerRadiusPx, sliceStrokeWidthPx, cyberpunkColors)
+                val activeSlice = if (!moreActionsFocused) slices.getOrNull(focusedIndex) else null
+                val activeSliceMidAngleDeg = if (activeSlice != null && activeSlice.enabled) {
+                    RADIAL_PIE_START_OFFSET_DEG + (focusedIndex + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
+                } else {
+                    null
                 }
-
-                if (isPipBoy && pipBoyTokens != null) {
-                    drawCircle(
-                        color = pipBoyTokens.scopeHalo,
-                        radius = outerRadiusPx,
-                        center = ringCenter,
-                        style = pipBoyReticleHaloStroke,
-                    )
-                    drawCircle(
-                        color = inactiveSliceStroke,
-                        radius = outerRadiusPx,
-                        center = ringCenter,
-                        style = pipBoyReticleRimStroke,
-                    )
-                    drawPipBoyPeripheralCompassReticle(
-                        center = ringCenter,
-                        radius = outerRadiusPx,
-                        primaryTickColor = pipBoyTokens.scopeCardinalTick,
-                        secondaryTickColor = pipBoyTokens.scopeMinorTick,
-                        haloColor = pipBoyTokens.scopeHalo,
-                    )
-                }
-
-                if (isStargate && stargateChevronColors != null) {
-                    val activeSlice = if (!moreActionsFocused) slices.getOrNull(focusedIndex) else null
-                    val activeSliceMidAngleDeg = if (activeSlice != null && activeSlice.enabled) {
-                        RADIAL_PIE_START_OFFSET_DEG + (focusedIndex + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
-                    } else {
-                        null
-                    }
-                    drawStargateRadialPieChrome(
-                        center = ringCenter,
-                        outerRadius = outerRadiusPx,
-                        chevronColors = stargateChevronColors,
-                        perimeterHaloStroke = pipBoyReticleHaloStroke,
-                        perimeterRimStroke = pipBoyReticleRimStroke,
-                        activeSliceMidAngleDeg = activeSliceMidAngleDeg,
-                    )
-                }
-
-                if (isAquaPorcelain && glassEnabled && outerRadiusPx > sliceStrokeWidthPx * 2f) {
-                    drawCircle(
-                        color = aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
-                        radius = outerRadiusPx - sliceStrokeWidthPx,
-                        center = ringCenter,
-                        style = sliceStroke,
-                    )
-                }
-
-                if (isGlossSurface) {
-                    val activePeak = ColorContrast.aeroGlossUpperPeak(
-                        ColorContrast.relativeLuminance(activeSliceColor),
-                    )
-                    val inactivePeak = ColorContrast.aeroGlossUpperPeak(
-                        ColorContrast.relativeLuminance(inactiveSliceColor),
-                    )
-                    val sheenBase = if (activePeak < inactivePeak) activeSliceColor else inactiveSliceColor
-                    drawFrutigerAeroOrbGloss(
-                        center = ringCenter,
-                        radius = outerRadiusPx,
-                        innerRadius = innerRadiusPx,
-                        base = sheenBase,
-                        accent = aeroGlossColors.accent,
-                        highlight = aeroGlossColors.highlight,
-                        glassEnabled = glassEnabled,
-                        borderColor = inactiveSliceStroke,
-                        borderWidthPx = sliceStrokeWidthPx,
-                        drawBase = false,
-                        drawRim = true,
-                        drawOuterRim = true,
-                    )
-                }
+                drawRadialWheelPerimeterChrome(
+                    state = perimeterChromeState,
+                    center = ringCenter,
+                    innerRadiusPx = innerRadiusPx,
+                    outerRadiusPx = outerRadiusPx,
+                    sliceStrokeWidthPx = sliceStrokeWidthPx,
+                    activeSliceColor = activeSliceColor,
+                    inactiveSliceColor = inactiveSliceColor,
+                    inactiveSliceStroke = inactiveSliceStroke,
+                    activeSliceMidAngleDeg = activeSliceMidAngleDeg,
+                )
             }
 
             // Focusable accessible hit target + crisp label for each of the 8 slices
@@ -1204,7 +1111,7 @@ internal fun WorldRadialPieMenuContent(
                         val baseSliceLabelStyle = MaterialTheme.typography.labelSmall
                         Text(
                             text = slice.label,
-                            style = if (look.navChrome == NavChrome.STARGATE_COMMAND) {
+                            style = if (look.radialHudChrome.tightSliceLabelTracking) {
                                 baseSliceLabelStyle.copy(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.sp,
@@ -1539,18 +1446,15 @@ internal fun isPipBoyRadialPieLook(look: ResolvedLook): Boolean = look.navChrome
 internal fun resolveRadialPieSliceStrokeWidth(look: ResolvedLook): Dp = look.controlBorderWidth
 
 /**
- * Resolves the focus ring shape for individual radial pie slice targets: uses
- * [ResolvedLook.buttonShape] for Pip-Boy, Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
- * Terminal ([NavChrome.BOTTOM_TERMINAL]), Art Deco ([NavChrome.LEFT_RAIL]), and Brutalist chrome
- * ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), preserving [CircleShape] for Stargate
- * and all other sibling layout packs.
+ * Resolves the focus ring shape for individual radial pie slice targets from
+ * [ResolvedLook.radialHudChrome]: uses [ResolvedLook.buttonShape] for all 10 non-Stargate
+ * `CornerProfile.SHARP` packs (plus synthetic [CardStyle.CRT] or [ChromeProfile.BRUTALIST]
+ * overrides), preserving [CircleShape] for [NavChrome.STARGATE_COMMAND] and all 10
+ * `ROUNDED`/`PILLED` packs.
  */
 internal fun resolveRadialPieSliceFocusRingShape(look: ResolvedLook): Shape = if (
+    look.radialHudChrome.sliceFocusRingPolicy == RadialHudSliceFocusRingPolicy.BUTTON_SHAPE ||
     isPipBoyRadialPieLook(look) ||
-    look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
-    look.navChrome == NavChrome.BOTTOM_TERMINAL ||
-    look.navChrome == NavChrome.LEFT_RAIL ||
-    look.navChrome == NavChrome.BRUTALIST ||
     look.chromeProfile == ChromeProfile.BRUTALIST
 ) {
     look.buttonShape

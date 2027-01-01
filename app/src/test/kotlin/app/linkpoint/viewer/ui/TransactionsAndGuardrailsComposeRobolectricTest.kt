@@ -248,6 +248,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         val overflowActionTags = listOf(
             "transactions_buy_linden_button",
+            "transactions_web_history_button",
             "transactions_export_csv_button",
         )
         val windowTags = listOf(
@@ -581,6 +582,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_101"))
         val _ = composeRule.onNodeWithTag("transactions_notice_badge_incoming_101", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_notice_usd_101", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_101").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_profile_button_101").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_profile_button_101").performClick()
@@ -589,6 +591,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_102"))
         val _ = composeRule.onNodeWithTag("transactions_notice_badge_outgoing_102", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_notice_usd_102", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("transactions_view_receipt_button_102").assertIsDisplayed()
         composeRule.onNodeWithTag("transactions_profile_button_102").assertDoesNotExist()
 
@@ -663,7 +666,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    fun transactionsHeroCardShowsApproxUsdWhenConnectedAndScrollsWindowChipsOnCompactViewport() {
+    fun transactionsHeroCardShowsPortalDisclosureWithoutUsdEstimateAndScrollsWindowChipsOnCompactViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()
         val now = System.currentTimeMillis()
@@ -719,6 +722,8 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("transactions_hero_card").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_balance_amount").assertIsDisplayed()
+            composeRule.onNodeWithTag("transactions_balance_usd_estimate").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("transactions_portal_disclosure").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()

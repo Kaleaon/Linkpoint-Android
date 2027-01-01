@@ -2551,7 +2551,14 @@
     <string name="notecard_copying_item">جارٍ النسخ…</string>
     <string name="notecard_embedded_slurls_header">وجهات SLurl المضمنة</string>
     <string name="notecard_empty_body">بطاقة الملاحظات هذه فارغة.</string>
+    <string name="notecard_find_match_case_cd">مطابقة حالة الأحرف</string>
+    <string name="notecard_find_open_cd">بحث في البطاقة</string>
+    <string name="notecard_find_placeholder">بحث</string>
+    <string name="notecard_find_replace_open_cd">بحث واستبدال</string>
     <string name="notecard_loading">جارٍ تحميل بطاقة الملاحظات…</string>
+    <string name="notecard_replace_action">استبدال</string>
+    <string name="notecard_replace_all_action">استبدال الكل</string>
+    <string name="notecard_replace_placeholder">استبدال بـ</string>
     <string name="outfits_action_add_count">إضافة (%1$d)</string>
     <string name="outfits_action_more">المزيد</string>
     <string name="outfits_action_wear_count">ارتداء (%1$d)</string>

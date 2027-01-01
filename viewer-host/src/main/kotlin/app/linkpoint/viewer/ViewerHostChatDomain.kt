@@ -18,8 +18,10 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AvatarPoseTimelineState
+import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -237,6 +239,8 @@ interface ViewerHostChatDomain {
     ): UploadedAssetResult
     fun setMiniMapVisible(visible: Boolean)
     fun cycleMiniMapZoom()
+    fun updateMiniMapPinchZoom(spanMeters: Float, panOffsetX: Float, panOffsetY: Float)
+    fun commitMiniMapSpanMeters(spanMeters: Float)
     fun toggleMiniMapRotation()
     fun panMiniMap(panOffsetX: Float, panOffsetY: Float)
     fun recenterMiniMap()
@@ -832,6 +836,9 @@ internal class ViewerHostChatDomainImpl(
     override val miniMapState = MutableStateFlow(
         MiniMapState(
             visible = prefs.miniMapVisible,
+            zoom = MiniMapZoom.nearestForSpan(prefs.miniMapSpanMeters),
+            spanMeters = prefs.miniMapSpanMeters,
+            rotateWithCamera = prefs.miniMapRotateWithCamera,
             autoCenter = prefs.miniMapAutoCenter,
             showChatRings = prefs.miniMapShowChatRings,
             showWhisperRing = prefs.miniMapShowWhisperRing,
@@ -1371,13 +1378,53 @@ internal class ViewerHostChatDomainImpl(
 
     override fun cycleMiniMapZoom() {
         with(host) {
-            miniMapState.update { it.copy(zoom = it.zoom.next()) }
+            var nextSpan = MiniMapNavigation.DEFAULT_SPAN_METERS
+            miniMapState.update { current ->
+                val nextPreset = MiniMapZoom.nextPresetForSpan(current.spanMeters)
+                nextSpan = nextPreset.spanMeters
+                current.copy(zoom = nextPreset, spanMeters = nextSpan)
+            }
+            prefs.miniMapSpanMeters = nextSpan
+        }
+    }
+
+    override fun updateMiniMapPinchZoom(spanMeters: Float, panOffsetX: Float, panOffsetY: Float) {
+        with(host) {
+            if (!spanMeters.isFinite() || !panOffsetX.isFinite() || !panOffsetY.isFinite()) return
+            val clampedSpan = MiniMapNavigation.clampSpanMeters(spanMeters)
+            miniMapState.update {
+                it.copy(
+                    zoom = MiniMapZoom.nearestForSpan(clampedSpan),
+                    spanMeters = clampedSpan,
+                    panOffsetX = panOffsetX,
+                    panOffsetY = panOffsetY,
+                )
+            }
+        }
+    }
+
+    override fun commitMiniMapSpanMeters(spanMeters: Float) {
+        with(host) {
+            if (!spanMeters.isFinite()) return
+            val clampedSpan = MiniMapNavigation.clampSpanMeters(spanMeters)
+            prefs.miniMapSpanMeters = clampedSpan
+            miniMapState.update {
+                it.copy(
+                    zoom = MiniMapZoom.nearestForSpan(clampedSpan),
+                    spanMeters = clampedSpan,
+                )
+            }
         }
     }
 
     override fun toggleMiniMapRotation() {
         with(host) {
-            miniMapState.update { it.copy(rotateWithCamera = !it.rotateWithCamera) }
+            var nextRotate = true
+            miniMapState.update {
+                nextRotate = !it.rotateWithCamera
+                it.copy(rotateWithCamera = nextRotate)
+            }
+            prefs.miniMapRotateWithCamera = nextRotate
         }
     }
 

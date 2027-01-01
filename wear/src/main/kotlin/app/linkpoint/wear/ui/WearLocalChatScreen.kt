@@ -63,7 +63,6 @@ internal fun WearLocalChatScreen(
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onSendLocalChat: (WearCommand.SendLocalChat) -> Unit,
     onOpenEmotes: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = localChatSnapshot.normalized()
@@ -73,6 +72,7 @@ internal fun WearLocalChatScreen(
     var dictateUnavailable by remember { mutableStateOf(false) }
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     val remoteInputLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -98,7 +98,7 @@ internal fun WearLocalChatScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.LOCAL_CHAT_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -334,26 +334,6 @@ internal fun WearLocalChatScreen(
                         .testTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP),
                 )
             }
-        }
-
-        item {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 }

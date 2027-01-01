@@ -920,6 +920,9 @@ data class ResolvedFloaterChrome(
     val isStargateTacticalFrame: Boolean = false,
     val isMacAquaChrome: Boolean = false,
     val isCyberpunkCornerTicksFrame: Boolean = false,
+    val isWinampClassicChrome: Boolean = false,
+    val isPspXmbChrome: Boolean = false,
+    val isCompactDockChrome: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val cornerStyle: DesktopCornerStyle = DesktopCornerStyle.ROUNDED,
@@ -1174,7 +1177,7 @@ data class ResolvedLook(
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,
     val radarChrome: RadarChromeProfile,
-    val radialHudStyle: RadialHudStyle = RadialHudStyle.STANDARD,
+    val radialHudChrome: RadialHudChromeProfile = resolveRadialHudChromeProfile(NavChrome.BOTTOM_DOCK),
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
