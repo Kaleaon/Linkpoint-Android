@@ -44,7 +44,7 @@ internal suspend fun ViewerSession.uploadSnapshotToProfileFeedImpl(
         endpointPolicy = endpointPolicy,
     )
     webProfileCookie = updatedCookie
-    system("Posted snapshot to Profile Feed")
+    system(SystemChatReason.PostedSnapshotToProfileFeed)
     return result
 }
 
@@ -134,7 +134,7 @@ internal suspend fun ViewerSession.sendSnapshotPostcardImpl(
             ?: "Postcard delivery failed"
         throw java.io.IOException(err)
     }
-    system("Sent snapshot postcard")
+    system(SystemChatReason.SentSnapshotPostcard)
 }
 
 /**

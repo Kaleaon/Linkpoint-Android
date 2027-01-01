@@ -169,19 +169,35 @@ class ObjectBuyPreviewStateTest {
             isAvatar = false,
             fullId = childId,
         )
-        val props = ObjectInspectInfo(
+        val rootProps = ObjectInspectInfo(
             objectId = rootId,
             name = "Linkset Vendor",
             saleType = ObjectBuySheetLogic.SALE_TYPE_CONTENTS,
             salePrice = 100,
         )
+        val childProps = ObjectInspectInfo(
+            objectId = childId,
+            name = "Vendor Child Prim",
+            saleType = 0,
+            salePrice = 0,
+        )
+        val rootHit = resolveLinksetRootHit(session.scene, childHit, childObj)
+        val resolvedTarget = resolveEffectiveBuyTarget(
+            tappedHit = childHit,
+            rootHit = rootHit,
+            tappedProps = childProps,
+            propsMap = mapOf(rootId to rootProps, childId to childProps),
+            session = session,
+        )
+        assertEquals(rootObj.localId, resolvedTarget.hit.obj.localId)
+        assertEquals(rootId, resolvedTarget.props?.objectId)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ObjectBuySheet(
                     host = app.host,
-                    hit = childHit,
-                    props = props,
+                    hit = resolvedTarget.hit,
+                    props = requireNotNull(resolvedTarget.props),
                     displayName = "Linkset Vendor",
                     onDismiss = {},
                     onPurchased = {},
@@ -204,6 +220,139 @@ class ObjectBuyPreviewStateTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Fresh Vendor Outfit").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun objectBuySheetSupportsForSaleChildPrimWhenLinksetRootIsNotForSale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        setSessionBalance(session, 1_000)
+
+        val rootId = UUID.fromString("44444444-4444-4444-8444-444444444441")
+        val childId = UUID.fromString("44444444-4444-4444-8444-444444444442")
+        val rootObj = SimObject(localId = 8301L, fullId = rootId, pcode = PCode.PRIM)
+        val childObj = SimObject(localId = 8302L, fullId = childId, parentId = rootObj.localId, pcode = PCode.PRIM)
+        session.scene.putForTest(rootObj)
+        session.scene.putForTest(childObj)
+        taskInventoryStatesFlow(session).value = emptyMap()
+
+        val childHit = PickHit(
+            obj = childObj,
+            distance = 2f,
+            worldPoint = Vec3.ZERO,
+            localPoint = Vec3.ZERO,
+            faceIndex = 2,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = childId,
+        )
+        val rootProps = ObjectInspectInfo(
+            objectId = rootId,
+            name = "Display Stand",
+            saleType = 0,
+            salePrice = 0,
+        )
+        val childProps = ObjectInspectInfo(
+            objectId = childId,
+            name = "Child Vendor Box",
+            saleType = ObjectBuySheetLogic.SALE_TYPE_CONTENTS,
+            salePrice = 75,
+        )
+        val rootHit = resolveLinksetRootHit(session.scene, childHit, childObj)
+        val resolvedTarget = resolveEffectiveBuyTarget(
+            tappedHit = childHit,
+            rootHit = rootHit,
+            tappedProps = childProps,
+            propsMap = mapOf(rootId to rootProps, childId to childProps),
+            session = session,
+        )
+        assertEquals(childObj.localId, resolvedTarget.hit.obj.localId)
+        assertEquals(childId, resolvedTarget.props?.objectId)
+
+        val requestedLocalIds = mutableListOf<Long>()
+        val childItem = sampleItem("Child Prim Prize")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBuySheet(
+                    host = app.host,
+                    hit = resolvedTarget.hit,
+                    props = requireNotNull(resolvedTarget.props),
+                    displayName = "Child Vendor Box",
+                    onDismiss = {},
+                    onPurchased = {},
+                    requestTaskInventory = { localId ->
+                        requestedLocalIds += localId
+                        taskInventoryStatesFlow(session).value = mapOf(childId to TaskInventoryLoadState.Loading)
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(listOf(childObj.localId), requestedLocalIds)
+        val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsNotEnabled()
+
+        taskInventoryStatesFlow(session).value = mapOf(childId to TaskInventoryLoadState.Loaded(listOf(childItem)))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Child Prim Prize").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun objectBuySheetRejectsMismatchedHitAndSalePropertiesUuid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        setSessionBalance(session, 1_000)
+
+        val rootId = UUID.fromString("55555555-5555-4555-8555-555555555551")
+        val childId = UUID.fromString("55555555-5555-4555-8555-555555555552")
+        val rootObj = SimObject(localId = 8401L, fullId = rootId, pcode = PCode.PRIM)
+        val childObj = SimObject(localId = 8402L, fullId = childId, parentId = rootObj.localId, pcode = PCode.PRIM)
+        session.scene.putForTest(rootObj)
+        session.scene.putForTest(childObj)
+        taskInventoryStatesFlow(session).value = emptyMap()
+
+        val rootHit = PickHit(
+            obj = rootObj,
+            distance = 2f,
+            worldPoint = Vec3.ZERO,
+            localPoint = Vec3.ZERO,
+            faceIndex = -1,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = rootId,
+        )
+        val childProps = ObjectInspectInfo(
+            objectId = childId,
+            name = "Mismatched Child Sale",
+            saleType = ObjectBuySheetLogic.SALE_TYPE_CONTENTS,
+            salePrice = 50,
+        )
+        val requestedLocalIds = mutableListOf<Long>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBuySheet(
+                    host = app.host,
+                    hit = rootHit,
+                    props = childProps,
+                    displayName = "Mismatched Child Sale",
+                    onDismiss = {},
+                    onPurchased = {},
+                    requestTaskInventory = { localId ->
+                        requestedLocalIds += localId
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("Mismatched UUID must not request task inventory", requestedLocalIds.isEmpty())
+        val _ = composeRule.onNodeWithTag("object_buy_contents_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_buy_confirm").performScrollTo().assertIsNotEnabled()
     }
 
     @Test

@@ -221,6 +221,8 @@ internal fun Materials.faceLitImpl(
     anisotropyKhr: TextureTransform?,
     iridescenceKhr: TextureTransform?,
     iridescenceChannelMask: Float,
+    diffuseTransmissionKhr: TextureTransform?,
+    diffuseTransmissionChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance = resolveLitFaceInstance(
@@ -266,6 +268,8 @@ internal fun Materials.faceLitImpl(
     anisotropyKhr = anisotropyKhr,
     iridescenceKhr = iridescenceKhr,
     iridescenceChannelMask = iridescenceChannelMask,
+    diffuseTransmissionKhr = diffuseTransmissionKhr,
+    diffuseTransmissionChannelMask = diffuseTransmissionChannelMask,
     stripTint = stripTint,
     localProbeId = localProbeId,
 )
@@ -308,6 +312,8 @@ internal fun Materials.faceLitMaskedImpl(
     anisotropyKhr: TextureTransform?,
     iridescenceKhr: TextureTransform?,
     iridescenceChannelMask: Float,
+    diffuseTransmissionKhr: TextureTransform?,
+    diffuseTransmissionChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance = resolveLitFaceInstance(
@@ -353,6 +359,8 @@ internal fun Materials.faceLitMaskedImpl(
     anisotropyKhr = anisotropyKhr,
     iridescenceKhr = iridescenceKhr,
     iridescenceChannelMask = iridescenceChannelMask,
+    diffuseTransmissionKhr = diffuseTransmissionKhr,
+    diffuseTransmissionChannelMask = diffuseTransmissionChannelMask,
     cutoff = cutoff,
     stripTint = stripTint,
     localProbeId = localProbeId,

@@ -50,7 +50,77 @@ enum class WorldAction(
     FOCUS_CHAT("Focus Local Chat", ActionCategory.INTERFACE, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_FOCUS_CHAT)),
     TOGGLE_ZEN_HUD("Hide / Show HUD", ActionCategory.INTERFACE, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_ZEN_HUD)),
     OPEN_QUICK_MENU("Open Quick Menu", ActionCategory.INTERFACE, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_OPEN_QUICK_MENU)),
+    OPEN_ACTION_WHEEL("Action Wheel", ActionCategory.INTERFACE, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_OPEN_ACTION_WHEEL)),
     TOGGLE_MASTER_MUTE("Mute / Unmute All Audio", ActionCategory.INTERFACE, labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_WORLD_ACTION_TOGGLE_MASTER_MUTE)),
+}
+
+/** How the gamepad Action Wheel button opens and confirms selections. */
+enum class ActionWheelActivationMode(
+    val label: String,
+    val summary: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val summaryRes: Int,
+) {
+    HOLD(
+        label = "Hold to Open",
+        summary = "Hold the Action Wheel button, aim with Right Stick, and release to trigger",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_HOLD),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_HOLD_SUMMARY),
+    ),
+    TOGGLE(
+        label = "Tap to Toggle",
+        summary = "Tap to open the Action Wheel, confirm with A, or cancel with B",
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_TOGGLE),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_ACTION_WHEEL_MODE_TOGGLE_SUMMARY),
+    ),
+}
+
+/** Top-level 8-slice categories on the target-free gamepad Action Wheel. */
+enum class ActionWheelCategory(
+    val defaultLabel: String,
+    val hasSubRing: Boolean,
+) {
+    GESTURES("Gestures", hasSubRing = true),
+    OUTFITS("Outfits", hasSubRing = true),
+    CAMERA_PRESETS("Camera", hasSubRing = true),
+    LANDMARKS("Landmarks", hasSubRing = true),
+    QUICK_TOOLS("Tools", hasSubRing = true),
+    VOICE("Voice", hasSubRing = false),
+    SIT_STAND("Sit / Stand", hasSubRing = false),
+    AUDIO_MUTE("Audio", hasSubRing = false),
+    ;
+
+    companion object {
+        val DEFAULT_SLOTS: List<ActionWheelCategory> = entries.toList()
+
+        /** Normalize a saved slot list so it always contains all 8 unique categories in valid order. */
+        fun normalizeSlots(raw: List<ActionWheelCategory>): List<ActionWheelCategory> {
+            val distinct = raw.distinct()
+            if (distinct.size == entries.size) return distinct
+            val missing = entries.filterNot { it in distinct }
+            return distinct + missing
+        }
+    }
+}
+
+/** Live UI/controller state for the target-free gamepad radial Action Wheel. */
+data class ActionWheelState(
+    val isOpen: Boolean = false,
+    val highlightedSliceIndex: Int? = null,
+    val activeCategoryIndex: Int? = null,
+) {
+    val isInSubRing: Boolean get() = activeCategoryIndex != null
+}
+
+/** One-shot confirmation or dismissal events emitted by [WorldInputController] for the Action Wheel. */
+sealed interface ActionWheelEvent {
+    data class Confirm(
+        val categoryIndex: Int?,
+        val sliceIndex: Int,
+        val fromHoldRelease: Boolean = false,
+    ) : ActionWheelEvent
+
+    data object Dismissed : ActionWheelEvent
 }
 
 /** A keyboard chord: Android KeyEvent keyCode + modifier flags. */

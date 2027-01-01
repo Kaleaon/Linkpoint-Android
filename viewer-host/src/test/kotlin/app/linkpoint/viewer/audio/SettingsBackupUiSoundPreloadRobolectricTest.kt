@@ -232,7 +232,23 @@ class SettingsBackupUiSoundPreloadRobolectricTest {
         seedSoundDiskCache(host, osgridSoundId)
         host.sounds.clear()
 
-        host.uiSounds.preloadConfiguredSounds()
+        var requested = host.uiSounds.preloadConfiguredSounds()
+        if (osgridSoundId !in requested) {
+            // An async cache sweep from the grid switch may have purged the
+            // seed after its contains() assert, so the preload recorded no
+            // entry. Re-seed once (contains asserted immediately before the
+            // preload) and preload again.
+            seedSoundDiskCache(host, osgridSoundId)
+            requested = host.uiSounds.preloadConfiguredSounds()
+        }
+        assertTrue(
+            "Expected OSgrid preload to synchronously request OSgrid custom sound UUID, requested=$requested",
+            osgridSoundId in requested,
+        )
+        assertFalse(
+            "Expected OSgrid preload never to request Agni-only custom sound UUID, requested=$requested",
+            agniSoundId in requested,
+        )
 
         // Remove disk cache entries before joining so only UUIDs requested by preloadConfiguredSounds() settle.
         val _ = host.caches.sounds.remove("sound_$agniSoundId")
@@ -260,4 +276,3 @@ class SettingsBackupUiSoundPreloadRobolectricTest {
         assertEquals(0.42f, host.audioSettings.value.masterVolume, 0.0001f)
     }
 }
-

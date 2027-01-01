@@ -7,8 +7,14 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class AndroidWebRtcVoiceEngineLeaseTest {
 
@@ -24,6 +30,9 @@ class AndroidWebRtcVoiceEngineLeaseTest {
         var nextFocusResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var availableCommDevices: List<Int> = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
         var availableOutputDevices: List<Int> = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        var onRequestAudioFocusHook: (() -> Unit)? = null
+        val telecomVoiceActiveHistory: MutableList<Boolean> = mutableListOf()
+        val telecomVoiceHeldHistory: MutableList<Boolean> = mutableListOf()
 
         private var focusListener: ((Int) -> Unit)? = null
 
@@ -39,6 +48,7 @@ class AndroidWebRtcVoiceEngineLeaseTest {
 
         override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
             focusRequestCount++
+            onRequestAudioFocusHook?.invoke()
             if (coordinator != null) {
                 return coordinator.requestVoiceFocus(this, onFocusChange)
             }
@@ -59,6 +69,16 @@ class AndroidWebRtcVoiceEngineLeaseTest {
                 return
             }
             focusListener = null
+        }
+
+        override fun setTelecomVoiceActive(active: Boolean) {
+            telecomVoiceActiveHistory += active
+            coordinator?.setTelecomVoiceActive(active)
+        }
+
+        override fun setTelecomVoiceHeld(held: Boolean) {
+            telecomVoiceHeldHistory += held
+            coordinator?.setTelecomVoiceHeld(held)
         }
 
         override fun getAvailableCommunicationDeviceTypes(): List<Int> = availableCommDevices
@@ -605,6 +625,217 @@ class AndroidWebRtcVoiceEngineLeaseTest {
         assertEquals(1, restoredCount)
         assertEquals(listOf(true, false), muteCalls)
         assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+
+        lease.release()
+    }
+
+    @Test
+    fun leaseManagerSerializesTelecomFallbackAgainstConcurrentLeaseRelease() {
+        val enteredRequest = CountDownLatch(1)
+        val allowRequestReturn = CountDownLatch(1)
+        val releaseStarted = CountDownLatch(1)
+        val releaseCompleted = CountDownLatch(1)
+        val bridge = RecordingAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            onRequestAudioFocusHook = {
+                enteredRequest.countDown()
+                assertTrue(allowRequestReturn.await(5, TimeUnit.SECONDS))
+            }
+        }
+        val leaseManager = VoiceAudioLeaseManager { onSuspended, onRestored, onLostPermanently ->
+            VoiceAudioFocusController(
+                bridge = bridge,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                onFocusSuspended = onSuspended,
+                onFocusRestored = onRestored,
+                onFocusLostPermanently = onLostPermanently,
+            )
+        }
+
+        leaseManager.setTelecomManaged(true)
+        val lease = leaseManager.acquireLease(onFocusSuspended = {}, onFocusRestored = {})
+        assertTrue(lease.isAcquired)
+
+        val workerError = AtomicReference<Throwable?>(null)
+        val fallbackThread = Thread {
+            try {
+                leaseManager.setTelecomManaged(false)
+            } catch (t: Throwable) {
+                workerError.set(t)
+            }
+        }
+        fallbackThread.start()
+        assertTrue("Fallback did not reach requestAudioFocus", enteredRequest.await(5, TimeUnit.SECONDS))
+
+        val releaseThread = Thread {
+            try {
+                releaseStarted.countDown()
+                lease.release()
+            } catch (t: Throwable) {
+                workerError.set(t)
+            } finally {
+                releaseCompleted.countDown()
+            }
+        }
+        releaseThread.start()
+        assertTrue(releaseStarted.await(5, TimeUnit.SECONDS))
+
+        allowRequestReturn.countDown()
+        fallbackThread.join(5_000L)
+        releaseThread.join(5_000L)
+        assertTrue(releaseCompleted.await(5, TimeUnit.SECONDS))
+        assertNull(workerError.get())
+
+        assertEquals(0, leaseManager.activeLeaseCount)
+        assertFalse(leaseManager.controller.isAcquired)
+        assertFalse(leaseManager.controller.isTelecomManaged)
+        assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+        assertEquals(1, bridge.focusRequestCount)
+        assertEquals(1, bridge.focusAbandonCount)
+    }
+
+    @Test
+    fun leaseManagerSerializesAcquireLeaseAgainstConcurrentSetTelecomManagedTrueWithCoordinator() {
+        val enteredRequest = CountDownLatch(1)
+        val allowRequestReturn = CountDownLatch(1)
+        val voiceRequests = AtomicInteger(0)
+        val voiceAbandons = AtomicInteger(0)
+        val coordinatorBridge = object : AppAudioFocusCoordinator.FocusBridge {
+            private val activeVoiceTokens = LinkedHashSet<Long>()
+
+            override fun requestVoiceFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int {
+                voiceRequests.incrementAndGet()
+                synchronized(activeVoiceTokens) {
+                    val _ = activeVoiceTokens.add(token)
+                }
+                return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+
+            override fun abandonVoiceFocus(token: Long) {
+                val removed = synchronized(activeVoiceTokens) { activeVoiceTokens.remove(token) }
+                if (removed) {
+                    voiceAbandons.incrementAndGet()
+                }
+            }
+
+            override fun requestMediaFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonMediaFocus(token: Long) = Unit
+        }
+        val coordinator = AppAudioFocusCoordinator(coordinatorBridge)
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+
+        val audioBridge = RecordingAudioBridge(
+            initialMode = AudioManager.MODE_NORMAL,
+            coordinator = coordinator,
+        ).apply {
+            onRequestAudioFocusHook = {
+                enteredRequest.countDown()
+                assertTrue(allowRequestReturn.await(5, TimeUnit.SECONDS))
+            }
+        }
+        val leaseManager = VoiceAudioLeaseManager { onSuspended, onRestored, onLostPermanently ->
+            VoiceAudioFocusController(
+                bridge = audioBridge,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                onFocusSuspended = onSuspended,
+                onFocusRestored = onRestored,
+                onFocusLostPermanently = onLostPermanently,
+            )
+        }
+
+        val leaseRef = AtomicReference<VoiceAudioLease?>(null)
+        val workerError = AtomicReference<Throwable?>(null)
+        val acquireThread = Thread {
+            try {
+                leaseRef.set(leaseManager.acquireLease(onFocusSuspended = {}, onFocusRestored = {}))
+            } catch (t: Throwable) {
+                workerError.set(t)
+            }
+        }
+        acquireThread.start()
+        assertTrue("acquireLease did not reach requestAudioFocus", enteredRequest.await(5, TimeUnit.SECONDS))
+
+        val telecomThread = Thread {
+            try {
+                leaseManager.setTelecomManaged(true)
+            } catch (t: Throwable) {
+                workerError.set(t)
+            }
+        }
+        telecomThread.start()
+
+        allowRequestReturn.countDown()
+        acquireThread.join(5_000L)
+        telecomThread.join(5_000L)
+        assertNull(workerError.get())
+
+        val lease = requireNotNull(leaseRef.get())
+        assertTrue(lease.isAcquired)
+        assertFalse(lease.isFocusMuted)
+        assertFalse(leaseManager.isSpeakerMuted)
+        assertTrue(leaseManager.controller.isTelecomManaged)
+        assertTrue(coordinator.isTelecomVoiceActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertEquals(AudioManager.MODE_NORMAL, audioBridge.currentMode)
+        assertEquals(1, voiceRequests.get())
+        assertEquals(1, voiceAbandons.get())
+
+        lease.release()
+        assertFalse(coordinator.isTelecomVoiceActive)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun leaseManagerTelecomHoldChangedSerializesAndPreservesReentrantResumeRequester() {
+        val bridge = RecordingAudioBridge(initialMode = AudioManager.MODE_NORMAL)
+        val muteCalls = mutableListOf<Boolean>()
+        val leaseManager = VoiceAudioLeaseManager(
+            setSpeakerMute = { muteCalls += it },
+        ) { onSuspended, onRestored, onLostPermanently ->
+            VoiceAudioFocusController(
+                bridge = bridge,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                onFocusSuspended = onSuspended,
+                onFocusRestored = onRestored,
+                onFocusLostPermanently = onLostPermanently,
+            )
+        }
+
+        val suspended = AtomicInteger(0)
+        val restored = AtomicInteger(0)
+        leaseManager.setTelecomManaged(true)
+        val lease = leaseManager.acquireLease(
+            onFocusSuspended = { suspended.incrementAndGet() },
+            onFocusRestored = { restored.incrementAndGet() },
+        )
+
+        leaseManager.onTelecomHoldChanged(true)
+        assertTrue(lease.isFocusMuted)
+        assertTrue(leaseManager.isSpeakerMuted)
+        assertEquals(1, suspended.get())
+        assertEquals(listOf(true), bridge.telecomVoiceHeldHistory)
+
+        // Re-entrant synchronous resume delegate invoking leaseManager.onTelecomHoldChanged(false)
+        // must succeed under reentrant controllerLock without deadlocking.
+        val resumeInvoked = AtomicBoolean(false)
+        leaseManager.controller.setTelecomResumeRequester {
+            resumeInvoked.set(true)
+            leaseManager.onTelecomHoldChanged(false)
+            true
+        }
+        assertTrue(lease.reacquire())
+        assertTrue(resumeInvoked.get())
+        assertFalse(lease.isFocusMuted)
+        assertFalse(leaseManager.isSpeakerMuted)
+        assertEquals(listOf(true, false), muteCalls)
+        assertEquals(listOf(true, false), bridge.telecomVoiceHeldHistory)
+        assertTrue(restored.get() >= 1)
 
         lease.release()
     }

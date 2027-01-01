@@ -37,6 +37,10 @@ data class IarArchiveItem(
     val everyoneMask: Long = 0L,
     val nextOwnerMask: Long = InventoryPermissions.PERM_ALL,
     val path: String = "",
+    val flags: Int = 0,
+    val creationDate: Int = 0,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
 )
 
 /** Raw asset payload stored under `assets/` inside an OpenSim `.iar` inventory archive. */
@@ -460,6 +464,10 @@ object LocalGridIarCodec {
                 append("<GroupPermissions>${item.groupMask}</GroupPermissions>")
                 append("<EveryOnePermissions>${item.everyoneMask}</EveryOnePermissions>")
                 append("<NextPermissions>${item.nextOwnerMask}</NextPermissions>")
+                append("<Flags>${item.flags.toLong() and 0xFFFFFFFFL}</Flags>")
+                append("<CreationDate>${item.creationDate}</CreationDate>")
+                append("<SaleType>${item.saleType}</SaleType>")
+                append("<SalePrice>${item.salePrice}</SalePrice>")
                 append("</InventoryItem>")
             }
             tar.add(filePath, itemXml.toByteArray(Charsets.UTF_8))
@@ -494,6 +502,7 @@ object LocalGridIarCodec {
         invType = item.invType,
         description = item.description,
         assetId = item.assetId,
+        flags = item.flags,
         creatorId = item.creatorId.takeIf { it != UUID(0L, 0L) } ?: ownerId,
         ownerId = ownerId,
         baseMask = item.baseMask,
@@ -501,6 +510,9 @@ object LocalGridIarCodec {
         groupMask = item.groupMask,
         everyoneMask = item.everyoneMask,
         nextOwnerMask = item.nextOwnerMask,
+        saleType = item.saleType,
+        salePrice = item.salePrice,
+        creationDate = item.creationDate,
     )
 
     internal fun validateAndNormalizeEntryPath(rawPath: String): String = OpenSimTarArchive.validateAndNormalizeEntryPath(
@@ -539,6 +551,10 @@ object LocalGridIarCodec {
         val groupMask = extractXmlTag(itemEl, "GroupPermissions")?.toLongOrNull() ?: 0L
         val everyoneMask = extractXmlTag(itemEl, "EveryOnePermissions")?.toLongOrNull() ?: 0L
         val nextOwnerMask = extractXmlTag(itemEl, "NextPermissions")?.toLongOrNull() ?: InventoryPermissions.PERM_ALL
+        val flags = extractXmlTag(itemEl, "Flags")?.toLongOrNull()?.toInt() ?: 0
+        val creationDate = extractXmlTag(itemEl, "CreationDate")?.toIntOrNull() ?: 0
+        val saleType = extractXmlTag(itemEl, "SaleType")?.toIntOrNull() ?: 0
+        val salePrice = extractXmlTag(itemEl, "SalePrice")?.toIntOrNull() ?: 0
 
         return IarArchiveItem(
             id = itemId,
@@ -556,6 +572,10 @@ object LocalGridIarCodec {
             everyoneMask = everyoneMask,
             nextOwnerMask = nextOwnerMask,
             path = entryPath,
+            flags = flags,
+            creationDate = creationDate,
+            saleType = saleType,
+            salePrice = salePrice,
         )
     }
 

@@ -253,6 +253,7 @@ fun ViewerHost.resetKeywordAlertSettingsForActiveAccount() {
     val accountScope = activeAccountKey()
     prefs.resetKeywordAlertSettingsForAccount(accountScope)
     reloadAccountScopedSocialAndRlvaPrefs(accountScope)
+    companionAlertFilterPolicy.invalidateKeywordMatcher()
 }
 
 fun ViewerHost.resetRlvaSettingsForActiveAccount() {

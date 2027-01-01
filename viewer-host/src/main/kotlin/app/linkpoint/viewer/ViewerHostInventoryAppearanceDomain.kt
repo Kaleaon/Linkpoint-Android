@@ -853,6 +853,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     override fun handleExternalSlurl(rawUri: String): Boolean = with(host) {
+        if (isGuestHandoffActive) return@with false
         uriRouter.route(rawUri, sourceLabel = null)
     }
 

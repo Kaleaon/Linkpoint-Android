@@ -82,9 +82,11 @@ class GlesPlanetContextRecoveryTest {
         val appliedSwapIntervals: MutableList<Int> = mutableListOf()
         val recordedPresentationTimestamps: MutableList<Long?> = mutableListOf()
         val eglEvents: MutableList<String> = mutableListOf()
+        val recordedAllowEs2WindowMsaa: MutableList<Boolean> = mutableListOf()
 
-        override fun initialize(): Boolean {
+        override fun initialize(allowEs2WindowMsaa: Boolean): Boolean {
             initializeCalls++
+            recordedAllowEs2WindowMsaa.add(allowEs2WindowMsaa)
             isWindowSurfaceCurrent = false
             if (initializeSuccess) {
                 isInitialized = true
@@ -94,8 +96,12 @@ class GlesPlanetContextRecoveryTest {
             return false
         }
 
-        override fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus {
+        override fun attachWindowSurfaceStatus(
+            surface: Surface,
+            allowEs2WindowMsaa: Boolean,
+        ): GlesEglStatus {
             attachStatusCalls++
+            recordedAllowEs2WindowMsaa.add(allowEs2WindowMsaa)
             val status = nextAttachStatus
             nextAttachStatus = GlesEglStatus.OK
             if (status == GlesEglStatus.OK) {
@@ -110,8 +116,12 @@ class GlesPlanetContextRecoveryTest {
             return status
         }
 
-        override fun attachWindowSurface(surface: Surface): Boolean {
+        override fun attachWindowSurface(
+            surface: Surface,
+            allowEs2WindowMsaa: Boolean,
+        ): Boolean {
             attachWindowCalls++
+            recordedAllowEs2WindowMsaa.add(allowEs2WindowMsaa)
             if (attachWindowSuccess) {
                 isInitialized = true
                 hasWindowSurface = true
@@ -1716,6 +1726,32 @@ class GlesPlanetContextRecoveryTest {
                 ),
                 glOps.uploadedIndexCounts,
             )
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `GlesPlanetRenderer always requests single-sample ES 2_0 configs across attach and recovery paths`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            attachAndCreateSurface(renderer, holder)
+            renderer.handleSurfaceError(surface)
+            renderer.handleContextLost(surface)
+            renderer.surfaceDestroyed(holder)
+            renderer.handleContextLost(null)
+
+            assertEquals(2, glContext.attachStatusCalls)
+            assertEquals(1, glContext.attachWindowCalls)
+            assertEquals(1, glContext.initializeCalls)
+            assertEquals(listOf(false, false, false, false), glContext.recordedAllowEs2WindowMsaa)
         } finally {
             renderer.destroy()
             surface.release()

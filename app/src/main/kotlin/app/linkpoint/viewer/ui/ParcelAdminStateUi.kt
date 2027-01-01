@@ -42,6 +42,7 @@ import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -326,6 +327,61 @@ internal class ParcelAdminScreenState(
             onRetry = { applyAutoReturnTimer() },
         )
     }
+
+    fun highlightParcelObjects(
+        returnType: Long,
+        ownerIds: List<UUID> = emptyList(),
+        label: String = "",
+        primCount: Int? = null,
+    ) {
+        val retryHighlight: () -> Unit = {
+            highlightParcelObjects(
+                returnType = returnType,
+                ownerIds = ownerIds,
+                label = label,
+                primCount = primCount,
+            )
+        }
+        val selected = runCatching {
+            host.session.selectParcelObjects(
+                returnType = returnType,
+                ownerIds = ownerIds,
+                label = label,
+                primCount = primCount,
+            )
+        }.getOrElse { err ->
+            if (err is CancellationException) throw err
+            retryAction = retryHighlight
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable))
+            return
+        }
+        if (selected) {
+            if (actionFeedback is AsyncActionFeedback.Error) {
+                actionFeedback = AsyncActionFeedback.Idle
+                retryAction = null
+            }
+        } else {
+            retryAction = null
+            actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.settings_parcel_admin_not_authorized))
+        }
+    }
+
+    fun requestParcelRefresh(request: () -> Unit) {
+        val retryRefresh: () -> Unit = { requestParcelRefresh(request) }
+        runCatching(request).fold(
+            onSuccess = {
+                if (actionFeedback is AsyncActionFeedback.Error) {
+                    actionFeedback = AsyncActionFeedback.Idle
+                    retryAction = null
+                }
+            },
+            onFailure = { err ->
+                if (err is CancellationException) throw err
+                retryAction = retryRefresh
+                actionFeedback = AsyncActionFeedback.Error(ctx.getString(R.string.shell_reconnecting_action_unavailable))
+            },
+        )
+    }
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -437,7 +493,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                         )
                     scope.launch {
                         delay(500L)
-                        val _ = runCatching { host.session.requestParcelObjectOwners() }
+                        val _ = runCatchingCancellable { host.session.requestParcelObjectOwners() }
                     }
                 } else {
                     retryAction = null
@@ -468,7 +524,7 @@ internal fun ParcelAdminScreenState.ConfirmationDialogs(
                     actionFeedback = AsyncActionFeedback.Success(ctx.getString(R.string.settings_parcel_admin_return_selected_requested))
                     scope.launch {
                         delay(500L)
-                        val _ = runCatching { host.session.requestParcelObjectOwners() }
+                        val _ = runCatchingCancellable { host.session.requestParcelObjectOwners() }
                     }
                 } else {
                     retryAction = null

@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.world.shared
 
 import android.view.MotionEvent
+import app.linkpoint.core.scene.AvatarLimbIkSolver
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.IkLimb
 import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
@@ -49,6 +51,8 @@ data class ViewportGizmoConfig(
     val poserGroup: PoseBoneGroup = PoseBoneGroup.HEAD_SPINE,
     val selectedBoneName: String = PoseBoneGroup.HEAD_SPINE.joints.first().boneName,
     val avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE,
+    val poserIkMode: Boolean = false,
+    val groundedFeet: Set<IkLimb> = emptySet(),
     val density: Float = 2f,
     val measurePointA: Vec3? = null,
     val measurePointB: Vec3? = null,
@@ -85,6 +89,7 @@ data class ViewportGizmoCallbacks(
     ) -> Unit = { _, _, _ -> },
     val onPoserSelectBone: (boneName: String) -> Unit = {},
     val onPoserBoneDrag: (boneName: String, rotation: BoneRotationDeg, isFinal: Boolean) -> Unit = { _, _, _ -> },
+    val onPoserIkSolve: (boneRotations: Map<String, BoneRotationDeg>, isFinal: Boolean) -> Unit = { _, _ -> },
     val onMeasurePinDrag: (pin: MeasurePinId, worldPoint: Vec3, isFinal: Boolean) -> Unit = { _, _, _ -> },
     val onTerrainSculptStroke: (worldPoint: Vec3, seconds: Float, pressure: Float?) -> Unit = { _, _, _ -> },
     val onTerrainSampleHeight: (heightMeters: Float) -> Unit = {},
@@ -165,6 +170,17 @@ class ViewportGizmoController(
         var latestRotation: BoneRotationDeg = baselineRotation,
     )
 
+    private data class ActivePoserIkDrag(
+        val limb: IkLimb,
+        val startWorldPoint: Vec3,
+        val planeNormal: Vec3,
+        val avatarWorldPos: Vec3,
+        val avatarWorldRot: Quat,
+        val baselineAvatarPose: AvatarPose,
+        val baselineRotations: Map<String, BoneRotationDeg>,
+        var latestRotations: Map<String, BoneRotationDeg> = baselineRotations,
+    )
+
     private data class ActiveMeasurePinDrag(
         val pin: MeasurePinId,
         val startWorldPoint: Vec3,
@@ -201,6 +217,7 @@ class ViewportGizmoController(
     private var activeDeltaLabel: String? = null
     private var activeBuildDrag: ActiveBuildDrag? = null
     private var activePoserDrag: ActivePoserDrag? = null
+    private var activePoserIkDrag: ActivePoserIkDrag? = null
     private var activeMeasurePinDrag: ActiveMeasurePinDrag? = null
     private var activeSubObjectDrag: ActiveSubObjectDrag? = null
     private var activeTerrainStroke: Boolean = false
@@ -235,10 +252,12 @@ class ViewportGizmoController(
             val modeChanged = config.mode != next.mode
             val subObjectChanged = config.subObjectMode != next.subObjectMode ||
                 config.subObjectLocalId != next.subObjectLocalId
+            val ikModeChanged = config.poserIkMode != next.poserIkMode
             config = next
-            if (kindChanged || modeChanged || subObjectChanged || next.kind == ViewportGizmoKind.NONE) {
+            if (kindChanged || modeChanged || subObjectChanged || ikModeChanged || next.kind == ViewportGizmoKind.NONE) {
                 activeBuildDrag = null
                 activePoserDrag = null
+                activePoserIkDrag = null
                 activeMeasurePinDrag = null
                 activeSubObjectDrag = null
                 activeTerrainStroke = false
@@ -501,6 +520,44 @@ class ViewportGizmoController(
                 ?: return@synchronized false
 
             when (hit) {
+                is GizmoHandleId.IkEffector -> {
+                    val effector = state.ikEffectors.firstOrNull { it.limb == hit.limb }
+                        ?: return@synchronized false
+                    val selfId = ownLocalIdProvider()
+                    val selfAvatar = selfId?.let { scene.get(it) } ?: return@synchronized false
+                    val wt = scene.interpolatedWorldTransform(selfAvatar, cam.nowNanos)
+                        ?: scene.worldTransform(selfAvatar)
+                    val avPos = wt?.first ?: selfAvatar.position
+                    val avRot = wt?.second ?: selfAvatar.rotation
+                    val avPose = avatarPoseProvider(selfAvatar.localId)
+                        ?: AvatarRig.computePose(selfAvatar.scale.z)
+                    val planeNormal = (cam.pose.center - cam.pose.eye).normalized(1e-5f, Vec3(0f, 1f, 0f))
+                    val baselineRotations = mapOf(
+                        hit.limb.upperBone to (config.avatarPoseState.rotations[hit.limb.upperBone] ?: BoneRotationDeg.ZERO),
+                        hit.limb.midBone to (config.avatarPoseState.rotations[hit.limb.midBone] ?: BoneRotationDeg.ZERO),
+                    )
+                    activePoserIkDrag = ActivePoserIkDrag(
+                        limb = hit.limb,
+                        startWorldPoint = effector.worldPoint,
+                        planeNormal = planeNormal,
+                        avatarWorldPos = avPos,
+                        avatarWorldRot = avRot,
+                        baselineAvatarPose = avPose,
+                        baselineRotations = baselineRotations,
+                        latestRotations = baselineRotations,
+                    )
+                    activeBuildDrag = null
+                    activePoserDrag = null
+                    activeMeasurePinDrag = null
+                    activeSubObjectDrag = null
+                    boneToSelect = hit.boneName
+                    config = config.copy(selectedBoneName = hit.boneName)
+                    activeHandle = hit
+                    activeDeltaLabel = formatMetersDelta(0f)
+                    _gizmoState.value = state.copy(activeHandle = hit, deltaLabel = activeDeltaLabel)
+                    return@synchronized true
+                }
+
                 is GizmoHandleId.JointPin -> {
                     boneToSelect = hit.boneName
                     config = config.copy(selectedBoneName = hit.boneName)
@@ -674,6 +731,7 @@ class ViewportGizmoController(
         var beforePositions: Map<Long, Vec3> = emptyMap()
         var subObjectUpdateToSend: Pair<Long, Vec3>? = null
         var poserUpdateToSend: Pair<String, BoneRotationDeg>? = null
+        var poserIkUpdateToSend: Map<String, BoneRotationDeg>? = null
         var measurePinUpdateToSend: Pair<MeasurePinId, Vec3>? = null
         var terrainStrokeToSend: Triple<Vec3, Float, Float?>? = null
         var terrainHoverPoint: Vec3? = null
@@ -745,6 +803,39 @@ class ViewportGizmoController(
                 }
                 activeDeltaLabel = formatMeasureDistanceLabel(config.measurePointA, config.measurePointB)
                 measurePinUpdateToSend = measureDrag.pin to effectivePoint
+                reprojectLocked()
+                return@synchronized
+            }
+
+            val poserIkDrag = activePoserIkDrag
+            if (poserIkDrag != null) {
+                val worldTarget = ViewportGizmoProjector.solveRayPlanePoint(
+                    ray = ray,
+                    planePoint = poserIkDrag.startWorldPoint,
+                    planeNormal = poserIkDrag.planeNormal,
+                ) ?: return
+                val targetAvatarLocal = poserIkDrag.avatarWorldRot.normalized().inverse()
+                    .rotate(worldTarget - poserIkDrag.avatarWorldPos)
+                val solution = AvatarLimbIkSolver.solveLimb(
+                    limb = poserIkDrag.limb,
+                    targetAvatarLocal = targetAvatarLocal,
+                    avatarPose = poserIkDrag.baselineAvatarPose,
+                    currentPoseState = AvatarPoseState(
+                        enabled = true,
+                        rotations = poserIkDrag.baselineRotations,
+                    ),
+                )
+                val solvedMap = solution.toRotationMap()
+                poserIkDrag.latestRotations = solvedMap
+                val dragDist = (worldTarget - poserIkDrag.startWorldPoint).length()
+                activeDeltaLabel = formatMetersDelta(dragDist)
+                config = config.copy(
+                    avatarPoseState = config.avatarPoseState.copy(
+                        enabled = true,
+                        rotations = config.avatarPoseState.rotations + solvedMap,
+                    ),
+                )
+                poserIkUpdateToSend = solvedMap
                 reprojectLocked()
                 return@synchronized
             }
@@ -844,6 +935,7 @@ class ViewportGizmoController(
         terrainStrokeToSend?.let { (pt, secs, press) -> callbacks.onTerrainSculptStroke(pt, secs, press) }
         measurePinUpdateToSend?.let { (pin, pt) -> callbacks.onMeasurePinDrag(pin, pt, false) }
         poserUpdateToSend?.let { (bone, rot) -> callbacks.onPoserBoneDrag(bone, rot, false) }
+        poserIkUpdateToSend?.let { rotations -> callbacks.onPoserIkSolve(rotations, false) }
         subObjectUpdateToSend?.let { (id, localDelta) ->
             callbacks.onSubObjectTranslate(id, localDelta, false)
         }
@@ -864,6 +956,7 @@ class ViewportGizmoController(
         var beforePositions: Map<Long, Vec3> = emptyMap()
         var finalSubObjectUpdate: Pair<Long, Vec3>? = null
         var finalPoserUpdate: Pair<String, BoneRotationDeg>? = null
+        var finalPoserIkUpdate: Map<String, BoneRotationDeg>? = null
         var finalMeasurePinUpdate: Pair<MeasurePinId, Vec3>? = null
 
         synchronized(lock) {
@@ -885,6 +978,11 @@ class ViewportGizmoController(
                 finalPoserUpdate = poserDrag.boneName to poserDrag.latestRotation
                 activePoserDrag = null
             }
+            val poserIkDrag = activePoserIkDrag
+            if (poserIkDrag != null) {
+                finalPoserIkUpdate = poserIkDrag.latestRotations
+                activePoserIkDrag = null
+            }
             val measureDrag = activeMeasurePinDrag
             if (measureDrag != null) {
                 finalMeasurePinUpdate = measureDrag.pin to measureDrag.latestWorldPoint
@@ -905,6 +1003,9 @@ class ViewportGizmoController(
         finalPoserUpdate?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, true)
         }
+        finalPoserIkUpdate?.let { rotations ->
+            callbacks.onPoserIkSolve(rotations, true)
+        }
         finalMeasurePinUpdate?.let { (pin, pt) ->
             callbacks.onMeasurePinDrag(pin, pt, true)
         }
@@ -915,6 +1016,7 @@ class ViewportGizmoController(
         var cancelledBuildDrag = false
         var cancelledSubObjectDrag = false
         var restorePoser: Pair<String, BoneRotationDeg>? = null
+        var restorePoserIk: Map<String, BoneRotationDeg>? = null
         var restoreMeasurePin: Pair<MeasurePinId, Vec3>? = null
         synchronized(lock) {
             if (activeSubObjectDrag != null) {
@@ -940,6 +1042,11 @@ class ViewportGizmoController(
                 restorePoser = poserDrag.boneName to poserDrag.baselineRotation
                 activePoserDrag = null
             }
+            val poserIkDrag = activePoserIkDrag
+            if (poserIkDrag != null) {
+                restorePoserIk = poserIkDrag.baselineRotations
+                activePoserIkDrag = null
+            }
             val measureDrag = activeMeasurePinDrag
             if (measureDrag != null) {
                 restoreMeasurePin = measureDrag.pin to measureDrag.startWorldPoint
@@ -962,6 +1069,9 @@ class ViewportGizmoController(
         }
         restorePoser?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, false)
+        }
+        restorePoserIk?.let { rotations ->
+            callbacks.onPoserIkSolve(rotations, false)
         }
         restoreMeasurePin?.let { (pin, pt) ->
             callbacks.onMeasurePinDrag(pin, pt, false)
@@ -1375,6 +1485,8 @@ class ViewportGizmoController(
                         hoveredHandle = hoveredHandle,
                         activeHandle = activeHandle,
                         deltaLabel = activeDeltaLabel,
+                        ikMode = cfg.poserIkMode,
+                        groundedFeet = cfg.groundedFeet,
                     )
                 }
             }
