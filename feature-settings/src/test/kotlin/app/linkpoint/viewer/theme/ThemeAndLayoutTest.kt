@@ -1648,7 +1648,7 @@ class ThemeAndLayoutTest {
     }
 
     @Test
-    fun softCardPacksResolveFourDpStartAccentBarWithTransparentDefaultAndContrastCalibration() {
+    fun softCardPacksResolveThreeDpStartAccentBarWithTransparentDefaultAndContrastCalibration() {
         val softPacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.ORBITAL,
@@ -1670,7 +1670,7 @@ class ThemeAndLayoutTest {
                 val look = LookResolver.resolve(pack, scheme, extra)
                 val tag = "${pack.key}x${palette.key}"
 
-                assertEquals("$tag cardAccentBarWidth must be 4.dp", 4.dp, look.cardAccentBarWidth)
+                assertEquals("$tag cardAccentBarWidth must be 3.dp", 3.dp, look.cardAccentBarWidth)
                 assertEquals("$tag cardAccentBarColor must stay Transparent", Color.Transparent, look.cardAccentBarColor)
                 assertEquals("$tag cardAccentOutlineWidth must stay 0.dp", 0.dp, look.cardAccentOutlineWidth)
                 assertEquals("$tag cardTopRuleWidth must stay 0.dp", 0.dp, look.cardTopRuleWidth)
