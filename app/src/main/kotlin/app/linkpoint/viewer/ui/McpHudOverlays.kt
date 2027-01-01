@@ -44,6 +44,7 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -403,7 +404,7 @@ fun McpApprovalOverlayCard(
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(14.dp),
+                .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
@@ -481,7 +482,7 @@ fun McpApprovalOverlayCard(
                     text = "${pending.toolName}: ${pending.argumentsSummary}",
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.compactSpacing),
                 )
             }
 
@@ -500,7 +501,7 @@ fun McpApprovalOverlayCard(
                         .testTag("mcp_approve_once_button"),
                 ) {
                     Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.settings_mcp_hud_approve))
                 }
                 ThemedButton(
@@ -511,7 +512,7 @@ fun McpApprovalOverlayCard(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Action.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.settings_mcp_hud_deny))
                 }
             }

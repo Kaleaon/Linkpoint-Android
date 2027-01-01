@@ -380,15 +380,17 @@ fun ObjectBackupExportDialog(
                     } else if (result is InWorldColladaExportOutcome.Completed) {
                         colladaOutcome = result
                         val summary = if (result.isZipPackage) {
-                            resources.getString(
-                                BuildStudioR.string.world_collada_export_completed_zip_summary,
+                            resources.getQuantityString(
+                                BuildStudioR.plurals.world_collada_export_completed_zip_summary,
+                                result.primCount,
                                 result.primCount,
                                 result.triangleCount,
                                 result.textureCount,
                             )
                         } else {
-                            resources.getString(
-                                BuildStudioR.string.world_collada_export_completed_dae_summary,
+                            resources.getQuantityString(
+                                BuildStudioR.plurals.world_collada_export_completed_dae_summary,
+                                result.primCount,
                                 result.primCount,
                                 result.triangleCount,
                             )

@@ -1081,5 +1081,6 @@ object WearCompanionPublisher {
         routinesProvider = null
         pendingOffersProvider = null
         savedOutfitsProvider = null
+        WearOpaqueImTokenStore.resetForTesting()
     }
 }

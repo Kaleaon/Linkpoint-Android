@@ -42,8 +42,8 @@ internal fun ViewerSession.setFixedEnvironmentImpl(sky: Sky, water: Water, sourc
     _environment.value = fixed
 }
 
-/** Drop the viewer-local fixed environment and return to the region/parcel environment (the viewer's `clearEnvironment(ENV_LOCAL)` + re-select). */
-internal fun ViewerSession.clearFixedEnvironmentImpl() {
+/** Drop the viewer-local fixed environment and return to the region/parcel environment (the viewer's `clearEnvironment(ENV_LOCAL)` + re-select). Returns `false` if blocked by RLVa. */
+internal fun ViewerSession.clearFixedEnvironmentImpl(): Boolean {
     if (!rlva.canSetEnvironment()) {
         _notices.tryEmit(
             ViewerNotice.Error(
@@ -51,12 +51,13 @@ internal fun ViewerSession.clearFixedEnvironmentImpl() {
                 typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
             ),
         )
-        return
+        return false
     }
     localEnvironment = null
     _environmentSelection.value = EnvironmentSelection.REGION
     _fixedSkyAssetId.value = null
     _environment.value = regionEnvironment
+    return true
 }
 
 internal fun ViewerSession.resetEnvironmentState() {

@@ -151,7 +151,7 @@ fun LandQuotaHudChip(
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalArrangement = Arrangement.spacedBy(spacing),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -1881,6 +1881,7 @@ enum class GroupDetailTab {
     ROLES,
     BANS,
     LAND_AND_MONEY,
+    EXPERIENCES,
 }
 
 @Composable

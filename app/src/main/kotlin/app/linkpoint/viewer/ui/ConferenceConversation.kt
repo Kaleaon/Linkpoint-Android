@@ -467,7 +467,7 @@ internal fun ConferenceConversationView(
         ResponsiveReadingChromeContainer {
             LinkpointInlineStatusBanner(
                 feedback = conferenceInviteFeedback,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 onDismiss = { conferenceInviteFeedback = AsyncActionFeedback.Idle },
                 testTag = "conference_invite_feedback_banner",
             )
@@ -678,7 +678,7 @@ internal fun ConferenceConversationView(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(start = rowSurfaceStyle.startAccentBarWidth),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between sender header and message body
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

@@ -383,12 +383,15 @@ class EepSettingsPipelineTest {
             val collector = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
             try {
                 session.rlva.enabled = true
-                val _ = session.rlva.processCommand(UUID.randomUUID(), "Lock", "@setenv=n")
+                val lockSource = UUID.randomUUID()
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=n")
 
-                session.applyEnvironmentToGrid(
-                    sky = customSky(starBrightness = 50.0),
-                    water = customWater(fogDensity = 1.0),
-                    parcelLocalId = 9,
+                assertFalse(
+                    session.applyEnvironmentToGrid(
+                        sky = customSky(starBrightness = 50.0),
+                        water = customWater(fogDensity = 1.0),
+                        parcelLocalId = 9,
+                    ),
                 )
                 kotlinx.coroutines.yield()
 
@@ -399,6 +402,62 @@ class EepSettingsPipelineTest {
                     "Expected RlvaEnvironmentRestricted notice, got $notices",
                     notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
                 )
+
+                // Clearing @setenv=n allows applyEnvironmentToGrid to succeed and return true.
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=y")
+                assertTrue(
+                    session.applyEnvironmentToGrid(
+                        sky = customSky(starBrightness = 50.0),
+                        water = customWater(fogDensity = 1.0),
+                        parcelLocalId = 9,
+                    ),
+                )
+                assertEquals(1, putCount.get())
+                assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
+            } finally {
+                collector.cancel()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun clearFixedEnvironmentReturnsFalseUnderRlvaLockAndTrueWhenUnlocked() = runBlocking {
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = liveIoTestScope()
+        try {
+            val session = ViewerSession(fakeHttp, scope)
+            val fixedAssetId = UUID.randomUUID()
+            session.setFixedEnvironment(customSky(starBrightness = 222.0), customWater(), fixedAssetId)
+            assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+
+            val notices = mutableListOf<ViewerNotice>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+            try {
+                session.rlva.enabled = true
+                val lockSource = UUID.randomUUID()
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=n")
+
+                assertFalse(session.clearFixedEnvironment())
+                kotlinx.coroutines.yield()
+
+                assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+                assertEquals(fixedAssetId, session.fixedSkyAssetId.value)
+                assertTrue(
+                    "Expected RlvaEnvironmentRestricted notice, got $notices",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
+                )
+
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=y")
+                assertTrue(session.clearFixedEnvironment())
+                assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
+                assertNull(session.fixedSkyAssetId.value)
             } finally {
                 collector.cancel()
             }

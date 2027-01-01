@@ -196,9 +196,10 @@ fun PreTeleportReadinessSheetContent(
         ) {
             prompt.rating?.let { rating ->
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    shape = look.tileShape,
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
                     containerColor = cs.surfaceContainerHigh,
+                    border = look.cardBorder ?: look.borderStroke(cs.outline),
                     modifier = Modifier.testTag("pre_teleport_readiness_maturity_badge"),
                 ) {
                     val contentCs = MaterialTheme.colorScheme
@@ -206,13 +207,13 @@ fun PreTeleportReadinessSheetContent(
                         text = stringResource(readinessRatingLabelRes(rating)),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = look.tileShape,
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
                 containerColor = badgeContainerColor,
                 border = look.borderStroke(badgeBorderColor),
                 modifier = Modifier.testTag("pre_teleport_readiness_crowd_badge"),
@@ -229,7 +230,7 @@ fun PreTeleportReadinessSheetContent(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = badgeContentColor,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }
