@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -307,7 +306,7 @@ fun packSplitSheenRgba(
                 }
 
                 val dst = (y * outW + x) * 4
-                sampleSheenBilinearRgb(
+                sampleLinearBilinearRgb(
                     src = colorSrc,
                     width = cw,
                     height = ch,
@@ -381,50 +380,6 @@ fun packSplitSheenRgba(
     )
 }
 
-private fun sampleSheenBilinearRgb(
-    src: ByteArray,
-    width: Int,
-    height: Int,
-    isTopDown: Boolean,
-    u: Float,
-    v: Float,
-    dst: ByteArray,
-    dstOffset: Int,
-) {
-    val wu = wrapUnitCoord(u)
-    val wv = wrapUnitCoord(v)
-    val vOriented = if (isTopDown) 1f - wv else wv
-    val fx = wu * width - 0.5f
-    val fy = vOriented * height - 0.5f
-    val x0i = floor(fx.toDouble()).toInt()
-    val y0i = floor(fy.toDouble()).toInt()
-    val tx = fx - x0i
-    val ty = fy - y0i
-    val x0 = Math.floorMod(x0i, width)
-    val x1 = Math.floorMod(x0i + 1, width)
-    val y0 = Math.floorMod(y0i, height)
-    val y1 = Math.floorMod(y0i + 1, height)
-
-    val i00 = (y0 * width + x0) * 4
-    val i10 = (y0 * width + x1) * 4
-    val i01 = (y1 * width + x0) * 4
-    val i11 = (y1 * width + x1) * 4
-
-    val w00 = (1f - tx) * (1f - ty)
-    val w10 = tx * (1f - ty)
-    val w01 = (1f - tx) * ty
-    val w11 = tx * ty
-
-    for (c in 0..2) {
-        val v00 = src[i00 + c].toInt() and 0xFF
-        val v10 = src[i10 + c].toInt() and 0xFF
-        val v01 = src[i01 + c].toInt() and 0xFF
-        val v11 = src[i11 + c].toInt() and 0xFF
-        val blended = v00 * w00 + v10 * w10 + v01 * w01 + v11 * w11
-        dst[dstOffset + c] = blended.roundToInt().coerceIn(0, 255).toByte()
-    }
-}
-
 /**
  * Thread-safe bounded LRU background cache for CPU-packed `RGBA8` (`TextureUsage.SRGB_COLOR`)
  * split `KHR_materials_sheen` textures.
@@ -438,41 +393,25 @@ class SplitSheenPackCache(
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
     targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
     blockCompressor: TextureBlockCompressor? = null,
+) : PbrPackCacheBase<SplitSheenKey, PackedSheenResult>(
+    maxEntries = maxEntries,
+    maxBytes = maxBytes,
+    workerScope = workerScope,
+    ownsScope = ownsScope,
+    workerPermitLimiter = workerPermitLimiter,
+    targetPixelFormat = targetPixelFormat,
+    blockCompressor = blockCompressor,
+    fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+    isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
+    referencesSourceTexture = { key, sourceId -> key.referencesSourceTexture(sourceId) },
+    referencesLocalTexture = { it.referencesLocalTexture() },
+    estimatedBytesOf = { it.estimatedBytes },
 ) {
-    private val compressionLock = Any()
-    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
-    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
-
-    private val delegate = AsyncSplitPackCache<SplitSheenKey, PackedSheenResult>(
-        maxEntries = maxEntries,
-        maxBytes = maxBytes,
-        workerScope = workerScope,
-        ownsScope = ownsScope,
-        workerPermitLimiter = workerPermitLimiter,
-        isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
-        estimatedBytesOf = { it.estimatedBytes },
-    )
-
-    val maxEntries: Int get() = delegate.maxEntries
-    val maxBytes: Long get() = delegate.maxBytes
-    val maxConcurrentWorkers: Int get() = delegate.maxConcurrentWorkers
-    val readyGeneration: Long get() = delegate.readyGeneration
-    val size: Int get() = delegate.size
-    val totalBytes: Long get() = delegate.totalBytes
-    internal val pendingJobCount: Int get() = delegate.pendingJobCount
-
-    fun get(key: SplitSheenKey): PackedSheenResult? = delegate.get(key)
-
-    fun put(
-        key: SplitSheenKey,
-        result: PackedSheenResult,
-    ): List<SplitSheenKey> = delegate.put(key, result)
-
-    fun getOrEnqueue(
+    override fun getOrEnqueue(
         key: SplitSheenKey,
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
-        onReady: ((SplitSheenKey) -> Unit)? = null,
-    ): PackedSheenResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
+        onReady: ((SplitSheenKey) -> Unit)?,
+    ): PackedSheenResult? = enqueueOrGet(key = key, onReady = onReady) { k ->
         val colorData = fetchUncompressed(k.sheenColorTextureId, k.targetMaxDimension)
         val roughnessData = if (k.sheenRoughnessTextureId == k.sheenColorTextureId) {
             colorData
@@ -480,9 +419,7 @@ class SplitSheenPackCache(
             fetchUncompressed(k.sheenRoughnessTextureId, k.targetMaxDimension)
         }
         if (colorData != null && roughnessData != null) {
-            val (targetFormat, compressor) = synchronized(compressionLock) {
-                activeTargetPixelFormat to activeBlockCompressor
-            }
+            val (targetFormat, compressor) = activeCompression()
             packSplitSheenRgba(
                 sheenColorData = colorData,
                 sheenRoughnessData = roughnessData,
@@ -495,73 +432,6 @@ class SplitSheenPackCache(
         } else {
             null
         }
-    }
-
-    /**
-     * Configures background block compression for newly packed split-sheen textures. Clears cached
-     * entries and cancels stale in-flight jobs whenever the effective output pixel format changes
-     * (e.g. across Filament <-> OpenGL ES backend swaps).
-     */
-    fun configureCompression(
-        targetPixelFormat: TexturePixelFormat,
-        blockCompressor: TextureBlockCompressor?,
-    ) {
-        val shouldClear = synchronized(compressionLock) {
-            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = activeTargetPixelFormat,
-                blockCompressor = activeBlockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = targetPixelFormat,
-                blockCompressor = blockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            activeTargetPixelFormat = targetPixelFormat
-            activeBlockCompressor = blockCompressor
-            previousEffective != nextEffective
-        }
-        if (shouldClear) {
-            clear()
-        }
-    }
-
-    /**
-     * Evicts all cached split-sheen results (and cancels any matching in-flight pack jobs)
-     * whose [SplitSheenKey] references [sourceId] in either texture slot.
-     */
-    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
-
-    /**
-     * Evicts all cached split-sheen results (and cancels any matching in-flight pack jobs)
-     * referencing any synthetic Local Texture UUID.
-     */
-    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
-
-    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
-        delegate.resize(newMaxEntries, newMaxBytes)
-    }
-
-    fun trimMemory(aggressive: Boolean) {
-        delegate.trimMemory(aggressive)
-    }
-
-    fun updateWorkerConcurrency(
-        deviceTier: DeviceTier,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-    ) {
-        delegate.updateWorkerConcurrency(
-            deviceTier = deviceTier,
-            availableProcessors = availableProcessors,
-        )
-    }
-
-    fun clear() {
-        delegate.clear()
-    }
-
-    fun close() {
-        delegate.close()
     }
 
     companion object {

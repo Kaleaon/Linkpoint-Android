@@ -375,41 +375,25 @@ class SplitClearcoatPackCache(
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
     targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RG8,
     blockCompressor: TextureBlockCompressor? = null,
+) : PbrPackCacheBase<SplitClearcoatKey, PackedClearcoatResult>(
+    maxEntries = maxEntries,
+    maxBytes = maxBytes,
+    workerScope = workerScope,
+    ownsScope = ownsScope,
+    workerPermitLimiter = workerPermitLimiter,
+    targetPixelFormat = targetPixelFormat,
+    blockCompressor = blockCompressor,
+    fallbackUncompressedFormat = TexturePixelFormat.RG8,
+    isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
+    referencesSourceTexture = { key, sourceId -> key.referencesSourceTexture(sourceId) },
+    referencesLocalTexture = { it.referencesLocalTexture() },
+    estimatedBytesOf = { it.estimatedBytes },
 ) {
-    private val compressionLock = Any()
-    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
-    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
-
-    private val delegate = AsyncSplitPackCache<SplitClearcoatKey, PackedClearcoatResult>(
-        maxEntries = maxEntries,
-        maxBytes = maxBytes,
-        workerScope = workerScope,
-        ownsScope = ownsScope,
-        workerPermitLimiter = workerPermitLimiter,
-        isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
-        estimatedBytesOf = { it.estimatedBytes },
-    )
-
-    val maxEntries: Int get() = delegate.maxEntries
-    val maxBytes: Long get() = delegate.maxBytes
-    val maxConcurrentWorkers: Int get() = delegate.maxConcurrentWorkers
-    val readyGeneration: Long get() = delegate.readyGeneration
-    val size: Int get() = delegate.size
-    val totalBytes: Long get() = delegate.totalBytes
-    internal val pendingJobCount: Int get() = delegate.pendingJobCount
-
-    fun get(key: SplitClearcoatKey): PackedClearcoatResult? = delegate.get(key)
-
-    fun put(
-        key: SplitClearcoatKey,
-        result: PackedClearcoatResult,
-    ): List<SplitClearcoatKey> = delegate.put(key, result)
-
-    fun getOrEnqueue(
+    override fun getOrEnqueue(
         key: SplitClearcoatKey,
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
-        onReady: ((SplitClearcoatKey) -> Unit)? = null,
-    ): PackedClearcoatResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
+        onReady: ((SplitClearcoatKey) -> Unit)?,
+    ): PackedClearcoatResult? = enqueueOrGet(key = key, onReady = onReady) { k ->
         val clearcoatData = fetchUncompressed(k.clearcoatTextureId, k.targetMaxDimension)
         val roughnessData = if (k.clearcoatRoughnessTextureId == k.clearcoatTextureId) {
             clearcoatData
@@ -417,9 +401,7 @@ class SplitClearcoatPackCache(
             fetchUncompressed(k.clearcoatRoughnessTextureId, k.targetMaxDimension)
         }
         if (clearcoatData != null && roughnessData != null) {
-            val (targetFormat, compressor) = synchronized(compressionLock) {
-                activeTargetPixelFormat to activeBlockCompressor
-            }
+            val (targetFormat, compressor) = activeCompression()
             packSplitClearcoatRg(
                 clearcoatData = clearcoatData,
                 clearcoatRoughnessData = roughnessData,
@@ -432,73 +414,6 @@ class SplitClearcoatPackCache(
         } else {
             null
         }
-    }
-
-    /**
-     * Configures background block compression for newly packed split-clearcoat textures. Clears
-     * cached entries and cancels stale in-flight jobs whenever the effective output pixel format
-     * changes (e.g. across Filament <-> OpenGL ES backend swaps).
-     */
-    fun configureCompression(
-        targetPixelFormat: TexturePixelFormat,
-        blockCompressor: TextureBlockCompressor?,
-    ) {
-        val shouldClear = synchronized(compressionLock) {
-            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = activeTargetPixelFormat,
-                blockCompressor = activeBlockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RG8,
-            )
-            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = targetPixelFormat,
-                blockCompressor = blockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RG8,
-            )
-            activeTargetPixelFormat = targetPixelFormat
-            activeBlockCompressor = blockCompressor
-            previousEffective != nextEffective
-        }
-        if (shouldClear) {
-            clear()
-        }
-    }
-
-    /**
-     * Evicts all cached split-clearcoat results (and cancels any matching in-flight pack jobs)
-     * whose [SplitClearcoatKey] references [sourceId] in either texture slot.
-     */
-    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
-
-    /**
-     * Evicts all cached split-clearcoat results (and cancels any matching in-flight pack jobs)
-     * referencing any synthetic Local Texture UUID.
-     */
-    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
-
-    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
-        delegate.resize(newMaxEntries, newMaxBytes)
-    }
-
-    fun trimMemory(aggressive: Boolean) {
-        delegate.trimMemory(aggressive)
-    }
-
-    fun updateWorkerConcurrency(
-        deviceTier: DeviceTier,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-    ) {
-        delegate.updateWorkerConcurrency(
-            deviceTier = deviceTier,
-            availableProcessors = availableProcessors,
-        )
-    }
-
-    fun clear() {
-        delegate.clear()
-    }
-
-    fun close() {
-        delegate.close()
     }
 
     companion object {
