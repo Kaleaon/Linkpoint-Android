@@ -153,10 +153,7 @@ fun OfflineBuildStudioScreen(
     } else {
         remember { mutableStateOf(OfflineBuildStudioPersistenceState(isInitialized = true)) }
     }
-
-    LaunchedEffect(controller) {
-        controller?.ensureLoaded()
-    }
+    LaunchedEffect(controller) { controller?.ensureLoaded() }
     DisposableEffect(controller) {
         onDispose {
             controller?.flushPendingAutosave()

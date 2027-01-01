@@ -70,8 +70,6 @@ import app.linkpoint.core.scene.planAssetUploads
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.OfflineOutboxItem
-import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -104,7 +102,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
@@ -124,17 +121,7 @@ fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: (
-        (
-            project: PrimforgeProject,
-            writeArchive: (FileOutputStream) -> Unit,
-            uploadBundledAssets: Boolean,
-            approvedUploadFeeLinden: Int?,
-            conflictResolution: StudioBuildConflictResolution,
-            manifestProvenanceToken: String?,
-            allowInPlaceUpdates: Boolean,
-        ) -> OfflineOutboxResult<OfflineOutboxItem>
-    )? = null,
+    onQueueOfflineBuild: QueueOfflineStudioBuildCallback? = null,
     initialTargetParcelBudget: Int? = null,
     deviceTierDefaults: DeviceTierDefaults? = null,
     oxpBackupTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
@@ -195,17 +182,7 @@ fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: (
-        (
-            project: PrimforgeProject,
-            writeArchive: (FileOutputStream) -> Unit,
-            uploadBundledAssets: Boolean,
-            approvedUploadFeeLinden: Int?,
-            conflictResolution: StudioBuildConflictResolution,
-            manifestProvenanceToken: String?,
-            allowInPlaceUpdates: Boolean,
-        ) -> OfflineOutboxResult<OfflineOutboxItem>
-    )? = null,
+    onQueueOfflineBuild: QueueOfflineStudioBuildCallback? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     deviceTierDefaults: DeviceTierDefaults? = null,
@@ -621,14 +598,12 @@ fun RezStudioPlanWizardDialog(
             val queuedQuoteTotal = if (state.confirmUploadFee) activeQuoteSummary?.totalUploadPrice else null
             val queuedAllowInPlaceUpdates = state.confirmInPlaceUpdates
             val queuedConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT
-            val queuedManifestProvenanceToken = when (val provenance = effectiveManifestProvenance) {
-                is StudioBuildManifestProvenance.VerifiedToken -> provenance.token.takeIf { it.isNotBlank() }
-                StudioBuildManifestProvenance.UserConfirmedBinding -> verifiedManifest?.provenanceToken?.takeIf { it.isNotBlank() }
-                StudioBuildManifestProvenance.UntrustedExternal -> null
-            } ?: state.outcome?.persistedManifest
-                ?.takeIf { it.projectId == project.manifest.projectId }
-                ?.provenanceToken
-                ?.takeIf { it.isNotBlank() }
+            val queuedManifestProvenanceToken = resolveQueuedManifestProvenanceToken(
+                effectiveManifestProvenance = effectiveManifestProvenance,
+                verifiedManifest = verifiedManifest,
+                outcome = state.outcome,
+                projectId = project.manifest.projectId,
+            )
             state.queueError = null
             state.isQueueing = true
             scope.launch {

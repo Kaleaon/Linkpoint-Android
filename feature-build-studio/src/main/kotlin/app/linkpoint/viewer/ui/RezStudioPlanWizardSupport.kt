@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.OxpArchiveCodec
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioBuildDeletionPolicy
 import app.linkpoint.core.scene.StudioBuildManifestProvenance
+import app.linkpoint.core.scene.StudioBuildSyncManifest
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.StudioPlanRezOutcome
@@ -266,6 +267,30 @@ internal fun formatRezCompletedStatusMessage(
     return summaryMsg + removalSuffix + warningSuffix
 }
 
+typealias QueueOfflineStudioBuildCallback = (
+    project: PrimforgeProject,
+    writeArchive: (FileOutputStream) -> Unit,
+    uploadBundledAssets: Boolean,
+    approvedUploadFeeLinden: Int?,
+    conflictResolution: StudioBuildConflictResolution,
+    manifestProvenanceToken: String?,
+    allowInPlaceUpdates: Boolean,
+) -> OfflineOutboxResult<OfflineOutboxItem>
+
+internal fun resolveQueuedManifestProvenanceToken(
+    effectiveManifestProvenance: StudioBuildManifestProvenance,
+    verifiedManifest: StudioBuildSyncManifest?,
+    outcome: StudioPlanRezOutcome?,
+    projectId: String,
+): String? = when (effectiveManifestProvenance) {
+    is StudioBuildManifestProvenance.VerifiedToken -> effectiveManifestProvenance.token.takeIf { it.isNotBlank() }
+    StudioBuildManifestProvenance.UserConfirmedBinding -> verifiedManifest?.provenanceToken?.takeIf { it.isNotBlank() }
+    StudioBuildManifestProvenance.UntrustedExternal -> null
+} ?: outcome?.persistedManifest
+    ?.takeIf { it.projectId == projectId }
+    ?.provenanceToken
+    ?.takeIf { it.isNotBlank() }
+
 internal suspend fun stageAndQueueOfflineBuild(
     context: Context,
     resources: Resources,
@@ -277,15 +302,7 @@ internal suspend fun stageAndQueueOfflineBuild(
     queuedConflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
     queuedManifestProvenanceToken: String? = null,
     queuedAllowInPlaceUpdates: Boolean = false,
-    callback: (
-        project: PrimforgeProject,
-        writeArchive: (FileOutputStream) -> Unit,
-        uploadBundledAssets: Boolean,
-        approvedUploadFeeLinden: Int?,
-        conflictResolution: StudioBuildConflictResolution,
-        manifestProvenanceToken: String?,
-        allowInPlaceUpdates: Boolean,
-    ) -> OfflineOutboxResult<OfflineOutboxItem>,
+    callback: QueueOfflineStudioBuildCallback,
     onQueueError: (String) -> Unit,
     onQueued: (label: String) -> Unit,
 ) {
