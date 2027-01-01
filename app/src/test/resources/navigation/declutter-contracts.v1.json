@@ -23,7 +23,7 @@
   "splitPane": {
     "defaultVisible": false,
     "optInToggleControl": true,
-    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+K", "Cmd+K"]
+    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+Shift+K", "Ctrl+K", "Cmd+K"]
   },
   "moreHub": {
     "defaultExpandedCategories": ["World and Assets", "Social and Grid"],
