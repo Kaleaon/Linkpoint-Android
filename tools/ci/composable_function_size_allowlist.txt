@@ -61,7 +61,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/TeleportScreen.kt::TeleportScreen 54
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControlsSheet 623
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 780
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopEssentialsChips 661
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopOverlay 896
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 726
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapCanvasPanel 834
@@ -78,15 +77,16 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioArrayUi.
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioBulkContentPermissionsSheet.kt::BuildStudioBulkContentPermissionsSheet 506
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt::BuildStudioFeaturesTab 970
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt::BuildStudioObjectTab 605
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 803
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 789
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt::BuildStudioPbrSection 802
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioShapeTab.kt::BuildStudioShapeTab 674
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheetState.kt::rememberBuildStudioSheetState 647
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioUvCanvas.kt::BuildStudioUvCanvasCard 696
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt::CameraTextureCaptureDialog 921
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt::LocalMeshManagerSheet 845
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 651
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 514
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt::ObjectBackupExportDialog 511
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 649
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 512
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 831
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 857

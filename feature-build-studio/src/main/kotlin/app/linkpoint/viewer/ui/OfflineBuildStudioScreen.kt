@@ -620,10 +620,7 @@ fun OfflineBuildStudioScreen(
             inspectorScrollState = inspectorScrollState,
             state = state,
             hasUnsavedChanges = persistenceState.hasUnsavedChanges,
-            showRecoverAction = controller != null && (
-                persistenceState.showRecoveryBanner ||
-                    persistenceState.recoveryStatus.hasRecoveryData
-                ),
+            showRecoverAction = controller != null && (persistenceState.showRecoveryBanner || persistenceState.recoveryStatus.hasRecoveryData),
             backend = backend,
             prims = prims,
             propsMap = propsMap,
@@ -693,6 +690,7 @@ fun OfflineBuildStudioScreen(
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { screenState.faceDropperActive = true },
             onUpdateArrayGhostPreview = { screenState.arrayGhostPreview = it },
+            onUpdateParticlePreview = { screenState.particlePreviewOverride = it },
             onEditScript = { prim, item ->
                 screenState.editingOfflineScriptTarget = OfflineTaskContentTarget(
                     localId = prim.localId,
@@ -1278,6 +1276,7 @@ private fun OfflineBuildStudioViewportPane(
                 cameraState = screenState.cameraState,
                 onCameraChange = { screenState.cameraState = it },
                 arrayGhostPreview = screenState.arrayGhostPreview,
+                particlePreviewOverride = screenState.particlePreviewOverride,
                 gizmoConfig = gizmoConfig,
                 gizmoCallbacks = gizmoCallbacks,
                 onGizmoModeChange = { screenState.gizmoMode = it },
