@@ -1,7 +1,7 @@
 package app.linkpoint.core.commerce
 
 import app.linkpoint.core.FakeSim
-import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -367,7 +367,7 @@ class CurrencyClientTest {
                 HttpResponse(200, xml.toByteArray(Charsets.UTF_8))
             }
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
