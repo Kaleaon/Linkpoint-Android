@@ -409,8 +409,13 @@ fun HingeSafeModalFrame(
             } else {
                 (safePanePx.leftPx + safePanePx.widthPx).roundToInt().coerceAtLeast(0)
             }
-            val paneLeft = safePanePx.leftPx.roundToInt().coerceIn(0, maxW)
-            val paneWidth = safePanePx.widthPx.roundToInt().coerceIn(0, (maxW - paneLeft).coerceAtLeast(0))
+            val rawPaneLeft = safePanePx.leftPx.roundToInt().coerceIn(0, maxW)
+            val rawPaneWidth = safePanePx.widthPx.roundToInt().coerceIn(0, (maxW - rawPaneLeft).coerceAtLeast(0))
+            val (paneLeft, paneWidth) = if (rawPaneWidth == 0 && maxW > 0) {
+                0 to maxW
+            } else {
+                rawPaneLeft to rawPaneWidth
+            }
             if (constraints.hasBoundedHeight) {
                 val maxH = constraints.maxHeight
                 val paneTop = safePanePx.topPx.roundToInt().coerceIn(0, maxH)

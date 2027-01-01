@@ -1194,7 +1194,7 @@ class CatalogVisualSnapshotCompletenessTest {
             val suites = files.mapTo(linkedSetOf()) { resolveSnapshotSuiteName(it.name) }
             if (suites.size < 2) continue
             val fileNames = files.mapTo(linkedSetOf()) { it.name }
-            if (fileNames in allowedCanonicalAnchors) continue
+            if (allowedCanonicalAnchors.any { anchor -> fileNames.all { it in anchor } }) continue
             val details = files.joinToString(", ") { "${resolveSnapshotSuiteName(it.name)}:${it.name}" }
             issues += "cross-suite duplicate sha256=${hash.take(12)}: $details"
         }

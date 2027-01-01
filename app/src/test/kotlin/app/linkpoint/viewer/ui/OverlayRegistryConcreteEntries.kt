@@ -807,10 +807,12 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "LocalTextureSketchpadDialog.kt",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,
+            setup = { OverlayFixtureFactory.seedLocalTexturePickerFixture(it) },
             content = { host ->
                 LocalTextureSketchpadDialog(
                     host = host,
                     displayName = "Ahern Banner Draft",
+                    initialLocalTextureId = host.session.localTextures.activeEntries.value.firstOrNull()?.id,
                     onBoundLocalTexture = {},
                     onPromoteToUpload = {},
                     onDismiss = {},

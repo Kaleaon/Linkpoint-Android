@@ -113,6 +113,35 @@ object VisualSnapshotTestSupport {
     const val DESKTOP_SNAPSHOT_MIN_WIDTH_DP: Float = 1440f
     const val DEFAULT_CHANGE_THRESHOLD: Float = 0.01f
     const val DESKTOP_CHANGE_THRESHOLD: Float = 0.002f
+    const val ROBORAZZI_RECORD_SYSTEM_PROPERTY: String = "roborazzi.test.record"
+
+    fun isRoborazziRecordMode(): Boolean = System.getProperty(ROBORAZZI_RECORD_SYSTEM_PROPERTY).equals("true", ignoreCase = true)
+
+    /**
+     * Enforces [evaluation] during normal/verify runs, or logs a warning to `System.err` when
+     * Roborazzi is running in record mode (`roborazzi.test.record=true`) so
+     * `:app:recordRoborazziDebug` can finish capturing golden PNGs while still surfacing layout
+     * invariant regressions for follow-up.
+     */
+    fun enforceLayoutInvariantEvaluation(
+        evaluation: LayoutInvariantBaselineEvaluation,
+        collectFailures: MutableList<String>? = null,
+    ) {
+        if (evaluation.isClean) return
+        val report = evaluation.formatFailureReport()
+        if (isRoborazziRecordMode()) {
+            System.err.println(
+                "[VisualSnapshotTestSupport] WARNING: layout invariant baseline violations detected during " +
+                    "Roborazzi record mode ($ROBORAZZI_RECORD_SYSTEM_PROPERTY=true); continuing snapshot capture.\n$report",
+            )
+            return
+        }
+        if (collectFailures != null) {
+            collectFailures += report
+        } else {
+            assertTrue(report, false)
+        }
+    }
 
     val DEFAULT_COMPARE_OPTIONS: RoborazziOptions.CompareOptions = RoborazziOptions.CompareOptions(
         changeThreshold = DEFAULT_CHANGE_THRESHOLD,
@@ -263,16 +292,10 @@ object VisualSnapshotTestSupport {
             observedViolations = violations,
             baselineEntries = baselineEntries,
         )
-        if (collectFailures != null) {
-            if (!evaluation.isClean) {
-                collectFailures += evaluation.formatFailureReport()
-            }
-        } else {
-            assertTrue(
-                evaluation.formatFailureReport(),
-                evaluation.isClean,
-            )
-        }
+        enforceLayoutInvariantEvaluation(
+            evaluation = evaluation,
+            collectFailures = collectFailures,
+        )
     }
 
     /**

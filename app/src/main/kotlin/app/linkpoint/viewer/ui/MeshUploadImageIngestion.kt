@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +21,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -405,19 +408,8 @@ fun AssetUploadScreen(
                     .testTag("asset_upload_screen"),
             ) {
                 val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-                Column(
-                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    uiState.promotingLocalTextureName?.let { localName ->
-                        LocalTexturePromotionBanner(localName = localName)
-                    }
-                    uiState.sharedBannerKind?.let { bannerKind ->
-                        UploadStudioSharedSourceBanner(
-                            bannerKind = bannerKind,
-                            sharedSourceLabel = uiState.sharedSourceLabel,
-                        )
-                    }
+                val currentPaneContent by rememberUpdatedState<@Composable () -> Unit> {
+                    val paneModifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
                     if (isBulkMode) {
                         val bulkBusy = uiState.uploading ||
                             bulkController.preparing ||
@@ -480,7 +472,7 @@ fun AssetUploadScreen(
                                 )
                                 uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
                             },
-                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+                            modifier = paneModifier,
                         )
                     } else {
                         UploadStudioResponsivePanes(
@@ -560,8 +552,32 @@ fun AssetUploadScreen(
                                     targetFolderName = targetFolderName,
                                 )
                             },
-                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+                            modifier = paneModifier,
                         )
+                    }
+                }
+                val movablePaneContent = remember { movableContentOf { currentPaneContent() } }
+                Column(
+                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    uiState.promotingLocalTextureName?.let { localName ->
+                        LocalTexturePromotionBanner(localName = localName)
+                    }
+                    uiState.sharedBannerKind?.let { bannerKind ->
+                        UploadStudioSharedSourceBanner(
+                            bannerKind = bannerKind,
+                            sharedSourceLabel = uiState.sharedSourceLabel,
+                        )
+                    }
+                    if (unifiedScroll) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            movablePaneContent()
+                        }
+                    } else {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            movablePaneContent()
+                        }
                     }
                 }
             }

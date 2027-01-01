@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -786,10 +787,10 @@ private fun LcarsRailDestinationItem(
                             )
                             Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
                             Text(
-                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = !isSlimRail),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = lcars.slimRailLabelLetterSpacing,
+                                letterSpacing = if (isSlimRail) 0.sp else lcars.slimRailLabelLetterSpacing,
                                 color = fg,
                                 maxLines = 1,
                                 softWrap = false,
@@ -831,10 +832,10 @@ private fun LcarsRailDestinationItem(
                             )
                         }
                         Text(
-                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = !isSlimRail),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            letterSpacing = labelLetterSpacing,
+                            letterSpacing = if (isSlimRail) 0.sp else labelLetterSpacing,
                             color = fg,
                             textAlign = TextAlign.End,
                             maxLines = 1,

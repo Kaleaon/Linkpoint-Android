@@ -14,6 +14,7 @@ import app.linkpoint.viewer.R
 internal object AppViewerUiNamedResources {
     @StringRes
     fun resolveStringRes(name: String): Int {
+        if (name == "social_voice_title") return R.string.social_voice_title
         val c0 = resolveStringResChunk0(name)
         if (c0 != 0) return c0
         val c7 = resolveStringResChunk7(name)

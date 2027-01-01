@@ -44,7 +44,7 @@ fun viewerStringResource(
 ): String {
     if (ViewerResourceBridge.isInstalled) {
         val resId = ViewerResourceBridge.stringResByName(name, fallbackText)
-        if (resId != 0) {
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
             return stringResource(resId)
         }
     }
@@ -60,7 +60,7 @@ fun viewerStringResource(
 ): String {
     if (ViewerResourceBridge.isInstalled) {
         val resId = ViewerResourceBridge.stringResByName(name, fallbackText)
-        if (resId != 0) {
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
             return stringResource(resId, *formatArgs)
         }
     }

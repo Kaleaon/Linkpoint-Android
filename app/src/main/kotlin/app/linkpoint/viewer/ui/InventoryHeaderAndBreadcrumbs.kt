@@ -98,135 +98,137 @@ internal fun InventoryHeaderAndBreadcrumbs(
     triggerManualRefresh: (UUID) -> Unit,
 ) {
     with(uiState) {
-        if (selectionState.isMultiSelectMode) {
-            InventoryMultiSelectToolbar(
-                uiState = uiState,
-                inv = inv,
-                folders = folders,
-                items = items,
-            )
-        } else {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = LocalLinkpointDensity.current.microSpacing,
-                        end = LocalLinkpointDensity.current.microSpacing,
-                        top = 2.dp,
-                    ),
-            ) {
-                // Toolbar can render up to 10 48dp icon buttons (480dp) plus an optional 48dp up
-                // button and the title/count column; wrap below 680dp or at large font scales so
-                // the title and buttons never collapse on tablet split panes.
-                val isCompactHeader = rememberShouldUseCompactHeaderLayout(maxWidth)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
-                            InventoryBackOrClearButton(
-                                hasActiveSearch = hasActiveSearch,
-                                isLibraryTab = isLibraryTab,
-                                path = path,
-                                libraryPath = libraryPath,
-                                enabled = !mutationBusy,
-                                clearActiveSelection = clearActiveSelection,
-                                clearSearchAndFilters = clearSearchAndFilters,
-                                onPathChange = onPathChange,
-                                onLibraryPathChange = onLibraryPathChange,
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .padding(
-                                    start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                    end = LocalLinkpointDensity.current.microSpacing,
-                                )
-                                .weight(1f),
-                        ) {
-                            InventoryFolderTitleText(
-                                visible = visible,
-                                filterState = filterState,
-                                path = path,
-                                currentFolder = currentFolder,
-                                filterQuery = filterQuery,
-                            )
-                            InventoryFolderStatusIndicator(
-                                loading = loading,
-                                mutationBusy = mutationBusy,
-                                isLibraryTab = isLibraryTab,
-                                crawlProgress = crawlProgress,
-                                isLoaded = isLoaded,
-                                totalCount = totalCount,
-                                indexedCount = indexedCount,
-                                filterState = filterState,
-                                visible = visible,
-                                filterQuery = filterQuery,
-                            )
-                        }
-                        if (!isCompactHeader) {
-                            InventoryHeaderToolbarActions(
-                                uiState = uiState,
-                                isLibraryTab = isLibraryTab,
-                                isConnected = isConnected,
-                                canGoBack = canGoBack,
-                                canGoForward = canGoForward,
-                                onNavigateBack = onNavigateBack,
-                                onNavigateForward = onNavigateForward,
-                                canUndo = canUndo,
-                                canRedo = canRedo,
-                                onUndo = onUndo,
-                                onRedo = onRedo,
-                                tabContext = tabContext,
-                                folders = folders,
-                                items = items,
-                                triggerManualRefresh = triggerManualRefresh,
-                            )
-                        }
-                    }
-                    if (isCompactHeader) {
-                        FlowRow(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (selectionState.isMultiSelectMode) {
+                InventoryMultiSelectToolbar(
+                    uiState = uiState,
+                    inv = inv,
+                    folders = folders,
+                    items = items,
+                )
+            } else {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = LocalLinkpointDensity.current.microSpacing,
+                            end = LocalLinkpointDensity.current.microSpacing,
+                            top = 2.dp,
+                        ),
+                ) {
+                    // Toolbar can render up to 10 48dp icon buttons (480dp) plus an optional 48dp up
+                    // button and the title/count column; wrap below 680dp or at large font scales so
+                    // the title and buttons never collapse on tablet split panes.
+                    val isCompactHeader = rememberShouldUseCompactHeaderLayout(maxWidth)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            itemVerticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            InventoryHeaderToolbarActions(
-                                uiState = uiState,
-                                isLibraryTab = isLibraryTab,
-                                isConnected = isConnected,
-                                canGoBack = canGoBack,
-                                canGoForward = canGoForward,
-                                onNavigateBack = onNavigateBack,
-                                onNavigateForward = onNavigateForward,
-                                canUndo = canUndo,
-                                canRedo = canRedo,
-                                onUndo = onUndo,
-                                onRedo = onRedo,
-                                tabContext = tabContext,
-                                folders = folders,
-                                items = items,
-                                triggerManualRefresh = triggerManualRefresh,
-                            )
+                            if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
+                                InventoryBackOrClearButton(
+                                    hasActiveSearch = hasActiveSearch,
+                                    isLibraryTab = isLibraryTab,
+                                    path = path,
+                                    libraryPath = libraryPath,
+                                    enabled = !mutationBusy,
+                                    clearActiveSelection = clearActiveSelection,
+                                    clearSearchAndFilters = clearSearchAndFilters,
+                                    onPathChange = onPathChange,
+                                    onLibraryPathChange = onLibraryPathChange,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .padding(
+                                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        end = LocalLinkpointDensity.current.microSpacing,
+                                    )
+                                    .weight(1f),
+                            ) {
+                                InventoryFolderTitleText(
+                                    visible = visible,
+                                    filterState = filterState,
+                                    path = path,
+                                    currentFolder = currentFolder,
+                                    filterQuery = filterQuery,
+                                )
+                                InventoryFolderStatusIndicator(
+                                    loading = loading,
+                                    mutationBusy = mutationBusy,
+                                    isLibraryTab = isLibraryTab,
+                                    crawlProgress = crawlProgress,
+                                    isLoaded = isLoaded,
+                                    totalCount = totalCount,
+                                    indexedCount = indexedCount,
+                                    filterState = filterState,
+                                    visible = visible,
+                                    filterQuery = filterQuery,
+                                )
+                            }
+                            if (!isCompactHeader) {
+                                InventoryHeaderToolbarActions(
+                                    uiState = uiState,
+                                    isLibraryTab = isLibraryTab,
+                                    isConnected = isConnected,
+                                    canGoBack = canGoBack,
+                                    canGoForward = canGoForward,
+                                    onNavigateBack = onNavigateBack,
+                                    onNavigateForward = onNavigateForward,
+                                    canUndo = canUndo,
+                                    canRedo = canRedo,
+                                    onUndo = onUndo,
+                                    onRedo = onRedo,
+                                    tabContext = tabContext,
+                                    folders = folders,
+                                    items = items,
+                                    triggerManualRefresh = triggerManualRefresh,
+                                )
+                            }
+                        }
+                        if (isCompactHeader) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                InventoryHeaderToolbarActions(
+                                    uiState = uiState,
+                                    isLibraryTab = isLibraryTab,
+                                    isConnected = isConnected,
+                                    canGoBack = canGoBack,
+                                    canGoForward = canGoForward,
+                                    onNavigateBack = onNavigateBack,
+                                    onNavigateForward = onNavigateForward,
+                                    canUndo = canUndo,
+                                    canRedo = canRedo,
+                                    onUndo = onUndo,
+                                    onRedo = onRedo,
+                                    tabContext = tabContext,
+                                    folders = folders,
+                                    items = items,
+                                    triggerManualRefresh = triggerManualRefresh,
+                                )
+                            }
                         }
                     }
                 }
             }
+            InventoryBreadcrumbStrip(
+                inv = inv,
+                current = current,
+                libraryMissing = libraryMissing,
+                filterState = filterState,
+                mutationBusy = mutationBusy,
+                hasActiveSearch = hasActiveSearch,
+                isLibraryTab = isLibraryTab,
+                clearActiveSelection = clearActiveSelection,
+                clearSearchAndFilters = clearSearchAndFilters,
+                onPathChange = onPathChange,
+                onLibraryPathChange = onLibraryPathChange,
+                horizontalPadding = LocalLinkpointDensity.current.screenPadding,
+            )
         }
-        InventoryBreadcrumbStrip(
-            inv = inv,
-            current = current,
-            libraryMissing = libraryMissing,
-            filterState = filterState,
-            mutationBusy = mutationBusy,
-            hasActiveSearch = hasActiveSearch,
-            isLibraryTab = isLibraryTab,
-            clearActiveSelection = clearActiveSelection,
-            clearSearchAndFilters = clearSearchAndFilters,
-            onPathChange = onPathChange,
-            onLibraryPathChange = onLibraryPathChange,
-            horizontalPadding = LocalLinkpointDensity.current.screenPadding,
-        )
     }
 }
 

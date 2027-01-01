@@ -1200,6 +1200,9 @@ object LayoutInvariantChecker {
                             // The jump pill floats over the scrollable transcript by design. Keep
                             // checking its bounds, touch target and collisions with other chrome.
                             if (a.isJumpPillOverTranscript(b) || b.isJumpPillOverTranscript(a)) continue
+                            // The floating polished/liquid-glass pill dock overlays scrollable body
+                            // content by design (providing LocalShellOverlayInsets bottom clearance).
+                            if (a.isFloatingPolishedDockOverBody(b) || b.isFloatingPolishedDockOverBody(a)) continue
                             val (first, second) = if (a.descriptor <= b.descriptor) a to b else b to a
                             val pairDescriptor = "${first.descriptor} <-> ${second.descriptor}"
                             if (reportedPairs.add(pairDescriptor)) {
@@ -1223,6 +1226,19 @@ object LayoutInvariantChecker {
         return generateSequence(other.node) { it.parent }.any {
             it.config.getOrNull(SemanticsProperties.TestTag) == "chat_transcript_list"
         }
+    }
+
+    private fun NodeMetrics.isFloatingPolishedDockOverBody(other: NodeMetrics): Boolean {
+        val selfInPolishedDock = generateSequence(node) { it.parent }.any {
+            val ancestorTag = it.config.getOrNull(SemanticsProperties.TestTag)
+            ancestorTag == "shell_polished_dock" || ancestorTag == "shell_liquid_glass_dock"
+        }
+        if (!selfInPolishedDock) return false
+        val otherInPolishedDock = generateSequence(other.node) { it.parent }.any {
+            val ancestorTag = it.config.getOrNull(SemanticsProperties.TestTag)
+            ancestorTag == "shell_polished_dock" || ancestorTag == "shell_liquid_glass_dock"
+        }
+        return !otherInPolishedDock
     }
 
     private fun collectBranchOverlapCandidates(

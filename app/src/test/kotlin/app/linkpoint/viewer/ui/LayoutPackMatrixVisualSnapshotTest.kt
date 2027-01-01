@@ -318,9 +318,10 @@ class LayoutPackMatrixVisualSnapshotTest {
                     observedViolations = violations,
                     baselineEntries = baselineEntries,
                 )
-                if (!evaluation.isClean) {
-                    failureReports += evaluation.formatFailureReport()
-                }
+                VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+                    evaluation = evaluation,
+                    collectFailures = failureReports,
+                )
             }
         } finally {
             if (initialConfig.hasDispatchedWindowInsets && resolvedHostView != null) {
@@ -466,9 +467,10 @@ class LayoutPackMatrixVisualSnapshotTest {
                         observedViolations = violations,
                         baselineEntries = baselineEntries,
                     )
-                    if (!evaluation.isClean) {
-                        failureReports += evaluation.formatFailureReport()
-                    }
+                    VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+                        evaluation = evaluation,
+                        collectFailures = failureReports,
+                    )
                 }
             }
         } finally {
