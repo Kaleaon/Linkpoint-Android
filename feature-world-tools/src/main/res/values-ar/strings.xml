@@ -1660,6 +1660,8 @@
     <string name="vehicle_cockpit_return_to_cockpit">القمرة</string>
     <string name="vehicle_cockpit_speed_label">السرعة</string>
     <string name="vehicle_cockpit_standard_pad">عادي</string>
+    <string name="vehicle_cockpit_steer_left">توجيه يسار</string>
+    <string name="vehicle_cockpit_steer_right">توجيه يمين</string>
     <string name="vehicle_cockpit_throttle_forward">أمام</string>
     <string name="vehicle_cockpit_throttle_reverse">خلف</string>
     <string name="vehicle_cockpit_throttle_stop">توقف</string>

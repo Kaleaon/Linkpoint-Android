@@ -1480,6 +1480,8 @@
     <string name="vehicle_cockpit_return_to_cockpit">操縦席</string>
     <string name="vehicle_cockpit_speed_label">速度</string>
     <string name="vehicle_cockpit_standard_pad">パッド</string>
+    <string name="vehicle_cockpit_steer_left">操舵左</string>
+    <string name="vehicle_cockpit_steer_right">操舵右</string>
     <string name="vehicle_cockpit_throttle_forward">前進</string>
     <string name="vehicle_cockpit_throttle_reverse">後退</string>
     <string name="vehicle_cockpit_throttle_stop">停止</string>
