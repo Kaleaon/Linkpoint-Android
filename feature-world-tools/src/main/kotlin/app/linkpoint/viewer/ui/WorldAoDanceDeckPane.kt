@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -268,19 +269,31 @@ fun AoDanceDeckPane(
             }
         }
 
-        // 2. Synced Group Dance Card
-        ThemedSurface(
-            containerColor = cs.surfaceContainer,
-            useDefaultBorder = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("ao_dance_sync_card"),
+        // 2. Synced Group Dance Accordion (collapsed by default)
+        val syncSubtitle = when {
+            syncedDance.isActive -> pluralStringResource(
+                FeatureWorldToolsR.plurals.world_ao_dance_sync_status,
+                syncedDance.participants.size,
+                syncedDance.participants.size,
+                syncedDance.nextSwitchBar,
+            )
+
+            syncedDance.fallbackToSoloNotice ->
+                stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_fallback_solo)
+
+            else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_idle_summary)
+        }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_title),
+            testTag = "ao_dance_sync_accordion",
+            containerModifier = Modifier.testTag("ao_dance_sync_card"),
+            defaultExpanded = false,
+            count = if (syncedDance.isActive) syncedDance.participants.size else null,
+            hasActiveOverride = syncedDance.isActive || syncedDance.pendingInvite != null,
         ) {
             val frostedCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(tokens.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
             ) {
                 Row(
@@ -288,33 +301,14 @@ fun AoDanceDeckPane(
                     horizontalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = frostedCs.onSurface,
-                        )
-                        val syncSubtitle = when {
-                            syncedDance.isActive -> pluralStringResource(
-                                FeatureWorldToolsR.plurals.world_ao_dance_sync_status,
-                                syncedDance.participants.size,
-                                syncedDance.participants.size,
-                                syncedDance.nextSwitchBar,
-                            )
-
-                            syncedDance.fallbackToSoloNotice ->
-                                stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_fallback_solo)
-
-                            else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_idle_summary)
-                        }
-                        Text(
-                            text = syncSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = frostedCs.onSurfaceVariant,
-                            modifier = Modifier.testTag("ao_dance_sync_subtitle"),
-                        )
-                    }
+                    Text(
+                        text = syncSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = frostedCs.onSurfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ao_dance_sync_subtitle"),
+                    )
                     if (syncedDance.isActive) {
                         ThemedButton(
                             onClick = onLeaveSyncedGroup,
@@ -404,31 +398,25 @@ fun AoDanceDeckPane(
             }
         }
 
-        // 3. Dance Queue Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        // 3. Dance Queue Accordion (collapsed by default)
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_header, danceDeck.queue.size),
+            testTag = "ao_dance_queue_accordion",
+            defaultExpanded = false,
+            count = danceDeck.queue.size,
+            hasActiveOverride = danceDeck.queue.isNotEmpty(),
         ) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_header, danceDeck.queue.size),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedChip(
-                label = stringResource(FeatureWorldToolsR.string.world_ao_dance_add_chip),
-                icon = LinkpointIcons.Action.Add,
-                onClick = onAddDance,
-                modifier = Modifier.testTag("ao_dance_add_button"),
-            )
-        }
+            ThemedFlowActionRow(horizontalSpacing = tokens.compactSpacing) {
+                ThemedChip(
+                    label = stringResource(FeatureWorldToolsR.string.world_ao_dance_add_chip),
+                    icon = LinkpointIcons.Action.Add,
+                    onClick = onAddDance,
+                    modifier = Modifier.testTag("ao_dance_add_button"),
+                )
+            }
 
-        // 4. Dance Queue Rows
-        if (danceDeck.queue.isEmpty()) {
+            // 4. Dance Queue Rows
+            if (danceDeck.queue.isEmpty()) {
             Text(
                 text = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_empty),
                 style = MaterialTheme.typography.bodySmall,
@@ -566,6 +554,7 @@ fun AoDanceDeckPane(
                     }
                 }
             }
+        }
         }
     }
 }

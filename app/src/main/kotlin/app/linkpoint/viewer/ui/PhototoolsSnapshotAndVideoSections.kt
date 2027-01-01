@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -217,136 +218,153 @@ internal fun PhototoolsVideoSettingsSection(
                 )
             }
         }
-        Text(
-            text = stringResource(R.string.phototools_timelapse_fps_label),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
+        val hasTimelapseAdvancedOverride = selectedTimelapseOutputFps != TimelapseConfig.DEFAULT_OUTPUT_FPS ||
+            dimScreenDuringTimelapse ||
+            (
+                videoCaptureMode == VideoCaptureMode.SKY_HYPERLAPSE &&
+                    (
+                        skyHyperlapseDurationSeconds != 10 ||
+                            skyHyperlapseStartPreset != SkyHyperlapsePreset.SUNSET ||
+                            skyHyperlapseEndPreset != SkyHyperlapsePreset.MIDNIGHT
+                        )
+                )
+        ThemedAccordionSection(
+            title = stringResource(R.string.phototools_timelapse_fps_label),
+            testTag = "phototools_video_advanced_accordion",
+            defaultExpanded = false,
+            hasActiveOverride = hasTimelapseAdvancedOverride,
         ) {
-            TimelapseConfig.OUTPUT_FPS_PRESETS.forEach { fps ->
-                ThemedChip(
-                    selected = selectedTimelapseOutputFps == fps,
-                    enabled = hyperlapseControlsEditable,
-                    onClick = { onSelectTimelapseOutputFps(fps) },
-                    label = { Text("$fps fps") },
-                    modifier = Modifier.testTag("phototools_timelapse_fps_$fps"),
-                )
+            Text(
+                text = stringResource(R.string.phototools_timelapse_fps_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                TimelapseConfig.OUTPUT_FPS_PRESETS.forEach { fps ->
+                    ThemedChip(
+                        selected = selectedTimelapseOutputFps == fps,
+                        enabled = hyperlapseControlsEditable,
+                        onClick = { onSelectTimelapseOutputFps(fps) },
+                        label = { Text("$fps fps") },
+                        modifier = Modifier.testTag("phototools_timelapse_fps_$fps"),
+                    )
+                }
             }
+            if (videoCaptureMode == VideoCaptureMode.SKY_HYPERLAPSE) {
+                Text(
+                    text = stringResource(R.string.phototools_hyperlapse_duration_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
+                ) {
+                    listOf(5, 10, 15, 30).forEach { secs ->
+                        ThemedChip(
+                            selected = skyHyperlapseDurationSeconds == secs,
+                            enabled = hyperlapseControlsEditable,
+                            onClick = { onSelectSkyHyperlapseDurationSeconds(secs) },
+                            label = { Text("${secs}s") },
+                            modifier = Modifier.testTag("phototools_hyperlapse_duration_${secs}s"),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.phototools_hyperlapse_start_sky_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
+                ) {
+                    SkyHyperlapsePreset.entries.forEach { preset ->
+                        ThemedChip(
+                            selected = skyHyperlapseStartPreset == preset,
+                            enabled = hyperlapseControlsEditable,
+                            onClick = { onSelectSkyHyperlapseStartPreset(preset) },
+                            label = { Text(stringResource(preset.labelRes())) },
+                            modifier = Modifier.testTag("phototools_hyperlapse_start_${preset.name.lowercase()}"),
+                        )
+                    }
+                }
+                if (skyHyperlapseStartPreset == SkyHyperlapsePreset.CUSTOM) {
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.phototools_hyperlapse_start_azimuth),
+                        value = skyHyperlapseCustomStartAzimuthDeg.coerceIn(0f, 360f),
+                        onValueChange = onSkyHyperlapseCustomStartAzimuthChange,
+                        valueRange = 0f..360f,
+                        valueFormatter = { "${it.roundToInt()}°" },
+                        enabled = hyperlapseControlsEditable,
+                        sliderModifier = Modifier.testTag("phototools_hyperlapse_start_azimuth_slider"),
+                    )
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.phototools_hyperlapse_start_elevation),
+                        value = skyHyperlapseCustomStartElevationDeg.coerceIn(-35f, 88f),
+                        onValueChange = onSkyHyperlapseCustomStartElevationChange,
+                        valueRange = -35f..88f,
+                        valueFormatter = { "${it.roundToInt()}°" },
+                        enabled = hyperlapseControlsEditable,
+                        sliderModifier = Modifier.testTag("phototools_hyperlapse_start_elevation_slider"),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.phototools_hyperlapse_end_sky_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
+                ) {
+                    SkyHyperlapsePreset.entries.forEach { preset ->
+                        ThemedChip(
+                            selected = skyHyperlapseEndPreset == preset,
+                            enabled = hyperlapseControlsEditable,
+                            onClick = { onSelectSkyHyperlapseEndPreset(preset) },
+                            label = { Text(stringResource(preset.labelRes())) },
+                            modifier = Modifier.testTag("phototools_hyperlapse_end_${preset.name.lowercase()}"),
+                        )
+                    }
+                }
+                if (skyHyperlapseEndPreset == SkyHyperlapsePreset.CUSTOM) {
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.phototools_hyperlapse_end_azimuth),
+                        value = skyHyperlapseCustomEndAzimuthDeg.coerceIn(0f, 360f),
+                        onValueChange = onSkyHyperlapseCustomEndAzimuthChange,
+                        valueRange = 0f..360f,
+                        valueFormatter = { "${it.roundToInt()}°" },
+                        enabled = hyperlapseControlsEditable,
+                        sliderModifier = Modifier.testTag("phototools_hyperlapse_end_azimuth_slider"),
+                    )
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.phototools_hyperlapse_end_elevation),
+                        value = skyHyperlapseCustomEndElevationDeg.coerceIn(-35f, 88f),
+                        onValueChange = onSkyHyperlapseCustomEndElevationChange,
+                        valueRange = -35f..88f,
+                        valueFormatter = { "${it.roundToInt()}°" },
+                        enabled = hyperlapseControlsEditable,
+                        sliderModifier = Modifier.testTag("phototools_hyperlapse_end_elevation_slider"),
+                    )
+                }
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.phototools_timelapse_dim_screen_title),
+                summary = stringResource(R.string.phototools_timelapse_dim_screen_summary),
+                checked = dimScreenDuringTimelapse,
+                onCheckedChange = onToggleDimScreenDuringTimelapse,
+                enabled = videoRecordingSupported,
+                modifier = Modifier.testTag("phototools_timelapse_dim_screen_switch"),
+            )
         }
-        if (videoCaptureMode == VideoCaptureMode.SKY_HYPERLAPSE) {
-            Text(
-                text = stringResource(R.string.phototools_hyperlapse_duration_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                listOf(5, 10, 15, 30).forEach { secs ->
-                    ThemedChip(
-                        selected = skyHyperlapseDurationSeconds == secs,
-                        enabled = hyperlapseControlsEditable,
-                        onClick = { onSelectSkyHyperlapseDurationSeconds(secs) },
-                        label = { Text("${secs}s") },
-                        modifier = Modifier.testTag("phototools_hyperlapse_duration_${secs}s"),
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.phototools_hyperlapse_start_sky_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                SkyHyperlapsePreset.entries.forEach { preset ->
-                    ThemedChip(
-                        selected = skyHyperlapseStartPreset == preset,
-                        enabled = hyperlapseControlsEditable,
-                        onClick = { onSelectSkyHyperlapseStartPreset(preset) },
-                        label = { Text(stringResource(preset.labelRes())) },
-                        modifier = Modifier.testTag("phototools_hyperlapse_start_${preset.name.lowercase()}"),
-                    )
-                }
-            }
-            if (skyHyperlapseStartPreset == SkyHyperlapsePreset.CUSTOM) {
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.phototools_hyperlapse_start_azimuth),
-                    value = skyHyperlapseCustomStartAzimuthDeg.coerceIn(0f, 360f),
-                    onValueChange = onSkyHyperlapseCustomStartAzimuthChange,
-                    valueRange = 0f..360f,
-                    valueFormatter = { "${it.roundToInt()}°" },
-                    enabled = hyperlapseControlsEditable,
-                    sliderModifier = Modifier.testTag("phototools_hyperlapse_start_azimuth_slider"),
-                )
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.phototools_hyperlapse_start_elevation),
-                    value = skyHyperlapseCustomStartElevationDeg.coerceIn(-35f, 88f),
-                    onValueChange = onSkyHyperlapseCustomStartElevationChange,
-                    valueRange = -35f..88f,
-                    valueFormatter = { "${it.roundToInt()}°" },
-                    enabled = hyperlapseControlsEditable,
-                    sliderModifier = Modifier.testTag("phototools_hyperlapse_start_elevation_slider"),
-                )
-            }
-            Text(
-                text = stringResource(R.string.phototools_hyperlapse_end_sky_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                SkyHyperlapsePreset.entries.forEach { preset ->
-                    ThemedChip(
-                        selected = skyHyperlapseEndPreset == preset,
-                        enabled = hyperlapseControlsEditable,
-                        onClick = { onSelectSkyHyperlapseEndPreset(preset) },
-                        label = { Text(stringResource(preset.labelRes())) },
-                        modifier = Modifier.testTag("phototools_hyperlapse_end_${preset.name.lowercase()}"),
-                    )
-                }
-            }
-            if (skyHyperlapseEndPreset == SkyHyperlapsePreset.CUSTOM) {
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.phototools_hyperlapse_end_azimuth),
-                    value = skyHyperlapseCustomEndAzimuthDeg.coerceIn(0f, 360f),
-                    onValueChange = onSkyHyperlapseCustomEndAzimuthChange,
-                    valueRange = 0f..360f,
-                    valueFormatter = { "${it.roundToInt()}°" },
-                    enabled = hyperlapseControlsEditable,
-                    sliderModifier = Modifier.testTag("phototools_hyperlapse_end_azimuth_slider"),
-                )
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.phototools_hyperlapse_end_elevation),
-                    value = skyHyperlapseCustomEndElevationDeg.coerceIn(-35f, 88f),
-                    onValueChange = onSkyHyperlapseCustomEndElevationChange,
-                    valueRange = -35f..88f,
-                    valueFormatter = { "${it.roundToInt()}°" },
-                    enabled = hyperlapseControlsEditable,
-                    sliderModifier = Modifier.testTag("phototools_hyperlapse_end_elevation_slider"),
-                )
-            }
-        }
-        ThemedSwitchRow(
-            title = stringResource(R.string.phototools_timelapse_dim_screen_title),
-            summary = stringResource(R.string.phototools_timelapse_dim_screen_summary),
-            checked = dimScreenDuringTimelapse,
-            onCheckedChange = onToggleDimScreenDuringTimelapse,
-            enabled = videoRecordingSupported,
-            modifier = Modifier.testTag("phototools_timelapse_dim_screen_switch"),
-        )
         if (!videoRecordingSupported) {
             Text(
                 text = stringResource(R.string.phototools_video_unsupported),

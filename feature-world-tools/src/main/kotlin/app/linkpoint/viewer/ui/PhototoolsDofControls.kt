@@ -45,7 +45,7 @@ import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -316,57 +316,31 @@ fun PhototoolsDofControls(
         )
     }
 
-    // Rack Focus Pull controller card (Set A / Set B, duration, easing, Pull A -> B / B -> A).
+    // Rack Focus Pull accordion (collapsed by default; Set A / Set B, duration, easing, Pull A -> B / B -> A).
     val rack = cinematicLook.dofRackFocus
     val durationTemplate = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_duration_seconds)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("phototools_dof_rack_card"),
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_title),
+        testTag = "phototools_dof_rack_accordion",
+        containerModifier = Modifier.testTag("phototools_dof_rack_card"),
+        defaultExpanded = false,
+        hasActiveOverride = rack.pointADistanceMeters != null || rack.pointBDistanceMeters != null || rack.activePull != null,
     ) {
         val frostedCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = densityTokens.screenPadding, vertical = densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            ThemedAdaptiveKeyValueRow(
-                labelWeight = 0.6f,
-                valueWeight = 0.4f,
-                rowVerticalAlignment = Alignment.CenterVertically,
-                stackWidthThreshold = 260.dp,
-                label = { labelModifier ->
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = resolveFrostedPrimaryInk(
-                            isFrosted = isFrostedDofSurface,
-                            look = look,
-                            fallback = frostedCs.onSurface,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = labelModifier,
-                    )
-                },
-                value = { valueModifier ->
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_ab_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = resolveFrostedSecondaryInk(
-                            isFrosted = isFrostedDofSurface,
-                            look = look,
-                            fallback = frostedCs.onSurfaceVariant,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = valueModifier,
-                    )
-                },
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_ab_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = resolveFrostedSecondaryInk(
+                    isFrosted = isFrostedDofSurface,
+                    look = look,
+                    fallback = frostedCs.onSurfaceVariant,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),

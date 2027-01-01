@@ -60,18 +60,16 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -400,139 +398,38 @@ fun WorldAoDrawer(
                     modifier = Modifier.testTag("ao_master_toggle"),
                 )
 
-                // AO Set selector + rename/delete controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedSectionTitle(
-                        title = stringResource(FeatureWorldToolsR.string.world_ao_section_sets),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ThemedIconButton(
-                            onClick = {
-                                renameSetName = activeSet.name
-                                showRenameSetDialog = true
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("ao_rename_set_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Edit,
-                                contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_rename_set_cd),
-                            )
-                        }
-                        if (profile.sets.size > 1) {
-                            ThemedIconButton(
-                                onClick = { showDeleteSetConfirm = true },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_delete_set_button"),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.DeleteOutline,
-                                    contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_delete_active_set_cd),
-                                    tint = cs.error,
-                                )
-                            }
-                        }
-                    }
-                }
-                val aoSetEntries = remember(profile.sets) {
-                    profile.sets.map { set ->
-                        SubViewEntry(
-                            id = set.id,
-                            label = "${set.name} (${set.totalAnimationCount()})",
-                        )
-                    }
-                }
-                ThemedSegmentedSubViewBar(
-                    entries = aoSetEntries,
-                    selectedId = activeSet.id,
-                    onSelect = { setId -> host.selectAoSet(setId) },
-                    compact = true,
-                    hideOnLcars = false,
-                    testTagProvider = { entry -> "ao_set_chip_${entry.id}" },
-                )
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                ) {
-                    ThemedChip(
-                        label = stringResource(FeatureWorldToolsR.string.world_ao_new_set_chip),
-                        icon = LinkpointIcons.Action.Add,
-                        onClick = {
-                            newSetName = ""
-                            showCreateSetDialog = true
-                        },
-                        modifier = Modifier.testTag("ao_new_set_button"),
-                    )
-                    ThemedChip(
-                        label = stringResource(FeatureWorldToolsR.string.world_world_ao_import_notecard),
-                        icon = LinkpointIcons.Inventory.Notecard,
-                        onClick = {
-                            notecardSearch = ""
-                            importError = null
-                            notecardFolderState = AsyncLoadState.Idle
-                            showNotecardPicker = true
-                            if (!rlvaInventoryLocked) {
-                                val notecardFolder = inv.personalSystemFolder(InventoryActionLogic.ASSET_NOTECARD)
-                                if (notecardFolder != null && notecardFolder.id !in inv.loaded) {
-                                    loadNotecardFolder(notecardFolder.id)
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("ao_import_notecard_button"),
-                    )
-                }
-
-                AoSitOverrideModeSelector(
-                    selectedMode = activeSet.sitOverrideMode,
-                    onSelectMode = { mode -> host.updateAoSetOptions(activeSet.id, sitOverrideMode = mode) },
-                )
-
-                ThemedSwitchRow(
-                    title = stringResource(FeatureWorldToolsR.string.world_ao_mouselook_stand_disable_title),
-                    summary = stringResource(FeatureWorldToolsR.string.world_ao_mouselook_stand_disable_summary),
-                    checked = activeSet.mouselookStandDisable,
-                    onCheckedChange = { host.updateAoSetOptions(activeSet.id, mouselookStandDisable = it) },
-                    modifier = Modifier.testTag("ao_mouselook_stand_disable_switch"),
-                )
-
-                ThemedSwitchRow(
-                    title = stringResource(FeatureWorldToolsR.string.world_ao_yield_hud_title),
-                    summary = stringResource(FeatureWorldToolsR.string.world_ao_yield_hud_summary),
-                    checked = activeSet.yieldToHudAo,
-                    onCheckedChange = { host.updateAoSetOptions(activeSet.id, yieldToHudAo = it) },
-                    modifier = Modifier.testTag("ao_yield_hud_switch"),
-                )
-
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-                // Locomotion slot selector & assigned animations
-                ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_ao_section_animation_slots))
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                ) {
-                    for (slot in AoSlot.entries) {
-                        val count = activeSet.animationsFor(slot).size
-                        val suffix = if (count > 0) " ($count)" else ""
-                        ThemedChip(
-                            selected = selectedSlot == slot,
-                            onClick = { selectedSlot = slot },
-                            label = { Text("${stringResource(slot.shortLabelRes())}$suffix") },
-                            modifier = Modifier.testTag("ao_slot_${slot.name.lowercase()}"),
-                        )
-                    }
-                }
-
-                AoSelectedSlotPane(
+                WorldAoSecondaryAccordions(
+                    profile = profile,
                     activeSet = activeSet,
                     selectedSlot = selectedSlot,
                     runtime = runtime,
                     activePreviewAnimId = activePreviewAnimId,
+                    onSelectSet = host::selectAoSet,
+                    onRenameSet = {
+                        renameSetName = activeSet.name
+                        showRenameSetDialog = true
+                    },
+                    onDeleteSet = { showDeleteSetConfirm = true },
+                    onCreateSet = {
+                        newSetName = ""
+                        showCreateSetDialog = true
+                    },
+                    onImportNotecard = {
+                        notecardSearch = ""
+                        importError = null
+                        notecardFolderState = AsyncLoadState.Idle
+                        showNotecardPicker = true
+                        if (!rlvaInventoryLocked) {
+                            val notecardFolder = inv.personalSystemFolder(InventoryActionLogic.ASSET_NOTECARD)
+                            if (notecardFolder != null && notecardFolder.id !in inv.loaded) {
+                                loadNotecardFolder(notecardFolder.id)
+                            }
+                        }
+                    },
+                    onSelectSitOverrideMode = { mode -> host.updateAoSetOptions(activeSet.id, sitOverrideMode = mode) },
+                    onToggleMouselookStandDisable = { host.updateAoSetOptions(activeSet.id, mouselookStandDisable = it) },
+                    onToggleYieldToHud = { host.updateAoSetOptions(activeSet.id, yieldToHudAo = it) },
+                    onSelectSlot = { selectedSlot = it },
                     onAddAnimation = {
                         animPickerTarget = AoAnimPickerTarget.AO_SLOT
                         animSearch = ""
@@ -1206,6 +1103,165 @@ private fun AoSitOverrideModeSelector(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun WorldAoSecondaryAccordions(
+    profile: AoProfile,
+    activeSet: AoSet,
+    selectedSlot: AoSlot,
+    runtime: AoRuntimeState,
+    activePreviewAnimId: UUID?,
+    onSelectSet: (String) -> Unit,
+    onRenameSet: () -> Unit,
+    onDeleteSet: () -> Unit,
+    onCreateSet: () -> Unit,
+    onImportNotecard: () -> Unit,
+    onSelectSitOverrideMode: (AoSitOverrideMode) -> Unit,
+    onToggleMouselookStandDisable: (Boolean) -> Unit,
+    onToggleYieldToHud: (Boolean) -> Unit,
+    onSelectSlot: (AoSlot) -> Unit,
+    onAddAnimation: () -> Unit,
+    onUpdateSlotConfig: (cycleEnabled: Boolean, randomize: Boolean, cycleSeconds: Int) -> Unit,
+    onPlayAnimation: (UUID) -> Unit,
+    onTogglePreviewAnimation: (UUID, String) -> Unit,
+    onMoveAnimation: (Int, Int) -> Unit,
+    onRemoveAnimation: (UUID) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val hasSetOverride = profile.sets.size > 1 ||
+        activeSet.sitOverrideMode != AoSitOverrideMode.SMART ||
+        activeSet.mouselookStandDisable ||
+        !activeSet.yieldToHudAo
+
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_ao_section_sets),
+        testTag = "ao_set_management_accordion",
+        defaultExpanded = false,
+        count = profile.sets.size,
+        hasActiveOverride = hasSetOverride,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedIconButton(
+                onClick = onRenameSet,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("ao_rename_set_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Edit,
+                    contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_rename_set_cd),
+                )
+            }
+            if (profile.sets.size > 1) {
+                ThemedIconButton(
+                    onClick = onDeleteSet,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("ao_delete_set_button"),
+                ) {
+                    Icon(
+                        LinkpointIcons.Action.DeleteOutline,
+                        contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_delete_active_set_cd),
+                        tint = cs.error,
+                    )
+                }
+            }
+        }
+        val aoSetEntries = remember(profile.sets) {
+            profile.sets.map { set ->
+                SubViewEntry(
+                    id = set.id,
+                    label = "${set.name} (${set.totalAnimationCount()})",
+                )
+            }
+        }
+        ThemedSegmentedSubViewBar(
+            entries = aoSetEntries,
+            selectedId = activeSet.id,
+            onSelect = onSelectSet,
+            compact = true,
+            hideOnLcars = false,
+            testTagProvider = { entry -> "ao_set_chip_${entry.id}" },
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+        ) {
+            ThemedChip(
+                label = stringResource(FeatureWorldToolsR.string.world_ao_new_set_chip),
+                icon = LinkpointIcons.Action.Add,
+                onClick = onCreateSet,
+                modifier = Modifier.testTag("ao_new_set_button"),
+            )
+            ThemedChip(
+                label = stringResource(FeatureWorldToolsR.string.world_world_ao_import_notecard),
+                icon = LinkpointIcons.Inventory.Notecard,
+                onClick = onImportNotecard,
+                modifier = Modifier.testTag("ao_import_notecard_button"),
+            )
+        }
+
+        AoSitOverrideModeSelector(
+            selectedMode = activeSet.sitOverrideMode,
+            onSelectMode = onSelectSitOverrideMode,
+        )
+
+        ThemedSwitchRow(
+            title = stringResource(FeatureWorldToolsR.string.world_ao_mouselook_stand_disable_title),
+            summary = stringResource(FeatureWorldToolsR.string.world_ao_mouselook_stand_disable_summary),
+            checked = activeSet.mouselookStandDisable,
+            onCheckedChange = onToggleMouselookStandDisable,
+            modifier = Modifier.testTag("ao_mouselook_stand_disable_switch"),
+        )
+
+        ThemedSwitchRow(
+            title = stringResource(FeatureWorldToolsR.string.world_ao_yield_hud_title),
+            summary = stringResource(FeatureWorldToolsR.string.world_ao_yield_hud_summary),
+            checked = activeSet.yieldToHudAo,
+            onCheckedChange = onToggleYieldToHud,
+            modifier = Modifier.testTag("ao_yield_hud_switch"),
+        )
+    }
+
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_ao_section_animation_slots),
+        testTag = "ao_slot_details_accordion",
+        defaultExpanded = false,
+        count = activeSet.totalAnimationCount(),
+        hasActiveOverride = activeSet.totalAnimationCount() > 0,
+    ) {
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+        ) {
+            for (slot in AoSlot.entries) {
+                val count = activeSet.animationsFor(slot).size
+                val suffix = if (count > 0) " ($count)" else ""
+                ThemedChip(
+                    selected = selectedSlot == slot,
+                    onClick = { onSelectSlot(slot) },
+                    label = { Text("${stringResource(slot.shortLabelRes())}$suffix") },
+                    modifier = Modifier.testTag("ao_slot_${slot.name.lowercase()}"),
+                )
+            }
+        }
+
+        AoSelectedSlotPane(
+            activeSet = activeSet,
+            selectedSlot = selectedSlot,
+            runtime = runtime,
+            activePreviewAnimId = activePreviewAnimId,
+            onAddAnimation = onAddAnimation,
+            onUpdateSlotConfig = onUpdateSlotConfig,
+            onPlayAnimation = onPlayAnimation,
+            onTogglePreviewAnimation = onTogglePreviewAnimation,
+            onMoveAnimation = onMoveAnimation,
+            onRemoveAnimation = onRemoveAnimation,
+        )
     }
 }
 

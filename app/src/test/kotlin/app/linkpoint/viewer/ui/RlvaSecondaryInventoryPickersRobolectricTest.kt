@@ -180,10 +180,14 @@ class RlvaSecondaryInventoryPickersRobolectricTest {
 
         // Non-inventory controls stay usable under @showinv=n.
         val _ = composeRule.onNodeWithTag("ao_master_toggle").assertIsDisplayed().assertIsEnabled()
-        val _ = composeRule.onNodeWithTag("ao_new_set_button").assertIsDisplayed().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("ao_set_management_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ao_new_set_button").performScrollTo().assertIsDisplayed().assertIsEnabled()
 
         // Opening the animation picker shows the locked modal and exposes no animations.
-        val _ = composeRule.onNodeWithTag("ao_add_animation_button").performClick()
+        val _ = composeRule.onNodeWithTag("ao_slot_details_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ao_add_animation_button").performScrollTo().performClick()
         awaitNodeWithTag("ao_anim_picker_rlva_locked")
         assertTrue(composeRule.onAllNodesWithTag("ao_anim_picker_dialog").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Secret Stand Anim").fetchSemanticsNodes().isEmpty())

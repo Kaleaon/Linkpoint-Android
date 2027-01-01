@@ -264,8 +264,15 @@ class PhototoolsDofAutofocusComposeTest {
         assertEquals(DofTapFocusCaptureSlot.ACTIVE, lastSlot)
         assertTrue(tapFocusModeActive)
 
-        // Rack Focus Pull card exposes Set A, Set B, Easing cycle, Duration slider, and Pull A -> B button.
+        // Rack Focus Pull accordion starts collapsed by default with an active-override badge once A/B are set.
         val _ = composeRule.onNodeWithTag("phototools_dof_rack_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_dof_rack_set_a").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("phototools_dof_rack_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("phototools_dof_rack_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Rack Focus Pull card exposes Set A, Set B, Easing cycle, Duration slider, and Pull A -> B button.
         val _ = composeRule.onNodeWithTag("phototools_dof_rack_set_a").performScrollTo().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("phototools_dof_rack_set_b").performScrollTo().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("phototools_dof_rack_easing")
