@@ -797,6 +797,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudReportsMeasuredDimensionsUnderLargeFontScale() {
         var measuredWidthPx = 0
         var measuredHeightPx = 0
@@ -1063,6 +1064,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopTaskbarCamHudToggle_emitsDrawerOpenAndCloseCues() {
         val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
         val packs = listOf(LayoutPacks.MAC_AQUA, LayoutPacks.POLISHED, LayoutPacks.WIN95)
@@ -1849,6 +1851,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudAndTaskbarToggleScaleWithActionClusterScaleAndPreserveTouchTargets() {
         var hudScale by mutableFloatStateOf(1.0f)
         val maxWidthCap = 300.dp

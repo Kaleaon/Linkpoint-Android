@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -75,6 +76,8 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -825,6 +828,17 @@ internal fun GraphicsLightingTabSection(
     val controlCap = runtimePolicy.capabilities
     val backendCap = controlCap.backend
     val effectiveShadowDetail = controlCap.effectiveShadowDetail(shadowDetail)
+    val windowSize = LocalWindowInfo.current.containerSize
+    val displayMetrics = LocalContext.current.resources.displayMetrics
+    val viewportWidthPx = if (windowSize.width > 0) windowSize.width else displayMetrics.widthPixels
+    val viewportHeightPx = if (windowSize.height > 0) windowSize.height else displayMetrics.heightPixels
+    val initialGpuOverloaded = remember(host) { host.latestWorldStats.value.gpuOverloaded == true }
+    val gpuOverloadedFlow = remember(host) {
+        host.latestWorldStats
+            .map { it.gpuOverloaded == true }
+            .distinctUntilChanged()
+    }
+    val gpuOverloaded by gpuOverloadedFlow.collectAsStateWithLifecycle(initialValue = initialGpuOverloaded)
 
     backendCap.statusLine?.let { statusText ->
         ThemedInlineStatusBanner(
@@ -863,6 +877,9 @@ internal fun GraphicsLightingTabSection(
         shadowScale = shadowScale,
         onSelectShadowDetail = { host.setShadowDetail(it) },
         onShadowScaleChange = { host.setShadowResolutionScale(it) },
+        viewportWidthPx = viewportWidthPx,
+        viewportHeightPx = viewportHeightPx,
+        gpuOverloaded = gpuOverloaded,
     )
     GraphicsLightingPromotedControls(
         host = host,

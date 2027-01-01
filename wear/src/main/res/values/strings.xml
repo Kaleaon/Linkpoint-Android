@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Accept</string>
     <string name="wear_action_away">Away</string>
-    <string name="wear_action_back">Back</string>
     <string name="wear_action_busy">Busy</string>
     <string name="wear_action_cancel">Cancel</string>
     <string name="wear_action_confirm_tp">Teleport</string>
@@ -66,6 +65,12 @@
     <string name="wear_emotes_kind_gesture">Gesture</string>
     <string name="wear_emotes_no_gestures">No gestures loaded</string>
     <string name="wear_emotes_title">Emotes</string>
+    <string name="wear_freshness_age_days">%1$dd</string>
+    <string name="wear_freshness_age_hours">%1$dh</string>
+    <string name="wear_freshness_age_minutes">%1$dm</string>
+    <string name="wear_freshness_aging">Updated %1$s ago</string>
+    <string name="wear_freshness_fresh">Updated just now</string>
+    <string name="wear_freshness_stale">Stale · Updated %1$s ago</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d friend</item>
         <item quantity="other">%1$d friends</item>
@@ -150,6 +155,8 @@
     <string name="wear_outfits_empty">No saved outfits</string>
     <string name="wear_outfits_title">Saved Outfits</string>
     <string name="wear_outfits_wearing_hint">Currently worn outfit</string>
+    <string name="wear_overview_empty_body">Connect your phone to sync region, presence, and quick actions.</string>
+    <string name="wear_overview_empty_headline">No world snapshot yet</string>
     <string name="wear_presence_away">Away</string>
     <string name="wear_presence_busy">Busy</string>
     <string name="wear_presence_offline">Offline</string>
@@ -164,10 +171,16 @@
     <string name="wear_routines_failed">Routine failed</string>
     <string name="wear_routines_running">Running %1$d/%2$d</string>
     <string name="wear_routines_title">Quick Routines</string>
-    <string name="wear_status_disconnected_hint">Connect on phone to control session</string>
+<string name="wear_section_companion">Companion</string>
+<string name="wear_section_presence_voice">Presence &amp; Voice</string>
+<string name="wear_section_safety_watch">Safety &amp; Watch</string>
+    <string name="wear_status_disconnected_hint">Phone disconnected — controls paused until link resumes</string>
     <string name="wear_teleport_confirm_body">Leave current region and teleport home?</string>
     <string name="wear_teleport_confirm_title">Teleport Home?</string>
+    <string name="wear_tile_action_open_companion">Open companion</string>
     <string name="wear_tile_description">Monitor Second Life status and toggle voice mute or Away.</string>
+    <string name="wear_tile_empty_body">Open Linkpoint on phone</string>
+    <string name="wear_tile_empty_headline">Sync pending</string>
     <string name="wear_tile_label">Linkpoint Presence</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="one">%1$d offer</item>

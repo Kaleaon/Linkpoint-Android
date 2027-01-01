@@ -1987,7 +1987,7 @@ class GlesPreparedTextureUploadTest {
     }
 
     @Test
-    fun aggressiveTrimReleasesOversizedPbosAndDestroyDeletesRemaining() = runTest {
+    fun aggressiveTrimDestroysAllPbosAndZeroesPboRingBytes() = runTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val pool = SharedRenderResourcePool()
         try {
@@ -2016,12 +2016,101 @@ class GlesPreparedTextureUploadTest {
             assertEquals(2, glOps.generatedBuffers.size)
             val largePbo = glOps.generatedBuffers[0]
             val smallPbo = glOps.generatedBuffers[1]
+            assertEquals(512L * 256L * 4L + 8L * 8L * 4L, cache.pboRingBytes)
 
             cache.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            assertEquals("Aggressive trim must release only oversized PBO slots", listOf(largePbo), glOps.deletedBuffers)
+            assertEquals(
+                "Aggressive trim must delete all PBO ring slots including small retained buffers",
+                listOf(largePbo, smallPbo),
+                glOps.deletedBuffers,
+            )
+            assertEquals(0L, cache.pboRingBytes)
+
+            // Subsequent destroy() must be a no-op for already-deleted PBO slots.
+            cache.destroy()
+            assertEquals(listOf(largePbo, smallPbo), glOps.deletedBuffers)
+            assertEquals(0L, cache.pboRingBytes)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun stoppedTrimDestroysAllPbosAtModerateAndNormalTiersAndReallocatesOnNextUpload() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            val smallBytes = 8L * 8L * 4L
+            val largeBytes = 512L * 256L * 4L
+
+            // 1. Stopped MODERATE trim (protectActiveFrame = false) deletes both oversized and small PBO slots.
+            cache.beginFrame()
+            val largeId1 = UUID.randomUUID()
+            val _ = pool.putTexture(largeId1, makeBottomUpRgbaData(width = 512, height = 256, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(largeId1, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+
+            cache.beginFrame()
+            val smallId1 = UUID.randomUUID()
+            val _ = pool.putTexture(smallId1, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(smallId1, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+
+            assertEquals(2, glOps.generatedBuffers.size)
+            val moderateLargePbo = glOps.generatedBuffers[0]
+            val moderateSmallPbo = glOps.generatedBuffers[1]
+            assertEquals(largeBytes + smallBytes, cache.pboRingBytes)
+
+            cache.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = false)
+            assertEquals(
+                "Stopped MODERATE trim must delete all PBO ring slots",
+                listOf(moderateLargePbo, moderateSmallPbo),
+                glOps.deletedBuffers,
+            )
+            assertEquals(0L, cache.pboRingBytes)
+
+            // 2. Subsequent upload lazily reallocates a fresh PBO slot cleanly.
+            cache.beginFrame()
+            val reallocId1 = UUID.randomUUID()
+            val _ = pool.putTexture(reallocId1, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(reallocId1, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(3, glOps.generatedBuffers.size)
+            val normalSmallPbo = glOps.generatedBuffers[2]
+            assertEquals(smallBytes, cache.pboRingBytes)
+
+            // 3. Stopped NORMAL trim (protectActiveFrame = false) also deletes all PBO slots.
+            cache.trimMemory(MemoryTrimTier.NORMAL, protectActiveFrame = false)
+            assertEquals(
+                "Stopped NORMAL trim must delete all PBO ring slots",
+                listOf(moderateLargePbo, moderateSmallPbo, normalSmallPbo),
+                glOps.deletedBuffers,
+            )
+            assertEquals(0L, cache.pboRingBytes)
+
+            // 4. Subsequent upload after stopped NORMAL trim lazily reallocates another fresh PBO slot cleanly.
+            cache.beginFrame()
+            val reallocId2 = UUID.randomUUID()
+            val _ = pool.putTexture(reallocId2, makeBottomUpRgbaData(width = 16, height = 16, usage = TextureUsage.LINEAR_DATA))
+            assertNotNull(cache.get(reallocId2, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertEquals(4, glOps.generatedBuffers.size)
+            val postNormalPbo = glOps.generatedBuffers[3]
+            assertEquals(16L * 16L * 4L, cache.pboRingBytes)
 
             cache.destroy()
-            assertEquals(setOf(largePbo, smallPbo), glOps.deletedBuffers.toSet())
+            assertEquals(
+                listOf(moderateLargePbo, moderateSmallPbo, normalSmallPbo, postNormalPbo),
+                glOps.deletedBuffers,
+            )
+            assertEquals(0L, cache.pboRingBytes)
         } finally {
             pool.shutdown()
             scope.cancel()

@@ -14,7 +14,32 @@ import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 
 /** Resolves the footer divider style for [ThemedToolPanel] and untitled [ThemedBottomSheet]. */
-internal fun resolveToolChromeFooterDividerStyle(navChrome: NavChrome): ThemedDividerStyle = if (navChrome == NavChrome.SWISS_GRID) ThemedDividerStyle.SINGLE else ThemedDividerStyle.SUBTLE
+internal fun resolveToolChromeFooterDividerStyle(navChrome: NavChrome): ThemedDividerStyle = when (navChrome) {
+    NavChrome.BOTTOM_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+
+    NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.BRUTALIST,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.MAC_AQUA,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.PIP_BOY,
+    NavChrome.PSP_XMB,
+    NavChrome.SKEUOMORPH,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.TOP_PIVOT,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    -> ThemedDividerStyle.SUBTLE
+}
 
 /** Resolves the divider style for [ThemedSectionTitle] from [LookResolver.sectionTitleChromeFor]. */
 fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (LookResolver.sectionTitleChromeFor(navChrome).dividerKind) {

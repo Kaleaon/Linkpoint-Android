@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -21,6 +23,7 @@ import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,91 +114,111 @@ class BlockKeypadCommerceComposeRobolectricTest {
     }
 
     @Test
-    fun transactionsBuyLindenOpensPackageSheetAndCustomKeypadBeforeLaunchingLindex() {
+    fun transactionsBuyOpensInViewerSheetAndWebHistoryLaunchesGridPortalOnSecondLife() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalGridKey = app.host.prefs.gridKey
+        app.host.prefs.gridKey = Grid.AGNI.key
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
         setSessionFlow(app.host.session, "_balance", 4250)
         val shadowApp = Shadows.shadowOf(app)
         shadowApp.clearNextStartedActivities()
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                TransactionsScreen(host = app.host)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    TransactionsScreen(host = app.host)
+                }
             }
+
+            // Portal disclosure banner is shown and legacy package/keypad dialogs never open.
+            val _ = composeRule.onNodeWithTag("transactions_portal_disclosure")
+                .assertIsDisplayed()
+                .assertTextContains("web portal", substring = true)
+
+            // Open Buy L$ (collapsed into overflow menu on compact phone width) -> opens in-viewer BuyLindenSheet on Second Life.
+            composeRule.onNodeWithTag("transactions_actions_more_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("transactions_buy_linden_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertDoesNotExist()
+            composeRule.onNodeWithTag("block_keypad_dialog").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("buy_linden_sheet").assertIsDisplayed()
+            composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("buy_linden_current_balance").assertTextContains("4,250", substring = true)
+            val _ = composeRule.onNodeWithTag("buy_linden_amount_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("buy_linden_quote_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_1000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_2500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_5000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+            // Selecting a preset updates the in-viewer sheet without launching an external browser.
+            composeRule.onNodeWithTag("buy_linden_preset_2500").performClick()
+            composeRule.waitForIdle()
+            assertNull("In-viewer BuyLindenSheet must not launch a browser intent on preset tap", shadowApp.nextStartedActivity)
+
+            // Dismissing closes the in-viewer sheet cleanly.
+            composeRule.onNodeWithTag("buy_linden_cancel_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("buy_linden_sheet").assertDoesNotExist()
+
+            // Open Web History -> launches activeGrid.transactionHistoryUrl directly.
+            composeRule.onNodeWithTag("transactions_actions_more_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("transactions_web_history_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val historyIntent = shadowApp.nextStartedActivity
+            assertNotNull("Expected ACTION_VIEW intent for active grid transactionHistoryUrl", historyIntent)
+            assertEquals(Intent.ACTION_VIEW, historyIntent.action)
+            assertEquals(Grid.AGNI.transactionHistoryUrl, historyIntent.dataString)
+            val _ = composeRule.onNodeWithTag("transactions_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(Grid.AGNI.label, substring = true)
+        } finally {
+            app.host.prefs.gridKey = originalGridKey
         }
-
-        // Open Buy L$ (collapsed into overflow menu on compact phone width)
-        composeRule.onNodeWithTag("transactions_actions_more_button").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("transactions_buy_linden_button").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("transactions_buy_linden_system_code").assertDoesNotExist()
-        composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("transactions_buy_package_1000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("transactions_buy_package_2500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("transactions_buy_custom_amount").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-
-        // Choose custom L$ amount -> opens generalized BlockKeypadDialog with LindeX presets and no raw internal codes
-        composeRule.onNodeWithTag("transactions_buy_custom_amount").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("block_keypad_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("block_keypad_system_code").assertDoesNotExist()
-        composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_500").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_1000").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_2500").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_5000").assertIsDisplayed()
-
-        // Tap +2500 preset and confirm Open LindeX
-        composeRule.onNodeWithTag("block_keypad_preset_2500").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("block_keypad_display").assertTextContains("2,500", substring = true)
-        composeRule.onNodeWithTag("block_keypad_confirm").assertIsEnabled().performClick()
-        composeRule.waitForIdle()
-
-        // Keypad closes, validated HTTPS LindeX URL intent launched, handoff status banner shown
-        composeRule.onNodeWithTag("block_keypad_dialog").assertDoesNotExist()
-        val startedIntent = shadowApp.nextStartedActivity
-        assertNotNull("Expected ACTION_VIEW intent for LindeX checkout", startedIntent)
-        assertEquals(Intent.ACTION_VIEW, startedIntent.action)
-        assertEquals(TransactionsLogic.LINDEX_BUY_URL, startedIntent.dataString)
-        val _ = composeRule.onNodeWithTag("transactions_status_banner")
-            .assertIsDisplayed()
-            .assertTextContains("2,500", substring = true)
     }
 
     @Test
-    fun transactionsBuyLindenPresetPackageLaunchesValidatedLindexUrl() {
+    fun transactionsHidesPortalActionsAndNeverLaunchesSecondLifeUrlOnOpenSimGrid() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalGridKey = app.host.prefs.gridKey
+        app.host.prefs.gridKey = Grid.OSGRID.key
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
         setSessionFlow(app.host.session, "_balance", 4250)
         val shadowApp = Shadows.shadowOf(app)
         shadowApp.clearNextStartedActivities()
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                TransactionsScreen(host = app.host)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    TransactionsScreen(host = app.host)
+                }
             }
+
+            val _ = composeRule.onNodeWithTag("transactions_portal_disclosure")
+                .assertIsDisplayed()
+                .assertTextContains("unavailable", substring = true)
+            val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("transactions_buy_linden_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("transactions_web_history_button").assertDoesNotExist()
+
+            // Even if Export CSV is in the overflow menu, Buy L$ and Web History remain absent.
+            val moreNodes = composeRule.onAllNodesWithTag("transactions_actions_more_button").fetchSemanticsNodes()
+            if (moreNodes.isNotEmpty()) {
+                composeRule.onNodeWithTag("transactions_actions_more_button").performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("transactions_buy_linden_button").assertDoesNotExist()
+                composeRule.onNodeWithTag("transactions_web_history_button").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("transactions_export_csv_button").assertIsDisplayed()
+            } else {
+                val _ = composeRule.onNodeWithTag("transactions_export_csv_button").assertIsDisplayed()
+            }
+            assertNull("OpenSim grid must never launch a Second Life portal intent", shadowApp.nextStartedActivity)
+        } finally {
+            app.host.prefs.gridKey = originalGridKey
         }
-
-        composeRule.onNodeWithTag("transactions_actions_more_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("transactions_buy_linden_button").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("transactions_buy_package_1000").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertDoesNotExist()
-        val startedIntent = shadowApp.nextStartedActivity
-        assertNotNull("Expected ACTION_VIEW intent for LindeX package checkout", startedIntent)
-        assertEquals(Intent.ACTION_VIEW, startedIntent.action)
-        assertEquals(TransactionsLogic.LINDEX_BUY_URL, startedIntent.dataString)
-        val _ = composeRule.onNodeWithTag("transactions_status_banner")
-            .assertIsDisplayed()
-            .assertTextContains("1,000", substring = true)
     }
 }

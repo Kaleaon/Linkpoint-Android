@@ -33,7 +33,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
@@ -98,7 +97,7 @@ fun StylusHoverReticleOverlay(
     val strokeWidthPx = with(density) { 1.75.dp.toPx() }
     val haloPadPx = with(density) { 2.dp.toPx() }
     val haloStrokeWidthPx = strokeWidthPx + haloPadPx
-    val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+    val isCyberpunk = look.radialHudChrome.useOctagonGeometry
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
     val cyberpunkOctagonPath = remember { Path() }
 

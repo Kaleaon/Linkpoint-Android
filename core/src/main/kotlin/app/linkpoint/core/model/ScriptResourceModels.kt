@@ -3,6 +3,7 @@ package app.linkpoint.core.model
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 /**
@@ -116,10 +117,11 @@ data class AttachmentResourcesReport(
                 }
             }
 
+            val nameComparator = LocaleCollation.stringComparator()
             val sorted = parsedEntries.sortedWith(
                 compareByDescending<AttachmentScriptEntry> { it.memoryBytes }
                     .thenByDescending { it.urls }
-                    .thenBy { it.name.lowercase() },
+                    .thenBy(nameComparator) { it.name },
             )
 
             val parsedSummary = ScriptResourceSummary.parseFromSummaryList(map["summary"].asLlsdList())
@@ -220,10 +222,11 @@ data class LandResourcesReport(
                 }
             }
 
+            val nameComparator = LocaleCollation.stringComparator()
             val sortedObjects = parsedObjects.sortedWith(
                 compareByDescending<LandScriptObjectEntry> { it.memoryBytes }
                     .thenByDescending { it.urls }
-                    .thenBy { it.name.lowercase() },
+                    .thenBy(nameComparator) { it.name },
             )
 
             val parsedSummary = ScriptResourceSummary.parseFromSummaryList(

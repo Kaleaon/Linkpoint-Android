@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -191,6 +192,7 @@ fun EepEditorDialog(
     embeddedInSheet: Boolean = false,
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
+    scopedApplyTarget: EepAdminScope? = null,
 ) {
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -816,7 +818,7 @@ fun EepEditorDialog(
             ThemedHorizontalDivider()
             EepEditorPinnedFooter(
                 working = working,
-                canApplyParcel = parcel != null,
+                canApplyParcel = parcel != null && scopedApplyTarget != EepAdminScope.REGION,
                 onRequestApplyParcel = { pendingGridApply = GridApplyScope.PARCEL },
                 onRequestApplyRegion = { pendingGridApply = GridApplyScope.REGION },
                 onLoadInventory = { inventoryPickerMode = EepInventoryPickerMode.REPLACE_EDITOR },
@@ -1425,48 +1427,46 @@ private fun EepTexturePickerRow(
         contentPadding = density.rowContentPadding,
     ) {
         val rowCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedSurface(
-                modifier = Modifier.size(36.dp),
-                containerColor = rowCs.surfaceContainerHighest,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+        AdaptiveContentActionRow(
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.compactSpacing,
+            content = {
+                ThemedSurface(
+                    modifier = Modifier.size(36.dp),
+                    containerColor = rowCs.surfaceContainerHighest,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(density.listSpacing))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    Text(
+                        text = slotLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = rowCs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = currentLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = rowCs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("${tagPrefix}_value"),
                     )
                 }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
-                Text(
-                    text = slotLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = rowCs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = currentLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = rowCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("${tagPrefix}_value"),
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
+            },
+            actions = {
                 ThemedButton(
                     onClick = onPick,
                     enabled = enabled,
@@ -1496,8 +1496,8 @@ private fun EepTexturePickerRow(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-            }
-        }
+            },
+        )
     }
 }
 

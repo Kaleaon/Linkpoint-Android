@@ -260,12 +260,36 @@
     <string name="world_build_floorplan_clear">Cancella</string>
     <string name="world_build_floorplan_dimensions_summary">Ingombro: %1$sm × %2$sm · Estensione max: %3$sm (limite %4$dm)</string>
     <string name="world_build_floorplan_editor_chip">Planimetria 2D</string>
+    <string name="world_build_floorplan_export_failed">Esportazione .pfs non riuscita</string>
     <string name="world_build_floorplan_export_pfs">Esporta .pfs</string>
+    <plurals name="world_build_floorplan_export_success">
+        <item quantity="one">Esportato %1$d prim in .pfs</item>
+        <item quantity="many">Esportati %1$d prim in .pfs</item>
+        <item quantity="other">Esportati %1$d prim in .pfs</item>
+    </plurals>
     <string name="world_build_floorplan_floor_slab">Includi solaio del pavimento</string>
     <string name="world_build_floorplan_grid_badge">Griglia %1$sm</string>
     <string name="world_build_floorplan_insert_scene">Inserisci nella scena</string>
     <string name="world_build_floorplan_new_chain">Nuova catena</string>
+    <string name="world_build_floorplan_preflight_anchor_unavailable">Posizione di ancoraggio per il rez non disponibile.</string>
+    <string name="world_build_floorplan_preflight_empty">Tocca la griglia per disegnare i muri o scegli Stanza 8×6m per iniziare.</string>
+    <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
+        <item quantity="one">Supera il limite di %1$d prim per un singolo linkset (%2$d prim totale). Attiva la divisione automatica dei linkset.</item>
+        <item quantity="many">Supera il limite di %1$d prim per un singolo linkset (%2$d prim totali). Attiva la divisione automatica dei linkset.</item>
+        <item quantity="other">Supera il limite di %1$d prim per un singolo linkset (%2$d prim totali). Attiva la divisione automatica dei linkset.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_linkset_span_exceeded">Supera il limite di estensione del linkset di %1$dm (%2$sm). Attiva la divisione automatica dei linkset.</string>
+    <string name="world_build_floorplan_preflight_not_connected">Non connesso a un simulatore. Esporta .pfs per effettuare il rez in seguito.</string>
+    <string name="world_build_floorplan_preflight_over_budget">L\'impatto terreno stimato (~%1$d) supera il budget della parcella (%2$d).</string>
+    <plurals name="world_build_floorplan_preflight_parcel_capacity_exceeded">
+        <item quantity="one">Capacità della parcella superata: richiesto %1$d prim, solo %2$d disponibili.</item>
+        <item quantity="many">Capacità della parcella superata: richiesti %1$d prim, solo %2$d disponibili.</item>
+        <item quantity="other">Capacità della parcella superata: richiesti %1$d prim, solo %2$d disponibili.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_parcel_create_denied">I permessi della parcella non consentono di creare oggetti qui.</string>
+    <string name="world_build_floorplan_preflight_parcel_unavailable">Informazioni sulla parcella non disponibili per la verifica preliminare.</string>
     <string name="world_build_floorplan_preflight_ready">Controllo preliminare superato — pronto per esportare, inserire o creare.</string>
+    <string name="world_build_floorplan_preflight_rlva_rez_restricted">RLVa limita il rez degli oggetti.</string>
     <string name="world_build_floorplan_preset_room">Stanza 8×6m</string>
     <string name="world_build_floorplan_queue_outbox">Accoda per sincronizzazione</string>
     <string name="world_build_floorplan_redo">Ripeti</string>

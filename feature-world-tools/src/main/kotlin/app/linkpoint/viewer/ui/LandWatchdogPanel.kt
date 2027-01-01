@@ -59,6 +59,7 @@ import app.linkpoint.viewer.land.LandWatchdogTimeFormat
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -762,30 +763,30 @@ fun LandWatchdogPanelContent(
 
         when (activeMode) {
             LandWatchdogMode.MY_LEASES -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.land_watchdog_panel_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                    ThemedButton(
-                        onClick = onAddLeaseClick,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("land_watchdog_add_lease_button"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
-                        Text(stringResource(FeatureWorldToolsR.string.land_watchdog_add_lease))
-                    }
-                }
+                AdaptiveContentActionRow(
+                    horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
+                    content = {
+                        Text(
+                            text = stringResource(FeatureWorldToolsR.string.land_watchdog_panel_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = onAddLeaseClick,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("land_watchdog_add_lease_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
+                            Text(stringResource(FeatureWorldToolsR.string.land_watchdog_add_lease))
+                        }
+                    },
+                )
 
                 if (leases.isEmpty()) {
                     LinkpointStateBlock(
@@ -880,30 +881,30 @@ fun LandWatchdogPanelContent(
             }
 
             LandWatchdogMode.MY_TENANTS -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.land_watchdog_tenants_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                    ThemedButton(
-                        onClick = onAddTenantLeaseClick,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("land_watchdog_add_tenant_button"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
-                        Text(stringResource(FeatureWorldToolsR.string.land_watchdog_add_tenant))
-                    }
-                }
+                AdaptiveContentActionRow(
+                    horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
+                    content = {
+                        Text(
+                            text = stringResource(FeatureWorldToolsR.string.land_watchdog_tenants_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = onAddTenantLeaseClick,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("land_watchdog_add_tenant_button"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
+                            Text(stringResource(FeatureWorldToolsR.string.land_watchdog_add_tenant))
+                        }
+                    },
+                )
 
                 if (tenantLeases.isEmpty()) {
                     LinkpointStateBlock(

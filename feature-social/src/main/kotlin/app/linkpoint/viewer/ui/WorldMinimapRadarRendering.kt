@@ -314,6 +314,40 @@ fun DrawScope.drawMiniMapAvatarPips(
     scratchPipFillPath: Path,
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
     chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+) = drawMiniMapAvatarPips(
+    pips = pips,
+    selectedId = selectedId,
+    viewCenterX = viewCenterX,
+    viewCenterY = viewCenterY,
+    spanMeters = zoom.spanMeters,
+    rotateWithCamera = rotateWithCamera,
+    cameraYawRad = cameraYawRad,
+    friendColor = friendColor,
+    blockedColor = blockedColor,
+    residentColor = residentColor,
+    haloColor = haloColor,
+    scratchPipHaloPath = scratchPipHaloPath,
+    scratchPipFillPath = scratchPipFillPath,
+    colorVisionMode = colorVisionMode,
+    chromeFloor = chromeFloor,
+)
+
+fun DrawScope.drawMiniMapAvatarPips(
+    pips: List<MiniMapAvatarPip>,
+    selectedId: UUID?,
+    viewCenterX: Float,
+    viewCenterY: Float,
+    spanMeters: Float,
+    rotateWithCamera: Boolean,
+    cameraYawRad: Float,
+    friendColor: Color,
+    blockedColor: Color,
+    residentColor: Color,
+    haloColor: Color,
+    scratchPipHaloPath: Path,
+    scratchPipFillPath: Path,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ) {
     val w = size.width
     val h = size.height
@@ -323,7 +357,7 @@ fun DrawScope.drawMiniMapAvatarPips(
             worldY = pip.y,
             centerX = viewCenterX,
             centerY = viewCenterY,
-            zoom = zoom,
+            spanMeters = spanMeters,
             rotateWithCamera = rotateWithCamera,
             cameraYawRad = cameraYawRad,
         )

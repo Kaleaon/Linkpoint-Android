@@ -13,16 +13,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
@@ -88,48 +91,22 @@ fun LpDirectionalPad(
 
     val rowModifier = if (fillCellWidth) Modifier.fillMaxWidth() else Modifier
 
-    Column(
-        modifier = containerModifier,
-        verticalArrangement = Arrangement.spacedBy(gridSpacing),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Row 1: [Spacer] | Up | [Spacer]
-        Row(
-            modifier = rowModifier,
-            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+    // Forced LTR so physical left/right positions and chevron glyphs never mirror in RTL locales.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(
+            modifier = containerModifier,
+            verticalArrangement = Arrangement.spacedBy(gridSpacing),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
-            DirectionalPadCell(
-                action = up,
-                buttonSize = buttonSize,
-                iconSize = iconSize,
-                buttonShape = buttonShape,
-                buttonStyle = buttonStyle,
-                fillCellWidth = fillCellWidth,
-                iconTint = iconTint,
-            )
-            DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
-        }
-
-        // Row 2: Left | Center (optional) | Right
-        Row(
-            modifier = rowModifier,
-            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DirectionalPadCell(
-                action = left,
-                buttonSize = buttonSize,
-                iconSize = iconSize,
-                buttonShape = buttonShape,
-                buttonStyle = buttonStyle,
-                fillCellWidth = fillCellWidth,
-                iconTint = iconTint,
-            )
-            if (center != null) {
+            // Row 1: [Spacer] | Up | [Spacer]
+            Row(
+                modifier = rowModifier,
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
                 DirectionalPadCell(
-                    action = center,
+                    action = up,
                     buttonSize = buttonSize,
                     iconSize = iconSize,
                     buttonShape = buttonShape,
@@ -137,37 +114,66 @@ fun LpDirectionalPad(
                     fillCellWidth = fillCellWidth,
                     iconTint = iconTint,
                 )
-            } else {
                 DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
             }
-            DirectionalPadCell(
-                action = right,
-                buttonSize = buttonSize,
-                iconSize = iconSize,
-                buttonShape = buttonShape,
-                buttonStyle = buttonStyle,
-                fillCellWidth = fillCellWidth,
-                iconTint = iconTint,
-            )
-        }
 
-        // Row 3: [Spacer] | Down | [Spacer]
-        Row(
-            modifier = rowModifier,
-            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
-            DirectionalPadCell(
-                action = down,
-                buttonSize = buttonSize,
-                iconSize = iconSize,
-                buttonShape = buttonShape,
-                buttonStyle = buttonStyle,
-                fillCellWidth = fillCellWidth,
-                iconTint = iconTint,
-            )
-            DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
+            // Row 2: Left | Center (optional) | Right
+            Row(
+                modifier = rowModifier,
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DirectionalPadCell(
+                    action = left,
+                    buttonSize = buttonSize,
+                    iconSize = iconSize,
+                    buttonShape = buttonShape,
+                    buttonStyle = buttonStyle,
+                    fillCellWidth = fillCellWidth,
+                    iconTint = iconTint,
+                )
+                if (center != null) {
+                    DirectionalPadCell(
+                        action = center,
+                        buttonSize = buttonSize,
+                        iconSize = iconSize,
+                        buttonShape = buttonShape,
+                        buttonStyle = buttonStyle,
+                        fillCellWidth = fillCellWidth,
+                        iconTint = iconTint,
+                    )
+                } else {
+                    DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
+                }
+                DirectionalPadCell(
+                    action = right,
+                    buttonSize = buttonSize,
+                    iconSize = iconSize,
+                    buttonShape = buttonShape,
+                    buttonStyle = buttonStyle,
+                    fillCellWidth = fillCellWidth,
+                    iconTint = iconTint,
+                )
+            }
+
+            // Row 3: [Spacer] | Down | [Spacer]
+            Row(
+                modifier = rowModifier,
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
+                DirectionalPadCell(
+                    action = down,
+                    buttonSize = buttonSize,
+                    iconSize = iconSize,
+                    buttonShape = buttonShape,
+                    buttonStyle = buttonStyle,
+                    fillCellWidth = fillCellWidth,
+                    iconTint = iconTint,
+                )
+                DirectionalPadSpacer(buttonSize = buttonSize, fillCellWidth = fillCellWidth)
+            }
         }
     }
 }

@@ -36,6 +36,10 @@ enum class AutomationTriggerType {
     FRIEND_NEARBY,
     FRIEND_ONLINE,
     SCHEDULE_WINDOW_START,
+    BATTERY_BELOW,
+    BATTERY_AT_LEAST,
+    CHARGER_CONNECTED,
+    CHARGER_DISCONNECTED,
     BATTERY_SAVER,
     THERMAL_THROTTLE,
     BATTERY_OR_THERMAL,
@@ -56,6 +60,10 @@ enum class AutomationTriggerType {
 
             SCHEDULE_WINDOW_START -> AutomationTriggerCategory.SCHEDULE
 
+            BATTERY_BELOW,
+            BATTERY_AT_LEAST,
+            CHARGER_CONNECTED,
+            CHARGER_DISCONNECTED,
             BATTERY_SAVER,
             THERMAL_THROTTLE,
             BATTERY_OR_THERMAL,
@@ -82,10 +90,14 @@ enum class AutomationTriggerType {
             FRIEND_NEARBY,
             FRIEND_ONLINE,
             SCHEDULE_WINDOW_START,
+            BATTERY_BELOW,
+            BATTERY_AT_LEAST,
             BLUETOOTH_AUDIO_CONNECTED,
             BLUETOOTH_AUDIO_DISCONNECTED,
             -> true
 
+            CHARGER_CONNECTED,
+            CHARGER_DISCONNECTED,
             BATTERY_SAVER,
             THERMAL_THROTTLE,
             BATTERY_OR_THERMAL,
@@ -103,13 +115,28 @@ enum class AutomationTriggerType {
     val defaultDebounceMs: Long
         get() = when (this) {
             REGION_ENTER, PARCEL_ENTER, REGION_MATURITY_ENTER -> DEFAULT_LOCATION_DEBOUNCE_MS
+
             CROWD_COUNT_HIGH, CROWD_COUNT_LOW -> DEFAULT_CROWD_DEBOUNCE_MS
+
             FRIEND_NEARBY, FRIEND_ONLINE -> DEFAULT_SOCIAL_DEBOUNCE_MS
+
             SCHEDULE_WINDOW_START -> DEFAULT_SCHEDULE_DEBOUNCE_MS
-            BATTERY_SAVER, THERMAL_THROTTLE, BATTERY_OR_THERMAL -> DEFAULT_POWER_DEBOUNCE_MS
+
+            BATTERY_BELOW,
+            BATTERY_AT_LEAST,
+            CHARGER_CONNECTED,
+            CHARGER_DISCONNECTED,
+            BATTERY_SAVER,
+            THERMAL_THROTTLE,
+            BATTERY_OR_THERMAL,
+            -> DEFAULT_POWER_DEBOUNCE_MS
+
             APP_BACKGROUND -> DEFAULT_BACKGROUND_DEBOUNCE_MS
+
             BLUETOOTH_AUDIO_CONNECTED, BLUETOOTH_AUDIO_DISCONNECTED -> DEFAULT_BLUETOOTH_DEBOUNCE_MS
+
             NETWORK_WIFI, NETWORK_CELLULAR -> DEFAULT_NETWORK_DEBOUNCE_MS
+
             CAR_MODE_CONNECTED, CAR_MODE_DISCONNECTED -> DEFAULT_CAR_MODE_DEBOUNCE_MS
         }
 
@@ -147,6 +174,10 @@ enum class AutomationConditionType {
     FRIEND_NEARBY,
     FRIEND_ONLINE,
     LOCAL_SCHEDULE,
+    BATTERY_BELOW,
+    BATTERY_AT_LEAST,
+    CHARGING,
+    ON_BATTERY,
     BATTERY_SAVER_ACTIVE,
     THERMAL_THROTTLE_ACTIVE,
     NETWORK_WIFI,
@@ -328,6 +359,21 @@ object AutomationCrowdThreshold {
     fun hysteresisMargin(threshold: Int): Int = if (threshold >= 3) 2 else 1
 }
 
+/** Helpers for parsing battery percentage thresholds (clamped 5%..95%) and hysteresis margins. */
+object AutomationBatteryThreshold {
+    const val MIN_PERCENT: Int = 5
+    const val MAX_PERCENT: Int = 95
+    const val DEFAULT_BELOW_PERCENT: Int = 20
+    const val DEFAULT_AT_LEAST_PERCENT: Int = 80
+    const val HYSTERESIS_PERCENT: Int = 3
+    val PRESET_PERCENTS: List<Int> = listOf(10, 15, 20, 30, 80)
+
+    fun parseThreshold(raw: String, defaultValue: Int): Int {
+        val parsed = raw.trim().removeSuffix("%").trim().toIntOrNull() ?: defaultValue
+        return parsed.coerceIn(MIN_PERCENT, MAX_PERCENT)
+    }
+}
+
 /**
  * User-configured binding connecting a live [AutomationTriggerType] transition to a [QuickRoutine].
  */
@@ -376,6 +422,8 @@ data class AutomationContextSnapshot(
     val regionMaturity: RegionRatingKind = RegionRatingKind.UNKNOWN,
     val parcelLocalId: Int? = null,
     val parcelName: String? = null,
+    val batteryPercent: Int? = null,
+    val isCharging: Boolean = false,
     val batterySaverActive: Boolean = false,
     val thermalThrottlingActive: Boolean = false,
     val appInForeground: Boolean = true,
@@ -554,11 +602,28 @@ object AutomationStepBuilders {
         graphicsPreset: String = "medium",
         drawDistanceMeters: Int? = null,
         miniMapVisible: Boolean? = null,
+        pocketModeEnabled: Boolean? = null,
+        frameRateCap: String? = null,
+        cellularDataSaverPreset: String? = null,
     ): QuickRoutineStep {
-        val normalizedPreset = graphicsPreset.trim().lowercase().ifBlank { "medium" }
+        val normalizedPreset = graphicsPreset.trim().lowercase(Locale.ROOT).ifBlank { "medium" }
+        val normalizedFps = frameRateCap?.trim()?.lowercase(Locale.ROOT)?.takeIf {
+            it in VALID_FRAME_RATE_CAPS
+        }
+        val normalizedDataSaver = cellularDataSaverPreset?.trim()?.lowercase(Locale.ROOT)?.takeIf {
+            it in VALID_DATA_SAVER_PRESETS
+        }
         val parts = buildList {
             add("${normalizedPreset.replaceFirstChar { it.uppercase() }} Graphics")
             if (drawDistanceMeters != null) add("$drawDistanceMeters m Draw")
+            if (normalizedFps != null) {
+                add(if (normalizedFps == "auto") "Auto FPS" else "$normalizedFps FPS")
+            }
+            if (normalizedDataSaver != null) {
+                add("${normalizedDataSaver.replaceFirstChar { it.uppercase() }} Data Saver")
+            }
+            if (pocketModeEnabled == true) add("Pocket 3D-Off")
+            if (pocketModeEnabled == false) add("Resume 3D")
             if (miniMapVisible == false) add("Hide Minimap")
             if (miniMapVisible == true) add("Show Minimap")
         }
@@ -573,9 +638,21 @@ object AutomationStepBuilders {
                 if (miniMapVisible != null) {
                     put("miniMapVisible", miniMapVisible)
                 }
+                if (pocketModeEnabled != null) {
+                    put("pocketModeEnabled", pocketModeEnabled)
+                }
+                if (normalizedFps != null) {
+                    put("frameRateCap", normalizedFps)
+                }
+                if (normalizedDataSaver != null) {
+                    put("cellularDataSaverPreset", normalizedDataSaver)
+                }
             },
         )
     }
+
+    val VALID_FRAME_RATE_CAPS: Set<String> = setOf("auto", "24", "30", "45", "60")
+    val VALID_DATA_SAVER_PRESETS: Set<String> = setOf("balanced", "strict", "ultra")
 
     fun stopMovementStep(): QuickRoutineStep = QuickRoutineStep(
         label = "Stop Movement",
@@ -657,8 +734,45 @@ object DefaultAutomationRules {
         cooldownMs = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
     )
 
+    val LOW_BATTERY_ENDURANCE = AutomationRule(
+        id = "rule_low_battery_endurance",
+        name = "Low Battery Endurance",
+        routineId = BuiltInRoutines.LOW_BATTERY_ENDURANCE.id,
+        triggerType = AutomationTriggerType.BATTERY_BELOW,
+        matchValue = AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT.toString(),
+        enabled = false,
+        debounceMs = AutomationTriggerType.DEFAULT_POWER_DEBOUNCE_MS,
+        cooldownMs = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
+        conditions = listOf(AutomationCondition(type = AutomationConditionType.ON_BATTERY)),
+    )
+
+    val CRITICAL_3D_PAUSE = AutomationRule(
+        id = "rule_critical_3d_pause",
+        name = "Critical 3D Pause",
+        routineId = BuiltInRoutines.CRITICAL_3D_PAUSE.id,
+        triggerType = AutomationTriggerType.BATTERY_BELOW,
+        matchValue = "10",
+        enabled = false,
+        debounceMs = AutomationTriggerType.DEFAULT_POWER_DEBOUNCE_MS,
+        cooldownMs = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
+        conditions = listOf(AutomationCondition(type = AutomationConditionType.ON_BATTERY)),
+    )
+
+    val CHARGER_RESTORE = AutomationRule(
+        id = "rule_charger_restore",
+        name = "Charger Restore",
+        routineId = BuiltInRoutines.CHARGER_RESTORE.id,
+        triggerType = AutomationTriggerType.CHARGER_CONNECTED,
+        enabled = false,
+        debounceMs = AutomationTriggerType.DEFAULT_POWER_DEBOUNCE_MS,
+        cooldownMs = AutomationTriggerType.DEFAULT_COOLDOWN_MS,
+    )
+
     val STARTER_RULES: List<AutomationRule> = listOf(
         THERMAL_BATTERY_GUARD,
+        LOW_BATTERY_ENDURANCE,
+        CRITICAL_3D_PAUSE,
+        CHARGER_RESTORE,
         STEALTH_BACKGROUND,
         COMMUTE_MODE,
     )

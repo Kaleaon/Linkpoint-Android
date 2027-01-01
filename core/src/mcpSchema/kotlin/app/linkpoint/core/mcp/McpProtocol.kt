@@ -269,7 +269,7 @@ object McpCatalog {
         McpToolDefinition(
             name = "configure_viewer_settings",
             title = "Configure Viewer & Render Settings",
-            description = "Update renderBackend (filament/gles), graphicsPreset (low/medium/high/ultra/recommended), showRenderStats, developerMode, performanceMonitor, drawDistanceMeters, palette, layout, rlvaEnabled, miniMapVisible, aoEnabled, localHoverHeight, privacyShieldEnabled, or spokenReadoutEnabled.",
+            description = "Update renderBackend (filament/gles), graphicsPreset (low/medium/high/ultra/recommended), showRenderStats, developerMode, performanceMonitor, drawDistanceMeters, palette, layout, rlvaEnabled, miniMapVisible, aoEnabled, localHoverHeight, privacyShieldEnabled, spokenReadoutEnabled, pocketModeEnabled, frameRateCap (auto/24/30/45/60), or cellularDataSaverPreset (balanced/strict/ultra).",
             category = McpToolCategory.APP_CONTROL,
             defaultPermission = McpToolPermission.ASK,
             inputSchema = objectSchema(
@@ -287,6 +287,9 @@ object McpCatalog {
                 "localHoverHeight" to prop("number"),
                 "privacyShieldEnabled" to prop("boolean"),
                 "spokenReadoutEnabled" to prop("boolean"),
+                "pocketModeEnabled" to prop("boolean"),
+                "frameRateCap" to prop("string"),
+                "cellularDataSaverPreset" to prop("string"),
             ),
         ),
 
