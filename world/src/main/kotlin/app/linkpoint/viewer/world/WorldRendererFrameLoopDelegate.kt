@@ -82,6 +82,8 @@ internal class WorldRendererFrameLoopDelegate(
 
     fun recomputeDrawnLoadMetrics() = recomputeDrawnLoadMetricsImpl()
 
+    fun refreshVisibleDrawLoadForTelemetrySnapshot() = refreshVisibleDrawLoadForTelemetrySnapshotImpl()
+
     fun estimateShadowAndPassBufferBytes(): Long = estimateShadowAndPassBufferBytesImpl()
 
     fun stop() {

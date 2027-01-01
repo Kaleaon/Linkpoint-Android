@@ -595,7 +595,6 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
                 baseSize = 20.dp,
                 containerColor = if (participant.isHost) contentCs.primaryContainer else contentCs.secondaryContainer,
                 contentColor = if (participant.isHost) contentCs.onPrimaryContainer else contentCs.onSecondaryContainer,
-                shape = MaterialTheme.shapes.extraSmall,
                 textStyle = MaterialTheme.typography.labelSmall,
             )
             Text(
