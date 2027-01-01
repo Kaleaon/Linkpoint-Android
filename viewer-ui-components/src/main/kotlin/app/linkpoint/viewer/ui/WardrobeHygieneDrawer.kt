@@ -42,11 +42,11 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -558,7 +558,8 @@ private fun HygieneCategoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(
+            .themedAudioClickable(
+                drawBorder = false,
                 role = Role.Button,
                 onClickLabel = label,
                 onClick = onClick,

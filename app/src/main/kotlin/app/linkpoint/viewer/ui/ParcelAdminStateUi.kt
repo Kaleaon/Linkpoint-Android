@@ -56,7 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -592,7 +592,7 @@ internal fun ParcelAccessResidentSuggestions(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .audioClickable(role = Role.Button) {
+                        .themedAudioClickable(drawBorder = false, role = Role.Button) {
                             onSelectResident(suggestion)
                         }
                         .padding(vertical = suggestionDensityTokens.rowVerticalPadding)

@@ -121,7 +121,7 @@ data class PaletteColorSchemeOverrides(
  * Immutable colour palette definition.
  *
  * All 64 built-in palettes are generated at build time in [CanonicalPalettes] from
- * `app/src/main/design-tokens/canonical-tokens.json` (schema v6) and carry explicit
+ * `app/src/main/design-tokens/canonical-tokens.json` (schema v7) and carry explicit
  * Material 3 tonal surface container tokens ([surfaceDim] through [surfaceBright]),
  * optional canonical [PaletteColorSchemeOverrides], and [PaletteEffects] metadata.
  * Custom user palettes may omit explicit surface and [colorScheme] tokens so

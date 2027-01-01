@@ -113,12 +113,12 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.components.resolvePanelReadingMeasure
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
@@ -513,7 +513,7 @@ internal fun HeaderActionIcons(
                         .padding(end = 2.dp)
                         .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
                         .minimumInteractiveComponentSize()
-                        .audioClickable(
+                        .themedAudioClickable(
                             interactionSource = soundInteractionSource,
                             indication = LocalIndication.current,
                             role = Role.Button,

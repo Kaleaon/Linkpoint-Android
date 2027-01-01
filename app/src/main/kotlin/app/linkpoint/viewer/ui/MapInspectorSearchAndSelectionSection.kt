@@ -44,9 +44,9 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -402,7 +402,7 @@ internal fun MapCoordinateJumpSuggestionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY))
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onClick)
             .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.rowVerticalPadding)
             .testTag("map_coord_jump_suggestion"),
         verticalAlignment = Alignment.CenterVertically,
@@ -471,7 +471,8 @@ internal fun MapSearchResultRow(
             .background(
                 if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
             )
-            .audioSelectable(
+            .themedAudioSelectable(
+                drawBorder = false,
                 selected = isSelected,
                 role = Role.RadioButton,
                 onClick = onClick,

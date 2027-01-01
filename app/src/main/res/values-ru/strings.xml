@@ -1555,6 +1555,9 @@
     <string name="im_merchant_send_item_cd">Отправить товар для %1$s</string>
     <string name="im_merchant_template_body_hint">Текст ответа</string>
     <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Удалить</string>
+    <string name="im_merchant_template_delete_confirm_message">Удалить «%1$s»? Этот сохранённый шаблон ответа продавца невозможно восстановить.</string>
+    <string name="im_merchant_template_delete_confirm_title">Удалить шаблон ответа?</string>
     <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>
     <string name="im_merchant_template_insert_cd">Вставить шаблон %1$s</string>
     <string name="im_merchant_template_item_fallback">ваш товар</string>
@@ -4874,6 +4877,11 @@
     <string name="shell_classic_start">Пуск</string>
     <string name="shell_classic_start_menu">Меню «Пуск»</string>
     <string name="shell_classic_winamp_status_online">Second Life · В сети</string>
+    <string name="shell_crt_status_off_cd">Линии развёртки CRT выключены</string>
+    <string name="shell_crt_status_on_cd">Линии развёртки CRT включены</string>
+    <string name="shell_crt_status_paused_a11y_cd">Линии развёртки CRT приостановлены из-за высокой контрастности или уменьшения движения</string>
+    <string name="shell_crt_status_paused_power_cd">Линии развёртки CRT приостановлены из-за политики батареи или нагрева</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">Линии развёртки CRT выключены поверх 3D-вида</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>
@@ -5072,6 +5080,7 @@
     <string name="shell_login_connecting">Подключение…</string>
     <string name="shell_login_crt_off">CRT:ВЫКЛ</string>
     <string name="shell_login_crt_on">CRT:ВКЛ</string>
+    <string name="shell_login_crt_paused">CRT:ПАУЗА</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">Отключитесь или отмените переподключение перед удалением активного пользовательского грида.</string>
     <string name="shell_login_destination">Назначение: %1$s</string>
@@ -5291,8 +5300,10 @@
     <string name="shell_stargate_sector_cartography">Картография</string>
     <string name="shell_stargate_sector_command">Командование</string>
     <string name="shell_stargate_sector_operations">Операции</string>
+    <string name="shell_state_3d_off">3D ВЫКЛ</string>
     <string name="shell_state_off">ВЫКЛ</string>
     <string name="shell_state_on">ВКЛ</string>
+    <string name="shell_state_paused">ПАУЗА</string>
     <string name="shell_subview_cache">Кэш</string>
     <string name="shell_subview_destinations_categories">Категории</string>
     <string name="shell_subview_destinations_featured">Рекомендуемое</string>
@@ -9824,6 +9835,7 @@
     <string name="world_sound_live_mixer_loudness_label">Громкость в реальном времени</string>
     <string name="world_sound_live_mixer_mute_session">Заглушить в сеансе</string>
     <string name="world_sound_live_mixer_muted_badge">Заглушено в сеансе</string>
+    <string name="world_sound_live_mixer_reset_all_undo">Все переопределения пространственного звука сброшены</string>
     <string name="world_sound_live_mixer_source_volume_cd">Громкость для %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">Включить звук</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

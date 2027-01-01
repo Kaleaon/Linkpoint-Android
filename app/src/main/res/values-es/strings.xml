@@ -1502,6 +1502,9 @@
     <string name="im_merchant_send_item_cd">Enviar artículo para %1$s</string>
     <string name="im_merchant_template_body_hint">Mensaje de respuesta</string>
     <string name="im_merchant_template_delete_cd">Eliminar plantilla %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Eliminar</string>
+    <string name="im_merchant_template_delete_confirm_message">¿Eliminar \"%1$s\"? Esta plantilla de respuesta de vendedor guardada no se puede recuperar.</string>
+    <string name="im_merchant_template_delete_confirm_title">¿Eliminar plantilla de respuesta?</string>
     <string name="im_merchant_template_edit_cd">Editar plantilla %1$s</string>
     <string name="im_merchant_template_insert_cd">Insertar plantilla %1$s</string>
     <string name="im_merchant_template_item_fallback">tu artículo</string>
@@ -4676,6 +4679,11 @@
     <string name="shell_classic_start">Comienzo</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
     <string name="shell_classic_winamp_status_online">Second Life · En línea</string>
+    <string name="shell_crt_status_off_cd">Líneas de barrido CRT desactivadas</string>
+    <string name="shell_crt_status_on_cd">Líneas de barrido CRT activadas</string>
+    <string name="shell_crt_status_paused_a11y_cd">Líneas de barrido CRT pausadas por alto contraste o movimiento reducido</string>
+    <string name="shell_crt_status_paused_power_cd">Líneas de barrido CRT pausadas por política de batería o temperatura</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">Líneas de barrido CRT desactivadas sobre la vista 3D</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">ENLACE</string>
@@ -4870,6 +4878,7 @@
     <string name="shell_login_connecting">Conectando…</string>
     <string name="shell_login_crt_off">CRT:NO</string>
     <string name="shell_login_crt_on">CRT:SÍ</string>
+    <string name="shell_login_crt_paused">CRT:PAUSA</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">Desconecta o cancela la reconexión antes de eliminar una cuadrícula personalizada activa.</string>
     <string name="shell_login_destination">Destino: %1$s</string>
@@ -5084,8 +5093,10 @@
     <string name="shell_stargate_sector_cartography">Cartografía</string>
     <string name="shell_stargate_sector_command">Mando</string>
     <string name="shell_stargate_sector_operations">Operaciones</string>
+    <string name="shell_state_3d_off">3D NO</string>
     <string name="shell_state_off">APAGADO</string>
     <string name="shell_state_on">ENCENDIDO</string>
+    <string name="shell_state_paused">PAUSADO</string>
     <string name="shell_subview_cache">Caché</string>
     <string name="shell_subview_destinations_categories">Categorías</string>
     <string name="shell_subview_destinations_featured">Destacados</string>
@@ -9389,6 +9400,7 @@
     <string name="world_sound_live_mixer_loudness_label">Nivel en directo</string>
     <string name="world_sound_live_mixer_mute_session">Silenciar sesión</string>
     <string name="world_sound_live_mixer_muted_badge">Silenciado en sesión</string>
+    <string name="world_sound_live_mixer_reset_all_undo">Se restablecieron todos los ajustes de audio espacial</string>
     <string name="world_sound_live_mixer_source_volume_cd">Volumen de %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">Activar sonido</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

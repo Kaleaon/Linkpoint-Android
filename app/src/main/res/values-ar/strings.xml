@@ -1661,6 +1661,9 @@
     <string name="im_merchant_send_item_cd">إرسال عنصر لـ %1$s</string>
     <string name="im_merchant_template_body_hint">رسالة الرد</string>
     <string name="im_merchant_template_delete_cd">حذف القالب %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">حذف</string>
+    <string name="im_merchant_template_delete_confirm_message">هل تريد حذف \"%1$s\"؟ لا يمكن استعادة قالب رد التاجر المحفوظ هذا.</string>
+    <string name="im_merchant_template_delete_confirm_title">حذف قالب الرد؟</string>
     <string name="im_merchant_template_edit_cd">تعديل القالب %1$s</string>
     <string name="im_merchant_template_insert_cd">إدراج القالب %1$s</string>
     <string name="im_merchant_template_item_fallback">العنصر الخاص بك</string>
@@ -5270,6 +5273,11 @@
     <string name="shell_classic_start">ابدأ</string>
     <string name="shell_classic_start_menu">ابدأوا بالقائمة</string>
     <string name="shell_classic_winamp_status_online">Second Life · متصل</string>
+    <string name="shell_crt_status_off_cd">خطوط مسح CRT متوقفة</string>
+    <string name="shell_crt_status_on_cd">خطوط مسح CRT مفعّلة</string>
+    <string name="shell_crt_status_paused_a11y_cd">تم إيقاف خطوط مسح CRT مؤقتًا بسبب التباين العالي أو تقليل الحركة</string>
+    <string name="shell_crt_status_paused_power_cd">تم إيقاف خطوط مسح CRT مؤقتًا بسبب سياسة البطارية أو الحرارة</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">خطوط مسح CRT متوقفة فوق منفذ العرض ثلاثي الأبعاد</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>
@@ -5476,6 +5484,7 @@
     <string name="shell_login_connecting">التواصل…</string>
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_crt_on">CRT:تشغيل</string>
+    <string name="shell_login_crt_paused">CRT:متوقف مؤقتًا</string>
     <string name="shell_login_custom_region_or_slurl">منطقة مخصصة أو رابط SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">اقطع الاتصال أو ألغِ إعادة الاتصال قبل حذف شبكة مخصصة نشطة.</string>
     <string name="shell_login_destination">الوجهة: %1$s</string>
@@ -5705,8 +5714,10 @@
     <string name="shell_stargate_sector_cartography">الخرائط</string>
     <string name="shell_stargate_sector_command">القيادة</string>
     <string name="shell_stargate_sector_operations">العمليات</string>
+    <string name="shell_state_3d_off">3D متوقف</string>
     <string name="shell_state_off">متوقف</string>
     <string name="shell_state_on">مفعّل</string>
+    <string name="shell_state_paused">متوقف مؤقتًا</string>
     <string name="shell_subview_cache">التخزين المؤقت</string>
     <string name="shell_subview_destinations_categories">الفئات</string>
     <string name="shell_subview_destinations_featured">مميزة</string>
@@ -10694,6 +10705,7 @@
     <string name="world_sound_live_mixer_loudness_label">شدة الصوت المباشرة</string>
     <string name="world_sound_live_mixer_mute_session">كتم للجلسة</string>
     <string name="world_sound_live_mixer_muted_badge">مكتوم في الجلسة</string>
+    <string name="world_sound_live_mixer_reset_all_undo">تمت إعادة تعيين جميع تجاوزات الصوت المكاني</string>
     <string name="world_sound_live_mixer_source_volume_cd">مستوى الصوت لـ %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">إلغاء كتم الجلسة</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

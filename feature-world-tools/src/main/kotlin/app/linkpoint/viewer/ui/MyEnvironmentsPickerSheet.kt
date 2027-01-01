@@ -114,7 +114,7 @@ fun MyEnvironmentsPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(FeatureWorldToolsR.string.my_environments_title),
-        compactBodyHeaderReserve = 260.dp,
+        compactBodyHeaderReserve = 420.dp,
         modifier = Modifier.testTag("my_environments_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

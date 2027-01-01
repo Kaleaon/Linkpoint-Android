@@ -6,13 +6,65 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.ADAPTIVE_TWO_COLUMN_MIN_WIDTH
 import app.linkpoint.viewer.ui.LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 import app.linkpoint.viewer.ui.resolveAdaptiveColumnCount
+
+val ADAPTIVE_TWO_COLUMN_FORM_ROW_MIN_WIDTH: Dp = 300.dp
+
+/**
+ * Pure width- and font-scale-aware predicate deciding whether a two-column form field row
+ * should stack vertically to prevent mid-word label wrapping.
+ */
+fun shouldStackTwoColumnFormRow(
+    maxWidth: Dp,
+    fontScale: Float = 1f,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_FORM_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean = maxWidth < minTwoColumnWidth || fontScale >= collapseFontScale
+
+/**
+ * Shared adaptive two-column form row that renders [first] and [second] side by side when
+ * available width and font scale allow readable labels, and stacks them vertically in a single
+ * column on narrow viewports or large font scales (`>= 1.5x`) without disposing focused inputs.
+ */
+@Composable
+fun AdaptiveTwoColumnFormRow(
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_FORM_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+    itemVerticalAlignment: Alignment.Vertical = Alignment.Top,
+) {
+    val effectiveFontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stacked = shouldStackTwoColumnFormRow(
+            maxWidth = maxWidth,
+            fontScale = effectiveFontScale,
+            minTwoColumnWidth = minTwoColumnWidth,
+            collapseFontScale = collapseFontScale,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+            itemVerticalAlignment = itemVerticalAlignment,
+            maxItemsInEachRow = if (stacked) 1 else 2,
+        ) {
+            first(Modifier.weight(1f))
+            second(Modifier.weight(1f))
+        }
+    }
+}
 
 /**
  * Shared two-column adaptive grid that collapses to a single vertical column when the available

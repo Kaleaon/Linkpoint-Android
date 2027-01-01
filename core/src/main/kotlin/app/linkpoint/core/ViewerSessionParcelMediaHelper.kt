@@ -75,41 +75,67 @@ internal fun ViewerSession.submitParcelVideoFrameImpl(
     clearFirst: Boolean = false,
     backgroundColorArgb: Int = 0xFF000000.toInt(),
 ): Boolean {
-    if (mediaId.mostSignificantBits == 0L && mediaId.leastSignificantBits == 0L) return false
-    if (!frame.isValid) return false
+    if (mediaId.mostSignificantBits == 0L && mediaId.leastSignificantBits == 0L) {
+        frame.release()
+        return false
+    }
+    if (!frame.isValid) {
+        frame.release()
+        return false
+    }
     val frameBytes = frame.rgba.size.toLong()
+    var droppedFrames: MutableList<ObjectMediaPlayback.ParcelVideoFrameEvent>? = null
+    var rejectedForBudget = false
     synchronized(parcelVideoFrameQueueLock) {
         val currentBudget = effectiveMaxMediaFrameQueueBytes
-        if (frameBytes > currentBudget) return false
-        val _ = pendingParcelVideoEvictions.remove(mediaId)
-        var effectiveClearFirst = clearFirst
-        val iterator = parcelVideoFrameQueue.iterator()
-        while (iterator.hasNext()) {
-            val existing = iterator.next()
-            if (existing.mediaId == mediaId) {
-                effectiveClearFirst = effectiveClearFirst || existing.clearFirst
-                parcelVideoFrameQueueBytes =
-                    (parcelVideoFrameQueueBytes - existing.frame.rgba.size.toLong()).coerceAtLeast(0L)
-                iterator.remove()
+        if (frameBytes > currentBudget) {
+            rejectedForBudget = true
+        } else {
+            val _ = pendingParcelVideoEvictions.remove(mediaId)
+            var effectiveClearFirst = clearFirst
+            val iterator = parcelVideoFrameQueue.iterator()
+            while (iterator.hasNext()) {
+                val existing = iterator.next()
+                if (existing.mediaId == mediaId) {
+                    effectiveClearFirst = effectiveClearFirst || existing.clearFirst
+                    parcelVideoFrameQueueBytes =
+                        (parcelVideoFrameQueueBytes - existing.frame.rgba.size.toLong()).coerceAtLeast(0L)
+                    iterator.remove()
+                    val _ = (
+                        droppedFrames ?: ArrayList<ObjectMediaPlayback.ParcelVideoFrameEvent>().also {
+                            droppedFrames = it
+                        }
+                        ).add(existing)
+                }
             }
+            while (parcelVideoFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
+                (parcelVideoFrameQueue.isNotEmpty() && parcelVideoFrameQueueBytes + frameBytes > currentBudget)
+            ) {
+                val dropped = parcelVideoFrameQueue.removeFirst()
+                parcelVideoFrameQueueBytes =
+                    (parcelVideoFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+                val _ = (
+                    droppedFrames ?: ArrayList<ObjectMediaPlayback.ParcelVideoFrameEvent>().also {
+                        droppedFrames = it
+                    }
+                    ).add(dropped)
+            }
+            parcelVideoFrameQueue.addLast(
+                ObjectMediaPlayback.ParcelVideoFrameEvent(
+                    mediaId = mediaId,
+                    frame = frame,
+                    clearFirst = effectiveClearFirst,
+                    backgroundColorArgb = backgroundColorArgb,
+                ),
+            )
+            parcelVideoFrameQueueBytes += frameBytes
         }
-        while (parcelVideoFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
-            (parcelVideoFrameQueue.isNotEmpty() && parcelVideoFrameQueueBytes + frameBytes > currentBudget)
-        ) {
-            val dropped = parcelVideoFrameQueue.removeFirst()
-            parcelVideoFrameQueueBytes =
-                (parcelVideoFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
-        }
-        parcelVideoFrameQueue.addLast(
-            ObjectMediaPlayback.ParcelVideoFrameEvent(
-                mediaId = mediaId,
-                frame = frame,
-                clearFirst = effectiveClearFirst,
-                backgroundColorArgb = backgroundColorArgb,
-            ),
-        )
-        parcelVideoFrameQueueBytes += frameBytes
     }
+    if (rejectedForBudget) {
+        frame.release()
+        return false
+    }
+    droppedFrames?.forEach { it.frame.release() }
     return true
 }
 
@@ -132,6 +158,7 @@ internal fun ViewerSession.drainParcelVideoFramesImpl(): List<ObjectMediaPlaybac
  */
 internal fun ViewerSession.requestParcelVideoEvictionImpl(mediaId: UUID) {
     if (mediaId.mostSignificantBits == 0L && mediaId.leastSignificantBits == 0L) return
+    var droppedFrames: MutableList<ObjectMediaPlayback.ParcelVideoFrameEvent>? = null
     synchronized(parcelVideoFrameQueueLock) {
         val iterator = parcelVideoFrameQueue.iterator()
         while (iterator.hasNext()) {
@@ -140,10 +167,16 @@ internal fun ViewerSession.requestParcelVideoEvictionImpl(mediaId: UUID) {
                 parcelVideoFrameQueueBytes =
                     (parcelVideoFrameQueueBytes - existing.frame.rgba.size.toLong()).coerceAtLeast(0L)
                 iterator.remove()
+                val _ = (
+                    droppedFrames ?: ArrayList<ObjectMediaPlayback.ParcelVideoFrameEvent>().also {
+                        droppedFrames = it
+                    }
+                    ).add(existing)
             }
         }
         val _ = pendingParcelVideoEvictions.add(mediaId)
     }
+    droppedFrames?.forEach { it.frame.release() }
 }
 
 /** Drain pending parcel video texture evictions on the render thread once per frame. */

@@ -68,13 +68,13 @@ import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 internal enum class MoreSection(
     @param:StringRes val titleRes: Int,
@@ -1105,7 +1105,7 @@ private fun MoreSectionToggleHeader(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onToggle)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .linkpointExpandableState(
                 expanded = expanded,
                 expandedStateLabel = stringResource(R.string.a11y_state_expanded),

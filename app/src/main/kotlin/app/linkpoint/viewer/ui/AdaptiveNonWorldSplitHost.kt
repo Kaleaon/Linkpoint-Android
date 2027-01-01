@@ -83,7 +83,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -94,6 +93,7 @@ import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
@@ -710,7 +710,7 @@ internal fun NonWorldSplitHost(
                 .fillMaxHeight()
                 .then(railSurfaceModifier)
                 .then(railFrameModifier)
-                .audioClickable(role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
+                .themedAudioClickable(drawBorder = false, role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
                 .linkpointExpandableState(
                     expanded = sidePaneVisible,
                     expandedStateLabel = stringResource(R.string.a11y_state_expanded),
@@ -823,7 +823,7 @@ internal fun NonWorldSplitHost(
                 .defaultMinSize(minHeight = 48.dp)
                 .then(barSurfaceModifier)
                 .then(barFrameModifier)
-                .audioClickable(role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
+                .themedAudioClickable(drawBorder = false, role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
                 .linkpointExpandableState(
                     expanded = sidePaneVisible,
                     expandedStateLabel = stringResource(R.string.a11y_state_expanded),

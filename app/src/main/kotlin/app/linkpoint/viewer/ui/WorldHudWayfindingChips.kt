@@ -21,8 +21,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -43,6 +45,7 @@ internal fun WorldActiveBeaconHudChip(
     isCompactPane: Boolean,
     topStartAvailableWidth: Dp,
     minHeight: Dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     LocalWorldHudTopEssentialsPerfProbe.current?.let { it.activeBeaconChipCompositions++ }
     val cs = MaterialTheme.colorScheme
@@ -98,17 +101,23 @@ internal fun WorldActiveBeaconHudChip(
         .coerceAtMost(topStartAvailableWidth)
         .coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val beaconLook = LocalLinkpointLook.current
+    val chipScaleTokens = computeHudChipScaleTokens(
+        scale = scale,
+        densityTokens = beaconLook.densityTokens,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
     ThemedHudChip(
         label = beaconDisplay.label,
         icon = LinkpointIcons.Action.ClearInput,
         active = true,
         accent = cs.tertiary,
         accessibilityLabel = beaconClearCd,
+        scale = scale,
         trailingContent = distanceSuffix?.let { suffix ->
             {
                 Text(
                     text = suffix,
-                    style = MaterialTheme.typography.labelMedium.copy(
+                    style = chipScaleTokens.scaleTextStyle(MaterialTheme.typography.labelMedium).copy(
                         fontFamily = beaconLook.hudChipLabelFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
@@ -138,6 +147,7 @@ internal fun WorldCompassGuidanceHudChip(
     hideWayfindingLocation: Boolean,
     minHeight: Dp,
     onPerformHaptic: (HapticEffect) -> Unit,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     if (hideWayfindingLocation) return
     LocalWorldHudTopEssentialsPerfProbe.current?.let { it.compassGuidanceChipCompositions++ }
@@ -188,6 +198,7 @@ internal fun WorldCompassGuidanceHudChip(
         checked = wayfindingHapticsEnabled,
         accent = cs.secondary,
         accessibilityLabel = compassCd,
+        scale = scale,
         onClick = {
             onPerformHaptic(HapticEffect.CHIP_TAP)
             host.haptics.setWayfindingHapticsEnabled(!wayfindingHapticsEnabled)

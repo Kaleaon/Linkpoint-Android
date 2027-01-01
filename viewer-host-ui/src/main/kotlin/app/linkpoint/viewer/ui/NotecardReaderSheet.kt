@@ -376,13 +376,20 @@ fun NotecardReaderBottomSheet(
             )
         }
 
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .adaptiveSheetListHeight(
-                    columnScope = this,
-                    phoneMaxHeight = 560.dp,
-                    phoneMinHeight = 180.dp,
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier.adaptiveSheetListHeight(
+                            columnScope = this,
+                            phoneMaxHeight = 560.dp,
+                            phoneMinHeight = 180.dp,
+                        )
+                    },
                 )
                 .testTag("notecard_reader_content_column"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -403,7 +410,7 @@ fun NotecardReaderBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = isSideSheet)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = isSideSheet))
                     .testTag("notecard_reader_body_viewport"),
             ) {
                 when {

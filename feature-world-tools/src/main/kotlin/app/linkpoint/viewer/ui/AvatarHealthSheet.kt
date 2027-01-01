@@ -73,8 +73,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -945,7 +945,7 @@ private fun AvatarHealthActionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .clip(cardShape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .themedAudioClickable(shape = cardShape, drawBorder = false, role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

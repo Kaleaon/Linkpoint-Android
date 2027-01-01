@@ -72,6 +72,11 @@ internal interface ParcelVideoOesToRgbaBridge {
     fun captureLatestFrame(): ParcelVideoFrameCaptureResult
 
     /**
+     * Clears idle pooled RGBA8 buffers and scratch arrays (e.g. on MODERATE/NORMAL memory trim).
+     */
+    fun clearIdleBuffers() = Unit
+
+    /**
      * Deterministically releases the producer [Surface], [SurfaceTexture], EGL window surface,
      * GLES shader program, OES texture, [ImageReader], EGL context, and dedicated EGL thread.
      * Idempotent.
@@ -186,8 +191,7 @@ internal class EglParcelVideoOesToRgbaBridge(
     private var blitTexMatrixLoc: Int = -1
     private var quadVertexBuffer: FloatBuffer? = null
     private val texMatrix = FloatArray(16)
-    private var reusableRgba: ByteArray? = null
-    private var reusableRowScratch: ByteArray? = null
+    private val unpacker = ParcelVideoRgbaUnpacker()
 
     override fun initialize(width: Int, height: Int): Surface {
         check(!released.get()) { "Parcel video EGL bridge has already been released" }
@@ -340,6 +344,10 @@ internal class EglParcelVideoOesToRgbaBridge(
             )
         }
         return resultRef.get()
+    }
+
+    override fun clearIdleBuffers() {
+        unpacker.clearIdleBuffers()
     }
 
     override fun release() {
@@ -548,8 +556,7 @@ internal class EglParcelVideoOesToRgbaBridge(
         windowSurface = winSurf
         outputWidth = width
         outputHeight = height
-        reusableRgba = null
-        reusableRowScratch = null
+        unpacker.clearIdleBuffers()
         return true
     }
 
@@ -643,18 +650,12 @@ internal class EglParcelVideoOesToRgbaBridge(
                     code = "IMAGE_BUFFER_MISSING",
                     detail = "Acquired RGBA8 image plane has null buffer",
                 )
-            val mediaFrame = packRgbaImagePlane(
-                buffer = buffer,
+            val mediaFrame = unpacker.unpackPlane(
                 width = image.width,
                 height = image.height,
                 rowStride = plane.rowStride,
                 pixelStride = plane.pixelStride,
-                reusableRgba = reusableRgba,
-                reusableRowScratch = reusableRowScratch,
-                onReuseBuffers = { rgba, scratch ->
-                    reusableRgba = rgba
-                    reusableRowScratch = scratch
-                },
+                buffer = buffer,
             ) ?: return ParcelVideoFrameCaptureResult.Error(
                 code = "IMAGE_FORMAT_INVALID",
                 detail = "Invalid RGBA8 image layout (${image.width}x${image.height}, rowStride=${plane.rowStride}, pixelStride=${plane.pixelStride})",
@@ -684,8 +685,7 @@ internal class EglParcelVideoOesToRgbaBridge(
         imageReader = null
         outputWidth = 0
         outputHeight = 0
-        reusableRgba = null
-        reusableRowScratch = null
+        unpacker.clearIdleBuffers()
         if (reader != null) {
             val _ = runCatching { reader.close() }
         }
@@ -745,6 +745,7 @@ internal class EglParcelVideoOesToRgbaBridge(
         }
         eglConfig = null
         quadVertexBuffer = null
+        unpacker.close()
     }
 
     private companion object {

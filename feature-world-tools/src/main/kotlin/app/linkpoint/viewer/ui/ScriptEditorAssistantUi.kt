@@ -44,7 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -106,7 +106,9 @@ fun ScriptLintStatusBadge(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(look.badgeShape)
-            .audioClickable(
+            .themedAudioClickable(
+                shape = look.badgeShape,
+                drawBorder = false,
                 role = Role.Button,
                 onClickLabel = cdText,
                 onClick = onClick,

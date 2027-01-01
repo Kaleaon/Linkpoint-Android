@@ -367,7 +367,7 @@ private fun LocalChatComposerSection(
     val oocStyle by host.roleplayOocStyle.collectAsStateWithLifecycle()
     var roleplayStripExpanded by rememberSaveable { mutableStateOf(false) }
     var showPersonaStudio by remember { mutableStateOf(false) }
-    var showIcLogExport by remember { mutableStateOf(false) }
+    var showIcLogExport by rememberSaveable { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var replyLanguageCode by rememberSaveable { mutableStateOf(defaultReplyLanguageCode) }

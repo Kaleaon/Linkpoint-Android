@@ -2612,6 +2612,9 @@
         <item quantity="many">Макрос %1$s завершён (%2$d шагов).</item>
         <item quantity="other">Макрос %1$s завершён (%2$d шага).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">Удалить</string>
+    <string name="script_dialog_macro_delete_confirm_message">Удалить «%1$s»? Этот сохранённый макрос диалога скрипта невозможно восстановить.</string>
+    <string name="script_dialog_macro_delete_confirm_title">Удалить макрос скрипта?</string>
     <string name="script_dialog_macro_halted_cancelled">Макрос %1$s остановлен.</string>
     <string name="script_dialog_macro_halted_different_object">Макрос %1$s приостановлен: другой объект открыл диалог.</string>
     <string name="script_dialog_macro_halted_disconnected">Макрос %1$s приостановлен: соединение с симулятором прервано.</string>

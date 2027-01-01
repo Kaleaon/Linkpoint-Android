@@ -1449,6 +1449,9 @@
     <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
     <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
+    <string name="im_merchant_template_delete_confirm_action">Löschen</string>
+    <string name="im_merchant_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Händler-Antwortvorlage kann nicht wiederhergestellt werden.</string>
+    <string name="im_merchant_template_delete_confirm_title">Antwortvorlage löschen?</string>
     <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
     <string name="im_merchant_template_insert_cd">Vorlage %1$s einfügen</string>
     <string name="im_merchant_template_item_fallback">dein Artikel</string>
@@ -4478,6 +4481,11 @@
     <string name="shell_classic_start">Beginn</string>
     <string name="shell_classic_start_menu">Startmenü</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
+    <string name="shell_crt_status_off_cd">CRT-Scanlines aus</string>
+    <string name="shell_crt_status_on_cd">CRT-Scanlines ein</string>
+    <string name="shell_crt_status_paused_a11y_cd">CRT-Scanlines wegen hohem Kontrast oder reduzierter Bewegung pausiert</string>
+    <string name="shell_crt_status_paused_power_cd">CRT-Scanlines wegen Akku- oder Temperaturrichtlinie pausiert</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">CRT-Scanlines über der 3D-Ansicht aus</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // GESPERRT</string>
     <string name="shell_design_pack_link">VERBINDUNG</string>
@@ -4668,6 +4676,7 @@
     <string name="shell_login_connecting">Anschluss…</string>
     <string name="shell_login_crt_off">CRT:AUS</string>
     <string name="shell_login_crt_on">CRT:EIN</string>
+    <string name="shell_login_crt_paused">CRT:PAUSIERT</string>
     <string name="shell_login_custom_region_or_slurl">Benutzerdefinierte Region oder SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">Trennen Sie die Verbindung oder brechen Sie die Wiederverbindung ab, bevor Sie ein aktives benutzerdefiniertes Grid löschen.</string>
     <string name="shell_login_destination">Bestimmungsort: %1$s</string>
@@ -4877,8 +4886,10 @@
     <string name="shell_stargate_sector_cartography">Kartografie</string>
     <string name="shell_stargate_sector_command">Kommando</string>
     <string name="shell_stargate_sector_operations">Einsatzleitung</string>
+    <string name="shell_state_3d_off">3D AUS</string>
     <string name="shell_state_off">AUS</string>
     <string name="shell_state_on">EIN</string>
+    <string name="shell_state_paused">PAUSIERT</string>
     <string name="shell_subview_cache">Zwischenspeicher</string>
     <string name="shell_subview_destinations_categories">Kategorien</string>
     <string name="shell_subview_destinations_featured">Empfohlen</string>
@@ -8954,6 +8965,7 @@
     <string name="world_sound_live_mixer_loudness_label">Live-Lautstärke</string>
     <string name="world_sound_live_mixer_mute_session">Sitzung stummschalten</string>
     <string name="world_sound_live_mixer_muted_badge">Für Sitzung stumm</string>
+    <string name="world_sound_live_mixer_reset_all_undo">Alle Raumklang-Überschreibungen zurückgesetzt</string>
     <string name="world_sound_live_mixer_source_volume_cd">Lautstärke für %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">Stummschaltung aufheben</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
