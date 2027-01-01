@@ -79,6 +79,7 @@ import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlin.math.roundToInt
@@ -556,33 +557,18 @@ fun WorldPerformanceMonitorOverlay(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.testTag("world_perf_overlay_thermal_row"),
                     )
-                    Text(
-                        text = stringResource(
-                            ViewerResourceBridge.stringResByName("world_world_performance_memory_gpu_pss", "GPU: %1\$s/%2\$sMB (T:%3\$s G:%4\$s S:%5\$s) · PSS: %6\$s/%7\$s/%8\$sMB"),
-                            trackedGpuMb,
-                            vramBudgetMb,
-                            stats.textureMemoryMb,
-                            stats.geometryMemoryMb,
-                            stats.shadowBufferMemoryMb,
-                            nativePssText,
-                            gfxPssText,
-                            totalPssText,
-                        ),
-                        style = bodyTextStyle,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("world_perf_overlay_memory_row"),
-                    )
-                    Text(
-                        text = stringResource(
-                            ViewerResourceBridge.stringResByName("world_world_performance_vram_mb_sync_csm_ibl", "VRAM: %1\$s/%2\$sMB · Sync: %3\$s · CSM=%4\$s · IBL=%5\$s"),
-                            trackedGpuMb,
-                            vramBudgetMb,
-                            syncLabel,
-                            if (stats.sunShadowsActive) onLabel else offLabel,
-                            if (stats.dynamicSkyIbl) onLabel else offLabel,
-                        ),
-                        style = bodyTextStyle,
-                        color = cs.onSurfaceVariant,
+                    WorldPerformanceMemoryRows(
+                        stats = stats,
+                        trackedGpuMb = trackedGpuMb,
+                        vramBudgetMb = vramBudgetMb,
+                        nativePssText = nativePssText,
+                        gfxPssText = gfxPssText,
+                        totalPssText = totalPssText,
+                        syncLabel = syncLabel,
+                        onLabel = onLabel,
+                        offLabel = offLabel,
+                        bodyTextStyle = bodyTextStyle,
+                        textColor = cs.onSurfaceVariant,
                     )
                     Text(
                         text = stringResource(
@@ -691,6 +677,52 @@ fun WorldPerformanceMonitorOverlay(
             }
         }
     }
+}
+
+@Composable
+private fun WorldPerformanceMemoryRows(
+    stats: WorldStats,
+    trackedGpuMb: Int,
+    vramBudgetMb: Int,
+    nativePssText: String,
+    gfxPssText: String,
+    totalPssText: String,
+    syncLabel: String,
+    onLabel: String,
+    offLabel: String,
+    bodyTextStyle: TextStyle,
+    textColor: Color,
+) {
+    Text(
+        text = viewerStringResource(
+            "world_world_performance_memory_gpu_pss",
+            "GPU: %1\$s/%2\$sMB (T:%3\$s G:%4\$s S:%5\$s) · PSS: %6\$s/%7\$s/%8\$sMB",
+            trackedGpuMb,
+            vramBudgetMb,
+            stats.textureMemoryMb,
+            stats.geometryMemoryMb,
+            stats.shadowBufferMemoryMb,
+            nativePssText,
+            gfxPssText,
+            totalPssText,
+        ),
+        style = bodyTextStyle,
+        color = textColor,
+        modifier = Modifier.testTag("world_perf_overlay_memory_row"),
+    )
+    Text(
+        text = viewerStringResource(
+            "world_world_performance_vram_mb_sync_csm_ibl",
+            "VRAM: %1\$s/%2\$sMB · Sync: %3\$s · CSM=%4\$s · IBL=%5\$s",
+            trackedGpuMb,
+            vramBudgetMb,
+            syncLabel,
+            if (stats.sunShadowsActive) onLabel else offLabel,
+            if (stats.dynamicSkyIbl) onLabel else offLabel,
+        ),
+        style = bodyTextStyle,
+        color = textColor,
+    )
 }
 
 @Composable
