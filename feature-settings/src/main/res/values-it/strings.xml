@@ -919,6 +919,13 @@
     <string name="settings_graphics_preset_high_ultra">Alta-Massima</string>
     <string name="settings_graphics_preset_low_mid">Bassa-Media</string>
     <string name="settings_graphics_preset_mid_high">Media-Alta</string>
+    <string name="settings_graphics_preset_scope_all">Tutto</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Solo avatar</string>
+    <string name="settings_graphics_preset_scope_summary_all">Il cursore e i chip dei profili applicano insieme tutte le impostazioni del mondo, della priorità di carico e degli avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Il cursore e i chip dei profili aggiornano solo le impostazioni avatar, lasciando invariate qualità del mondo e priorità di carico.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Il cursore e i chip dei profili aggiornano solo la qualità del mondo e la priorità di carico, mantenendo le impostazioni avatar personalizzate.</string>
+    <string name="settings_graphics_preset_scope_title">Ambito di applicazione del profilo</string>
+    <string name="settings_graphics_preset_scope_world_only">Solo mondo</string>
     <string name="settings_graphics_preset_texture_cap_notice">Le texture restano limitate a %1$dpx su questo dispositivo.</string>
     <string name="settings_graphics_preset_ultra">Massima</string>
     <string name="settings_graphics_progressive_avatar_summary">Carica il tuo avatar, i residenti vicini e gli allegati prima dello scenario</string>
@@ -985,6 +992,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Livello di dettaglio telemetria</string>
     <string name="settings_graphics_vram_budget_label">Memoria texture GPU (Budget VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Limita la memoria texture GPU decodificata con rimozione LRU per prestazioni mobili fluide</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Le impostazioni del mondo differiscono dal profilo %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Le impostazioni del mondo differiscono dal livello %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Mantiene Linkpoint in Modalità ospite senza blocco schermo Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Avvia il blocco schermo Android all’attivazione e lo rilascia dopo lo sblocco verificato.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Blocca app su schermo in Modalità ospite</string>

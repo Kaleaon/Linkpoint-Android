@@ -106,9 +106,6 @@ data class OfflineDecodedOutfitAssets(
     } else {
         copy(textures = emptyMap(), preparedTextures = emptyMap())
     }
-
-    /** Alias for [withoutTextureBuffers] retained for callers referencing CPU texture release. */
-    fun withoutCpuTextures(): OfflineDecodedOutfitAssets = withoutTextureBuffers()
 }
 
 /** Tier-scaled cap on resident GPU textures uploaded by [OfflineDressingRoomRenderer]. */

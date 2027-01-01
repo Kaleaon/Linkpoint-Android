@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.itemsIndexed
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
@@ -291,12 +292,12 @@ internal fun WearImThreadScreen(
                 }
             }
 
-            item {
+            item(key = WearCompanionTestTags.IM_DICTATE_CHIP) {
                 val prompt = stringResource(
                     R.string.wear_im_reply_prompt,
                     isolateWearDynamicName(targetPeerName),
                 )
-                WearAudioButton(
+                WearPrimaryActionChip(
                     onClick = {
                         dictateUnavailable = false
                         val launched = runCatching {
@@ -306,6 +307,8 @@ internal fun WearImThreadScreen(
                             dictateUnavailable = true
                         }
                     },
+                    iconRes = R.drawable.ic_wear_voice_mic,
+                    iconTagKey = "im_dictate",
                     enabled = canMutate,
                     colors = ButtonDefaults.buttonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
@@ -359,8 +362,8 @@ internal fun WearImThreadScreen(
                 }
             }
 
-            items(cannedReplies) { replyText ->
-                WearAudioButton(
+            itemsIndexed(cannedReplies, key = { index, _ -> "im_canned_$index" }) { index, replyText ->
+                WearPrimaryActionChip(
                     onClick = {
                         onSendReply(
                             WearCommand.SendImReply(
@@ -370,6 +373,8 @@ internal fun WearImThreadScreen(
                             ),
                         )
                     },
+                    iconRes = R.drawable.ic_wear_reply,
+                    iconTagKey = "im_canned_$index",
                     enabled = canMutate,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),

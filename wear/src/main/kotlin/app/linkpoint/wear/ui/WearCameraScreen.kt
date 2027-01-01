@@ -202,12 +202,14 @@ internal fun WearCameraScreen(
             }
         }
 
-        item {
-            WearAudioButton(
+        item(key = WearCompanionTestTags.CAMERA_SHUTTER_CHIP) {
+            WearPrimaryActionChip(
                 onClick = {
                     localCountdown = 0
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 0))
                 },
+                iconRes = R.drawable.ic_wear_camera,
+                iconTagKey = "camera_shutter",
                 enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.buttonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
@@ -225,14 +227,16 @@ internal fun WearCameraScreen(
             )
         }
 
-        item {
+        item(key = WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP) {
             val cycleLabel = if (activePresetLabel != null) {
                 stringResource(R.string.wear_camera_cycle_preset_with_value, activePresetLabel)
             } else {
                 stringResource(R.string.wear_camera_cycle_preset)
             }
-            WearAudioButton(
+            WearPrimaryActionChip(
                 onClick = onCyclePreset,
+                iconRes = R.drawable.ic_wear_sync,
+                iconTagKey = "camera_cycle_preset",
                 enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
@@ -250,12 +254,14 @@ internal fun WearCameraScreen(
             )
         }
 
-        item {
-            WearAudioButton(
+        item(key = WearCompanionTestTags.CAMERA_TIMER_CHIP) {
+            WearPrimaryActionChip(
                 onClick = {
                     localCountdown = 3
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 3))
                 },
+                iconRes = R.drawable.ic_wear_timer,
+                iconTagKey = "camera_timer",
                 enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),

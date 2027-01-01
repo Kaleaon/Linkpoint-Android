@@ -13,14 +13,20 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.core.text.BidiFormatter
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
+import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -250,6 +256,196 @@ class WearCompanionStateContractsComposeTest {
         val outfitTag = "${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}f2"
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(outfitTag))
         composeRule.onNodeWithTag(outfitTag).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `offline local chat screen shows offline banner, cached messages, disabled send controls, and enabled emotes navigation`() {
+        val commands = mutableListOf<WearCommand>()
+        val localChat = WearLocalChatSnapshot(
+            connected = true,
+            messages = listOf(
+                WearLocalChatMessage(
+                    id = 1L,
+                    senderName = "Aria Vance",
+                    text = "Meet by the main stage in five?",
+                    timestampMs = 2_000L,
+                    chatType = WearLocalChatType.SAY,
+                ),
+                WearLocalChatMessage(
+                    id = 2L,
+                    senderName = "Devon Park",
+                    text = "Sounds good, saving a spot",
+                    timestampMs = 1_000L,
+                    chatType = WearLocalChatType.WHISPER,
+                ),
+            ),
+            updatedAtMs = 2_000L,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot.OFFLINE,
+                localChat = localChat,
+                initialDestination = WearDestination.LOCAL_CHAT,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_OFFLINE_TEXT))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_OFFLINE_TEXT).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_DICTATE_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_DICTATE_CHIP)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_EMPTY_TEXT).assertDoesNotExist()
+
+        val firstMsgTag = "${WearCompanionTestTags.LOCAL_CHAT_MESSAGE_PREFIX}1"
+        composeRule.onNode(hasScrollAction()).performScrollToKey(1L)
+        composeRule.onNodeWithTag(firstMsgTag).assertIsDisplayed()
+        composeRule.onNodeWithText("Meet by the main stage in five?").assertIsDisplayed()
+
+        val secondMsgTag = "${WearCompanionTestTags.LOCAL_CHAT_MESSAGE_PREFIX}2"
+        composeRule.onNode(hasScrollAction()).performScrollToKey(2L)
+        composeRule.onNodeWithTag(secondMsgTag).assertIsDisplayed()
+        composeRule.onNodeWithText("Sounds good, saving a spot").assertIsDisplayed()
+
+        val quickTag = "${WearCompanionTestTags.LOCAL_CHAT_QUICK_PREFIX}0"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(quickTag))
+        composeRule.onNodeWithTag(quickTag).assertIsNotEnabled()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP)
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_LIST).assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertDoesNotExist()
+        assertEquals(emptyList<WearCommand>(), commands)
+    }
+
+    @Test
+    fun `offline local chat screen shows empty state when no cached messages exist`() {
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot.OFFLINE,
+                localChat = WearLocalChatSnapshot(connected = false, messages = emptyList()),
+                initialDestination = WearDestination.LOCAL_CHAT,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_OFFLINE_TEXT))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_OFFLINE_TEXT).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_EMPTY_TEXT))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_EMPTY_TEXT).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP)
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP).assertIsEnabled()
+    }
+
+    @Test
+    fun `offline emotes screen shows offline banner, disabled gestures and built-in emotes, and enabled off-wrist pill`() {
+        val commands = mutableListOf<WearCommand>()
+        val toggleValues = mutableListOf<Boolean>()
+        val gestureId = "12345678-1234-1234-1234-1234567890ab"
+        val gestures = WearGesturesSnapshot(
+            connected = true,
+            gestures = listOf(
+                WearGestureItem(itemId = gestureId, name = "Applause", trigger = "/clap"),
+            ),
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot.OFFLINE,
+                activeGestures = gestures,
+                offWristAwayEnabled = false,
+                offWristSensorAvailable = true,
+                onToggleOffWristAway = { toggleValues += it },
+                initialDestination = WearDestination.EMOTES,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.EMOTES_OFFLINE_TEXT))
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_OFFLINE_TEXT).assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_EMPTY_GESTURES_TEXT).assertDoesNotExist()
+
+        val gestureTag = "${WearCompanionTestTags.EMOTE_GESTURE_PREFIX}$gestureId"
+        composeRule.onNode(hasScrollAction()).performScrollToKey(gestureId)
+        composeRule.onNodeWithTag(gestureTag)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+
+        val builtinTag = "${WearCompanionTestTags.EMOTE_BUILTIN_PREFIX}wave"
+        composeRule.onNode(hasScrollAction()).performScrollToKey("wave")
+        composeRule.onNodeWithTag(builtinTag)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL)
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(true), toggleValues)
+        assertEquals(emptyList<WearCommand>(), commands)
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertDoesNotExist()
+    }
+
+    @Test
+    fun `offline emotes screen disables off-wrist pill when sensor is unavailable`() {
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot.OFFLINE,
+                activeGestures = WearGesturesSnapshot(connected = false, gestures = emptyList()),
+                offWristAwayEnabled = false,
+                offWristSensorAvailable = false,
+                initialDestination = WearDestination.EMOTES,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.EMOTES_OFFLINE_TEXT))
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_OFFLINE_TEXT).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.EMOTES_EMPTY_GESTURES_TEXT))
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_EMPTY_GESTURES_TEXT).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToKey(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL)
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
     }
 
     @Test

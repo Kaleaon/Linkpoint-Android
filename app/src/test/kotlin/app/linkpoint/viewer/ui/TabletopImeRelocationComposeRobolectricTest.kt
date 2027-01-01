@@ -4,6 +4,7 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,11 +46,17 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,6 +64,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying that tabletop soft-keyboard starvation relocates
@@ -79,6 +89,20 @@ class TabletopImeRelocationComposeRobolectricTest {
 
     private fun dispatchImeInsets(view: View, imeBottomPx: Int) {
         val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    private fun dispatchSafeAreaAndImeInsets(
+        view: View,
+        statusBarTopPx: Int,
+        displayCutoutTopPx: Int,
+        imeBottomPx: Int,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarTopPx, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, displayCutoutTopPx, 0, 0))
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
             .build()
         val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
@@ -624,5 +648,375 @@ class TabletopImeRelocationComposeRobolectricTest {
         composeRule.waitForIdle()
         val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         assertEquals(390f, restoredSpacer.top.value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_relocatedBottomPaneAppliesAndConsumesTopSafeAreaChromePadding() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var containerHeightPx by mutableFloatStateOf(800f)
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(containerHeightPx.dp),
+                    ) {
+                        FoldableTwoPaneScaffold(
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            posture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 600f,
+                            containerHeightPx = containerHeightPx,
+                            primaryContent = { paneModifier ->
+                                Box(paneModifier.testTag("safe_area_primary_pane"))
+                            },
+                            secondaryContent = { paneModifier ->
+                                var draft by remember { mutableStateOf("") }
+                                Column(paneModifier.testTag("safe_area_secondary_pane")) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .safeAreaChromePadding(WindowInsetsSides.Top)
+                                            .testTag("safe_area_secondary_inner_header"),
+                                    ) {
+                                        BasicTextField(
+                                            value = draft,
+                                            onValueChange = { draft = it },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("safe_area_bottom_input"),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(rootView)
+        composeRule.runOnIdle {
+            dispatchSafeAreaAndImeInsets(
+                view = view,
+                statusBarTopPx = 36,
+                displayCutoutTopPx = 44,
+                imeBottomPx = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Pre-IME: bottom pane starts immediately below hinge (410dp) with zero top safe-area gap.
+        val initialSecondary = composeRule.onNodeWithTag("safe_area_secondary_pane").getUnclippedBoundsInRoot()
+        val initialInput = composeRule.onNodeWithTag("safe_area_bottom_input").getUnclippedBoundsInRoot()
+        assertEquals(410f, initialSecondary.top.value, 1f)
+        assertEquals(410f, initialInput.top.value, 1f)
+
+        // Focus bottom input and relocate above hinge -> top safe-area padding (44dp) applied once and consumed.
+        val _ = composeRule.onNodeWithTag("safe_area_bottom_input").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            dispatchSafeAreaAndImeInsets(
+                view = view,
+                statusBarTopPx = 36,
+                displayCutoutTopPx = 44,
+                imeBottomPx = 340,
+            )
+            containerHeightPx = 460f
+        }
+        composeRule.waitForIdle()
+
+        val relocatedSecondary = composeRule.onNodeWithTag("safe_area_secondary_pane").getUnclippedBoundsInRoot()
+        val relocatedInput = composeRule.onNodeWithTag("safe_area_bottom_input").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Relocated bottom pane must clear 44dp display cutout / status bar",
+            44f,
+            relocatedSecondary.top.value,
+            1f,
+        )
+        assertEquals(
+            "Inner safeAreaChromePadding(Top) must not double-pad once scaffold consumes top insets",
+            44f,
+            relocatedInput.top.value,
+            1f,
+        )
+        assertTrue(
+            "Relocated bottom pane must stay above hinge (bottom=${relocatedSecondary.bottom})",
+            relocatedSecondary.bottom.value <= 391f,
+        )
+
+        // Close keyboard -> bottom pane returns below hinge with zero top safe-area gap.
+        composeRule.runOnIdle {
+            dispatchSafeAreaAndImeInsets(
+                view = view,
+                statusBarTopPx = 36,
+                displayCutoutTopPx = 44,
+                imeBottomPx = 0,
+            )
+            containerHeightPx = 800f
+        }
+        composeRule.waitForIdle()
+
+        val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val restoredSecondary = composeRule.onNodeWithTag("safe_area_secondary_pane").getUnclippedBoundsInRoot()
+        val restoredInput = composeRule.onNodeWithTag("safe_area_bottom_input").getUnclippedBoundsInRoot()
+        assertEquals(390f, restoredSpacer.top.value, 1f)
+        assertEquals(410f, restoredSpacer.bottom.value, 1f)
+        assertEquals(410f, restoredSecondary.top.value, 1f)
+        assertEquals(410f, restoredInput.top.value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun rootSplitCockpitContent_relocatedDockedChatHeaderClearsStatusBarAndDisplayCutout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var containerHeightPx by mutableFloatStateOf(800f)
+        var rootView: View? = null
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val stubWorldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit =
+                        remember {
+                            { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport_safe_area"))
+                            }
+                        }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(containerHeightPx.dp),
+                    ) {
+                        RootSplitCockpitContent(
+                            host = app.host,
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            currentPosture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerMaxWidthPx = 600f,
+                            containerMaxHeightPx = containerHeightPx,
+                            worldWeight = 0.5f,
+                            dockedWeight = 0.5f,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = stubWorldViewport,
+                        )
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val view = requireNotNull(rootView)
+        dispatchSafeAreaAndImeInsets(
+            view = view,
+            statusBarTopPx = 32,
+            displayCutoutTopPx = 44,
+            imeBottomPx = 0,
+        )
+        pumpFrames()
+
+        val _ = composeRule.onNodeWithTag("chat_composer_input").performClick()
+        pumpFrames()
+
+        dispatchSafeAreaAndImeInsets(
+            view = view,
+            statusBarTopPx = 32,
+            displayCutoutTopPx = 44,
+            imeBottomPx = 340,
+        )
+        containerHeightPx = 460f
+        pumpFrames()
+
+        val relocatedPane = composeRule.onNodeWithTag("world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val relocatedClose = composeRule.onNodeWithTag("split_cockpit_collapse").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Relocated docked chat pane must clear 44dp display cutout/status bar (top=${relocatedPane.top})",
+            relocatedPane.top.value >= 43f,
+        )
+        assertTrue(
+            "Relocated ThemedToolPanel Close button must clear 44dp display cutout/status bar (top=${relocatedClose.top})",
+            relocatedClose.top.value >= 43f,
+        )
+        assertTrue(
+            "Relocated docked chat pane must stay above hinge (bottom=${relocatedPane.bottom})",
+            relocatedPane.bottom.value <= 391f,
+        )
+
+        // Close IME -> restores below hinge with zero top safe-area gap.
+        dispatchSafeAreaAndImeInsets(
+            view = view,
+            statusBarTopPx = 32,
+            displayCutoutTopPx = 44,
+            imeBottomPx = 0,
+        )
+        containerHeightPx = 800f
+        pumpFrames()
+
+        val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val restoredPane = composeRule.onNodeWithTag("world_split_secondary_pane").getUnclippedBoundsInRoot()
+        assertEquals(390f, restoredSpacer.top.value, 1f)
+        assertEquals(410f, restoredSpacer.bottom.value, 1f)
+        assertEquals(410f, restoredPane.top.value, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHost_relocatedDualPaneInventoryHeaderClearsStatusBarAndDisplayCutout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var containerHeightPx by mutableFloatStateOf(800f)
+        var rootView: View? = null
+
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+        val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val invFlow = invField.get(host.session) as MutableStateFlow<InventoryState>
+
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+        val prevInv = invFlow.value
+        val prevState = stateFlow.value
+        invFlow.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId),
+        )
+        stateFlow.value = ConnectionState.CONNECTED
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.inventoryPaneCoordinator.setDualPaneEnabled(true)
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                rootView = LocalView.current
+                CompositionLocalProvider(
+                    LocalWindowPosture provides tabletopPosture,
+                    LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(containerHeightPx.dp),
+                        ) {
+                            NonWorldSplitHost(
+                                host = host,
+                                destination = NavDestination.INVENTORY,
+                                splitMode = SplitCockpitMode.TABLETOP,
+                                posture = tabletopPosture,
+                                containerOriginInWindow = Offset.Zero,
+                                containerWidthPx = 600f,
+                                containerHeightPx = containerHeightPx,
+                                paneMode = PersistentSidePaneMode.BOTH,
+                                onCyclePaneMode = {},
+                                onSelectPaneMode = {},
+                                sidePaneVisible = true,
+                            ) {
+                                Box(Modifier.fillMaxSize().testTag("non_world_inventory_primary_stub"))
+                            }
+                        }
+                    }
+                }
+            }
+            pumpFrames()
+
+            val view = requireNotNull(rootView)
+            dispatchSafeAreaAndImeInsets(
+                view = view,
+                statusBarTopPx = 32,
+                displayCutoutTopPx = 44,
+                imeBottomPx = 0,
+            )
+            pumpFrames()
+
+            val secondarySearchInput = composeRule.onNode(
+                hasTestTag("inventory_search_input") and
+                    hasAnyAncestor(hasTestTag("inventory_dual_pane_secondary_host")),
+            )
+            val _ = secondarySearchInput.performClick()
+            pumpFrames()
+
+            dispatchSafeAreaAndImeInsets(
+                view = view,
+                statusBarTopPx = 32,
+                displayCutoutTopPx = 44,
+                imeBottomPx = 340,
+            )
+            containerHeightPx = 460f
+            pumpFrames()
+
+            val relocatedSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+            val relocatedInventoryHost = composeRule.onNodeWithTag("inventory_dual_pane_secondary_host").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Relocated non-world secondary pane must clear 44dp display cutout/status bar (top=${relocatedSecondary.top})",
+                relocatedSecondary.top.value >= 43f,
+            )
+            assertTrue(
+                "Relocated dual-pane Inventory header host must clear 44dp display cutout/status bar (top=${relocatedInventoryHost.top})",
+                relocatedInventoryHost.top.value >= 43f,
+            )
+            assertTrue(
+                "Relocated non-world secondary pane must stay above hinge (bottom=${relocatedSecondary.bottom})",
+                relocatedSecondary.bottom.value <= 391f,
+            )
+
+            // Close IME -> restores below hinge with zero top safe-area gap.
+            dispatchSafeAreaAndImeInsets(
+                view = view,
+                statusBarTopPx = 32,
+                displayCutoutTopPx = 44,
+                imeBottomPx = 0,
+            )
+            containerHeightPx = 800f
+            pumpFrames()
+
+            val restoredSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+            val restoredSecondary = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+            assertEquals(390f, restoredSpacer.top.value, 1f)
+            assertEquals(410f, restoredSpacer.bottom.value, 1f)
+            assertEquals(410f, restoredSecondary.top.value, 1f)
+        } finally {
+            host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+            invFlow.value = prevInv
+            stateFlow.value = prevState
+        }
     }
 }
