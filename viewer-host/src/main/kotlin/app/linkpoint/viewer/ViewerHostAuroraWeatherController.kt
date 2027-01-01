@@ -12,10 +12,8 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -195,6 +193,7 @@ class ViewerHostAuroraWeatherController(
 
     override fun applySavedLookPreset(preset: SavedLookPreset) {
         if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
+        if (resolvePostFxBlockReason() != null) return
         updateCinematicLook(preset.settings.sanitized())
     }
 
@@ -484,18 +483,13 @@ class ViewerHostAuroraWeatherController(
             batterySaverEnabled = host.batterySaverEnabled.value,
             telemetry = telemetry,
         )
-        if (effectiveBatterySaver) return UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER
-        if (telemetry.powerState.isThermalProtectionActive) return UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING
-        if (telemetry.powerState.isThermalPreThrottle) return UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE
-        if (RenderTierPolicy.forTier(host.deviceTier).capOptionalPostFx) {
-            return UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER
-        }
-        val status = host.renderBackendStatus.value
-        val isFilament = status.activeBackend == RenderEngineBackend.FILAMENT
-        if (!isFilament && status.detectedGlesMajor in 1..2) {
-            return UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED
-        }
-        return null
+        return resolvePostFxBlockReason(
+            renderBackendStatus = host.renderBackendStatus.value,
+            deviceTier = host.deviceTier,
+            effectiveBatterySaver = effectiveBatterySaver,
+            thermalProtectionActive = telemetry.powerState.isThermalProtectionActive,
+            thermalPreThrottle = telemetry.powerState.isThermalPreThrottle,
+        )
     }
 
     private fun captureCameraBookmarkForUnifiedPreset(

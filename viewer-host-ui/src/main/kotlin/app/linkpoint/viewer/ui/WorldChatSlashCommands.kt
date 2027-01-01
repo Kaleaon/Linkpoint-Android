@@ -65,6 +65,441 @@ private val FIRESTORM_COMMAND_TOKENS = setOf(
     "rezplat",
 )
 
+const val DEFAULT_SLASH_COMMAND_MAX_RESULTS: Int = 8
+private const val MIN_BARE_COMMAND_PREFIX_LENGTH: Int = 2
+
+/**
+ * Static metadata describing a viewer slash command or Firestorm chat bar command
+ * for live autocomplete suggestions and inline syntax hints.
+ */
+data class ChatSlashCommandSpec(
+    val token: String,
+    val argsSyntax: String,
+    val description: String,
+    val takesArguments: Boolean,
+    val supportsBareToken: Boolean,
+) {
+    /** Formatted command token preserving `/` when typed or required by the command. */
+    fun displayToken(hasLeadingSlash: Boolean): String = if (hasLeadingSlash || !supportsBareToken) "/$token" else token
+
+    /** Full syntax template such as `/tp <x> <y> [z]` or `gtp <x> <y> [z]`. */
+    fun syntaxTemplate(hasLeadingSlash: Boolean): String {
+        val cmd = displayToken(hasLeadingSlash)
+        return if (argsSyntax.isEmpty()) cmd else "$cmd $argsSyntax"
+    }
+}
+
+/**
+ * Active slash or Firestorm command query extracted from the start of a local chat composer.
+ *
+ * When [isTypingArguments] is `false`, the cursor is within the command token and autocomplete
+ * suggests matching commands. When [isTypingArguments] is `true`, a recognized command token
+ * precedes whitespace and the strip renders an inline argument syntax hint.
+ */
+data class ChatSlashCommandQuery(
+    val startIndex: Int,
+    val endIndex: Int,
+    val rawToken: String,
+    val hasLeadingSlash: Boolean,
+    val isTypingArguments: Boolean,
+)
+
+/** Ranked slash or Firestorm command autocomplete suggestion or inline syntax hint. */
+data class ChatSlashCommandSuggestion(
+    val spec: ChatSlashCommandSpec,
+    val hasLeadingSlash: Boolean,
+    val isArgumentHint: Boolean = false,
+) {
+    val displayToken: String
+        get() = spec.displayToken(hasLeadingSlash)
+
+    val argsSyntax: String
+        get() = spec.argsSyntax
+
+    val syntaxTemplate: String
+        get() = spec.syntaxTemplate(hasLeadingSlash)
+
+    val description: String
+        get() = spec.description
+
+    val takesArguments: Boolean
+        get() = spec.takesArguments
+}
+
+/** Result of inserting a selected slash or Firestorm command into composer text. */
+data class ChatSlashCommandReplacement(
+    val text: String,
+    val cursorPosition: Int,
+    val suggestion: ChatSlashCommandSuggestion,
+)
+
+/**
+ * Ordered catalog of built-in viewer slash commands and Firestorm chat bar commands derived from
+ * [FIRESTORM_COMMAND_TOKENS] and [parseViewerSlashCommand].
+ */
+val CHAT_SLASH_COMMAND_CATALOG: List<ChatSlashCommandSpec> = listOf(
+    ChatSlashCommandSpec(
+        token = "tp",
+        argsSyntax = "<x> <y> [z]",
+        description = "Teleport to coords",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "tp2",
+        argsSyntax = "<resident>",
+        description = "Teleport to user",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "tp2cam",
+        argsSyntax = "",
+        description = "Teleport to camera",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "tph",
+        argsSyntax = "",
+        description = "Teleport home",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "gtp",
+        argsSyntax = "<x> <y> [z]",
+        description = "Teleport to coords",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "gth",
+        argsSyntax = "<altitude>",
+        description = "Teleport to altitude",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "flr",
+        argsSyntax = "",
+        description = "Teleport to ground",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "mapto",
+        argsSyntax = "<region> [x y z]",
+        description = "Teleport to region",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "lookat",
+        argsSyntax = "<resident>",
+        description = "Look at resident",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "follow",
+        argsSyntax = "<resident>",
+        description = "Follow resident",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "home",
+        argsSyntax = "",
+        description = "Teleport home",
+        takesArguments = false,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "sethome",
+        argsSyntax = "",
+        description = "Set home here",
+        takesArguments = false,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "landmark",
+        argsSyntax = "[name]",
+        description = "Create landmark here",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "lm",
+        argsSyntax = "[name]",
+        description = "Create landmark here",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "dd",
+        argsSyntax = "<meters>",
+        description = "Set draw distance",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "cao",
+        argsSyntax = "<on|off|toggle>",
+        description = "Client AO mode",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "calc",
+        argsSyntax = "<expression>",
+        description = "Evaluate math",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "roll",
+        argsSyntax = "[private] <NdS[+/-M]>",
+        description = "Roll dice",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "rezplat",
+        argsSyntax = "[0.01-64]",
+        description = "Rez platform",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "clrchat",
+        argsSyntax = "",
+        description = "Clear local chat",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "stop",
+        argsSyntax = "",
+        description = "Stop autopilot",
+        takesArguments = false,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "me",
+        argsSyntax = "<action>",
+        description = "Emote action",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "shout",
+        argsSyntax = "<message>",
+        description = "Shout in local chat",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "whisper",
+        argsSyntax = "<message>",
+        description = "Whisper in local chat",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "say",
+        argsSyntax = "<message>",
+        description = "Say in local chat",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "teleport",
+        argsSyntax = "<region/x/y/z>",
+        description = "Teleport to destination",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+)
+
+private val CHAT_SLASH_COMMAND_BY_TOKEN: Map<String, ChatSlashCommandSpec> =
+    CHAT_SLASH_COMMAND_CATALOG.associateBy { it.token }
+
+/**
+ * Extracts an active slash command or bare Firestorm command query from local chat [text].
+ *
+ * Returns `null` when:
+ * - Selection is not collapsed (`selectionStart != cursorPosition`),
+ * - The input is blank or the cursor precedes the command token,
+ * - The input starts with `//` or a numeric channel prefix such as `/1` or `/-42`,
+ * - The input has no leading `/` and either [commandLineEnabled] is `false`, the token does not
+ *   start at index `0`, or it does not match a bare Firestorm command prefix.
+ */
+fun extractChatSlashCommandQuery(
+    text: String,
+    cursorPosition: Int,
+    selectionStart: Int = cursorPosition,
+    commandLineEnabled: Boolean = true,
+): ChatSlashCommandQuery? {
+    if (selectionStart != cursorPosition) return null
+    val cursor = cursorPosition.coerceIn(0, text.length)
+    if (cursor == 0) return null
+
+    val firstNonWhitespace = text.indexOfFirst { !it.isWhitespace() }
+    if (firstNonWhitespace < 0 || cursor <= firstNonWhitespace) return null
+
+    val tokenEnd = text.indexOfFirstFrom(firstNonWhitespace) { it.isWhitespace() }
+        .let { if (it < 0) text.length else it }
+
+    if (text[firstNonWhitespace] == '/') {
+        val body = text.substring(firstNonWhitespace + 1, tokenEnd)
+        if (body.startsWith('/')) return null
+        if (body.isNotEmpty() && (body[0].isDigit() || body[0] == '-')) return null
+
+        if (cursor <= tokenEnd) {
+            val rawToken = text.substring(firstNonWhitespace + 1, cursor)
+            if (rawToken.contains('/')) return null
+            return ChatSlashCommandQuery(
+                startIndex = firstNonWhitespace,
+                endIndex = cursor,
+                rawToken = rawToken,
+                hasLeadingSlash = true,
+                isTypingArguments = false,
+            )
+        }
+
+        val spec = CHAT_SLASH_COMMAND_BY_TOKEN[body.lowercase(Locale.ROOT)] ?: return null
+        if (spec.argsSyntax.isEmpty()) return null
+        return ChatSlashCommandQuery(
+            startIndex = firstNonWhitespace,
+            endIndex = tokenEnd,
+            rawToken = body,
+            hasLeadingSlash = true,
+            isTypingArguments = true,
+        )
+    }
+
+    if (!commandLineEnabled || firstNonWhitespace != 0) return null
+
+    if (cursor <= tokenEnd) {
+        val rawToken = text.substring(0, cursor)
+        if (rawToken.length < MIN_BARE_COMMAND_PREFIX_LENGTH) return null
+        val lower = rawToken.lowercase(Locale.ROOT)
+        val hasBareMatch = CHAT_SLASH_COMMAND_CATALOG.any { spec ->
+            spec.supportsBareToken && spec.token.startsWith(lower)
+        }
+        if (!hasBareMatch) return null
+        return ChatSlashCommandQuery(
+            startIndex = 0,
+            endIndex = cursor,
+            rawToken = rawToken,
+            hasLeadingSlash = false,
+            isTypingArguments = false,
+        )
+    }
+
+    val body = text.substring(0, tokenEnd)
+    val spec = CHAT_SLASH_COMMAND_BY_TOKEN[body.lowercase(Locale.ROOT)] ?: return null
+    if (!spec.supportsBareToken || spec.argsSyntax.isEmpty()) return null
+    return ChatSlashCommandQuery(
+        startIndex = 0,
+        endIndex = tokenEnd,
+        rawToken = body,
+        hasLeadingSlash = false,
+        isTypingArguments = true,
+    )
+}
+
+/**
+ * Matches and ranks slash or Firestorm command suggestions for [query].
+ */
+fun matchChatSlashCommandSuggestions(
+    query: ChatSlashCommandQuery,
+    commandLineEnabled: Boolean = true,
+    maxResults: Int = DEFAULT_SLASH_COMMAND_MAX_RESULTS,
+): List<ChatSlashCommandSuggestion> {
+    if (maxResults <= 0) return emptyList()
+    val lower = query.rawToken.lowercase(Locale.ROOT)
+
+    if (query.isTypingArguments) {
+        val spec = CHAT_SLASH_COMMAND_BY_TOKEN[lower] ?: return emptyList()
+        if (!query.hasLeadingSlash && (!commandLineEnabled || !spec.supportsBareToken)) return emptyList()
+        if (spec.argsSyntax.isEmpty()) return emptyList()
+        return listOf(
+            ChatSlashCommandSuggestion(
+                spec = spec,
+                hasLeadingSlash = query.hasLeadingSlash,
+                isArgumentHint = true,
+            ),
+        )
+    }
+
+    if (!query.hasLeadingSlash && !commandLineEnabled) return emptyList()
+
+    val candidates = CHAT_SLASH_COMMAND_CATALOG.filter { spec ->
+        (query.hasLeadingSlash || spec.supportsBareToken) &&
+            (lower.isEmpty() || spec.token.startsWith(lower))
+    }
+    if (candidates.isEmpty()) return emptyList()
+
+    val ranked = if (lower.isEmpty()) {
+        candidates
+    } else {
+        candidates.sortedWith(
+            compareByDescending<ChatSlashCommandSpec> { it.token == lower }
+                .thenBy { it.token.length }
+                .thenBy { it.token },
+        )
+    }
+
+    return ranked.take(maxResults).map { spec ->
+        ChatSlashCommandSuggestion(
+            spec = spec,
+            hasLeadingSlash = query.hasLeadingSlash,
+            isArgumentHint = false,
+        )
+    }
+}
+
+/**
+ * Replaces the active command token span in [text] with [suggestion]'s command token and appends
+ * a trailing space when the command expects arguments.
+ */
+fun applyChatSlashCommand(
+    text: String,
+    query: ChatSlashCommandQuery,
+    suggestion: ChatSlashCommandSuggestion,
+): ChatSlashCommandReplacement {
+    if (query.isTypingArguments || suggestion.isArgumentHint) {
+        return ChatSlashCommandReplacement(
+            text = text,
+            cursorPosition = text.length,
+            suggestion = suggestion,
+        )
+    }
+    val safeStart = query.startIndex.coerceIn(0, text.length)
+    val safeEnd = query.endIndex.coerceIn(safeStart, text.length)
+    val prefix = text.substring(0, safeStart)
+    val suffix = text.substring(safeEnd)
+    val token = suggestion.displayToken
+    val needsSpace = suggestion.takesArguments && (suffix.isEmpty() || !suffix[0].isWhitespace())
+    val insertion = if (needsSpace) "$token " else token
+    val updated = prefix + insertion + suffix
+    val newCursor = (prefix.length + insertion.length).coerceIn(0, updated.length)
+    return ChatSlashCommandReplacement(
+        text = updated,
+        cursorPosition = newCursor,
+        suggestion = suggestion,
+    )
+}
+
+private inline fun String.indexOfFirstFrom(startIndex: Int, predicate: (Char) -> Boolean): Int {
+    for (index in startIndex until length) {
+        if (predicate(this[index])) return index
+    }
+    return -1
+}
+
 /**
  * Returns `true` when [raw] starts with a viewer slash command (`/…`) or—while
  * [commandLineEnabled] is `true`—a recognized bare Firestorm chat bar command token.
@@ -458,7 +893,7 @@ fun parseViewerSlashCommand(
         }
 
         "lookat" -> {
-            if (argText.isEmpty()) return null
+            if (argText.isEmpty()) return SlashCommandAction.LookAtLastChatter
             return SlashCommandAction.LookAtResident(argText)
         }
 
@@ -1222,6 +1657,27 @@ fun dispatchChatOrSlashCommandResult(
                         message = context?.getString(UiComponentsR.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
                         clearInput = false,
                     )
+                }
+            }
+
+            SlashCommandAction.LookAtLastChatter -> {
+                when (
+                    val result = focusCameraOnLastLocalChatter(
+                        session = session,
+                        rlvaEnabled = rlvaEnabled,
+                        context = context,
+                        onFocusCameraTarget = onFocusCameraTarget,
+                    )
+                ) {
+                    is LookAtLastChatterResult.RlvaRestricted -> SlashCommandDispatchResult.Error(
+                        message = result.message,
+                        clearInput = true,
+                    )
+
+                    is LookAtLastChatterResult.Focused,
+                    is LookAtLastChatterResult.NoRecentChatter,
+                    is LookAtLastChatterResult.SpeakerNotNearby,
+                    -> SlashCommandDispatchResult.Status(result.message)
                 }
             }
 

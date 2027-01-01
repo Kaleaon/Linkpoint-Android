@@ -1335,4 +1335,306 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
             prefs.setNotificationChannelRevision(channel.channelId, 1)
         }
     }
+
+    @Test
+    fun deliverOfflineReminderNotificationEnforcesDisabledBusyForegroundAndBackgroundPolicy() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = context.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+        val notice = ScheduledGroupNotice(
+            id = "notice-policy-matrix-1",
+            accountScope = accountScope,
+            groupId = groupId.toString(),
+            groupName = "Builders Guild",
+            subject = "Policy Matrix Check",
+            body = "Verify reminder audio policy",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            createdAtMs = 1_000L,
+            status = ScheduledNoticeStatus.DUE_OFFLINE,
+        )
+
+        var chimeCount = 0
+
+        // 1. Disabled -> suppressed (no chime, no notification)
+        val disabledResult = ScheduledGroupNoticeCoordinator.deliverOfflineReminderNotification(
+            context = context,
+            notice = notice,
+            isEnabled = false,
+            isBusy = false,
+            isInForeground = true,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(ScheduledGroupNoticeDeliveryResult.SUPPRESSED_DISABLED, disabledResult)
+        assertEquals(0, chimeCount)
+        assertTrue(shadowNm.allNotifications.isEmpty())
+
+        // 2. Busy / DND -> suppressed (no chime, no notification)
+        val busyResult = ScheduledGroupNoticeCoordinator.deliverOfflineReminderNotification(
+            context = context,
+            notice = notice,
+            isEnabled = true,
+            isBusy = true,
+            isInForeground = true,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(ScheduledGroupNoticeDeliveryResult.SUPPRESSED_BUSY, busyResult)
+        assertEquals(0, chimeCount)
+        assertTrue(shadowNm.allNotifications.isEmpty())
+
+        // 3. Foreground + enabled + not Busy -> triggers foreground chime and silent notification
+        val fgResult = ScheduledGroupNoticeCoordinator.deliverOfflineReminderNotification(
+            context = context,
+            notice = notice,
+            isEnabled = true,
+            isBusy = false,
+            isInForeground = true,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(ScheduledGroupNoticeDeliveryResult.FOREGROUND_CHIME, fgResult)
+        assertEquals(1, chimeCount)
+        assertEquals(1, shadowNm.allNotifications.size)
+        val fgNotif = shadowNm.allNotifications.single()
+        assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(fgNotif))
+
+        // 4. Background + enabled + not Busy -> skips chime and posts audible notification on versioned channel
+        nm.cancelAll()
+        val bgResult = ScheduledGroupNoticeCoordinator.deliverOfflineReminderNotification(
+            context = context,
+            notice = notice,
+            isEnabled = true,
+            isBusy = false,
+            isInForeground = false,
+            playForegroundChime = { chimeCount++ },
+        )
+        assertEquals(ScheduledGroupNoticeDeliveryResult.BACKGROUND_NOTIFICATION, bgResult)
+        assertEquals(1, chimeCount)
+        assertEquals(1, shadowNm.allNotifications.size)
+        val bgNotif = shadowNm.allNotifications.single()
+        assertEquals(NotificationCompat.GROUP_ALERT_ALL, NotificationCompat.getGroupAlertBehavior(bgNotif))
+        assertEquals(
+            BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.versionedChannelId(
+                Prefs(app).notificationChannelRevision(BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.channelId),
+            ),
+            bgNotif.channelId,
+        )
+    }
+
+    @Test
+    fun processDueNoticesForegroundOfflineReminderPlaysChimeAndPostsSilentNotification() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = app.host
+        setSessionConnectionState(host, ConnectionState.DISCONNECTED)
+        host.session.setDoNotDisturb(false)
+        host.onActivityStarted()
+        try {
+            assertTrue(host.appInForeground.value)
+            val chimedHosts = mutableListOf<ViewerHost?>()
+            ScheduledGroupNoticeCoordinator.foregroundChimeInvokerForTest = { resolvedHost ->
+                chimedHosts += resolvedHost
+                resolvedHost?.playScheduledGroupNoticeForegroundChime()
+            }
+
+            val scheduled = ScheduledGroupNoticeCoordinator.scheduleNotice(
+                context = context,
+                accountScope = accountScope,
+                groupId = groupId,
+                groupName = "Builders Guild",
+                subject = "Foreground Reminder",
+                body = "Should chime in-app and silence OS alert",
+                attachmentItemId = null,
+                attachmentName = null,
+                scheduledAtMs = 5_000L,
+                nowMs = 1_000L,
+            )
+
+            val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+                context = context,
+                nowMs = 6_000L,
+            )
+            assertEquals(1, report.queuedOfflineCount)
+            assertEquals(1, chimedHosts.size)
+            assertSame(host, chimedHosts.single())
+            assertEquals(
+                ScheduledNoticeStatus.DUE_OFFLINE,
+                store.loadScheduledNotices(accountScope, groupId).single { it.id == scheduled.id }.status,
+            )
+
+            val nm = context.getSystemService(NotificationManager::class.java)!!
+            val posted = Shadows.shadowOf(nm).allNotifications.single()
+            assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(posted))
+            assertEquals(
+                BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.versionedChannelId(
+                    Prefs(app).notificationChannelRevision(BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.channelId),
+                ),
+                posted.channelId,
+            )
+        } finally {
+            host.onActivityStopped()
+        }
+    }
+
+    @Test
+    fun processDueNoticesBusyModeSuppressesChimeAndNotificationWhilePersistingDueOffline() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = app.host
+        setSessionConnectionState(host, ConnectionState.DISCONNECTED)
+        host.session.setDoNotDisturb(true)
+        host.onActivityStarted()
+        try {
+            var chimeCount = 0
+            ScheduledGroupNoticeCoordinator.foregroundChimeInvokerForTest = { chimeCount++ }
+
+            val fgNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+                context = context,
+                accountScope = accountScope,
+                groupId = groupId,
+                groupName = "Quiet Guild",
+                subject = "Foreground DND Notice",
+                body = "Must not chime or notify during DND",
+                attachmentItemId = null,
+                attachmentName = null,
+                scheduledAtMs = 5_000L,
+                nowMs = 1_000L,
+            )
+
+            val fgReport = ScheduledGroupNoticeCoordinator.processDueNotices(
+                context = context,
+                nowMs = 6_000L,
+            )
+            assertEquals(1, fgReport.queuedOfflineCount)
+            assertEquals(0, chimeCount)
+            assertEquals(
+                ScheduledNoticeStatus.DUE_OFFLINE,
+                store.loadScheduledNotices(accountScope, groupId).single { it.id == fgNotice.id }.status,
+            )
+
+            val nm = context.getSystemService(NotificationManager::class.java)!!
+            assertTrue(Shadows.shadowOf(nm).allNotifications.isEmpty())
+
+            // Also verify backgrounded + Busy/DND remains suppressed while marking DUE_OFFLINE.
+            host.onActivityStopped()
+            assertFalse(host.appInForeground.value)
+            val bgNotice = ScheduledGroupNoticeCoordinator.scheduleNotice(
+                context = context,
+                accountScope = accountScope,
+                groupId = groupId,
+                groupName = "Quiet Guild",
+                subject = "Background DND Notice",
+                body = "Must not notify during DND",
+                attachmentItemId = null,
+                attachmentName = null,
+                scheduledAtMs = 7_000L,
+                nowMs = 6_000L,
+            )
+
+            val bgReport = ScheduledGroupNoticeCoordinator.processDueNotices(
+                context = context,
+                nowMs = 8_000L,
+            )
+            assertEquals(1, bgReport.queuedOfflineCount)
+            assertEquals(0, chimeCount)
+            assertEquals(
+                ScheduledNoticeStatus.DUE_OFFLINE,
+                store.loadScheduledNotices(accountScope, groupId).single { it.id == bgNotice.id }.status,
+            )
+            assertTrue(Shadows.shadowOf(nm).allNotifications.isEmpty())
+        } finally {
+            host.session.setDoNotDisturb(false)
+            if (host.appInForeground.value) {
+                host.onActivityStopped()
+            }
+        }
+    }
+
+    @Test
+    fun processDueNoticesBackgroundOfflineReminderSkipsChimeAndPostsAudibleNotification() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = app.host
+        setSessionConnectionState(host, ConnectionState.DISCONNECTED)
+        host.session.setDoNotDisturb(false)
+        assertFalse(host.appInForeground.value)
+
+        var chimeCount = 0
+        ScheduledGroupNoticeCoordinator.foregroundChimeInvokerForTest = { chimeCount++ }
+
+        val scheduled = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Background Reminder",
+            body = "Should post audible OS notification",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.queuedOfflineCount)
+        assertEquals(0, chimeCount)
+        assertEquals(
+            ScheduledNoticeStatus.DUE_OFFLINE,
+            store.loadScheduledNotices(accountScope, groupId).single { it.id == scheduled.id }.status,
+        )
+
+        val nm = context.getSystemService(NotificationManager::class.java)!!
+        val posted = Shadows.shadowOf(nm).allNotifications.single()
+        assertEquals(NotificationCompat.GROUP_ALERT_ALL, NotificationCompat.getGroupAlertBehavior(posted))
+        assertEquals(
+            BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.versionedChannelId(
+                Prefs(app).notificationChannelRevision(BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.channelId),
+            ),
+            posted.channelId,
+        )
+    }
+
+    @Test
+    fun processDueNoticesDisabledSettingSuppressesForegroundChimeAndNotification() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val host = app.host
+        val prefs = Prefs(app)
+        setSessionConnectionState(host, ConnectionState.DISCONNECTED)
+        host.session.setDoNotDisturb(false)
+        host.onActivityStarted()
+        prefs.notifyScheduledGroupNotices = false
+        try {
+            var chimeCount = 0
+            ScheduledGroupNoticeCoordinator.foregroundChimeInvokerForTest = { chimeCount++ }
+
+            val scheduled = ScheduledGroupNoticeCoordinator.scheduleNotice(
+                context = context,
+                accountScope = accountScope,
+                groupId = groupId,
+                groupName = "Quiet Guild",
+                subject = "Disabled Foreground Notice",
+                body = "Should suppress chime and notification",
+                attachmentItemId = null,
+                attachmentName = null,
+                scheduledAtMs = 5_000L,
+                nowMs = 1_000L,
+            )
+
+            val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+                context = context,
+                nowMs = 6_000L,
+            )
+            assertEquals(1, report.queuedOfflineCount)
+            assertEquals(0, chimeCount)
+            assertEquals(
+                ScheduledNoticeStatus.DUE_OFFLINE,
+                store.loadScheduledNotices(accountScope, groupId).single { it.id == scheduled.id }.status,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)!!
+            assertTrue(Shadows.shadowOf(nm).allNotifications.isEmpty())
+        } finally {
+            prefs.notifyScheduledGroupNotices = true
+            host.onActivityStopped()
+        }
+    }
 }

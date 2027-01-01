@@ -5,8 +5,11 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.OffscreenPassFramePlan
+import app.linkpoint.core.scene.OffscreenPassKind
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
@@ -33,6 +36,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
     studioOverride: Boolean,
     studioBackdrop: StudioBackdropMode,
     sceneClearRgb: FloatArray,
+    offscreenPlan: OffscreenPassFramePlan,
 ): Boolean {
     // 0b. Optional ES 3.0 amortized local reflection probe cubemap capture (1 face/frame)
     val probePass = localProbeCapturePass
@@ -78,7 +82,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                 cameraNear = CAMERA_NEAR,
                 cameraFar = CAMERA_FAR,
                 moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
-                allowCapture = true,
+                allowCapture = offscreenPlan.shouldExecute(OffscreenPassKind.LOCAL_PROBE),
                 allowDynamicRecapture = !effectiveBatterySaver,
                 wantHdrColorTarget = probeCaptureColorSpace.wantHdrColorTarget,
                 restoreFbo = probeRestoreFbo,
@@ -135,6 +139,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                             counters = offscreenFrameCounters,
                             cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
                             cloudsPaused = auroraSettings.cloudsPaused,
+                            cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                         )
                     }
                     if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
@@ -145,7 +150,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                             faceCamPos,
                             aurora,
                             linearOutput = probeCaptureColorSpace.linearOutput,
-                            frustumCuller = null,
+                            frustumCuller = probePass.activeFaceFrustumCuller,
                             maxDrawDistance = effectiveDrawDistanceMeters(),
                             uboReady = es3Pipeline && uniformBuffers.isReady,
                             lightCount = activeLights.size,
@@ -314,6 +319,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
             if (visibleMirror == null) {
                 mirrorPass.markSkippedThisFrame()
             } else {
+                val allowMirrorRedraw = offscreenPlan.shouldExecute(OffscreenPassKind.PLANAR_MIRROR)
                 val shouldRedrawMirror = mirrorPass.shouldRedrawForFrame(
                     viewportWidth = vw,
                     viewportHeight = vh,
@@ -325,6 +331,10 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                 )
                 if (!shouldRedrawMirror && mirrorPass.reuseCachedTarget(visibleMirror)) {
                     // Cached mirror FBO texture and mirrorViewProjMat rebound without redrawing.
+                } else if (!allowMirrorRedraw) {
+                    // Deferred by OffscreenPassBudgetArbiter: reuse cached target only when it
+                    // matches the active mirror ID, without binding FBO or releasing targets.
+                    val _ = mirrorPass.reuseDeferredCachedTarget(visibleMirror)
                 } else if (
                     mirrorPass.beginPass(
                         viewportWidth = vw,
@@ -412,6 +422,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                                 counters = offscreenFrameCounters,
                                 cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
                                 cloudsPaused = auroraSettings.cloudsPaused,
+                                cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                             )
                         }
                         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {

@@ -23,7 +23,7 @@ material {
     quality : low,
     blending : opaque,
     postLightingBlending : transparent,
-    variantFilter : [ skinning, stereo, motionVectors, fog ],
+    variantFilter : [ skinning, stereo, motionVectors, fog, vsm ],
     parameters : [
         { type : sampler2d, name : uComposition, precision : high },
         { type : sampler2dArray, name : uDetailArray },

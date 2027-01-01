@@ -9,7 +9,12 @@ import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.OffscreenPassFramePlan
+import app.linkpoint.core.scene.OffscreenPassKind
+import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
@@ -182,6 +187,36 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     currentTexAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor
     currentMaxTexAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters
     val shadowRenderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null
+    val projectorShadowPrograms =
+        if (sunShadowPrograms.depth != null) {
+            sunShadowPrograms
+        } else {
+            resolveGlesProjectorShadowPrograms(
+                lib = lib,
+                isEs3 = es3Pipeline,
+                hasActiveProjector = primaryProjector != null,
+                shadowDetail = activeShadowDetail,
+                batterySaverEnabled = effectiveBatterySaver,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                allowSpotShadows = currentBudget.allowSpotShadows,
+                sunCascadeReduction = currentBudget.sunCascadeReduction,
+                deviceTier = deviceTier,
+            )
+        }
+    val offscreenPlan = planGlesOffscreenPassesForFrame(
+        es3Pipeline = es3Pipeline,
+        env = env,
+        post = post,
+        effectiveFilter = effectiveFilter,
+        activeShadowDetail = activeShadowDetail,
+        shadowRenderTerrain = shadowRenderTerrain,
+        sunShadowDepthProgram = sunShadowPrograms.depth,
+        projectorShadowDepthProgram = projectorShadowPrograms.depth,
+        primaryProjector = primaryProjector,
+        secondaryProjector = secondaryProjector,
+        cubemapActive = activeFrameCubemapToken.pose != null,
+        stereoActive = isEffectiveStereoPreviewActive(),
+    )
     val sunShadowOpaqueItems = reflectionCulling.filterSunShadowOpaque(buckets.opaque)
     env.renderSunShadowMap(
         depthProgram = sunShadowPrograms.depth,
@@ -217,26 +252,11 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         textureAnimFrameIndex = currentTexAnimFrameIndex,
         textureAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor,
         maxTextureAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters,
+        allowRedraw = offscreenPlan.shouldExecute(OffscreenPassKind.SUN_SHADOW),
     )
-    if (env.shadowRedrawnThisFrame || !env.shadowActiveThisFrame) {
+    if (env.shadowRedrawnThisFrame || (!env.shadowActiveThisFrame && !offscreenPlan.isDeferred(OffscreenPassKind.SUN_SHADOW))) {
         sunShadowSceneMotionDirty = false
     }
-    val projectorShadowPrograms =
-        if (sunShadowPrograms.depth != null) {
-            sunShadowPrograms
-        } else {
-            resolveGlesProjectorShadowPrograms(
-                lib = lib,
-                isEs3 = es3Pipeline,
-                hasActiveProjector = primaryProjector != null,
-                shadowDetail = activeShadowDetail,
-                batterySaverEnabled = effectiveBatterySaver,
-                gpuOverloaded = framePacing.isGpuOverloaded,
-                allowSpotShadows = currentBudget.allowSpotShadows,
-                sunCascadeReduction = currentBudget.sunCascadeReduction,
-                deviceTier = deviceTier,
-            )
-        }
     val projectorShadowOpaqueItems = reflectionCulling.filterProjectorShadowOpaque(buckets.opaque)
     env.renderProjectorShadowMap(
         depthProgram = projectorShadowPrograms.depth,
@@ -270,8 +290,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         textureAnimFrameIndex = currentTexAnimFrameIndex,
         textureAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor,
         maxTextureAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters,
+        allowRedraw = offscreenPlan.shouldExecute(OffscreenPassKind.PROJECTOR_SHADOW),
     )
-    if (env.projectorShadowRedrawnThisFrame || !env.projectorShadowActiveThisFrame) {
+    if (env.projectorShadowRedrawnThisFrame || (!env.projectorShadowActiveThisFrame && !offscreenPlan.isDeferred(OffscreenPassKind.PROJECTOR_SHADOW))) {
         projectorShadowSceneMotionDirty = false
     }
     projectorUniformBuffers.packShadow(
@@ -353,6 +374,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             directToneMap = true,
             categoryBeacons = frameCategoryBeacons,
             allowScreenSpaceOverlays = false,
+            offscreenPlan = offscreenPlan,
         )
         val cubemapViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
         _visionSphere3dDepthActive.value = false
@@ -404,6 +426,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             directToneMap = true,
             categoryBeacons = frameCategoryBeacons,
             allowScreenSpaceOverlays = false,
+            offscreenPlan = offscreenPlan,
         )
         renderWorldViewport(
             halfW,
@@ -426,6 +449,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             directToneMap = true,
             categoryBeacons = frameCategoryBeacons,
             allowScreenSpaceOverlays = false,
+            offscreenPlan = offscreenPlan,
         )
         val stereoViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
         _visionSphere3dDepthActive.value = false
@@ -646,6 +670,27 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 wantFxaaLdrTarget = wantFxaaLdrTarget,
                 needSceneResolveTarget = needSceneResolveTarget,
             ) == true
+        val refractionMapsAllowedNow =
+            deviceTier != DeviceTier.CONSTRAINED &&
+                allowOptionalPost &&
+                post?.isWaterRefractionReady == true
+        when (evaluateGlesRefractionMapTransition(lastGlesRefractionMapsAllowed, refractionMapsAllowedNow)) {
+            GlesRefractionMapTransition.DISABLED -> {
+                splitTransmissionThicknessPackCache.clear()
+                if (splitTransmissionThicknessGpuCache.size > 0) {
+                    splitTransmissionThicknessGpuCache.clear()
+                }
+                retainedDrawCache.invalidate()
+            }
+
+            GlesRefractionMapTransition.ENABLED -> {
+                retainedDrawCache.invalidate()
+                forceSync = true
+            }
+
+            GlesRefractionMapTransition.UNCHANGED -> Unit
+        }
+        lastGlesRefractionMapsAllowed = refractionMapsAllowedNow
         val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
         val observedSurfaceScale = surfaceScaleState.observedScale(viewportWidth, viewportHeight)
         val usesFixedSurfaceScaling = fixedSurfaceScaled ||
@@ -690,6 +735,9 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthFunc(GLES20.GL_LESS)
+        lastMonoRenderWidth = renderW
+        lastMonoRenderHeight = renderH
+        lastMonoLinearSceneOutput = sceneColorSpace.linearOutput
         renderWorldViewport(
             0,
             0,
@@ -712,6 +760,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             categoryBeacons = frameCategoryBeacons,
             allowScreenSpaceOverlays = true,
             objectUpdateBlips = frameObjectUpdateBlips,
+            offscreenPlan = offscreenPlan,
         )
         if (usePostComposite) {
             val liveDofTargetDistance = if (wantDofDepth) {
@@ -834,6 +883,226 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     }
 }
 
+private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
+    es3Pipeline: Boolean,
+    env: GlesEnvironmentPasses,
+    post: GlesPostBloomPass?,
+    effectiveFilter: RenderDebugFilter,
+    activeShadowDetail: Int,
+    shadowRenderTerrain: Boolean,
+    sunShadowDepthProgram: GlesProgram?,
+    projectorShadowDepthProgram: GlesProgram?,
+    primaryProjector: app.linkpoint.core.scene.SpotProjector?,
+    secondaryProjector: app.linkpoint.core.scene.SpotProjector?,
+    cubemapActive: Boolean,
+    stereoActive: Boolean,
+): OffscreenPassFramePlan {
+    val thermalThrottling = isThermalThrottling
+    val moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL
+    val powerPolicy = FilamentPowerLoadPolicy(
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = thermalThrottling,
+    )
+    val sunEligibility = env.evaluateSunShadowRedrawEligibility(
+        depthProgram = sunShadowDepthProgram,
+        lighting = lighting,
+        focusPos = lastCameraPose.center,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        shadowDetail = activeShadowDetail,
+        shadowResolutionScale = shadowResolutionScale,
+        batterySaverEnabled = effectiveBatterySaver,
+        renderTerrain = shadowRenderTerrain,
+        sunCascadeReduction = currentBudget.sunCascadeReduction,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        structuralVersion = session.scene.structuralVersion,
+        hasDynamicSceneMotion = sunShadowSceneMotionDirty,
+    )
+    val projectorEligibility = env.evaluateProjectorShadowRedrawEligibility(
+        depthProgram = projectorShadowDepthProgram,
+        primaryProjector = primaryProjector,
+        secondaryProjector = secondaryProjector,
+        shadowDetail = activeShadowDetail,
+        shadowResolutionScale = shadowResolutionScale,
+        batterySaverEnabled = effectiveBatterySaver,
+        renderTerrain = shadowRenderTerrain,
+        allowSpotShadows = currentBudget.allowSpotShadows,
+        sunCascadeReduction = currentBudget.sunCascadeReduction,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+        deviceTier = deviceTier,
+        structuralVersion = session.scene.structuralVersion,
+        hasDynamicSceneMotion = projectorShadowSceneMotionDirty,
+    )
+
+    var waterEligible = false
+    var waterMissingTarget = false
+    var localProbeEligible = false
+    var localProbePrefiltering = false
+    var localProbeMissingTarget = false
+    var mirrorEligible = false
+    var mirrorMissingTarget = false
+
+    if (!cubemapActive && !stereoActive) {
+        val allowOptionalPostForViewport =
+            softwareRendererCaps.allowOffscreenPostProcessing &&
+                isGlesOptionalPostAllowed(
+                    batterySaverEnabled = effectiveBatterySaver,
+                    deviceTier = deviceTier,
+                    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                    gpuOverloaded = framePacing.isGpuOverloaded,
+                    thermalThrottling = thermalThrottling,
+                )
+        val structuralVer = reflectionCacheVersion()
+        val precheckW = if (lastMonoRenderWidth > 0) lastMonoRenderWidth else viewportWidth
+        val precheckH = if (lastMonoRenderHeight > 0) lastMonoRenderHeight else viewportHeight
+        val precheckLinearOutput = lastMonoLinearSceneOutput
+
+        val reflPass = waterReflectionPass
+        if (reflPass != null && GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+                isEs3 = es3Pipeline,
+                fboBroken = post?.isFboBroken == true || reflPass.isBroken,
+                optionalPostAllowed = allowOptionalPostForViewport,
+                pictureInPictureMode = pictureInPictureMode,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                cubemapOverrideActive = cubemapPoseOverride != null,
+                showWater = effectiveFilter.showWater,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                cameraZ = lastCameraPose.eye.z,
+                waterHeight = lighting.waterHeight,
+                allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+                shadowDetail = activeShadowDetail,
+            )
+        ) {
+            val waterVisibleInFrustum = FilamentRenderPolicy.isWaterVisibleInFrustum(
+                pose = lastCameraPose,
+                aspect = aspect.coerceAtLeast(0.2f),
+                fovDegrees = fovDegrees,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                waterHeight = lighting.waterHeight,
+                near = CAMERA_NEAR,
+            )
+            if (waterVisibleInFrustum) {
+                waterMissingTarget = !reflPass.hasValidTargetFor(
+                    viewportWidth = precheckW,
+                    viewportHeight = precheckH,
+                    wantHdrColorTarget = precheckLinearOutput,
+                )
+                waterEligible = reflPass.shouldRedrawForFrame(
+                    viewportWidth = precheckW,
+                    viewportHeight = precheckH,
+                    wantHdrColorTarget = precheckLinearOutput,
+                    currentWaterHeight = lighting.waterHeight,
+                    currentPose = lastCameraPose,
+                    structuralVersion = structuralVer,
+                    moderateLoad = moderateLoad,
+                )
+            }
+        }
+
+        val probePass = localProbeCapturePass
+        if (probePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+                isEs3 = es3Pipeline,
+                fboBroken = post?.isFboBroken == true || probePass.isBroken,
+                optionalPostAllowed = allowOptionalPostForViewport,
+                dynamicSkyIbl = dynamicSkyIbl,
+                pictureInPictureMode = pictureInPictureMode,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                cubemapOverrideActive = cubemapPoseOverride != null,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                deviceTier = deviceTier,
+                allowLocalProbeCaptureBudget = currentBudget.allowLocalProbeCapture,
+            )
+        ) {
+            val probeObj = enclosingLocalProbeObj
+            val probeParams = probeObj?.reflectionProbe
+            val probeCenter = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                session.scene.worldTransform(probeObj)?.first
+            } else {
+                null
+            }
+            val pendingWork = probePass.peekPendingWork(
+                probeLocalId = probeObj?.localId,
+                probeCenter = probeCenter,
+                probe = probeParams,
+                structuralVersion = structuralVer,
+                moderateLoad = moderateLoad,
+                allowCapture = true,
+                allowDynamicRecapture = !effectiveBatterySaver,
+            )
+            localProbeEligible = pendingWork != LocalProbeCaptureScheduler.PendingWork.NONE
+            localProbePrefiltering = pendingWork == LocalProbeCaptureScheduler.PendingWork.PREFILTER_MIP
+            localProbeMissingTarget = localProbeEligible && !probePass.hasReadyTextureFor(probeObj?.localId)
+        }
+
+        val mirrorPass = planarMirrorPass
+        if (mirrorPass != null && GlesPlanarMirrorPass.shouldRenderPlanarMirror(
+                isEs3 = es3Pipeline,
+                fboBroken = post?.isFboBroken == true || mirrorPass.isBroken,
+                optionalPostAllowed = allowOptionalPostForViewport,
+                pictureInPictureMode = pictureInPictureMode,
+                stereoPreviewEnabled = stereoPreviewEnabled,
+                cubemapOverrideActive = cubemapPoseOverride != null,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                hasReflectionProbes = session.scene.hasReflectionProbes,
+                deviceTier = deviceTier,
+                allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+                shadowDetail = activeShadowDetail,
+            )
+        ) {
+            val visibleMirror = reflectionCulling.activePlanarMirror ?: PlanarMirrorMath.findNearestVisibleMirror(
+                scene = session.scene,
+                cameraEye = lastCameraPose.eye,
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                culler = frustumCuller,
+            )
+            if (visibleMirror != null) {
+                val mirrorCaptureColorSpace = resolveGlesOffscreenReflectionCaptureColorSpace(
+                    sceneLinearOutput = precheckLinearOutput,
+                )
+                mirrorMissingTarget = !mirrorPass.hasValidTargetFor(
+                    viewportWidth = precheckW,
+                    viewportHeight = precheckH,
+                    wantHdrColorTarget = mirrorCaptureColorSpace.wantHdrColorTarget,
+                ) || mirrorPass.lastRenderedMirrorLocalId != visibleMirror.localId
+                mirrorEligible = mirrorPass.shouldRedrawForFrame(
+                    viewportWidth = precheckW,
+                    viewportHeight = precheckH,
+                    wantHdrColorTarget = mirrorCaptureColorSpace.wantHdrColorTarget,
+                    activeMirrorLocalId = visibleMirror.localId,
+                    currentPose = lastCameraPose,
+                    structuralVersion = structuralVer,
+                    moderateLoad = moderateLoad,
+                )
+            }
+        }
+    }
+
+    return offscreenPassCoordinator.planFrame(
+        GlesOffscreenFramePassCandidates(
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            powerPolicy = powerPolicy,
+            moderateLoad = moderateLoad,
+            gpuBackpressure = framePacing.isGpuOverloaded,
+            sunShadowEligible = sunEligibility.eligible,
+            sunShadowCascadeCount = sunEligibility.cascadeCount,
+            sunShadowMissingTarget = sunEligibility.missingTarget,
+            projectorShadowEligible = projectorEligibility.eligible,
+            projectorShadowSlotCount = projectorEligibility.slotCount,
+            projectorShadowMissingTarget = projectorEligibility.missingTarget,
+            waterPlanarReflectionEligible = waterEligible,
+            waterPlanarReflectionMissingTarget = waterMissingTarget,
+            localProbeEligible = localProbeEligible,
+            localProbePrefiltering = localProbePrefiltering,
+            localProbeMissingTarget = localProbeMissingTarget,
+            planarMirrorEligible = mirrorEligible,
+            planarMirrorMissingTarget = mirrorMissingTarget,
+        ),
+    )
+}
+
 internal fun GlesWorldRenderer.renderWorldViewport(
     vx: Int,
     vy: Int,
@@ -856,6 +1125,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     categoryBeacons: List<CategoryBeacon>,
     allowScreenSpaceOverlays: Boolean = true,
     objectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> = emptyList(),
+    offscreenPlan: OffscreenPassFramePlan,
 ) {
     GLES20.glViewport(vx, vy, vw, vh)
     viewCamPos[0] = pose.eye.x
@@ -937,6 +1207,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         post = post,
         effectiveFilter = effectiveFilter,
         studioOverride = studioOverride,
+        allowRedraw = offscreenPlan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION),
     )
 
     // 0b & 0c. Optional ES 3.0 local reflection probe cubemap capture and planar mirror reflection pass
@@ -964,6 +1235,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         studioOverride = studioOverride,
         studioBackdrop = studioBackdrop,
         sceneClearRgb = sceneClearRgb,
+        offscreenPlan = offscreenPlan,
     )
 
     // 1. Sky dome + night sky aurora (rotation-only view matrix)
@@ -973,6 +1245,20 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         skyViewMat[13] = 0f
         skyViewMat[14] = 0f
         Matrix.multiplyMM(skyViewProjMat, 0, projMat, 0, skyViewMat, 0)
+        val cloudShadingTier =
+            resolveGlesCloudShadingTier(
+                presetLevel = basePresetLevel,
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = isThermalThrottling,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                postProcessingSupported = softwareRendererCaps.allowOffscreenPostProcessing,
+                volumetricCloudsEnabled = volumetricCloudsEnabled,
+                es3Pipeline = es3Pipeline,
+                pictureInPictureMode = pictureInPictureMode,
+                isOffscreenReflectionPass = false,
+            )
         env.drawSky(
             lib[GlesShaderProgramId.SKY],
             skyViewProjMat,
@@ -992,6 +1278,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             counters = frameCounters,
             cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
             cloudsPaused = auroraSettings.cloudsPaused,
+            cloudShadingTier = cloudShadingTier,
         )
     }
 

@@ -889,6 +889,7 @@ class PlanetRenderer(
         dynResOptions.enabled = resProfile.enabled
         dynResOptions.minScale = resProfile.minScale
         dynResOptions.maxScale = resProfile.maxScale
+        dynResOptions.homogeneousScaling = resProfile.homogeneousScaling
         dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         view.dynamicResolutionOptions = dynResOptions
     }

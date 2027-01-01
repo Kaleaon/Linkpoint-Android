@@ -233,89 +233,16 @@ internal fun PhototoolsEnvironmentTabContent(
         )
     }
 
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedHorizontalDivider()
-
-    // Inline EEP Water Preset Picker & Cloud Drift Pause
-    ThemedSectionTitle(
-        title = stringResource(R.string.world_phototools_section_water_preset),
-        fillMaxWidth = true,
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedIconButton(
-            onClick = { applyWaterPreset(PhototoolsWaterPresets.stepPreset(skyState.activeWaterPreset, -1)) },
-            enabled = !envLockedByRlva,
-            modifier = Modifier.testTag("phototools_water_prev"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Nav.ChevronLeft,
-                contentDescription = stringResource(R.string.world_phototools_water_prev_cd),
-            )
-        }
-        ThemedSurface(
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 40.dp),
-            contentPadding = PaddingValues(
-                horizontal = densityTokens.cardPadding,
-                vertical = densityTokens.compactSpacing,
-            ),
-            enabled = !envLockedByRlva,
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(waterPresetLabelRes(skyState.activeWaterPreset)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (envLockedByRlva) cs.onSurface.copy(alpha = 0.38f) else cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("phototools_water_active_label"),
-                )
-            }
-        }
-        ThemedIconButton(
-            onClick = { applyWaterPreset(PhototoolsWaterPresets.stepPreset(skyState.activeWaterPreset, 1)) },
-            enabled = !envLockedByRlva,
-            modifier = Modifier.testTag("phototools_water_next"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Nav.ChevronRight,
-                contentDescription = stringResource(R.string.world_phototools_water_next_cd),
-            )
-        }
-    }
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        for (preset in PhototoolsWaterPresets.PRESET_NAMES) {
-            ThemedChip(
-                selected = skyState.activeWaterPreset == preset,
-                enabled = !envLockedByRlva,
-                onClick = { applyWaterPreset(preset) },
-                label = { Text(stringResource(waterPresetLabelRes(preset))) },
-                modifier = Modifier.testTag("phototools_water_${preset.lowercase().replace(' ', '_')}"),
-            )
-        }
-    }
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_phototools_pause_clouds_title),
-        summary = stringResource(R.string.world_phototools_pause_clouds_summary),
-        checked = auroraSettings.cloudsPaused,
-        enabled = !envLockedByRlva,
-        onCheckedChange = {
+    PhototoolsWaterPresetSection(
+        activeWaterPreset = skyState.activeWaterPreset,
+        cloudsPaused = auroraSettings.cloudsPaused,
+        envLockedByRlva = envLockedByRlva,
+        onSelectWaterPreset = { applyWaterPreset(it) },
+        onCloudsPausedChange = { paused ->
             if (!envLockedByRlva) {
-                host.setAuroraCloudsPaused(it)
+                host.setAuroraCloudsPaused(paused)
             }
         },
-        modifier = Modifier.testTag("phototools_pause_clouds"),
     )
 
     val defaultAurora = remember { AuroraRenderSettings() }
@@ -589,4 +516,95 @@ internal fun PhototoolsEnvironmentTabContent(
             )
         }
     }
+}
+
+@Composable
+private fun PhototoolsWaterPresetSection(
+    activeWaterPreset: String,
+    cloudsPaused: Boolean,
+    envLockedByRlva: Boolean,
+    onSelectWaterPreset: (String) -> Unit,
+    onCloudsPausedChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedHorizontalDivider()
+
+    // Inline EEP Water Preset Picker & Cloud Drift Pause
+    ThemedSectionTitle(
+        title = stringResource(R.string.world_phototools_section_water_preset),
+        fillMaxWidth = true,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedIconButton(
+            onClick = { onSelectWaterPreset(PhototoolsWaterPresets.stepPreset(activeWaterPreset, -1)) },
+            enabled = !envLockedByRlva,
+            modifier = Modifier.testTag("phototools_water_prev"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronLeft,
+                contentDescription = stringResource(R.string.world_phototools_water_prev_cd),
+            )
+        }
+        ThemedSurface(
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 40.dp),
+            contentPadding = PaddingValues(
+                horizontal = densityTokens.cardPadding,
+                vertical = densityTokens.compactSpacing,
+            ),
+            enabled = !envLockedByRlva,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(waterPresetLabelRes(activeWaterPreset)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (envLockedByRlva) cs.onSurface.copy(alpha = 0.38f) else cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("phototools_water_active_label"),
+                )
+            }
+        }
+        ThemedIconButton(
+            onClick = { onSelectWaterPreset(PhototoolsWaterPresets.stepPreset(activeWaterPreset, 1)) },
+            enabled = !envLockedByRlva,
+            modifier = Modifier.testTag("phototools_water_next"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = stringResource(R.string.world_phototools_water_next_cd),
+            )
+        }
+    }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        for (preset in PhototoolsWaterPresets.PRESET_NAMES) {
+            ThemedChip(
+                selected = activeWaterPreset == preset,
+                enabled = !envLockedByRlva,
+                onClick = { onSelectWaterPreset(preset) },
+                label = { Text(stringResource(waterPresetLabelRes(preset))) },
+                modifier = Modifier.testTag("phototools_water_${preset.lowercase().replace(' ', '_')}"),
+            )
+        }
+    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_pause_clouds_title),
+        summary = stringResource(R.string.world_phototools_pause_clouds_summary),
+        checked = cloudsPaused,
+        enabled = !envLockedByRlva,
+        onCheckedChange = onCloudsPausedChange,
+        modifier = Modifier.testTag("phototools_pause_clouds"),
+    )
 }

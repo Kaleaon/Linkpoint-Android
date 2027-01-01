@@ -82,6 +82,7 @@ fun resolveThemedAccordionHeaderContainerColor(
     isDanger -> colorScheme.subtleContainerTint(
         tone = ContainerTone.ERROR,
         highContrast = highContrast,
+        brutalist = look.usesWireframeChromePolicy,
     )
 
     look.look.card == CardStyle.TONAL -> colorScheme.surfaceContainerHighest

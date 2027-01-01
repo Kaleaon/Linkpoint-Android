@@ -55,8 +55,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         if (activeRegionHandle != lastFreezeRegionHandle) {
             val previousFreezeRegion = lastFreezeRegionHandle
             lastFreezeRegionHandle = activeRegionHandle
-            if (previousFreezeRegion != 0L && freezeFrameEnabled) {
-                freezeFrameEnabled = false
+            if (previousFreezeRegion != 0L) {
+                cameraRig.resetMotionDamping()
+                if (freezeFrameEnabled) {
+                    freezeFrameEnabled = false
+                }
             }
         }
         val frozen = freezeFrameEnabled
@@ -125,7 +128,12 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             avatarHeadingRad = avatarHeadingRad,
         )
         val _ = cameraRig.stepCameraRail(dt)
-        val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
+        val pose = cameraRig.resolveMono(
+            avatarPos = avatarPos,
+            avatarEyeHeight = eyeHeight,
+            dtSeconds = dt,
+            terrainHeightAt = terrainHeightSampler,
+        )
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose)
         onSpatialPoseUpdated?.invoke(pose, avatarPos)
@@ -329,7 +337,8 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             skipFrameStats.reset()
         }
         val effectiveLodFov = effectiveLodFovDegrees()
-        if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, now)) {
+        val fovZoomPolicy = resolveFovZoomPolicy()
+        if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, now, fovZoomPolicy)) {
             forceSync = true
         }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
@@ -356,7 +365,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 lastLegacyMaterialCompletionVersion = legacyMaterialVer
                 lastSync = now
                 forceSync = false
-                fovLodSyncDebouncer.recordSynced(effectiveLodFov, now)
+                fovLodSyncDebouncer.recordSynced(effectiveLodFov, now, fovZoomPolicy)
                 syncObjects(now, simDt, preUploadedTextures = uploadedInUpdate)
                 posesUpdatedThisFrame = !frozen
                 if (!frozen) {
@@ -719,6 +728,7 @@ internal fun shouldForceSyncForMovedMeshLod(
     effectiveLodFactor: Float,
     isAvatarAttachment: Boolean,
     fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
+    maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
 ): Boolean {
     if (obj.isAvatar || currentMeshLod == null) return false
     if (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode)) return false
@@ -738,6 +748,7 @@ internal fun shouldForceSyncForMovedMeshLod(
         effectiveLodFactor,
         currentLod = currentMeshLod,
         fovDegrees = fovDegrees,
+        maxFovZoomMultiplier = maxFovZoomMultiplier,
     )
     return desiredLod != currentMeshLod
 }
@@ -895,8 +906,9 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
 private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
     with(host) {
         if (movedIds.isEmpty()) return
-        val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
         val lodFovDegrees = effectiveLodFovDegrees()
+        val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
         val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
@@ -921,6 +933,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                                 effectiveLodFactor = effectiveLodFactor,
                                 isAvatarAttachment = false,
                                 fovDegrees = lodFovDegrees,
+                                maxFovZoomMultiplier = maxFovZoomMultiplier,
                             )
                         ) {
                             forceSync = true
@@ -970,6 +983,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             effectiveLodFactor = effectiveLodFactor,
                             isAvatarAttachment = false,
                             fovDegrees = lodFovDegrees,
+                            maxFovZoomMultiplier = maxFovZoomMultiplier,
                         )
                     ) {
                         forceSync = true
@@ -1024,6 +1038,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             effectiveLodFactor = avatarQuality.effectiveAvatarLodFactor,
                             isAvatarAttachment = true,
                             fovDegrees = lodFovDegrees,
+                            maxFovZoomMultiplier = maxFovZoomMultiplier,
                         )
                     ) {
                         forceSync = true
@@ -1054,6 +1069,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             effectiveLodFactor = effectiveLodFactor,
                             isAvatarAttachment = false,
                             fovDegrees = lodFovDegrees,
+                            maxFovZoomMultiplier = maxFovZoomMultiplier,
                         )
                     ) {
                         forceSync = true

@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.ViewerSession.Companion.MAX_TERRAIN_RAW_DOWNLOAD_BYTES
 import app.linkpoint.core.ViewerSession.Companion.TERRAIN_RAW_SIZE_BYTES
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.SceneStore
@@ -187,22 +188,101 @@ internal fun ViewerSession.setRegionInfoImpl(
     simAccess: Int,
     restrictPushObject: Boolean,
     allowParcelChanges: Boolean,
+    allowEnvironmentOverride: Boolean? = null,
 ) {
     fun yn(v: Boolean): String = if (v) "Y" else "N"
+    val params = buildList {
+        add(yn(blockTerraform))
+        add(yn(blockFly))
+        add(yn(allowDamage))
+        add(yn(allowLandResell))
+        add(agentLimit.coerceAtLeast(1).toString())
+        add(String.format(java.util.Locale.US, "%.2f", objectBonus.coerceAtLeast(0f)))
+        add(simAccess.toString())
+        add(yn(restrictPushObject))
+        add(yn(allowParcelChanges))
+        if (allowEnvironmentOverride != null) {
+            add(yn(allowEnvironmentOverride))
+        }
+    }
     sendEstateOwnerMessage(
         method = "setregioninfo",
-        params = listOf(
-            yn(blockTerraform),
-            yn(blockFly),
-            yn(allowDamage),
-            yn(allowLandResell),
-            agentLimit.coerceAtLeast(1).toString(),
-            String.format(java.util.Locale.US, "%.2f", objectBonus.coerceAtLeast(0f)),
-            simAccess.toString(),
-            yn(restrictPushObject),
-            yn(allowParcelChanges),
-        ),
+        params = params,
     )
+    if (allowEnvironmentOverride != null) {
+        applyRegionEnvironmentOverrideFlag(allowEnvironmentOverride)
+    }
+}
+
+/**
+ * Toggle whether parcel owners may override the region EEP environment (`RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE`).
+ * Prefers the `DispatchRegionInfo` capability when advertised and falls back to `setregioninfo`.
+ */
+internal suspend fun ViewerSession.setRegionAllowEnvironmentOverrideImpl(allow: Boolean): Boolean {
+    requireConnected()
+    val capUrl = _capabilities.value[Caps.CAP_DISPATCH_REGION_INFO]
+    if (!capUrl.isNullOrBlank()) {
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(capUrl)
+        val payload = mapOf<String, Any>("allow_environment_override" to allow)
+        try {
+            val resp = http.post(
+                capUrl,
+                Llsd.toXml(payload).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                30_000,
+            )
+            if (resp.ok) {
+                applyRegionEnvironmentOverrideFlag(allow)
+                return true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Fall back to legacy UDP setregioninfo below.
+        }
+    }
+    val region = _region.value
+    setRegionInfoImpl(
+        blockTerraform = region?.blockTerraform ?: false,
+        blockFly = region?.blockFly ?: false,
+        allowDamage = region?.allowDamage ?: false,
+        allowLandResell = region?.allowLandResell ?: true,
+        agentLimit = (region?.maxAgents ?: 40).coerceAtLeast(1),
+        objectBonus = region?.objectBonusFactor ?: 1f,
+        simAccess = region?.access ?: 13,
+        restrictPushObject = region?.restrictPushObject ?: false,
+        allowParcelChanges = region?.allowParcelChanges ?: true,
+        allowEnvironmentOverride = allow,
+    )
+    return true
+}
+
+private fun ViewerSession.applyRegionEnvironmentOverrideFlag(allow: Boolean) {
+    _region.update { existing ->
+        if (existing == null) {
+            null
+        } else {
+            val updatedBase = if (allow) {
+                existing.regionFlags or RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE
+            } else {
+                existing.regionFlags and RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE.inv()
+            }
+            val updatedExt = if (existing.regionFlagsExtended != 0L) {
+                if (allow) {
+                    existing.regionFlagsExtended or RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE
+                } else {
+                    existing.regionFlagsExtended and RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE.inv()
+                }
+            } else {
+                0L
+            }
+            existing.copy(
+                regionFlags = updatedBase,
+                regionFlagsExtended = updatedExt,
+            )
+        }
+    }
 }
 
 /** Toggle region debug switches (`Disable Scripts`, `Disable Collisions`, `Disable Physics`). */

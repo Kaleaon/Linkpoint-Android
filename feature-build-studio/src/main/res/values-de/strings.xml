@@ -257,12 +257,33 @@
     <string name="world_build_floorplan_clear">Leeren</string>
     <string name="world_build_floorplan_dimensions_summary">Grundfläche: %1$sm × %2$sm · Max. Spannweite: %3$sm (Limit %4$dm)</string>
     <string name="world_build_floorplan_editor_chip">2D-Grundriss</string>
+    <string name="world_build_floorplan_export_failed">Export als .pfs fehlgeschlagen</string>
     <string name="world_build_floorplan_export_pfs">.pfs exportieren</string>
+    <plurals name="world_build_floorplan_export_success">
+        <item quantity="one">%1$d Prim als .pfs exportiert</item>
+        <item quantity="other">%1$d Prims als .pfs exportiert</item>
+    </plurals>
     <string name="world_build_floorplan_floor_slab">Bodenplatte einbeziehen</string>
     <string name="world_build_floorplan_grid_badge">Raster %1$sm</string>
     <string name="world_build_floorplan_insert_scene">In Szene einfügen</string>
     <string name="world_build_floorplan_new_chain">Neue Kette</string>
+    <string name="world_build_floorplan_preflight_anchor_unavailable">Rez-Ankerposition nicht verfügbar.</string>
+    <string name="world_build_floorplan_preflight_empty">Tippe auf das Raster, um Wände zu zeichnen, oder wähle Raum 8×6m zum Starten.</string>
+    <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
+        <item quantity="one">Überschreitet das Limit von %1$d Prims pro einzelnem Linkset (%2$d Prim). Aktiviere das automatische Aufteilen in Linksets.</item>
+        <item quantity="other">Überschreitet das Limit von %1$d Prims pro einzelnem Linkset (%2$d Prims). Aktiviere das automatische Aufteilen in Linksets.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_linkset_span_exceeded">Überschreitet das Linkset-Spannweitenlimit von %1$dm (%2$sm). Aktiviere das automatische Aufteilen in Linksets.</string>
+    <string name="world_build_floorplan_preflight_not_connected">Nicht mit einem Simulator verbunden. Exportiere .pfs zum späteren Rezzen.</string>
+    <string name="world_build_floorplan_preflight_over_budget">Geschätzter Land-Impact (~%1$d) überschreitet das Parzellenbudget (%2$d).</string>
+    <plurals name="world_build_floorplan_preflight_parcel_capacity_exceeded">
+        <item quantity="one">Parzellenkapazität überschritten: %1$d Prim erforderlich, nur %2$d verfügbar.</item>
+        <item quantity="other">Parzellenkapazität überschritten: %1$d Prims erforderlich, nur %2$d verfügbar.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_parcel_create_denied">Die Parzellenberechtigungen erlauben hier kein Erstellen von Objekten.</string>
+    <string name="world_build_floorplan_preflight_parcel_unavailable">Parzelleninformationen für die Vorabprüfung nicht verfügbar.</string>
     <string name="world_build_floorplan_preflight_ready">Vorabprüfung bestanden — bereit zum Exportieren, Einfügen oder Rezzen.</string>
+    <string name="world_build_floorplan_preflight_rlva_rez_restricted">RLVa schränkt das Rezzen von Objekten ein.</string>
     <string name="world_build_floorplan_preset_room">Raum 8×6m</string>
     <string name="world_build_floorplan_queue_outbox">Für Sync einreihen</string>
     <string name="world_build_floorplan_redo">Wiederholen</string>

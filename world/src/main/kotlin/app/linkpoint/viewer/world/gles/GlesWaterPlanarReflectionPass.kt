@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
@@ -1065,6 +1066,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
     post: GlesPostBloomPass?,
     effectiveFilter: RenderDebugFilter,
     studioOverride: Boolean,
+    allowRedraw: Boolean = true,
 ): Boolean {
     val reflPass = waterReflectionPass
     val canRunPlanarReflection =
@@ -1122,6 +1124,14 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
     )
     if (!shouldRedrawWater && reflPass.reuseCachedTarget()) {
         // Cached water reflection FBO texture and reflViewProjMat reused without redrawing.
+        return true
+    }
+    if (!allowRedraw) {
+        // Deferred by OffscreenPassBudgetArbiter: preserve cached reflection target (if any) and
+        // increment framesSinceLastRedraw without binding FBO, drawing, or releasing targets.
+        if (reflPass.hasValidCachedTarget) {
+            val _ = reflPass.reuseCachedTarget()
+        }
         return true
     }
 
@@ -1190,6 +1200,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                     counters = offscreenFrameCounters,
                     cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
                     cloudsPaused = auroraSettings.cloudsPaused,
+                    cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                 )
             }
             if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {

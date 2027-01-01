@@ -70,6 +70,9 @@ internal class WorldRendererEnvironmentDelegate(
                 batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
                 hasSceneDepthTexture = candidate != null,
+                gpuOverloaded = powerPolicy.gpuOverloaded,
+                thermalThrottling = powerPolicy.thermalThrottling,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
             )
             return if (allowDepthFade) candidate else null
         }
@@ -1570,9 +1573,13 @@ internal class WorldRendererEnvironmentDelegate(
                 hdrColorBufferQuality = resolvedHdrColorBufferQuality,
                 dithering = effectiveDithering,
             )
-            view.shadowType = when {
-                !shadowsSupported -> View.ShadowType.PCF
-                viewQuality.shadowType == FilamentShadowType.PCSS -> View.ShadowType.PCSS
+            val effectiveShadowType = WorldRenderOptimization.resolveEffectiveViewShadowType(
+                planShadowType = viewQuality.shadowType,
+                shadowsSupported = shadowsSupported,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            )
+            view.shadowType = when (effectiveShadowType) {
+                FilamentShadowType.PCSS -> View.ShadowType.PCSS
                 else -> View.ShadowType.PCF
             }
             viewQuality.softShadowOptions?.let { soft ->
@@ -1602,7 +1609,11 @@ internal class WorldRendererEnvironmentDelegate(
             }
 
             val motionVectors = View.MotionVectorsOptions()
-            motionVectors.enabled = resolvedAa.taaMotionVectorsEnabled && !splitWipeTemporalSuspended
+            motionVectors.enabled = WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabled(
+                taaMotionVectorsEnabled = resolvedAa.taaMotionVectorsEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+                temporalSuspended = splitWipeTemporalSuspended,
+            )
             view.motionVectorsOptions = motionVectors
 
             val msaa = View.MultiSampleAntiAliasingOptions()

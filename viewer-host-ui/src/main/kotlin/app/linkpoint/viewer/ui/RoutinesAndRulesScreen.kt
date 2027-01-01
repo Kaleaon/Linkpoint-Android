@@ -816,7 +816,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRoutine?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRoutine = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_routine_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_routine_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_routine_body, target.name))
             },
@@ -849,7 +849,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRule?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRule = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_rule_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_rule_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_rule_body, target.name))
             },

@@ -1268,6 +1268,8 @@ class OverlayMatrixCompletenessTest {
                 "Inline estate object-return confirmation dialog helper scoped to EstateAdminTabs.",
             "EstateAdminTabs.kt#EstateResidentPickerDialog" to
                 "Inline estate resident picker dialog helper scoped to EstateAdminTabs.",
+            "SharedEepAdminSection.kt#SharedEepAdminSection" to
+                "Shared parcel/estate EEP admin section hosting inline ConfirmDestructiveDialog and modal EepEditorDialog.",
             "OutfitsSavedSubView.kt#OutfitsAndWornFolderActionDialogs" to
                 "Inline outfit folder action dialogs coordinator scoped to OutfitsAppearanceScreen.",
             "UriRoutineTriggerConfirmDialogContent.kt#UriRoutineTriggerConfirmDialogContent" to

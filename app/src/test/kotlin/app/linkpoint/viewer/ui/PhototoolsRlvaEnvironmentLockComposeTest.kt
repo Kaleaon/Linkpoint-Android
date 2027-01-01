@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -308,6 +309,119 @@ class PhototoolsRlvaEnvironmentLockComposeTest {
 
         composeRule.onNodeWithTag("phototools_look_rlva_env_locked").assertDoesNotExist()
         for (tag in gatedLookTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun postFxBlockDisablesLookControlsAndSavedLookChipsWhilePreservingStudioControlsAndDeletion() {
+        val host = createHost()
+        host.auroraWeather.saveCurrentLookPreset("Saved Portrait")
+        val savedPresetId = host.savedLookPresets.value.single().id
+        var deviceTier by mutableStateOf(DeviceTier.CONSTRAINED)
+        var thermalPreThrottle by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val labels = rememberRenderBackendLabels()
+                val status = RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                )
+                val controlCap = resolveGraphicsControlCapabilities(
+                    status = status,
+                    deviceTier = deviceTier,
+                    batterySaverEnabled = false,
+                    labels = labels,
+                    thermalProtectionActive = false,
+                )
+                val backendCapability = resolvePhototoolsBackendCapability(
+                    status = status,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                    deviceTier = deviceTier,
+                    thermalPreThrottle = thermalPreThrottle,
+                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PhototoolsLookTabContent(
+                        host = host,
+                        controlCap = controlCap,
+                        backendCapability = backendCapability,
+                        offscreenPostEnabled = backendCapability.gradingAndDofEnabled,
+                        envLockedByRlva = false,
+                        liveSplitAvailability = LiveSplitWipeAvailability(available = false),
+                        lookPresetName = "New Look",
+                        onLookPresetNameChange = {},
+                        studioLightThermalCapActive = false,
+                        liveDofFocusDistanceMeters = null,
+                        liveDofFocusDistanceMetersFlow = null,
+                        cameraPassthroughState = CameraPassthroughState(),
+                        cameraPassthroughNotice = null,
+                        onSelectStudioBackdrop = null,
+                        onToggleCameraPassthroughLens = {},
+                        onRecenterCameraPassthrough = {},
+                        onToggleLiveLightMatch = {},
+                        onResetArCoreAnchor = {},
+                        expandedAccordions = setOf("look_grading", "look_dof", "look_vignette", "look_studio"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val postFxTags = listOf(
+            "phototools_look_golden_film",
+            "phototools_tone_aces",
+            "phototools_exposure",
+            "phototools_saved_look_$savedPresetId",
+            "phototools_dof_switch",
+            "phototools_vignette_switch",
+        )
+        val studioTags = listOf(
+            "phototools_isolate_self",
+            "phototools_backdrop_studio_white",
+            "phototools_studio_light",
+            "phototools_delete_look_$savedPresetId",
+        )
+
+        // Constrained device tier pauses post-FX and Saved Look chips while keeping Studio controls & delete active.
+        val _ = composeRule.onNodeWithTag("phototools_offscreen_disabled_note")
+            .performScrollTo()
+            .assertTextContains("constrained devices", substring = true)
+        for (tag in postFxTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled()
+        }
+        for (tag in studioTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+        }
+
+        // Thermal pre-throttle on STANDARD tier pauses post-FX with the matching note.
+        composeRule.runOnIdle {
+            deviceTier = DeviceTier.STANDARD
+            thermalPreThrottle = true
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("phototools_offscreen_disabled_note")
+            .performScrollTo()
+            .assertTextContains("thermal pre-throttle", substring = true)
+        for (tag in postFxTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled()
+        }
+        for (tag in studioTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+        }
+
+        // Returning to normal thermal headroom on STANDARD tier re-enables all Look controls & Saved Look chips.
+        composeRule.runOnIdle {
+            thermalPreThrottle = false
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("phototools_offscreen_disabled_note").assertDoesNotExist()
+        for (tag in postFxTags + studioTags) {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
         }
     }

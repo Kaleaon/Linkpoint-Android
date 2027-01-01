@@ -82,6 +82,37 @@ data class EffectiveUnifiedQualityPolicy(
 )
 
 /**
+ * Shared post-FX block policy used by Unified Scene Presets, Saved Look presets, and the
+ * Phototools Look tab capability resolver.
+ *
+ * Precedence order:
+ * 1. [UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER]
+ * 2. [UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING]
+ * 3. [UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE]
+ * 4. [UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER]
+ * 5. [UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED]
+ */
+fun resolvePostFxBlockReason(
+    renderBackendStatus: RenderBackendStatus,
+    deviceTier: DeviceTier,
+    effectiveBatterySaver: Boolean,
+    thermalProtectionActive: Boolean,
+    thermalPreThrottle: Boolean = false,
+): UnifiedPresetSkipReason? {
+    if (effectiveBatterySaver) return UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER
+    if (thermalProtectionActive) return UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING
+    if (thermalPreThrottle) return UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE
+    if (RenderTierPolicy.forTier(deviceTier).capOptionalPostFx) {
+        return UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER
+    }
+    val isFilament = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT
+    if (!isFilament && renderBackendStatus.detectedGlesMajor in 1..2) {
+        return UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED
+    }
+    return null
+}
+
+/**
  * Pure quality-clamping policy function for [UnifiedPresetDomain.QUALITY].
  *
  * Keeps all eight quality fields unchanged when [deviceTier] is not [DeviceTier.CONSTRAINED],

@@ -389,6 +389,7 @@
     <string name="shell_subview_offline_grid_status">الحالة</string>
     <string name="shell_subview_outfits_appearance_short">مظهر</string>
     <string name="shell_subview_parcel_access_short">وصول</string>
+    <string name="shell_subview_parcel_environment_short">بيئة</string>
     <string name="shell_subview_parcel_estate_short">إقليم</string>
     <string name="shell_subview_parcel_experiences_short">تجارب</string>
     <string name="shell_subview_parcel_general_short">عام</string>
