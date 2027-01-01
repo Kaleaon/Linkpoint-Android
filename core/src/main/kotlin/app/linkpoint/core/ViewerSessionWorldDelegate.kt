@@ -403,6 +403,13 @@ internal class ViewerSessionWorldDelegate(
         ownerId: UUID?,
         assetId: UUID?,
     ): String = with(session) { fetchTaskAssetTextImpl(taskId, itemId, assetType, ownerId, assetId) }
+    override suspend fun resolveRemoteParcelId(
+        localX: Float,
+        localY: Float,
+        localZ: Float,
+        regionId: UUID?,
+        regionHandle: Long?,
+    ): UUID? = with(session) { resolveRemoteParcelIdImpl(localX, localY, localZ, regionId, regionHandle) }
     override suspend fun requestParcelInfo(parcelId: UUID): ParcelDirectoryInfo? = with(session) { requestParcelInfoImpl(parcelId) }
     override suspend fun teleportToParcel(parcelId: UUID): Boolean = with(session) {
         if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with false
