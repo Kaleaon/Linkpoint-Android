@@ -7,6 +7,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,14 +35,22 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -900,6 +909,276 @@ class WinampClassicShellRobolectricTest {
                 "${pack.key}: items-form AdaptiveCompactNavBar edge fade mask active=$expectMask",
                 expectMask,
                 hasEdgeFadeMaskModifiers(itemsRowModifiers),
+            )
+        }
+    }
+
+    private fun setStateFlow(target: Any, fieldName: String, value: Any?) {
+        val field = target.javaClass.getDeclaredField(fieldName)
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (field.get(target) as MutableStateFlow<Any?>).value = value
+    }
+
+    private fun withConnectedActiveAudio(
+        host: ViewerHost,
+        block: () -> Unit,
+    ) {
+        val previousConnectionState = host.session.state.value
+        val previousParcelAudioState = host.parcelAudio.state.value
+        val wasMasterMuted = host.audioSettings.value.masterMuted
+        if (wasMasterMuted) {
+            host.toggleMasterMute()
+        }
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.parcelAudio, "_state", ParcelAudioState(music = StreamStatus.PLAYING))
+        try {
+            block()
+        } finally {
+            setStateFlow(host.parcelAudio, "_state", previousParcelAudioState)
+            setStateFlow(host.session, "_state", previousConnectionState)
+            if (wasMasterMuted && !host.audioSettings.value.masterMuted) {
+                host.toggleMasterMute()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideWinampShellHighContrast_upgradesInactiveTabPipAndRendersTitlebarOnDarkAndLightPalettes() {
+        val palettes = listOf(
+            Palettes.byKey("winamp_classic"),
+            Palettes.ALL.first { it.light },
+        )
+        var paletteIndex by mutableIntStateOf(0)
+        var highContrastOverride by mutableStateOf(false)
+        var capturedHighContrastLocal = false
+        var capturedLookHighContrast = false
+        var capturedOutline: Color? = null
+        var capturedOutlineVariant: Color? = null
+        var capturedOk: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palettes[paletteIndex],
+                layout = LayoutPacks.WINAMP,
+                highContrastOverride = highContrastOverride,
+            ) {
+                capturedHighContrastLocal = LocalHighContrastEnabled.current
+                capturedLookHighContrast = LocalLinkpointLook.current.highContrast
+                capturedOutline = MaterialTheme.colorScheme.outline
+                capturedOutlineVariant = MaterialTheme.colorScheme.outlineVariant
+                capturedOk = LocalLinkpoint.current.ok
+                WinampClassicShell(
+                    state = makeWinampState(
+                        isWide = true,
+                        selected = NavDestination.CHAT,
+                    ),
+                ) {
+                    Text("Wide HC body")
+                }
+            }
+        }
+
+        palettes.forEachIndexed { index, palette ->
+            composeRule.runOnUiThread {
+                paletteIndex = index
+                highContrastOverride = false
+            }
+            composeRule.waitForIdle()
+            assertFalse("${palette.key} default mode must not enable LocalHighContrastEnabled", capturedHighContrastLocal)
+            assertFalse("${palette.key} default mode must not enable look.highContrast", capturedLookHighContrast)
+            val _ = composeRule.onNodeWithTag("shell_winamp_titlebar").assertIsDisplayed()
+
+            val defaultInactivePipColors = extractBackgroundColors(
+                composeRule
+                    .onNodeWithTag("winamp_tab_pip_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .layoutInfo
+                    .getModifierInfo()
+                    .map { it.modifier },
+            )
+            val expectedDefaultInactive = requireNotNull(capturedOutlineVariant).copy(alpha = 0.35f)
+            assertTrue(
+                "${palette.key} default inactive pip must use outlineVariant@0.35 ($expectedDefaultInactive), got $defaultInactivePipColors",
+                defaultInactivePipColors.any { it == expectedDefaultInactive },
+            )
+
+            composeRule.runOnUiThread {
+                highContrastOverride = true
+            }
+            composeRule.waitForIdle()
+            assertTrue("${palette.key} HC mode must enable LocalHighContrastEnabled", capturedHighContrastLocal)
+            assertTrue("${palette.key} HC mode must enable look.highContrast", capturedLookHighContrast)
+            val _ = composeRule.onNodeWithTag("shell_winamp_titlebar").assertIsDisplayed()
+
+            val hcInactivePipColors = extractBackgroundColors(
+                composeRule
+                    .onNodeWithTag("winamp_tab_pip_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .layoutInfo
+                    .getModifierInfo()
+                    .map { it.modifier },
+            )
+            val expectedHcInactive = requireNotNull(capturedOutline)
+            assertTrue(
+                "${palette.key} HC inactive pip must use full-opacity outline ($expectedHcInactive), got $hcInactivePipColors",
+                hcInactivePipColors.any { it == expectedHcInactive && it.alpha >= 0.999f },
+            )
+
+            val hcActivePipColors = extractBackgroundColors(
+                composeRule
+                    .onNodeWithTag("winamp_tab_pip_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .layoutInfo
+                    .getModifierInfo()
+                    .map { it.modifier },
+            )
+            val expectedOk = requireNotNull(capturedOk)
+            assertTrue(
+                "${palette.key} HC active pip must keep semantic ok ($expectedOk), got $hcActivePipColors",
+                hcActivePipColors.any { it == expectedOk },
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWinampShellHighContrast_upgradesInactiveTabPipOnDarkAndLightPalettes() {
+        val palettes = listOf(
+            Palettes.byKey("winamp_classic"),
+            Palettes.ALL.first { it.light },
+        )
+        var paletteIndex by mutableIntStateOf(0)
+        var capturedOutline: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palettes[paletteIndex],
+                layout = LayoutPacks.WINAMP,
+                highContrastOverride = true,
+            ) {
+                capturedOutline = MaterialTheme.colorScheme.outline
+                WinampClassicShell(
+                    state = makeWinampState(
+                        isWide = false,
+                        selected = NavDestination.WORLD,
+                    ),
+                ) {
+                    Text("Compact HC body")
+                }
+            }
+        }
+
+        palettes.forEachIndexed { index, palette ->
+            composeRule.runOnUiThread { paletteIndex = index }
+            composeRule.waitForIdle()
+            val hcInactivePipColors = extractBackgroundColors(
+                composeRule
+                    .onNodeWithTag("winamp_tab_pip_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .layoutInfo
+                    .getModifierInfo()
+                    .map { it.modifier },
+            )
+            val expectedOutline = requireNotNull(capturedOutline)
+            assertTrue(
+                "${palette.key} compact HC inactive pip must use full-opacity outline ($expectedOutline), got $hcInactivePipColors",
+                hcInactivePipColors.any { it == expectedOutline && it.alpha >= 0.999f },
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun connectedActiveAudioCompactWinampShell_renders4BarLiveEqAndAnimatesWithoutRecomposing() {
+        val host = testHost()
+        val initialSessionState = host.session.state.value
+        val initialParcelAudio = host.parcelAudio.state.value
+        composeRule.mainClock.autoAdvance = false
+        var compositionCount = 0
+
+        withConnectedActiveAudio(host) {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("winamp_classic"),
+                    layout = LayoutPacks.WINAMP,
+                ) {
+                    CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
+                        SideEffect { compositionCount++ }
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Text("Active EQ compact body")
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            val initialCompositions = compositionCount
+            val eqBounds = composeRule.onNodeWithTag("winamp_eq_visualizer").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals("Compact Winamp live EQ width must match 24.dp (4-bar)", 24f, eqBounds.width.value, 0.5f)
+            assertEquals("Compact Winamp live EQ height must match 26.dp", 26f, eqBounds.height.value, 0.5f)
+
+            repeat(60) {
+                composeRule.mainClock.advanceTimeBy(50L)
+            }
+            assertEquals(
+                "Connected active-audio LiveWinampEqVisualizer must animate in draw phase without recomposing shell host",
+                initialCompositions,
+                compositionCount,
+            )
+        }
+
+        assertEquals("Session state must be restored after scoped active audio", initialSessionState, host.session.state.value)
+        assertEquals("Parcel audio state must be restored after scoped active audio", initialParcelAudio, host.parcelAudio.state.value)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun connectedActiveAudioWideHighContrastWinampShell_renders8BarLiveEqWithoutRecomposing() {
+        val host = testHost()
+        composeRule.mainClock.autoAdvance = false
+        var compositionCount = 0
+
+        withConnectedActiveAudio(host) {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("winamp_classic"),
+                    layout = LayoutPacks.WINAMP,
+                    highContrastOverride = true,
+                ) {
+                    CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
+                        SideEffect { compositionCount++ }
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = true,
+                                selected = NavDestination.INVENTORY,
+                            ),
+                        ) {
+                            Text("Active EQ wide HC body")
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            val initialCompositions = compositionCount
+            val eqBounds = composeRule.onNodeWithTag("winamp_eq_visualizer").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals("Wide Winamp live EQ width must match 52.dp (8-bar)", 52f, eqBounds.width.value, 0.5f)
+            assertEquals("Wide Winamp live EQ height must match 26.dp", 26f, eqBounds.height.value, 0.5f)
+
+            repeat(60) {
+                composeRule.mainClock.advanceTimeBy(50L)
+            }
+            assertEquals(
+                "Wide High Contrast LiveWinampEqVisualizer must animate in draw phase without recomposing shell host",
+                initialCompositions,
+                compositionCount,
             )
         }
     }

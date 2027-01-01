@@ -79,6 +79,7 @@ internal class GlesDrawShadowState {
     private var lastClearcoatChannelMask = 0f
     private var lastSheenChannelMask = 0f
     private var lastClearcoatNormalScale = 1f
+    private var lastDiffuseTransmissionChannelMask = 0f
 
     private var anisotropyParamsValid = false
     private var lastAnisoStrength = 0f
@@ -818,12 +819,14 @@ internal class GlesDrawShadowState {
         clearcoatMask: Float,
         sheenMask: Float,
         clearcoatNormalScale: Float,
+        diffuseTransmissionMask: Float = 0f,
     ): Boolean {
         if (loc < 0) return false
         if (extChannelParamsValid &&
             lastClearcoatChannelMask == clearcoatMask &&
             lastSheenChannelMask == sheenMask &&
-            lastClearcoatNormalScale == clearcoatNormalScale
+            lastClearcoatNormalScale == clearcoatNormalScale &&
+            lastDiffuseTransmissionChannelMask == diffuseTransmissionMask
         ) {
             return false
         }
@@ -831,6 +834,7 @@ internal class GlesDrawShadowState {
         lastClearcoatChannelMask = clearcoatMask
         lastSheenChannelMask = sheenMask
         lastClearcoatNormalScale = clearcoatNormalScale
+        lastDiffuseTransmissionChannelMask = diffuseTransmissionMask
         return true
     }
 

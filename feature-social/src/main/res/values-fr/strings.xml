@@ -667,6 +667,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">Anniversaire aujourd’hui</string>
     <string name="social_people_permissions">Autorisations:</string>
+    <string name="social_people_permissions_granted_by_you">Accordées par vous</string>
+    <string name="social_people_permissions_granted_to_you">Accordées pour vous</string>
+    <string name="social_people_permissions_none_granted">Aucune autorisation accordée</string>
+    <string name="social_people_permissions_not_granted_to_you">Non accordée pour vous</string>
+    <string name="social_people_permissions_received_from">Autorisations en lecture seule de %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s : accordée pour vous</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s : non accordée pour vous</string>
     <string name="social_people_radar_legend_you">Toi</string>
     <string name="social_people_this_resident_fallback">ce résident</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Les animations de présence du simulateur de déclenchement de l\'autoroute et de l\'auto-répondre au plus une fois toutes les 10 minutes par résident.</string>
@@ -861,7 +868,10 @@
     <string name="social_voice_route_speaker">Haut-parleur</string>
     <string name="social_voice_route_usb_headset">Casque USB</string>
     <string name="social_voice_route_wired_headset">Casque filaire</string>
+    <string name="social_voice_speaker_action_add_friend">Ajouter un ami</string>
+    <string name="social_voice_speaker_action_im">Message privé</string>
     <string name="social_voice_speaker_audio_level_cd">Niveau audio %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Plus d\'actions pour %1$s</string>
     <string name="social_voice_speaker_mute_cd">Rendre muet %1$s</string>
     <string name="social_voice_speaker_unmute_cd">%1$s sans changement</string>
     <string name="social_voice_speaker_volume_label">Volume %1$s</string>

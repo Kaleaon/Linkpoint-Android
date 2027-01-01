@@ -666,7 +666,7 @@ fun GridSearchScreenState.SearchActionButtons(
         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
     ) {
         Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
         Text(stringResource(UiComponentsR.string.commerce_grid_search_find))
     }
     if (supportsAdvancedFilters) {
@@ -693,7 +693,7 @@ fun GridSearchScreenState.SearchActionButtons(
                     stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_filters", "Filters"))
                 },
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Icon(
                 imageVector = if (filtersExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                 contentDescription = null,
