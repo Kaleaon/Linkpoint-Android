@@ -623,6 +623,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             hudTopClearance = hudTopClearance,
             topBannerLayout = desktopMinimapClearance.topBannerLayout,
             measuredBannerHeight = measuredBannerHeightDp,
+            isRtl = isRtl,
         )
     } else {
         null
