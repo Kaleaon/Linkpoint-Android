@@ -642,6 +642,7 @@
         <item quantity="one">%1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
     </plurals>
+    <string name="inventory_copied_to_marketplace_notice">\"%1$s\" wurde in Marketplace-Angebote kopiert.</string>
     <string name="inventory_dual_pane_disable_cd">Geteiltes Inventar schließen</string>
     <string name="inventory_dual_pane_enable_cd">Geteiltes Inventar öffnen</string>
     <string name="inventory_empty_filtered">Keine Elemente stimmen mit der aktuellen Suche oder den Filtern überein.</string>
@@ -701,6 +702,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Bestand für \"%1$s\" synchronisiert (%2$d auf Lager).</string>
     <string name="inventory_menu_close_all_windows">Alle Inventarfenster schließen</string>
     <string name="inventory_menu_new_window">Neues Inventarfenster</string>
+    <string name="inventory_moved_to_marketplace_notice">\"%1$s\" wurde in Marketplace-Angebote verschoben.</string>
     <string name="inventory_multi_select_clear">klar</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d ausgewählt</item>
@@ -1465,7 +1467,10 @@
     <string name="snapshot_preview_name_label">Schnappschuss-Name</string>
     <string name="snapshot_preview_outfit_credits_empty">Keine getragene Kleidung oder Anhänge für diesen Schnappschuss erkannt.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">HUDs ausblenden (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%1$d von %2$d Einträgen ausgewählt</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">%1$d von %2$d Eintrag ausgewählt</item>
+        <item quantity="other">%1$d von %2$d Einträgen ausgewählt</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">HUDs anzeigen (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Unbekannter Ersteller</string>

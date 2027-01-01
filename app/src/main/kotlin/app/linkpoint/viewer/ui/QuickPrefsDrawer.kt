@@ -219,7 +219,7 @@ fun QuickPrefsDrawer(
                 ) {
                     Text(stringResource(R.string.world_quick_prefs_edit_reset))
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 ThemedButton(
                     onClick = { isEditMode = false },
                     variant = ThemedButtonVariant.PRIMARY,
@@ -1049,7 +1049,7 @@ private fun QuickPrefsLabelsSection(
                         disabled()
                     }
                 },
-            verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact nameplate mode header
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_avatar_nameplates))
             if (labelsOverrideSummary != null) {
