@@ -1467,7 +1467,10 @@
     <string name="snapshot_preview_name_label">Snapshot Name</string>
     <string name="snapshot_preview_outfit_credits_empty">No worn wearables or attachments detected for this snapshot.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Hide HUDs (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%1$d of %2$d items selected</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">%1$d of %2$d item selected</item>
+        <item quantity="other">%1$d of %2$d items selected</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">Show HUDs (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Unknown creator</string>

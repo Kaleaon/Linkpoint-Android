@@ -321,7 +321,7 @@ private fun MarketplaceSearchAndFilterHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -376,7 +376,7 @@ private fun MarketplaceSearchAndFilterHeader(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("marketplace_filter_row"),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -455,7 +455,7 @@ private fun MarketplaceErrorBanner(
         icon = null,
         liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("marketplace_error_banner"),
         trailingAction = {
             ThemedButton(
@@ -780,7 +780,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         useDefaultBorder = false,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

@@ -558,7 +558,7 @@ fun AvatarHealthSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("avatar_health_complexity_row_${entry.localId}"),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -759,7 +759,7 @@ fun AvatarHealthSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
+                                        .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -829,7 +829,7 @@ fun AvatarHealthSheet(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
     }
 
     pendingCharacterTestGender?.let { targetGender ->
@@ -897,7 +897,7 @@ private fun AvatarHealthDiagnosticCell(
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.padding(horizontal = 4.dp),
+        modifier = modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing),
     )
 }
 
@@ -946,7 +946,7 @@ private fun AvatarHealthActionRow(
             .defaultMinSize(minHeight = 52.dp)
             .clip(cardShape)
             .themedAudioClickable(shape = cardShape, drawBorder = false, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

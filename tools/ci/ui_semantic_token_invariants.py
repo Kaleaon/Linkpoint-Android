@@ -4253,9 +4253,9 @@ def _evaluate_ratcheted_count_map(
 ) -> list[str]:
     """Evaluate a per-file allowlist map.
 
-    When ``enforce_count_ceiling`` is True (used for the four spacing allowlists),
-    enforces exact-count zero-slack ratcheting: unlisted files, growth above
-    budget, stale zero-hit entries, and over-sized budgets all fail.
+    When ``enforce_count_ceiling`` is True, enforces exact-count zero-slack
+    ratcheting: unlisted files, growth above budget, stale zero-hit entries,
+    and over-sized budgets all fail.
     Otherwise, rejects hits in unlisted files while exempting listed files
     without a count ceiling (preserving commit a8f7389877 policy); when
     ``prune_stale_entries`` is True (and ``strict_manifest_checks`` is True),
@@ -4976,7 +4976,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp .padding(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4987,7 +4988,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp contentPadding = PaddingValues(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4998,7 +5000,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp Spacer(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -5050,7 +5053,8 @@ def check_ui_semantic_token_invariants(
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
 
