@@ -1,0 +1,1 @@
+floorplan_editor_dialog|overlay_catalog_font_scale_2.0x|collapsed_node|text='+'
