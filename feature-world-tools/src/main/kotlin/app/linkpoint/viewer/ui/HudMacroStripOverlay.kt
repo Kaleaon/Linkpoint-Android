@@ -91,7 +91,7 @@ fun HudMacroStripOverlay(
             horizontalArrangement = Arrangement.spacedBy(spacing),
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding * clampedScale,
-                vertical = 4.dp * clampedScale,
+                vertical = LocalLinkpointDensity.current.microSpacing * clampedScale,
             ),
         ) {
             if (macros.isEmpty()) {

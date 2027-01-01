@@ -276,7 +276,7 @@ fun ProfileFriendControlsDialog(
                     .testTag("profile_remove_friend_btn"),
             ) {
                 Icon(LinkpointIcons.Avatar.RemoveBlock, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("social_people_remove_friend", "Remove Friend")))
             }
         }
@@ -515,7 +515,7 @@ fun InviteResidentToGroupDialog(
                                         .testTag("profile_group_invite_role_btn"),
                                 ) {
                                     Text(selectedRoleLabel)
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Icon(
                                         imageVector = LinkpointIcons.Nav.ArrowDropDown,
                                         contentDescription = null,
