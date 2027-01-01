@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
@@ -55,6 +56,10 @@ fun DiffuseTransmissionPackKey.hasDisallowedTextureId(): Boolean = isDisallowedS
 /** True when this packed entry depends on [sourceId] for either source slot. */
 fun DiffuseTransmissionPackKey.referencesSourceTexture(sourceId: UUID): Boolean = diffuseTransmissionColorTextureId == sourceId ||
     diffuseTransmissionTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun DiffuseTransmissionPackKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(diffuseTransmissionColorTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(diffuseTransmissionTextureId)
 
 /**
  * Returns `true` when the active diffuse-transmission color and factor UV transforms can be
@@ -673,6 +678,12 @@ class DiffuseTransmissionPackCache(
     }
 
     fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached diffuse-transmission results (and cancels any matching in-flight pack jobs)
+     * referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
         delegate.resize(newMaxEntries, newMaxBytes)

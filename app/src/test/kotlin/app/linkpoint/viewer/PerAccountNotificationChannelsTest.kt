@@ -6,7 +6,14 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.accountNotificationChannelRevision
+import app.linkpoint.viewer.data.upsertSavedAccount
+import app.linkpoint.viewer.notifications.ChatDirectReply
+import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
+import app.linkpoint.viewer.notifications.DirectReplyRequest
+import app.linkpoint.viewer.notifications.DirectReplyTarget
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -18,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PerAccountNotificationChannelsTest {
@@ -282,5 +290,174 @@ class PerAccountNotificationChannelsTest {
             )
             assertNotNull("Expected active channel $channelB to remain intact", nm.getNotificationChannel(channelB))
         }
+    }
+
+    @Test
+    fun directReplyMethodsRouteThroughAccountScopedChannelsPreserveActionExtrasAndRespectNonDistinctFallback() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val context: Context = app
+        val prefs = Prefs(context)
+        val poster = createPoster(context)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        poster.ensureChannelsRegistered()
+
+        val scopeMain = prefs.canonicalAccountScope("agni", "Maya Linden")
+        val scopeShared = prefs.canonicalAccountScope("agni", "Shared Alt")
+        poster.syncAccountNotificationGroups(
+            listOf(
+                AccountNotificationGroupSpec(
+                    accountScope = scopeMain,
+                    displayName = "Maya Linden (Main)",
+                    toneUri = null,
+                    useDistinctGroup = true,
+                ),
+                AccountNotificationGroupSpec(
+                    accountScope = scopeShared,
+                    displayName = "Shared Alt",
+                    toneUri = null,
+                    useDistinctGroup = false,
+                ),
+            ),
+        )
+
+        val peerId = UUID.randomUUID()
+        val expectedMainPrivateId = BackgroundNotificationChannel.PRIVATE_IM.accountScopedChannelId(
+            accountScope = scopeMain,
+            revision = prefs.accountNotificationChannelRevision(scopeMain, BackgroundNotificationChannel.PRIVATE_IM.channelId),
+        )
+        val expectedGlobalPrivateId = BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1)
+
+        // Initial postConversation attaches EXTRA_ACCOUNT_SCOPE and scoped EXTRA_CHANNEL_ID to actions.
+        val initialSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+            notificationId = 9100,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            title = "Alex",
+            deepLink = NotificationDeepLink(destination = NotificationDestination.PRIVATE_IM, targetId = peerId, displayName = "Alex"),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Ping!"),
+            latestLine = "Ping!",
+            latestTimestampMs = 1_000L,
+            messages = listOf(UnreadLine(text = "Ping!", timestampMs = 1_000L, senderName = "Alex")),
+            replyPeerId = peerId,
+            accountScope = scopeMain,
+        )
+        poster.postConversation(initialSnapshot, onlyAlertOnce = false, silent = false)
+        val initialNotif = Shadows.shadowOf(nm).getNotification(9100)
+        assertNotNull(initialNotif)
+        assertEquals(expectedMainPrivateId, initialNotif!!.channelId)
+        for (action in initialNotif.actions.orEmpty()) {
+            val savedIntent = Shadows.shadowOf(action.actionIntent).savedIntent
+            assertEquals(scopeMain, savedIntent.getStringExtra(ChatDirectReply.EXTRA_ACCOUNT_SCOPE))
+            assertEquals(expectedMainPrivateId, savedIntent.getStringExtra(ChatDirectReply.EXTRA_CHANNEL_ID))
+        }
+
+        val scopedRequest = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = null, peerName = "Alex"),
+            replyText = "On my way",
+            notificationId = 9101,
+            channelId = expectedMainPrivateId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            accountScope = scopeMain,
+        )
+
+        poster.postDirectReplySent(scopedRequest, senderName = "You", timestampMs = 2_000L)
+        val sentNotif = Shadows.shadowOf(nm).getNotification(9101)
+        assertEquals(expectedMainPrivateId, sentNotif?.channelId)
+        assertEquals(2, sentNotif?.actions?.size)
+        for (action in sentNotif!!.actions) {
+            val savedIntent = Shadows.shadowOf(action.actionIntent).savedIntent
+            assertEquals(scopeMain, savedIntent.getStringExtra(ChatDirectReply.EXTRA_ACCOUNT_SCOPE))
+            assertEquals(expectedMainPrivateId, savedIntent.getStringExtra(ChatDirectReply.EXTRA_CHANNEL_ID))
+        }
+
+        poster.postDirectReplyQueued(
+            request = scopedRequest.copy(notificationId = 9102),
+            senderName = "You",
+            timestampMs = 2_500L,
+            snapshot = initialSnapshot.copy(notificationId = 9102),
+        )
+        val queuedNotif = Shadows.shadowOf(nm).getNotification(9102)
+        assertEquals(expectedMainPrivateId, queuedNotif?.channelId)
+        assertEquals(2, queuedNotif?.actions?.size)
+        for (action in queuedNotif!!.actions) {
+            val savedIntent = Shadows.shadowOf(action.actionIntent).savedIntent
+            assertEquals(scopeMain, savedIntent.getStringExtra(ChatDirectReply.EXTRA_ACCOUNT_SCOPE))
+            assertEquals(expectedMainPrivateId, savedIntent.getStringExtra(ChatDirectReply.EXTRA_CHANNEL_ID))
+        }
+
+        poster.postDirectReplyDisconnected(scopedRequest.copy(notificationId = 9103))
+        assertEquals(expectedMainPrivateId, Shadows.shadowOf(nm).getNotification(9103)?.channelId)
+
+        poster.postDirectReplyStaleSession(scopedRequest.copy(notificationId = 9104))
+        assertEquals(expectedMainPrivateId, Shadows.shadowOf(nm).getNotification(9104)?.channelId)
+
+        poster.postDirectReplyBlocked(scopedRequest.copy(notificationId = 9105))
+        assertEquals(expectedMainPrivateId, Shadows.shadowOf(nm).getNotification(9105)?.channelId)
+
+        // Pre-update shade notification lacking EXTRA_ACCOUNT_SCOPE falls back to matching request.channelId token.
+        val legacyRequestWithoutScope = scopedRequest.copy(notificationId = 9106, accountScope = null)
+        poster.postDirectReplySent(legacyRequestWithoutScope, senderName = "You", timestampMs = 3_000L)
+        val legacySentNotif = Shadows.shadowOf(nm).getNotification(9106)
+        assertEquals(expectedMainPrivateId, legacySentNotif?.channelId)
+        for (action in legacySentNotif!!.actions) {
+            val savedIntent = Shadows.shadowOf(action.actionIntent).savedIntent
+            assertEquals(scopeMain, savedIntent.getStringExtra(ChatDirectReply.EXTRA_ACCOUNT_SCOPE))
+            assertEquals(expectedMainPrivateId, savedIntent.getStringExtra(ChatDirectReply.EXTRA_CHANNEL_ID))
+        }
+
+        // Non-distinct account falls back to global versioned channel.
+        val sharedRequest = scopedRequest.copy(
+            notificationId = 9107,
+            channelId = expectedGlobalPrivateId,
+            accountScope = scopeShared,
+        )
+        poster.postDirectReplySent(sharedRequest, senderName = "You", timestampMs = 3_500L)
+        assertEquals(expectedGlobalPrivateId, Shadows.shadowOf(nm).getNotification(9107)?.channelId)
+    }
+
+    @Test
+    fun coldStartDirectReplyReceiverHydratesSavedAccountGroupsForFallbackPoster() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = Prefs(app)
+        val _ = prefs.upsertSavedAccount(
+            SavedAccountProfile(
+                gridKey = "agni",
+                gridLabel = "Second Life",
+                residentName = "Maya Linden",
+                useDistinctNotificationGroup = true,
+            ),
+        )
+        val scopeMain = prefs.canonicalAccountScope("agni", "Maya Linden")
+        val expectedScopedChannelId = BackgroundNotificationChannel.PRIVATE_IM.accountScopedChannelId(
+            accountScope = scopeMain,
+            revision = prefs.accountNotificationChannelRevision(scopeMain, BackgroundNotificationChannel.PRIVATE_IM.channelId),
+        )
+        val peerId = UUID.randomUUID()
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = null, peerName = "Alex"),
+            replyText = "Cold start reply",
+            notificationId = 9201,
+            channelId = expectedScopedChannelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            accountScope = scopeMain,
+        )
+
+        ChatDirectReplyReceiver.handleDirectReplyWork(
+            appContext = app,
+            markAsReadRequest = null,
+            replyRequest = request,
+        )
+
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val posted = Shadows.shadowOf(nm).getNotification(9201)
+        assertNotNull("Expected cold-start fallback direct-reply notification", posted)
+        assertEquals(expectedScopedChannelId, posted!!.channelId)
+        assertEquals(
+            BackgroundNotificationChannel.accountGroupId(scopeMain),
+            nm.getNotificationChannel(expectedScopedChannelId)?.group,
+        )
     }
 }

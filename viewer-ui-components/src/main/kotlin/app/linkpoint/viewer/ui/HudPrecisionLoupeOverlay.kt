@@ -67,7 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -104,7 +104,7 @@ data class HudLoupeCrosshairStyle(
  *
  * In Cyberpunk mode (`radialHudChrome.useOctagonGeometry`), the crosshair uses an opaque primary
  * foreground stroke backed by a WCAG-verified contrast halo (`>= look.chromeFloor`) and honors the
- * `2.dp` High Contrast hairline floor via [resolveHighContrastHairlineWidth]. Non-Cyberpunk themes
+ * `2.dp` High Contrast hairline floor via [resolveTacticalStrokeTokens]. Non-Cyberpunk themes
  * retain the existing unbacked `1.dp` translucent primary crosshair.
  */
 fun resolveHudLoupeCrosshairStyle(
@@ -130,10 +130,7 @@ fun resolveHudLoupeCrosshairStyle(
     return HudLoupeCrosshairStyle(
         strokeColor = strokeColor,
         haloColor = haloColor,
-        strokeWidth = resolveHighContrastHairlineWidth(
-            highContrast = look.highContrast,
-            baseWidth = 1.dp,
-        ),
+        strokeWidth = resolveTacticalStrokeTokens(look.highContrast).loupeCrosshair,
         haloPad = HUD_LOUPE_CYBERPUNK_CROSSHAIR_HALO_PAD_DP,
     )
 }
@@ -515,6 +512,7 @@ fun HudPrecisionLoupeOverlay(
             baseColor = cs.surfaceContainerLowest,
             glassEnabled = glassEnabled,
         )
+        val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
         val crosshairStyle = resolveHudLoupeCrosshairStyle(
             look = look,
             colorScheme = cs,
@@ -526,7 +524,7 @@ fun HudPrecisionLoupeOverlay(
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)
         val reticleStrokeColor = cs.primary
         val reticleRadiusPx = with(density) { 6.dp.toPx() }
-        val reticleStrokeWidthPx = with(density) { 1.5.dp.toPx() }
+        val reticleStrokeWidthPx = with(density) { tacticalStrokes.loupeInnerReticle.toPx() }
         val reticleStroke = remember(reticleStrokeWidthPx) { Stroke(width = reticleStrokeWidthPx) }
         val outerRingColor = cs.hudOverlayBorderColor(
             look = look,

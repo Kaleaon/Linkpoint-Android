@@ -3073,10 +3073,19 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
             ci_text,
         )
+        verify_if = " ".join(str(((ci_workflow.get("jobs") or {}).get("verify") or {}).get("if") or "").split())
+        self.assertIn("!cancelled()", verify_if)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
-            ci_text,
+            "(github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
+            verify_if,
         )
+        self.assertIn("github.event_name == 'merge_group'", verify_if)
+        self.assertIn("github.event_name == 'workflow_dispatch'", verify_if)
+        self.assertIn(
+            "(github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.scheduled-main-check.result == 'success' && needs.scheduled-main-check.outputs.should_verify == 'true')",
+            verify_if,
+        )
+        self.assertNotIn("github.event_name != 'pull_request'", verify_if)
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
         self.assertNotIn("\n    paths:\n", ci_text)
 

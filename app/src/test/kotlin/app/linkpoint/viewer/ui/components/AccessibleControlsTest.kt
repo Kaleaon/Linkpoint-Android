@@ -3566,6 +3566,45 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun eepTimelineAndFloorplanCanvasesRetainEdgeDragGestureExclusion() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val moduleUiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot).map { dir ->
+            val module = repoRoot.toPath().relativize(dir.toPath()).first().toString()
+            module to dir
+        }
+
+        val requiredCanvases = setOf(
+            "EepStudioTimelineAndPickers.kt",
+            "FloorplanCanvas.kt",
+        )
+        val foundCanvases = mutableSetOf<String>()
+        val violations = mutableListOf<String>()
+
+        for ((module, dir) in moduleUiDirs) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" && it.name in requiredCanvases }
+                .forEach { file ->
+                    val _ = foundCanvases.add(file.name)
+                    val src = file.readText()
+                    if (!src.contains(".edgeDragGestureExclusion(")) {
+                        violations +=
+                            ":$module/${file.name} must retain .edgeDragGestureExclusion() on its interactive drag canvas"
+                    }
+                }
+        }
+
+        assertEquals(
+            "Both EEP timeline and floorplan canvas files must be discovered by the source-audit guardrail",
+            requiredCanvases,
+            foundCanvases,
+        )
+        assertTrue(
+            "Interactive studio canvases must retain .edgeDragGestureExclusion():\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun voiceCockpitPillHoldToTalkDelegatesToThemedHoldActionButtonAndUpdatesPttState() {
         assertTrue(
             shouldUseDirectHoldToTalkPill(

@@ -192,6 +192,8 @@ class RlvaSecondarySurfacesPrivacyRobolectricTest {
         // Switch to Dance Deck, start Synced Group Dance, and open Invite Nearby dialog.
         val _ = composeRule.onNodeWithTag("ao_tab_dance_deck").performScrollTo().performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ao_dance_sync_accordion_header").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_dance_start_sync_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_dance_invite_nearby_button").performScrollTo().performClick()

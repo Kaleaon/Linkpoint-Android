@@ -145,10 +145,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "world/src/test/kotlin/WorldTest.kt": ("class WorldTest\n", False),
             "world/src/testFixtures/kotlin/FakeWorld.kt": ("class FakeWorld\n", False),
             "viewer-data/src/test/kotlin/ViewerDataTest.kt": ("class ViewerDataTest\n", False),
+            "viewer-data/src/testFixtures/kotlin/FakeViewerData.kt": ("class FakeViewerData\n", False),
             "media-audio/src/test/kotlin/MediaAudioTest.kt": ("class MediaAudioTest\n", False),
             "viewer-host/src/test/kotlin/ViewerHostTest.kt": ("class ViewerHostTest\n", False),
+            "viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt": ("class FakeViewerHost\n", False),
             "viewer-theme/src/test/kotlin/ViewerThemeTest.kt": ("class ViewerThemeTest\n", False),
             "viewer-ui-state/src/test/kotlin/ViewerUiStateTest.kt": ("class ViewerUiStateTest\n", False),
+            "viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt": ("class FakeViewerUiState\n", False),
             "viewer-ui-components/src/test/kotlin/ViewerUiComponentsTest.kt": ("class ViewerUiComponentsTest\n", False),
             "viewer-host-ui/src/test/kotlin/ViewerHostUiTest.kt": ("class ViewerHostUiTest\n", False),
             "feature-build-studio/src/test/kotlin/FeatureBuildStudioTest.kt": ("class FeatureBuildStudioTest\n", False),
@@ -277,10 +280,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "world/src/test/kotlin/WorldTest.kt",
             "world/src/testFixtures/kotlin/FakeWorld.kt",
             "viewer-data/src/test/kotlin/ViewerDataTest.kt",
+            "viewer-data/src/testFixtures/kotlin/FakeViewerData.kt",
             "media-audio/src/test/kotlin/MediaAudioTest.kt",
             "viewer-host/src/test/kotlin/ViewerHostTest.kt",
+            "viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt",
             "viewer-theme/src/test/kotlin/ViewerThemeTest.kt",
             "viewer-ui-state/src/test/kotlin/ViewerUiStateTest.kt",
+            "viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt",
             "viewer-ui-components/src/test/kotlin/ViewerUiComponentsTest.kt",
             "viewer-host-ui/src/test/kotlin/ViewerHostUiTest.kt",
             "feature-build-studio/src/test/kotlin/FeatureBuildStudioTest.kt",
@@ -298,7 +304,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 32)  # 31 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 35)  # 34 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("wear-contract/src/test/kotlin/WearContractTest.kt", tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", tests_files)
@@ -312,10 +318,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("world/src/test/kotlin/WorldTest.kt", tests_files)
         self.assertIn("world/src/testFixtures/kotlin/FakeWorld.kt", tests_files)
         self.assertIn("viewer-data/src/test/kotlin/ViewerDataTest.kt", tests_files)
+        self.assertIn("viewer-data/src/testFixtures/kotlin/FakeViewerData.kt", tests_files)
         self.assertIn("media-audio/src/test/kotlin/MediaAudioTest.kt", tests_files)
         self.assertIn("viewer-host/src/test/kotlin/ViewerHostTest.kt", tests_files)
+        self.assertIn("viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt", tests_files)
         self.assertIn("viewer-theme/src/test/kotlin/ViewerThemeTest.kt", tests_files)
         self.assertIn("viewer-ui-state/src/test/kotlin/ViewerUiStateTest.kt", tests_files)
+        self.assertIn("viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt", tests_files)
         self.assertIn("viewer-ui-components/src/test/kotlin/ViewerUiComponentsTest.kt", tests_files)
         self.assertIn("viewer-host-ui/src/test/kotlin/ViewerHostUiTest.kt", tests_files)
         self.assertIn("feature-build-studio/src/test/kotlin/FeatureBuildStudioTest.kt", tests_files)
@@ -334,8 +343,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
         self.assertEqual(manifest["import_build_file_count"], 58)
-        self.assertEqual(manifest["tests_only_file_count"], 31)
-        self.assertEqual(manifest["tests_only_total_files"], 32)
+        self.assertEqual(manifest["tests_only_file_count"], 34)
+        self.assertEqual(manifest["tests_only_total_files"], 35)
         self.assertIn("wear-contract/src/test/", manifest["included_prefixes"])
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
@@ -344,10 +353,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("world/src/test/", manifest["included_prefixes"])
         self.assertIn("world/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-data/src/test/", manifest["included_prefixes"])
+        self.assertIn("viewer-data/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("media-audio/src/test/", manifest["included_prefixes"])
         self.assertIn("viewer-host/src/test/", manifest["included_prefixes"])
+        self.assertIn("viewer-host/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-theme/src/test/", manifest["included_prefixes"])
         self.assertIn("viewer-ui-state/src/test/", manifest["included_prefixes"])
+        self.assertIn("viewer-ui-state/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-ui-components/src/test/", manifest["included_prefixes"])
         self.assertIn("viewer-host-ui/src/test/", manifest["included_prefixes"])
         self.assertIn("feature-build-studio/src/test/", manifest["included_prefixes"])
@@ -390,11 +402,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 32)
+        self.assertEqual(len(remote_tests_files), 35)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", remote_tests_files)
         self.assertIn("app/src/main/design-tokens/canonical-tokens.json", remote_tests_files)
         self.assertIn("world/src/testFixtures/kotlin/FakeWorld.kt", remote_tests_files)
+        self.assertIn("viewer-data/src/testFixtures/kotlin/FakeViewerData.kt", remote_tests_files)
+        self.assertIn("viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt", remote_tests_files)
+        self.assertIn("viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt", remote_tests_files)
         self.assertIn("macrobenchmark/build.gradle.kts", remote_tests_files)
         self.assertIn("tools/opensim/live.py", remote_tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", remote_tests_files)
@@ -799,7 +814,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 32)
+            self.assertEqual(len(ext_files), 35)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
