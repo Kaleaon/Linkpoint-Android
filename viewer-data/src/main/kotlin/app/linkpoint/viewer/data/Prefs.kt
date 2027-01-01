@@ -259,6 +259,8 @@ class Prefs private constructor(
         const val KEY_WORLD_MAP_SHOW_MODERATE_EVENTS = "world_map_show_moderate_events"
         const val KEY_WORLD_MAP_SHOW_ADULT_EVENTS = "world_map_show_adult_events"
         const val KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES = "world_map_show_photo_memories"
+        const val KEY_WORLD_MAP_SHOW_VISITED_REGIONS = "world_map_show_visited_regions"
+        const val KEY_WORLD_MAP_SHOW_ACTIVE_ROUTE = "world_map_show_active_route"
         internal const val KEY_CONTACTS_LEGACY = "contacts"
         const val KEY_CONTACTS_V2_PREFIX = "contacts_v2_"
         internal const val KEY_RLVA_ENABLED_LEGACY = "rlva_enabled"
