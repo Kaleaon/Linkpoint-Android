@@ -104,6 +104,7 @@
     <string name="commerce_inv_pan_up_cd">Nach oben schwenken</string>
     <string name="commerce_inv_reset_view_cd">Ansicht zurücksetzen</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Zoom und Ausschnitt zurücksetzen</string>
+    <string name="commerce_inv_texture_aspect_original">Original</string>
     <string name="commerce_inv_texture_buffer_empty">Der Texturbildpuffer war leer.</string>
     <string name="commerce_inv_texture_download_failed">Textur konnte nicht von der Region heruntergeladen oder dekodiert werden.</string>
     <string name="commerce_inv_texture_export_encode_failed">Texturbild konnte nicht kodiert werden.</string>
@@ -115,6 +116,7 @@
     <string name="commerce_inv_texture_load_failed">Texturvorschau konnte nicht geladen werden.</string>
     <string name="commerce_inv_texture_no_asset_uuid">Dieses Texturelement hat keine Asset-UUID.</string>
     <string name="commerce_inv_texture_preview_cd">Texturvorschau von %1$s</string>
+    <string name="commerce_inv_texture_refresh">Aktualisieren</string>
     <string name="commerce_inv_texture_save_as_png">Als PNG speichern</string>
     <string name="commerce_inv_texture_save_as_tga">Als TGA speichern</string>
     <string name="commerce_inv_texture_save_requires_full_perms">Zum Speichern sind volle Berechtigungen (Kopieren · Bearbeiten · Übertragen) erforderlich.</string>

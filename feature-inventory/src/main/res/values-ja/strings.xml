@@ -100,6 +100,7 @@
     <string name="commerce_inv_pan_up_cd">上へ移動</string>
     <string name="commerce_inv_reset_view_cd">表示をリセット</string>
     <string name="commerce_inv_reset_zoom_pan_cd">ズームと移動をリセット</string>
+    <string name="commerce_inv_texture_aspect_original">オリジナル</string>
     <string name="commerce_inv_texture_buffer_empty">テクスチャ画像バッファが空でした。</string>
     <string name="commerce_inv_texture_download_failed">リージョンからテクスチャをダウンロードまたはデコードできませんでした。</string>
     <string name="commerce_inv_texture_export_encode_failed">テクスチャ画像のエンコードに失敗しました。</string>
@@ -111,6 +112,7 @@
     <string name="commerce_inv_texture_load_failed">テクスチャプレビューの読み込みに失敗しました。</string>
     <string name="commerce_inv_texture_no_asset_uuid">このテクスチャアイテムにはアセットUUIDがありません。</string>
     <string name="commerce_inv_texture_preview_cd">%1$s のテクスチャプレビュー</string>
+    <string name="commerce_inv_texture_refresh">更新</string>
     <string name="commerce_inv_texture_save_as_png">PNG として保存</string>
     <string name="commerce_inv_texture_save_as_tga">TGA として保存</string>
     <string name="commerce_inv_texture_save_requires_full_perms">保存するにはフル権限（コピー · 修正 · 譲渡）が必要です。</string>

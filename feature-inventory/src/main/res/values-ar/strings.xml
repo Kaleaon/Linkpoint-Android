@@ -120,6 +120,7 @@
     <string name="commerce_inv_pan_up_cd">تحريك للأعلى</string>
     <string name="commerce_inv_reset_view_cd">إعادة ضبط العرض</string>
     <string name="commerce_inv_reset_zoom_pan_cd">إعادة ضبط التكبير والتحريك</string>
+    <string name="commerce_inv_texture_aspect_original">الأصلي</string>
     <string name="commerce_inv_texture_buffer_empty">كانت ذاكرة صورة النسيج فارغة.</string>
     <string name="commerce_inv_texture_download_failed">تعذر تنزيل النسيج من المنطقة أو فك ترميزه.</string>
     <string name="commerce_inv_texture_export_encode_failed">فشل ترميز صورة النسيج.</string>
@@ -131,6 +132,7 @@
     <string name="commerce_inv_texture_load_failed">فشل تحميل معاينة النسيج.</string>
     <string name="commerce_inv_texture_no_asset_uuid">لا يحتوي عنصر النسيج هذا على UUID للأصل.</string>
     <string name="commerce_inv_texture_preview_cd">معاينة نسيج %1$s</string>
+    <string name="commerce_inv_texture_refresh">تحديث</string>
     <string name="commerce_inv_texture_save_as_png">حفظ كـ PNG</string>
     <string name="commerce_inv_texture_save_as_tga">حفظ كـ TGA</string>
     <string name="commerce_inv_texture_save_requires_full_perms">مطلوب أذونات كاملة (نسخ · تعديل · نقل) للحفظ.</string>
