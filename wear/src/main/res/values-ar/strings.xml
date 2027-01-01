@@ -187,6 +187,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">انقر للإيقاف</string>
     <string name="wear_off_wrist_away_tap_to_enable">غياب تلقائي عند خلع الساعة</string>
     <string name="wear_off_wrist_away_unavailable">الغياب التلقائي غير متاح</string>
+    <string name="wear_off_wrist_notification_action_stop">إيقاف</string>
+    <string name="wear_off_wrist_notification_channel_description">يبقي الغياب التلقائي عند خلع الساعة نشطًا أثناء الاتصال بهاتفك</string>
+    <string name="wear_off_wrist_notification_channel_name">الغياب التلقائي</string>
+    <string name="wear_off_wrist_notification_text">يضبط حالتك على غائب عند خلع الساعة</string>
+    <string name="wear_off_wrist_notification_title">الغياب التلقائي نشط</string>
     <string name="wear_offer_accept_cd">قبول %1$s من %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">هل تريد الانضمام إلى %1$s مقابل ⁦L$%2$d⁩؟</string>
     <string name="wear_offer_confirm_group_fee_title">الانضمام إلى مجموعة مدفوعة؟</string>

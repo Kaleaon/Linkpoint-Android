@@ -5301,6 +5301,256 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun portraitTabletWorldOrbitalRailWrapsContentAndCentersVertically() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        viewportWidthDp = 800.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val availableHeightDp = 1280f - statusTopDp - navBottomDp - expectedPanelGapDp * 2f
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Portrait 800x1280 World floating Orbital rail height (${railBounds.height}) must wrap content rather than stretch across available height ($availableHeightDp dp)",
+            railBounds.height.value < availableHeightDp - 200f,
+        )
+        assertTrue(
+            "Portrait 800x1280 World floating Orbital rail ($railBounds) must leave vertical breathing room above and below",
+            railBounds.top.value > statusTopDp + expectedPanelGapDp + 100f &&
+                railBounds.bottom.value < 1280f - navBottomDp - expectedPanelGapDp - 100f,
+        )
+        val railCenterY = (railBounds.top.value + railBounds.bottom.value) / 2f
+        assertEquals(
+            "Portrait 800x1280 World floating Orbital rail must center vertically on the start edge",
+            1280f / 2f,
+            railCenterY,
+            4f,
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun landscapeTabletWorldOrbitalRailWrapsContentAndCentersVertically() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        viewportWidthDp = 1280.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val availableHeightDp = 800f - statusTopDp - navBottomDp - expectedPanelGapDp * 2f
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Landscape 1280x800 World floating Orbital rail height (${railBounds.height}) must wrap content rather than stretch across available height ($availableHeightDp dp)",
+            railBounds.height.value < availableHeightDp - 100f,
+        )
+        val railCenterY = (railBounds.top.value + railBounds.bottom.value) / 2f
+        assertEquals(
+            "Landscape 1280x800 World floating Orbital rail must center vertically on the start edge",
+            800f / 2f,
+            railCenterY,
+            4f,
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun dockedNonWorldTabletOrbitalRailRemainsFullHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "Nearby",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        viewportWidthDp = 800.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Docked non-World Orbital rail top must align to status bar + panelGap",
+            statusTopDp + expectedPanelGapDp,
+            railBounds.top.value,
+            2f,
+        )
+        assertEquals(
+            "Docked non-World Orbital rail bottom must stretch to viewport bottom - nav bar - panelGap",
+            1280f - navBottomDp - expectedPanelGapDp,
+            railBounds.bottom.value,
+            2f,
+        )
+    }
+
+    @Test
+    fun compactHeightWorldOrbitalRailStaysBoundedAndShowsBottomOverflow() {
+        RuntimeEnvironment.setQualifiers("w800dp-h360dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        viewportWidthDp = 800.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 16f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Compact-height 800x360 World floating Orbital rail ($railBounds) must stay inside system bars + panelGap margins",
+            railBounds.top.value >= statusTopDp + expectedPanelGapDp - 1f &&
+                railBounds.bottom.value <= 360f - navBottomDp - expectedPanelGapDp + 1f,
+        )
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertIsDisplayed()
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

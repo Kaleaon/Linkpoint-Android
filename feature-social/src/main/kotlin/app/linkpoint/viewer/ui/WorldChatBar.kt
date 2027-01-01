@@ -162,6 +162,7 @@ fun WorldChatBar(
     val focusManager = LocalFocusManager.current
     val motion = rememberEffectiveLinkpointMotion()
     val highContrast = rememberHighContrastEnabled()
+    val effectiveHighContrast = highContrast || look.highContrast
 
     val allChat by host.session.chat.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
@@ -742,7 +743,7 @@ fun WorldChatBar(
                         .testTag("world_chat_stargate_chevron_accent"),
                 )
             }
-            val frostedGlassActive = glassEnabled && !highContrast && !look.highContrast
+            val frostedGlassActive = glassEnabled && !effectiveHighContrast
             val chatBarModifier = if (recessed || worldChatBarChromeDelegatesToSurfaceTreatment(look.worldChatChrome.barChromeStyle)) {
                 Modifier.fillMaxWidth()
             } else {
@@ -796,12 +797,11 @@ fun WorldChatBar(
                                 color = resolvePipBoyTacticalAccentColor(
                                     accentColor = cs.primary,
                                     surfaceBackground = chatBarSurfaceConfig.containerColor,
-                                    highContrast = highContrast,
+                                    highContrast = effectiveHighContrast,
                                 ),
                             )
 
                     WorldChatBarChromeStyle.STARGATE_FRAME -> {
-                        val effectiveHighContrast = highContrast || look.highContrast
                         val tactical = stargateTacticalColors(
                             colorScheme = cs,
                             accentColor = if (inputFocused) cs.primary else cs.secondary,
@@ -827,7 +827,7 @@ fun WorldChatBar(
                                     colorScheme = cs,
                                     surfaceBackground = chatBarSurfaceConfig.containerColor,
                                     inputFocused = inputFocused,
-                                    highContrast = highContrast || look.highContrast,
+                                    highContrast = effectiveHighContrast,
                                 ),
                                 cutSize = pack.cornerSmall.coerceAtLeast(4.dp),
                             )
