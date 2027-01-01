@@ -980,6 +980,13 @@ if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_meta
     "tools/ci/benchmark_baseline.json", "jvm"
 ):
     jvm_args.append("--require-run-provenance")
+else:
+    print(
+        "::warning title=benchmark_baseline.json%3A%3Aprovenance::"
+        "Baseline file 'tools/ci/benchmark_baseline.json' lacks main-branch CI run provenance "
+        "(workflow/runId); run .github/workflows/benchmark-baseline-refresh.yml on main and "
+        "promote scope 'jvm' via .github/workflows/promote-device-baselines.yml."
+    )
 run_tool("report_benchmarks.py", jvm_args)
 
 benchmark_record_path = Path(".github/workflows/benchmark-record.yml")
