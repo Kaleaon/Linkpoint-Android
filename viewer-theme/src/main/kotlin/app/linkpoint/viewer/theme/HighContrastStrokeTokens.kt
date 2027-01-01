@@ -16,6 +16,64 @@ fun resolveHighContrastHairlineWidth(
 ): Dp = if (highContrast) baseWidth.coerceAtLeast(2.dp) else baseWidth
 
 /**
+ * Shared density-independent stroke widths for Cyberpunk radar perimeters, crosshairs, polar range
+ * rings, snap-grid guides, and world HUD reticles. Every token is routed through
+ * [resolveHighContrastHairlineWidth] so standard-mode widths stay intact while High Contrast clamps
+ * every tactical stroke to at least `2.dp`.
+ */
+@Immutable
+data class TacticalStrokeTokens(
+    val radarGrid: Dp,
+    val radarCrosshair: Dp,
+    val radarPerimeter: Dp,
+    val radarCardinalTick: Dp,
+    val radarDiagonalTick: Dp,
+    val radarShoutRing: Dp,
+    val radarChatRing: Dp,
+    val radarWhisperRing: Dp,
+    val snapGridFrame: Dp,
+    val snapGridInterior: Dp,
+    val snapCrosshair: Dp,
+    val viewportReticle: Dp,
+    val safeRectGuide: Dp,
+    val lookAtRing: Dp,
+    val lookAtSightline: Dp,
+    val stylusHoverReticle: Dp,
+    val loupeCrosshair: Dp,
+    val loupeInnerReticle: Dp,
+)
+
+private fun buildTacticalStrokeTokens(highContrast: Boolean): TacticalStrokeTokens = TacticalStrokeTokens(
+    radarGrid = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.dp),
+    radarCrosshair = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.dp),
+    radarPerimeter = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.6.dp),
+    radarCardinalTick = resolveHighContrastHairlineWidth(highContrast, baseWidth = 2.2.dp),
+    radarDiagonalTick = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.4.dp),
+    radarShoutRing = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.4.dp),
+    radarChatRing = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.5.dp),
+    radarWhisperRing = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.6.dp),
+    snapGridFrame = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.25.dp),
+    snapGridInterior = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.dp),
+    snapCrosshair = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.5.dp),
+    viewportReticle = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.5.dp),
+    safeRectGuide = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.25.dp),
+    lookAtRing = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.25.dp),
+    lookAtSightline = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.5.dp),
+    stylusHoverReticle = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.75.dp),
+    loupeCrosshair = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.dp),
+    loupeInnerReticle = resolveHighContrastHairlineWidth(highContrast, baseWidth = 1.5.dp),
+)
+
+private val STANDARD_TACTICAL_STROKE_TOKENS = buildTacticalStrokeTokens(highContrast = false)
+private val HIGH_CONTRAST_TACTICAL_STROKE_TOKENS = buildTacticalStrokeTokens(highContrast = true)
+
+/**
+ * Resolves cached [TacticalStrokeTokens] for the active High Contrast setting with zero per-frame
+ * allocations.
+ */
+fun resolveTacticalStrokeTokens(highContrast: Boolean): TacticalStrokeTokens = if (highContrast) HIGH_CONTRAST_TACTICAL_STROKE_TOKENS else STANDARD_TACTICAL_STROKE_TOKENS
+
+/**
  * Resolves a custom `Canvas` stroke width from [look], locking flat wireframe `CardStyle.BOX`
  * packs to [ResolvedLook.controlBorderWidth] (`1.dp` standard, `>= 2.dp` High Contrast) when
  * [lockWireframeToControlWidth] is `true`, and stepping up to at least

@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -15,7 +14,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarChromeProfile
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
-import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
@@ -98,6 +97,7 @@ data class MinimapRadarChromeTokens(
     val artDecoRadarColors: ArtDecoRadarColors?,
     val pipBoyTokens: PipBoyRuntimeContrastTokens?,
     val orbitalDualRingColors: OrbitalDualRingColors?,
+    val highContrast: Boolean = false,
 )
 
 /**
@@ -206,10 +206,11 @@ fun resolveMinimapRadarChromeTokens(
         stargateTickColors = stargateTickColors,
         stargateReticleColors = stargateReticleColors,
         cyberpunkRadarColors = cyberpunkRadarColors,
-        cyberpunkCrosshairStrokeWidth = resolveHighContrastHairlineWidth(highContrast, 1.dp),
+        cyberpunkCrosshairStrokeWidth = resolveTacticalStrokeTokens(highContrast).radarCrosshair,
         artDecoRadarColors = artDecoRadarColors,
         pipBoyTokens = pipBoyTokens,
         orbitalDualRingColors = orbitalDualRingColors,
+        highContrast = highContrast,
     )
 }
 
@@ -325,6 +326,7 @@ fun DrawScope.drawMinimapRadarChrome(
             artDecoRadarColors = tokens.artDecoRadarColors,
             stargateTickColors = tokens.stargateTickColors,
             orbitalDualRingColors = tokens.orbitalDualRingColors,
+            highContrast = tokens.highContrast,
         )
     }
 }

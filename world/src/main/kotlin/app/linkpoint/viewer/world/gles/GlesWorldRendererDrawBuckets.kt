@@ -717,6 +717,12 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             }
         }
     }
+    uploadKhrUniform(
+        GlesDrawShadowState.KHR_SLOT_BASE,
+        prog.uKhrBaseXformLoc,
+        prog.uKhrBaseRotLoc,
+        item.baseKhr,
+    )
     val itemUsesEs3Shader = isEs3 && prog.isEs3Shader
     val emissiveLoc = prog.uEmissiveFactorLoc
     if (emissiveLoc >= 0) {
@@ -806,12 +812,6 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
         }
     }
-    uploadKhrUniform(
-        GlesDrawShadowState.KHR_SLOT_BASE,
-        prog.uKhrBaseXformLoc,
-        prog.uKhrBaseRotLoc,
-        item.baseKhr,
-    )
     val texFlipLoc = prog.uTexFlipYLoc
     val texFlip = item.textureGlId != 0 && item.textureFlipY
     if (drawShadowState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {

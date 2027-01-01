@@ -35,6 +35,7 @@ class ViewportOverlayRoleScannerTest {
             "MaterialEditorDialog.kt",
             "NotificationCenterUi.kt",
             "PlacesDrawerModalOverlay.kt",
+            "TimelapseDimScreenOverlay.kt",
             "WardrobeHygieneDrawer.kt",
             "WorldTouchCockpit.kt",
             "WorldTouchCockpitTrackpad.kt",
@@ -46,6 +47,16 @@ class ViewportOverlayRoleScannerTest {
                 ViewportOverlayRoleScanner.MONITORED_FILES_ALLOWLIST[fileName],
             )
         }
+        assertEquals(
+            "Expected RootModalAndOverlayHosts.kt to be monitored with ceiling 1 for UriChatCommandConfirmDialog",
+            1,
+            ViewportOverlayRoleScanner.MONITORED_FILES_ALLOWLIST["RootModalAndOverlayHosts.kt"],
+        )
+        assertEquals(
+            "Expected WorldMapTileBadges.kt to be monitored with ceiling 1 for WorldMapTileStatusPill",
+            1,
+            ViewportOverlayRoleScanner.MONITORED_FILES_ALLOWLIST["WorldMapTileBadges.kt"],
+        )
     }
 
     @Test

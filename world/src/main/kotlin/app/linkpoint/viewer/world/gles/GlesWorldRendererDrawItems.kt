@@ -1965,5 +1965,13 @@ internal fun GlesWorldRenderer.uploadKhrUniform(
     rLoc: Int,
     khr: TextureTransform?,
 ) {
-    uploadKhrUniformWith(drawShadowState, slot, xLoc, rLoc, khr, GLES20::glUniform4f, GLES20::glUniform2f)
+    uploadKhrUniformWithShadowState(
+        shadowState = drawShadowState,
+        slot = slot,
+        xLoc = xLoc,
+        rLoc = rLoc,
+        khr = khr,
+        uploadXform = { loc, ou, ov, su, sv -> GLES20.glUniform4f(loc, ou, ov, su, sv) },
+        uploadRot = { loc, cosR, sinR -> GLES20.glUniform2f(loc, cosR, sinR) },
+    )
 }

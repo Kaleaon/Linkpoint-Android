@@ -40,6 +40,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadialHudCenterReticleStyle
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -380,6 +381,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
     when (look.radialHudChrome.centerReticleStyle) {
         RadialHudCenterReticleStyle.CYBERPUNK_OCTAGON -> {
             Canvas(
@@ -388,7 +390,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     .size(20.dp)
                     .testTag("world_mouselook_reticle"),
             ) {
-                val strokeWidthPx = 1.5.dp.toPx()
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
                 val haloPadPx = 2.dp.toPx()
                 val radius = (size.minDimension * 0.5f - (strokeWidthPx + haloPadPx) * 0.5f)
                     .coerceAtLeast(1f)
@@ -416,7 +418,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     .size(20.dp)
                     .testTag("world_mouselook_reticle"),
             ) {
-                val strokeWidthPx = 1.5.dp.toPx()
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
                 val haloPadPx = 2.dp.toPx()
                 val tickOverhangPx = 2.dp.toPx()
                 val outerInsetPx = (strokeWidthPx + haloPadPx) * 0.5f

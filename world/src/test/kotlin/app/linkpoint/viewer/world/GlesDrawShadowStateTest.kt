@@ -9,7 +9,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.buildGlesSunShadowLightView
 import app.linkpoint.viewer.world.gles.isTerrainChunkInGlesSunShadowVolume
-import app.linkpoint.viewer.world.gles.uploadKhrUniformWith
+import app.linkpoint.viewer.world.gles.uploadKhrUniformWithShadowState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1255,96 +1255,109 @@ class GlesDrawShadowStateTest {
     }
 
     @Test
-    fun uploadKhrUniformWithHandlesNullNonNullNegativeLocationsAndReset() {
+    fun es2LitBaseKhrUploadSetsIdentityAndNonIdentityResetsOnProgramSwitchAndSkipsNegativeLocations() {
         val state = GlesDrawShadowState()
-        val xformUploads = mutableListOf<FloatArray>()
-        val rotUploads = mutableListOf<Pair<Float, Float>>()
-        val record4f: (Int, Float, Float, Float, Float) -> Unit = { loc, x, y, z, w ->
-            xformUploads += floatArrayOf(loc.toFloat(), x, y, z, w)
-        }
-        val record2f: (Int, Float, Float) -> Unit = { loc, x, y ->
-            assertEquals(12, loc)
-            rotUploads += x to y
+        state.beginPass()
+
+        fun createEs2Program(
+            id: GlesShaderProgramId,
+            uniforms: Map<String, Int>,
+        ): GlesProgram = GlesProgram(
+            id = id,
+            handle = 0,
+            glslVersionLabel = "glsl_100",
+            maxBones = if (id == GlesShaderProgramId.RIGGED_MESH) GlesShaderCatalog.MAX_GPU_BONES_ES2 else 0,
+            usesFrameUbo = false,
+            usesBoneUbo = false,
+        ).apply {
+            resolveDrawLocations(
+                uniformLookup = { name -> uniforms[name] ?: -1 },
+                attribLookup = { -1 },
+            )
         }
 
-        // Negative locations skip all GL uploads without poisoning shadow state.
-        uploadKhrUniformWith(
-            drawShadowState = state,
-            slot = GlesDrawShadowState.KHR_SLOT_BASE,
-            xLoc = -1,
-            rLoc = -1,
-            khr = null,
-            glUniform4f = record4f,
-            glUniform2f = record2f,
-        )
+        val es2PrimLit =
+            createEs2Program(
+                GlesShaderProgramId.PRIM_LIT,
+                mapOf("uKhrBaseXform" to 10, "uKhrBaseRot" to 11),
+            )
+        val es2RiggedMesh =
+            createEs2Program(
+                GlesShaderProgramId.RIGGED_MESH,
+                mapOf("uKhrBaseXform" to 20, "uKhrBaseRot" to 21),
+            )
+        val es2Unlit =
+            createEs2Program(
+                GlesShaderProgramId.PRIM_UNLIT,
+                emptyMap(),
+            )
+
+        assertFalse(es2PrimLit.isEs3Shader)
+        assertFalse(es2RiggedMesh.isEs3Shader)
+        assertEquals(10, es2PrimLit.uKhrBaseXformLoc)
+        assertEquals(11, es2PrimLit.uKhrBaseRotLoc)
+        assertEquals(-1, es2PrimLit.uKhrNormalXformLoc)
+        assertEquals(-1, es2Unlit.uKhrBaseXformLoc)
+        assertEquals(-1, es2Unlit.uKhrBaseRotLoc)
+
+        val xformUploads = ArrayList<List<Float>>()
+        val rotUploads = ArrayList<List<Float>>()
+
+        fun uploadBaseKhr(prog: GlesProgram, khr: TextureTransform?) {
+            uploadKhrUniformWithShadowState(
+                shadowState = state,
+                slot = GlesDrawShadowState.KHR_SLOT_BASE,
+                xLoc = prog.uKhrBaseXformLoc,
+                rLoc = prog.uKhrBaseRotLoc,
+                khr = khr,
+                uploadXform = { loc, ou, ov, su, sv ->
+                    xformUploads += listOf(loc.toFloat(), ou, ov, su, sv)
+                },
+                uploadRot = { loc, cosR, sinR ->
+                    rotUploads += listOf(loc.toFloat(), cosR, sinR)
+                },
+            )
+        }
+
+        // Unlit program with negative KHR locations must skip uploads without mutating shadow state.
+        uploadBaseKhr(es2Unlit, null)
         assertTrue(xformUploads.isEmpty())
         assertTrue(rotUploads.isEmpty())
 
-        // Null baseKhr uploads identity transform (0, 0, 1, 1) and identity rotation (1, 0).
-        uploadKhrUniformWith(
-            drawShadowState = state,
-            slot = GlesDrawShadowState.KHR_SLOT_BASE,
-            xLoc = 11,
-            rLoc = 12,
-            khr = null,
-            glUniform4f = record4f,
-            glUniform2f = record2f,
-        )
-        assertEquals(1, xformUploads.size)
-        assertEquals(11f, xformUploads[0][0], 0f)
-        assertEquals(0f, xformUploads[0][1], 0f)
-        assertEquals(0f, xformUploads[0][2], 0f)
-        assertEquals(1f, xformUploads[0][3], 0f)
-        assertEquals(1f, xformUploads[0][4], 0f)
-        assertEquals(1, rotUploads.size)
-        assertEquals(1f, rotUploads[0].first, 0f)
-        assertEquals(0f, rotUploads[0].second, 0f)
+        // First ES 2.0 PRIM_LIT draw with null baseKhr must upload identity scale (1, 1) and rotation (1, 0).
+        uploadBaseKhr(es2PrimLit, null)
+        assertEquals(listOf(listOf(10f, 0f, 0f, 1f, 1f)), xformUploads)
+        assertEquals(listOf(listOf(11f, 1f, 0f)), rotUploads)
 
-        // Repeated null baseKhr is deduplicated by shadow state.
-        uploadKhrUniformWith(
-            drawShadowState = state,
-            slot = GlesDrawShadowState.KHR_SLOT_BASE,
-            xLoc = 11,
-            rLoc = 12,
-            khr = null,
-            glUniform4f = record4f,
-            glUniform2f = record2f,
-        )
+        // Consecutive draw with explicit identity transform is deduplicated.
+        uploadBaseKhr(es2PrimLit, TextureTransform(offsetU = 0f, offsetV = 0f, scaleU = 1f, scaleV = 1f, rotation = 0f))
         assertEquals(1, xformUploads.size)
         assertEquals(1, rotUploads.size)
 
-        // Non-null baseKhr uploads custom offset/scale and cos/sin rotation.
-        val custom = TextureTransform(offsetU = 0.25f, offsetV = -0.5f, scaleU = 2f, scaleV = 3f, rotation = 0.75f)
-        uploadKhrUniformWith(
-            drawShadowState = state,
-            slot = GlesDrawShadowState.KHR_SLOT_BASE,
-            xLoc = 11,
-            rLoc = 12,
-            khr = custom,
-            glUniform4f = record4f,
-            glUniform2f = record2f,
-        )
+        // Non-identity baseKhr uploads offset/scale and cos/sin rotation; repeated draw is deduplicated.
+        val nonIdentity = TextureTransform(offsetU = 0.25f, offsetV = -0.5f, scaleU = 2f, scaleV = 3f, rotation = 0.75f)
+        uploadBaseKhr(es2PrimLit, nonIdentity)
+        uploadBaseKhr(es2PrimLit, nonIdentity)
         assertEquals(2, xformUploads.size)
-        assertEquals(0.25f, xformUploads[1][1], 0f)
-        assertEquals(-0.5f, xformUploads[1][2], 0f)
-        assertEquals(2f, xformUploads[1][3], 0f)
-        assertEquals(3f, xformUploads[1][4], 0f)
+        assertEquals(listOf(10f, 0.25f, -0.5f, 2f, 3f), xformUploads[1])
         assertEquals(2, rotUploads.size)
-        assertEquals(cos(0.75f), rotUploads[1].first, 1e-6f)
-        assertEquals(sin(0.75f), rotUploads[1].second, 1e-6f)
+        assertEquals(11f, rotUploads[1][0], 0f)
+        assertEquals(cos(0.75f), rotUploads[1][1], 1e-6f)
+        assertEquals(sin(0.75f), rotUploads[1][2], 1e-6f)
 
-        // Program switch (reset) invalidates cached KHR_SLOT_BASE state and re-uploads.
-        state.reset()
-        uploadKhrUniformWith(
-            drawShadowState = state,
-            slot = GlesDrawShadowState.KHR_SLOT_BASE,
-            xLoc = 11,
-            rLoc = 12,
-            khr = custom,
-            glUniform4f = record4f,
-            glUniform2f = record2f,
-        )
+        // Returning to null baseKhr re-uploads identity.
+        uploadBaseKhr(es2PrimLit, null)
         assertEquals(3, xformUploads.size)
+        assertEquals(listOf(10f, 0f, 0f, 1f, 1f), xformUploads[2])
         assertEquals(3, rotUploads.size)
+        assertEquals(listOf(11f, 1f, 0f), rotUploads[2])
+
+        // Switching from ES 2.0 PRIM_LIT to ES 2.0 RIGGED_MESH resets shadow state so RIGGED_MESH gets its initial upload.
+        state.reset()
+        uploadBaseKhr(es2RiggedMesh, null)
+        assertEquals(4, xformUploads.size)
+        assertEquals(listOf(20f, 0f, 0f, 1f, 1f), xformUploads[3])
+        assertEquals(4, rotUploads.size)
+        assertEquals(listOf(21f, 1f, 0f), rotUploads[3])
     }
 }
