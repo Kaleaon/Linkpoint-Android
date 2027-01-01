@@ -3163,9 +3163,24 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         val standardLook = LookResolver.resolve(polishedPack, scheme, extra, palette.effects, highContrast = false)
         val highContrastLook = LookResolver.resolve(polishedPack, hcScheme, hcExtra, palette.effects, highContrast = true)
 
-        // 1. Standard frosted portrait: top bar omits bottom rule.
+        // 1. Standard frosted portrait: 1dp contrast-verified top bar bottom rule is visible.
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("shell_polished_top_bar_divider").assertDoesNotExist()
+        val frostedTopDivider = composeRule.onNodeWithTag("shell_polished_top_bar_divider")
+        val _ = frostedTopDivider.assertIsDisplayed()
+        assertEquals(1f, frostedTopDivider.getUnclippedBoundsInRoot().height.value, 0.25f)
+        val expectedFrostedTopColor = resolvePolishedTopBarRuleColor(
+            colorScheme = scheme,
+            look = standardLook,
+            isFrosted = true,
+            highlight = extra.specularHighlight,
+            isLight = extra.isLight,
+        )
+        val frostedTopBitmap = captureNodeBitmap(rootView, "shell_polished_top_bar_divider")
+        val frostedTopSample = Color(frostedTopBitmap.getPixel(frostedTopBitmap.width / 2, frostedTopBitmap.height / 2))
+        assertTrue(
+            "Frosted top bar divider ($frostedTopSample) must match calibrated color ($expectedFrostedTopColor)",
+            colorDistance(frostedTopSample, expectedFrostedTopColor) <= 0.08f,
+        )
 
         // 2. Standard glass-disabled portrait: 1dp contrast-verified top bar bottom rule is visible.
         composeRule.runOnUiThread { glassEnabled = false }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -57,8 +58,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -66,7 +69,71 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassPolarity
 import app.linkpoint.viewer.ui.components.themedBorder
+
+internal const val POLISHED_TOP_BAR_GLASS_ALPHA: Float = 0.82f
+internal const val POLISHED_TOP_BAR_GLASS_REFRACTION: Float = 0.95f
+
+/**
+ * Resolves a WCAG 2.2 AA non-text contrast (>= [ResolvedLook.chromeFloor]) color for the
+ * [PolishedGlassShell] top bar bottom divider against opaque [ColorScheme.surfaceContainer] and
+ * [ColorScheme.background], plus the frosted [ColorContrast.liquidGlassCompositeEnvelope] when
+ * [isFrosted] is active.
+ */
+internal fun resolvePolishedTopBarRuleColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    isFrosted: Boolean,
+    highlight: Color,
+    isLight: Boolean,
+    glassAlpha: Float = POLISHED_TOP_BAR_GLASS_ALPHA,
+    refractionStrength: Float = POLISHED_TOP_BAR_GLASS_REFRACTION,
+): Color {
+    val opaqueBackgrounds = listOf(colorScheme.surfaceContainer, colorScheme.background)
+    val backgrounds = if (isFrosted) {
+        val baseContainer = colorScheme.surfaceContainerHigh
+        val opaqueBase = baseContainer.copy(alpha = 1f)
+        val polarity = resolveLiquidGlassPolarity(
+            resolvedBaseColor = baseContainer,
+            isLightOverride = null,
+            themeIsLight = isLight,
+            themeSpecularHighlight = highlight,
+            onSurface = colorScheme.onSurface,
+        )
+        val overlaidBase = if (look.paletteOverlayEnabled) {
+            ColorContrast.applyLiquidGlassOverlayTint(
+                tint = opaqueBase,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+        } else {
+            opaqueBase
+        }
+        val calibratedTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = overlaidBase,
+            alpha = glassAlpha,
+            highlight = polarity.highlight,
+            isLight = polarity.isLight,
+            refractionStrength = refractionStrength,
+            minTextContrast = look.textFloor,
+        )
+        opaqueBackgrounds + ColorContrast.liquidGlassCompositeEnvelope(
+            tint = calibratedTint,
+            highlight = polarity.highlight,
+            isLight = polarity.isLight,
+            refractionStrength = refractionStrength,
+        )
+    } else {
+        opaqueBackgrounds
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.outlineVariant,
+        backgrounds = backgrounds,
+        minRatio = look.chromeFloor,
+    )
+}
 
 /** 1. Polished / Glass: rounded floating pill dock on mobile, sleek edge-docked side rail on wide screens. */
 @Composable
@@ -75,6 +142,7 @@ internal fun PolishedGlassShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val chromeFg = if (isFrosted) state.look.liquidGlassForeground else cs.onSurface
@@ -253,26 +321,21 @@ internal fun PolishedGlassShell(
                     contentColor = chromeFg,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    val showTopBarBottomRule = !isFrosted || state.look.highContrast
-                    val topBarRuleColor = if (showTopBarBottomRule) {
-                        ColorContrast.ensureMinContrastAgainstAll(
-                            fg = cs.outlineVariant,
-                            backgrounds = listOf(cs.surfaceContainer, cs.background),
-                            minRatio = state.look.chromeFloor,
-                        )
-                    } else {
-                        Color.Transparent
-                    }
+                    val topBarRuleColor = resolvePolishedTopBarRuleColor(
+                        colorScheme = cs,
+                        look = state.look,
+                        isFrosted = isFrosted,
+                        highlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                    )
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
                         rule = {
-                            if (showTopBarBottomRule) {
-                                ThemedHorizontalDivider(
-                                    thickness = chromeRuleWidth,
-                                    color = topBarRuleColor,
-                                    modifier = Modifier.testTag("shell_polished_top_bar_divider"),
-                                )
-                            }
+                            ThemedHorizontalDivider(
+                                thickness = chromeRuleWidth,
+                                color = topBarRuleColor,
+                                modifier = Modifier.testTag("shell_polished_top_bar_divider"),
+                            )
                         },
                     ) {
                         ShellHeaderRow(
