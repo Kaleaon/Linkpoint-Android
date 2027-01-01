@@ -648,6 +648,7 @@ fun ThemedDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val defaultStyle = resolveThemedDropdownContainerStyle(look)
@@ -719,14 +720,16 @@ fun ThemedDropdownMenu(
                         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                     ) {
                         Column(
-                            modifier = Modifier.popupOverlayPreviewKeyEvent(
-                                softKeyRegistry = softKeyRegistry,
-                                focusedView = popupView,
-                                isImeVisible = imeVisible,
-                                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                                canDismiss = properties.dismissOnBackPress,
-                                onDismiss = handleDismissRequest,
-                            ),
+                            modifier = Modifier
+                                .sharpBevelFrameInset(look = look, layout = layout)
+                                .popupOverlayPreviewKeyEvent(
+                                    softKeyRegistry = softKeyRegistry,
+                                    focusedView = popupView,
+                                    isImeVisible = imeVisible,
+                                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                                    canDismiss = properties.dismissOnBackPress,
+                                    onDismiss = handleDismissRequest,
+                                ),
                         ) {
                             content()
                         }
@@ -890,6 +893,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val defaultStyle = resolveThemedDropdownContainerStyle(look)
@@ -962,14 +966,16 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
                         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                     ) {
                         Column(
-                            modifier = Modifier.popupOverlayPreviewKeyEvent(
-                                softKeyRegistry = softKeyRegistry,
-                                focusedView = popupView,
-                                isImeVisible = imeVisible,
-                                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                                canDismiss = true,
-                                onDismiss = handleDismissRequest,
-                            ),
+                            modifier = Modifier
+                                .sharpBevelFrameInset(look = look, layout = layout)
+                                .popupOverlayPreviewKeyEvent(
+                                    softKeyRegistry = softKeyRegistry,
+                                    focusedView = popupView,
+                                    isImeVisible = imeVisible,
+                                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                                    canDismiss = true,
+                                    onDismiss = handleDismissRequest,
+                                ),
                         ) {
                             content()
                         }
