@@ -35,8 +35,13 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
+import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -53,7 +58,9 @@ import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
 import app.linkpoint.wear.ui.WearDestination
 import app.linkpoint.wear.ui.buildImReplyRemoteInputIntent
+import app.linkpoint.wear.ui.buildLocalChatRemoteInputIntent
 import app.linkpoint.wear.ui.extractImReplyText
+import app.linkpoint.wear.ui.extractLocalChatText
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -993,6 +1000,163 @@ class WearCompanionScreenComposeTest {
         restorationTester.emulateSavedInstanceStateRestore()
 
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+    }
+
+    @Test
+    fun `local chat screen renders nearby feed, toggles say or whisper, sends quick reply, and opens emotes`() {
+        val commands = mutableListOf<WearCommand>()
+        val localChat = WearLocalChatSnapshot(
+            connected = true,
+            messages = listOf(
+                WearLocalChatMessage(
+                    id = 1L,
+                    senderName = "Maya Chen",
+                    text = "Meet by the pier!",
+                    timestampMs = 2_000L,
+                    chatType = WearLocalChatType.SAY,
+                ),
+                WearLocalChatMessage(
+                    id = 2L,
+                    senderName = "Liam Vance",
+                    text = "psst secret",
+                    timestampMs = 1_000L,
+                    chatType = WearLocalChatType.WHISPER,
+                ),
+            ),
+            updatedAtMs = 2_000L,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                localChat = localChat,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        // Navigate from Overview to Local Chat.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_LIST).assertIsDisplayed()
+
+        // Toggle Say -> Whisper mode.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP))
+        composeRule.onNodeWithText("Mode: Say").assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Mode: Whisper").assertIsDisplayed()
+
+        // Nearby message is rendered.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.LOCAL_CHAT_MESSAGE_PREFIX}1"))
+        composeRule.onNodeWithText("Meet by the pier!").assertIsDisplayed()
+
+        // Quick reply sends SendLocalChat with current WHISPER mode.
+        val quickTag = "${WearCompanionTestTags.LOCAL_CHAT_QUICK_PREFIX}0"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(quickTag))
+        composeRule.onNodeWithTag(quickTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            WearCommand.SendLocalChat(message = "Hi everyone!", chatType = WearLocalChatType.WHISPER),
+            commands.last(),
+        )
+
+        // Emotes pill navigates to Emotes screen.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_LIST).assertIsDisplayed()
+
+        // Verify RemoteInput intent helper for Local Chat.
+        val intent = buildLocalChatRemoteInputIntent("Say in local chat")
+        assertEquals("android.support.wearable.input.action.REMOTE_INPUT", intent.action)
+        val resultIntent = Intent()
+        val bundle = Bundle().apply { putCharSequence("linkpoint_wear_local_chat", "Hello everyone!") }
+        RemoteInput.addResultsToIntent(
+            arrayOf(RemoteInput.Builder("linkpoint_wear_local_chat").build()),
+            resultIntent,
+            bundle,
+        )
+        assertEquals("Hello everyone!", extractLocalChatText(resultIntent))
+    }
+
+    @Test
+    fun `emotes screen triggers synced gesture, built-in slash-me emote, and toggles off-wrist away`() {
+        val commands = mutableListOf<WearCommand>()
+        val toggleValues = mutableListOf<Boolean>()
+        val gestureId = "12345678-1234-1234-1234-1234567890ab"
+        val gestures = WearGesturesSnapshot(
+            connected = true,
+            gestures = listOf(
+                WearGestureItem(itemId = gestureId, name = "Applause", trigger = "/clap"),
+            ),
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                activeGestures = gestures,
+                offWristAwayEnabled = false,
+                offWristSensorAvailable = true,
+                onToggleOffWristAway = { toggleValues += it },
+                initialDestination = WearDestination.EMOTES,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        // Synced gesture dispatches TriggerGesture.
+        val gestureTag = "${WearCompanionTestTags.EMOTE_GESTURE_PREFIX}$gestureId"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(gestureTag))
+        composeRule.onNodeWithTag(gestureTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(WearCommand.TriggerGesture(itemId = gestureId), commands.last())
+
+        // Built-in /me emote dispatches SendLocalChat.
+        val builtinTag = "${WearCompanionTestTags.EMOTE_BUILTIN_PREFIX}wave"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(builtinTag))
+        composeRule.onNodeWithTag(builtinTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            WearCommand.SendLocalChat(message = "/me waves", chatType = WearLocalChatType.SAY),
+            commands.last(),
+        )
+
+        // Off-wrist Away pill toggles state.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL))
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(true), toggleValues)
+    }
+
+    @Test
+    fun `overview disables off-wrist away chip when hardware sensor is unavailable`() {
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                offWristAwayEnabled = false,
+                offWristSensorAvailable = false,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
     }
 
     @Test

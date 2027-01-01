@@ -1345,7 +1345,7 @@ fun OfflineOutboxStudioBuildEditDialog(
                         ThemedChip(
                             selected = conflictResolution == policy,
                             onClick = { conflictResolution = policy },
-                            label = { Text(stringResource(policy.offlineOutboxLabelRes())) },
+                            label = { Text(policy.offlineOutboxLabel()) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_outbox_build_conflict_${policy.name.lowercase()}"),
