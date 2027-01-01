@@ -177,16 +177,14 @@ class GlesWorldRenderer(
     )
     internal val splitClearcoatPackCache: SplitClearcoatPackCache
         get() = sharedPool.splitClearcoatPackCache
-    internal val splitClearcoatGpuCache = GlesSplitClearcoatCache(
-        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
-        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+    internal val splitClearcoatGpuCache = GlesSplitClearcoatCache.fromBudget(
+        budget = memoryBudgetProfile,
         stagingPool = sharedPool.textureStagingPool,
     )
     internal val splitSheenPackCache: SplitSheenPackCache
         get() = sharedPool.splitSheenPackCache
-    internal val splitSheenGpuCache = GlesSplitSheenCache(
-        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
-        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+    internal val splitSheenGpuCache = GlesSplitSheenCache.fromBudget(
+        budget = memoryBudgetProfile,
         stagingPool = sharedPool.textureStagingPool,
     )
     internal val diffuseTransmissionPackCache: DiffuseTransmissionPackCache

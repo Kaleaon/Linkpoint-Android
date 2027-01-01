@@ -112,6 +112,7 @@ internal fun RootSplitCockpitContent(
     focusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
     onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
+    onOpenDockedPane: (SplitCockpitPane) -> Unit = onSelectSplitPaneTab,
     onCollapseSplitCockpit: () -> Unit,
     onNavigateToDestination: (NavDestination) -> Unit,
     onNavigateToMoreSubscreen: (String) -> Unit,
@@ -228,7 +229,7 @@ internal fun RootSplitCockpitContent(
                 ) {
                     if (mountWorldViewport) {
                         worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                            onOpenDockedPane(SplitCockpitPane.CHAT)
                         }
                     }
                 }
@@ -574,6 +575,7 @@ internal fun RootDestinationBody(
     returnDestination: NavDestination?,
     toggleZen: () -> Unit,
     onExpandSplitCockpit: () -> Unit,
+    onOpenDockedPane: (SplitCockpitPane) -> Unit = { onExpandSplitCockpit() },
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
     visibleNavDestinations: List<NavDestination>? = null,
@@ -656,11 +658,22 @@ internal fun RootDestinationBody(
                         measuredExpandChipWidth = with(density) { measuredExpandChipWidthPx.toDp() },
                     )
                     if (mountWorldViewport) {
+                        val splitCockpitAvailable = canSplit && !pocketModeEnabled
                         CompositionLocalProvider(
                             LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
                             LocalWorldHudExtraEndClearance provides collapsedHorizontalExpandClearance,
                         ) {
-                            worldViewport(true, isZen, toggleZen) { onSelectDestination(worldViewportExitDestination) }
+                            worldViewport(true, isZen, toggleZen) {
+                                if (shouldRouteChatTriggerToDockedCockpit(
+                                        currentDestination = currentDestination,
+                                        splitCockpitAvailable = splitCockpitAvailable,
+                                    )
+                                ) {
+                                    onOpenDockedPane(SplitCockpitPane.CHAT)
+                                } else {
+                                    onSelectDestination(worldViewportExitDestination)
+                                }
+                            }
                         }
                     }
                     if (!isZen && canSplit && !splitCockpitEnabled) {

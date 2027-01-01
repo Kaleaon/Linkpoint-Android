@@ -3992,4 +3992,208 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             barBounds.left.value >= railBounds.right.value - 1f && barBounds.right.value <= hingeLeftDp + 1.5f,
         )
     }
+
+    private fun verifyPortraitTabletRailWrapsContentAndStaysCentered(
+        qualifiers: String,
+        viewportHeightDp: Float,
+        wideItems: List<NavDestination>,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        navLayout = NavigationLayoutProjection(wideItems = wideItems),
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val firstItemBounds = composeRule.onNodeWithTag("nav_tab_${wideItems.first().testTagKey}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val lastItemBounds = composeRule.onNodeWithTag("nav_tab_${wideItems.last().testTagKey}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "[$qualifiers, items=${wideItems.size}] Overflow top chevron must not render when all items fit",
+            composeRule.onAllNodesWithTag("adaptive_rail_overflow_top").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "[$qualifiers, items=${wideItems.size}] Overflow bottom chevron must not render when all items fit",
+            composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isEmpty(),
+        )
+
+        val topInsetDp = firstItemBounds.top.value - railBounds.top.value
+        val bottomInsetDp = railBounds.bottom.value - lastItemBounds.bottom.value
+        assertTrue(
+            "[$qualifiers, items=${wideItems.size}] Top rail content inset ($topInsetDp dp) must tightly hug first item (<= 24dp)",
+            topInsetDp in 0f..24f,
+        )
+        assertTrue(
+            "[$qualifiers, items=${wideItems.size}] Bottom rail content inset ($bottomInsetDp dp) must tightly hug last item without empty trailing glass (<= 24dp)",
+            bottomInsetDp in 0f..24f,
+        )
+        assertTrue(
+            "[$qualifiers, items=${wideItems.size}] Rail height (${railBounds.height}) must wrap content rather than stretching to viewport height ($viewportHeightDp dp)",
+            railBounds.height.value < viewportHeightDp - 40f,
+        )
+
+        val railCenterY = (railBounds.top.value + railBounds.bottom.value) / 2f
+        val viewportCenterY = viewportHeightDp / 2f
+        assertTrue(
+            "[$qualifiers, items=${wideItems.size}] Floating glass rail center ($railCenterY dp) must stay vertically centered around viewport center ($viewportCenterY dp)",
+            abs(railCenterY - viewportCenterY) <= 2.5f,
+        )
+    }
+
+    @Test
+    fun portraitTablet768x1024RailWrapsContentAndStaysCentered() {
+        verifyPortraitTabletRailWrapsContentAndStaysCentered(
+            qualifiers = "w768dp-h1024dp-port",
+            viewportHeightDp = 1024f,
+            wideItems = NavDestination.ALL_ITEMS,
+        )
+    }
+
+    @Test
+    fun portraitTablet840x1280RailWrapsContentAndStaysCentered() {
+        verifyPortraitTabletRailWrapsContentAndStaysCentered(
+            qualifiers = "w840dp-h1280dp-port",
+            viewportHeightDp = 1280f,
+            wideItems = NavDestination.ALL_ITEMS,
+        )
+    }
+
+    @Test
+    fun portraitTablet840x1280PrimaryRailWrapsContentAndStaysCentered() {
+        verifyPortraitTabletRailWrapsContentAndStaysCentered(
+            qualifiers = "w840dp-h1280dp-port",
+            viewportHeightDp = 1280f,
+            wideItems = NavDestination.PRIMARY_ITEMS,
+        )
+    }
+
+    private fun verifyOverflowingRailClampsAndShowsChevronsWithinBounds(
+        qualifiers: String,
+        viewportHeightDp: Float,
+        isCompactHeight: Boolean,
+        fontScale: Float,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            isCompactHeight = isCompactHeight,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
+                            layout = LayoutPacks.LIQUID_GLASS,
+                        ),
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "[$qualifiers, fontScale=$fontScale] Overflowing rail ($railBounds) must clamp within ${viewportHeightDp}dp viewport bounds",
+            railBounds.top.value >= 0f && railBounds.bottom.value <= viewportHeightDp + 0.5f,
+        )
+
+        val bottomOverlayBounds = composeRule
+            .onNodeWithTag("adaptive_rail_overflow_bottom")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "[$qualifiers, fontScale=$fontScale] Bottom overflow overlay ($bottomOverlayBounds) must stay within rail bounds ($railBounds)",
+            bottomOverlayBounds.left.value >= railBounds.left.value - 1f &&
+                bottomOverlayBounds.top.value >= railBounds.top.value - 1f &&
+                bottomOverlayBounds.right.value <= railBounds.right.value + 1f &&
+                bottomOverlayBounds.bottom.value <= railBounds.bottom.value + 1f,
+        )
+
+        repeat(4) {
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+
+        val topOverlayBounds = composeRule
+            .onNodeWithTag("adaptive_rail_overflow_top")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "[$qualifiers, fontScale=$fontScale] Top overflow overlay ($topOverlayBounds) must stay within rail bounds ($railBounds)",
+            topOverlayBounds.left.value >= railBounds.left.value - 1f &&
+                topOverlayBounds.top.value >= railBounds.top.value - 1f &&
+                topOverlayBounds.right.value <= railBounds.right.value + 1f &&
+                topOverlayBounds.bottom.value <= railBounds.bottom.value + 1f,
+        )
+    }
+
+    @Test
+    fun compactHeightLandscapeRailClampsAndShowsOverflowChevronsWithinBounds() {
+        verifyOverflowingRailClampsAndShowsChevronsWithinBounds(
+            qualifiers = "w844dp-h390dp-land",
+            viewportHeightDp = 390f,
+            isCompactHeight = true,
+            fontScale = 1.0f,
+        )
+    }
+
+    @Test
+    fun highFontScaleTabletRailClampsAndShowsOverflowChevronsWithinBounds() {
+        verifyOverflowingRailClampsAndShowsChevronsWithinBounds(
+            qualifiers = "w1024dp-h600dp-land",
+            viewportHeightDp = 600f,
+            isCompactHeight = false,
+            fontScale = 2.0f,
+        )
+    }
 }
