@@ -29,6 +29,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -91,6 +92,7 @@ fun BuildStudioSheet(
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     includePanelChrome: Boolean = true,
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
@@ -161,6 +163,7 @@ fun BuildStudioSheet(
                 onStartFaceDropper = onStartFaceDropper,
                 selectionModes = selectionModes,
                 onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+                onUpdateParticlePreview = onUpdateParticlePreview,
                 selectedReferenceLocalId = selectedReferenceLocalId,
                 onSelectReferenceLocalId = onSelectReferenceLocalId,
             )
@@ -263,6 +266,7 @@ private fun BuildStudioTabHeaderRow(
                             BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
                             BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
                             BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
+                            BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
                             BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                             BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
                         }
@@ -476,6 +480,7 @@ private fun BuildStudioActiveTabContent(
     onStartFaceDropper: (() -> Unit)?,
     selectionModes: BuildStudioSelectionModes,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
@@ -683,6 +688,31 @@ private fun BuildStudioActiveTabContent(
                             afterTransform = { it.copy(features = afterFeatures) },
                         )
                     },
+                    colorSampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = onCaptureViewportBitmap,
+                        onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                        host = host,
+                    ),
+                )
+            }
+        }
+
+        BuildStudioTab.PARTICLES -> {
+            if (selectedObject != null) {
+                BuildStudioParticlesTabHost(
+                    backend = state.backend,
+                    selectedObject = state.liveSelectedObject ?: selectedObject,
+                    inspectInfo = state.inspectInfo,
+                    assetDisplayNameCache = state.assetDisplayNameCache,
+                    rlvaAllowsEdit = state.rlvaAllowsEdit,
+                    onOpenAssetPicker = { assetType, title, onPicked ->
+                        state.activeAssetPicker = AssetPickerRequest(assetType, title) { assetId, _ ->
+                            onPicked(assetId)
+                        }
+                    },
+                    onUpdateParticlePreview = onUpdateParticlePreview,
+                    onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                    host = host,
                     colorSampler = rememberBuildStudioColorSamplerState(
                         onCaptureViewportBitmap = onCaptureViewportBitmap,
                         onStatus = { msg, isError -> state.setStatus(msg, isError) },

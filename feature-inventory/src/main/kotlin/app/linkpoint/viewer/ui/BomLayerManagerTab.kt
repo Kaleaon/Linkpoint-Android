@@ -434,7 +434,7 @@ fun BomLayerManagerTab(
                         modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("bom_open_wardrobe_button"),
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureInventoryR.string.bom_layer_add_layer), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
@@ -454,7 +454,7 @@ fun BomLayerManagerTab(
                     ) {
                         if (isSyncActive) {
                             CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                            Spacer(Modifier.size(6.dp))
+                            Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking")),
                                 maxLines = 2,
@@ -462,7 +462,7 @@ fun BomLayerManagerTab(
                             )
                         } else {
                             Icon(LinkpointIcons.Action.AutoFix, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(6.dp))
+                            Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureInventoryR.string.bom_layer_rebake_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }

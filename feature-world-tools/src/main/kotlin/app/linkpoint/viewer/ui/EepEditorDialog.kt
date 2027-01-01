@@ -863,7 +863,7 @@ fun EepEditorDialog(
                     Modifier
                         .fillMaxWidth()
                         .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                 )
 
                 renderStatusAndFooter()
@@ -1063,7 +1063,7 @@ private fun EepSkyTabContent(
             modifier = Modifier.testTag("eep_rlva_env_locked"),
         )
     }
-    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
+    ThemedHorizontalDivider(Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing))
 
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_eep_section_sun_moon_geometry),
@@ -1854,7 +1854,7 @@ fun EepSaveToInventoryDialog(
                     .testTag("eep_save_inventory_button"),
             ) {
                 Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save")))
             }
         },

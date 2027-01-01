@@ -212,6 +212,8 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_lsl_script_editor_status_save_failed" -> R.string.world_lsl_script_editor_status_save_failed
     "world_lsl_script_editor_undo" -> R.string.world_lsl_script_editor_undo
     "world_lsl_script_editor_unsaved_changes" -> R.string.world_lsl_script_editor_unsaved_changes
+    "world_map_double_tap_teleport_summary" -> R.string.world_map_double_tap_teleport_summary
+    "world_map_double_tap_teleport_title" -> R.string.world_map_double_tap_teleport_title
     "world_map_sim_status_offline" -> R.string.world_map_sim_status_offline
     "world_map_sim_status_online" -> R.string.world_map_sim_status_online
     "world_object_fallback_name" -> R.string.world_object_fallback_name

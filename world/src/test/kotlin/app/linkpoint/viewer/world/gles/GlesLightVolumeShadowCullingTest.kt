@@ -558,6 +558,166 @@ class GlesLightVolumeShadowCullingTest {
     }
 
     @Test
+    fun `updateShadowVolumes sizes sun culling volume from far cascade on two-cascade tiers`() {
+        val state = GlesPlanarReflectionCullingState()
+        val sunDir = floatArrayOf(0.2f, 0.3f, 0.9f)
+        val expectedFarRadius = GLES_SUN_SHADOW_FAR_HALF_EXTENT * SunShadowCullingVolume.HALF_EXTENT_RADIUS_MULTIPLIER
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (reduction in listOf(0, 1)) {
+                val policy = resolveGlesSunShadowCasterPolicy(
+                    deviceTier = tier,
+                    sunCascadeReduction = reduction,
+                )
+                assertEquals(
+                    GLES_SUN_SHADOW_FAR_HALF_EXTENT,
+                    resolveGlesSunShadowCullingHalfExtent(
+                        deviceTier = tier,
+                        sunCascadeReduction = reduction,
+                    ),
+                    0f,
+                )
+
+                state.updateShadowVolumes(
+                    isEs3 = true,
+                    shadowDetail = 2,
+                    batterySaverEnabled = false,
+                    sunCascadeReduction = reduction,
+                    allowSpotShadows = true,
+                    gpuOverloaded = false,
+                    thermalThrottling = false,
+                    deviceTier = tier,
+                    focusPos = camCenter,
+                    drawDistanceMeters = 256f,
+                    lightDir = sunDir,
+                    activeProjectors = emptyList(),
+                )
+                val vol = requireNotNull(state.sunShadowCullingVolume)
+                assertEquals(expectedFarRadius, vol.radiusMeters, 1e-3f)
+                assertEquals(policy.maxCasters, state.sunShadowMaxCasters)
+                assertEquals(policy.tinyObjectRadiusMeters, vol.tinyObjectRadiusMeters, 0f)
+                assertEquals(policy.tinyObjectMaxDistanceMeters, vol.tinyObjectMaxDistanceMeters, 0f)
+
+                // Outer-ring far-cascade caster (110m from focus, beyond legacy 72m/54m radius) must intersect.
+                assertTrue(
+                    glesObjectIntersectsSunShadowVolume(
+                        posX = camCenter.x + 110f,
+                        posY = camCenter.y,
+                        posZ = camCenter.z,
+                        radius = 2f,
+                        sunShadowVolume = vol,
+                    ),
+                )
+                // Object clearly outside the 144m sphere must not intersect.
+                assertFalse(
+                    glesObjectIntersectsSunShadowVolume(
+                        posX = camCenter.x + 160f,
+                        posY = camCenter.y,
+                        posZ = camCenter.z,
+                        radius = 2f,
+                        sunShadowVolume = vol,
+                    ),
+                )
+            }
+        }
+
+        // Draw distance below 144m clamps the culling sphere radius.
+        state.updateShadowVolumes(
+            isEs3 = true,
+            shadowDetail = 2,
+            batterySaverEnabled = false,
+            sunCascadeReduction = 0,
+            allowSpotShadows = true,
+            gpuOverloaded = false,
+            thermalThrottling = false,
+            deviceTier = DeviceTier.STANDARD,
+            focusPos = camCenter,
+            drawDistanceMeters = 96f,
+            lightDir = sunDir,
+            activeProjectors = emptyList(),
+        )
+        assertEquals(96f, requireNotNull(state.sunShadowCullingVolume).radiusMeters, 1e-3f)
+
+        // sunCascadeReduction >= 2 disables sun shadow culling volume.
+        state.updateShadowVolumes(
+            isEs3 = true,
+            shadowDetail = 2,
+            batterySaverEnabled = false,
+            sunCascadeReduction = 2,
+            allowSpotShadows = true,
+            gpuOverloaded = false,
+            thermalThrottling = false,
+            deviceTier = DeviceTier.STANDARD,
+            focusPos = camCenter,
+            drawDistanceMeters = 256f,
+            lightDir = sunDir,
+            activeProjectors = emptyList(),
+        )
+        assertNull(state.sunShadowCullingVolume)
+        assertEquals(0, state.sunShadowMaxCasters)
+    }
+
+    @Test
+    fun `updateShadowVolumes keeps single-cascade culling radii on constrained devices`() {
+        val state = GlesPlanarReflectionCullingState()
+        val sunDir = floatArrayOf(0.2f, 0.3f, 0.9f)
+
+        val expectedByReduction = listOf(
+            0 to GLES_SUN_SHADOW_CONSTRAINED_HALF_EXTENT,
+            1 to GLES_SUN_SHADOW_CONSTRAINED_BALANCED_HALF_EXTENT,
+        )
+        for ((reduction, expectedHalfExtent) in expectedByReduction) {
+            val policy = resolveGlesSunShadowCasterPolicy(
+                deviceTier = DeviceTier.CONSTRAINED,
+                sunCascadeReduction = reduction,
+            )
+            assertEquals(
+                expectedHalfExtent,
+                resolveGlesSunShadowCullingHalfExtent(
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    sunCascadeReduction = reduction,
+                ),
+                0f,
+            )
+
+            state.updateShadowVolumes(
+                isEs3 = true,
+                shadowDetail = 2,
+                batterySaverEnabled = false,
+                sunCascadeReduction = reduction,
+                allowSpotShadows = true,
+                gpuOverloaded = false,
+                thermalThrottling = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                focusPos = camCenter,
+                drawDistanceMeters = 256f,
+                lightDir = sunDir,
+                activeProjectors = emptyList(),
+            )
+            val vol = requireNotNull(state.sunShadowCullingVolume)
+            assertEquals(
+                expectedHalfExtent * SunShadowCullingVolume.HALF_EXTENT_RADIUS_MULTIPLIER,
+                vol.radiusMeters,
+                1e-3f,
+            )
+            assertEquals(policy.maxCasters, state.sunShadowMaxCasters)
+            assertEquals(policy.tinyObjectRadiusMeters, vol.tinyObjectRadiusMeters, 0f)
+            assertEquals(policy.tinyObjectMaxDistanceMeters, vol.tinyObjectMaxDistanceMeters, 0f)
+
+            // Outer-ring caster at 110m is outside the single-cascade constrained volume.
+            assertFalse(
+                glesObjectIntersectsSunShadowVolume(
+                    posX = camCenter.x + 110f,
+                    posY = camCenter.y,
+                    posZ = camCenter.z,
+                    radius = 2f,
+                    sunShadowVolume = vol,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `BackgroundFramePrepWorker invalidates cache when sun shadow volume or projector frustums change`() {
         val scene = SceneStore()
         scene.putForTest(solidPrim(1L, Vec3(128f, 115f, 25f)))

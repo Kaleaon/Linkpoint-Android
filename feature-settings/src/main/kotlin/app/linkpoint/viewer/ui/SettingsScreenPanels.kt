@@ -958,7 +958,7 @@ internal fun SettingsAdvancedRlvaPanel(
                     )
                     filterResidentSuggestionsExcluding(merged, rlvaTrustedOwners).take(6)
                 }
-                val rlvaAddButton: @Composable () -> Unit = {
+                val rlvaAddButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                     ThemedButton(
                         onClick = {
                             val parsed = parseFallbackUuid(state.rlvaTrustedOwnerInput)
@@ -971,7 +971,7 @@ internal fun SettingsAdvancedRlvaPanel(
                         },
                         shape = buttonShape,
                         modifier =
-                        Modifier
+                        buttonModifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("settings_rlva_trusted_owner_add"),
                     ) {
@@ -985,6 +985,7 @@ internal fun SettingsAdvancedRlvaPanel(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalSpacing = rlvaSpacing,
                         verticalSpacing = rlvaSpacing,
+                        rowVerticalAlignment = Alignment.CenterVertically,
                         secondaryColumnModifier = { Modifier },
                         primaryContent = { fieldModifier ->
                             ThemedTextField(
@@ -1005,8 +1006,8 @@ internal fun SettingsAdvancedRlvaPanel(
                                 modifier = fieldModifier.testTag("settings_rlva_trusted_owner_input"),
                             )
                         },
-                        secondaryContent = { _ ->
-                            rlvaAddButton()
+                        secondaryContent = { buttonModifier ->
+                            rlvaAddButton(buttonModifier)
                         },
                     )
                 }

@@ -6780,4 +6780,57 @@ class OfflineBuildStudioRendererTest {
         assertNotNull(emptyHit)
         assertEquals(expectedEmptyZ, emptyHit!!.z, 1e-4f)
     }
+
+    @Test
+    fun drainDirtyPrimGeometryRebuildsReclaimsMaterialsOnceAndMarksStageAnchorDirty() {
+        val emptyDirty = LinkedHashSet<Long>()
+        val emptyEvents = ArrayList<String>()
+        var stageAnchorDirty = false
+        var reclaimCalls = 0
+
+        OfflineBuildStudioRenderer.drainDirtyPrimGeometryRebuilds(
+            dirtyPrimGeometryIds = emptyDirty,
+            rebuildSinglePrim = { id -> val _ = emptyEvents.add("rebuild:$id") },
+            reclaimRetiredMaterials = {
+                reclaimCalls++
+                val _ = emptyEvents.add("reclaim")
+            },
+            markStageAnchorDirty = {
+                stageAnchorDirty = true
+                val _ = emptyEvents.add("stageAnchorDirty")
+            },
+        )
+
+        assertTrue(emptyEvents.isEmpty())
+        assertEquals(0, reclaimCalls)
+        assertFalse(stageAnchorDirty)
+
+        // Multi-prim batch including a deleted prim still drains the queue, rebuilds each prim,
+        // reclaims retired materials once for the batch, and marks stageAnchorDirty = true.
+        val dirtyBatch = linkedSetOf(101L, 102L, 999L)
+        val events = ArrayList<String>()
+        OfflineBuildStudioRenderer.drainDirtyPrimGeometryRebuilds(
+            dirtyPrimGeometryIds = dirtyBatch,
+            rebuildSinglePrim = { id ->
+                assertTrue("dirtyPrimGeometryIds should be drained before rebuilds", dirtyBatch.isEmpty())
+                val _ = events.add("rebuild:$id")
+            },
+            reclaimRetiredMaterials = {
+                reclaimCalls++
+                val _ = events.add("reclaim")
+            },
+            markStageAnchorDirty = {
+                stageAnchorDirty = true
+                val _ = events.add("stageAnchorDirty")
+            },
+        )
+
+        assertTrue(dirtyBatch.isEmpty())
+        assertEquals(1, reclaimCalls)
+        assertTrue(stageAnchorDirty)
+        assertEquals(
+            listOf("rebuild:101", "rebuild:102", "rebuild:999", "reclaim", "stageAnchorDirty"),
+            events,
+        )
+    }
 }
