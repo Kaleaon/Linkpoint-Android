@@ -138,6 +138,7 @@ class MapTileLoader(
 
     /** Clear both the underlying disk cache (if configured) and the in-memory LRU cache. */
     fun clearAll() {
+        clearMemoryCache()
         try {
             diskCacheProvider()?.clear()
         } finally {

@@ -439,9 +439,13 @@ class ChatImComposeAndCloseRobolectricTest {
         val _ = composeRule.onNodeWithTag("im_thread_row_$peerA").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("im_thread_row_$peerB").assertIsDisplayed()
 
-        // Close peerA from its inbox row.
+        // Close peerA from its inbox row action menu.
+        val rowMenuA = composeRule.onNodeWithTag("im_thread_menu_row_$peerA")
+        val _ = rowMenuA.assertWidthIsAtLeast(48.dp)
+        val _ = rowMenuA.assertHeightIsAtLeast(48.dp)
+        val _ = rowMenuA.performClick()
+        composeRule.waitForIdle()
         val rowCloseA = composeRule.onNodeWithTag("im_thread_close_row_$peerA")
-        val _ = rowCloseA.assertWidthIsAtLeast(48.dp)
         val _ = rowCloseA.assertHeightIsAtLeast(48.dp)
         val _ = rowCloseA.performClick()
         composeRule.waitForIdle()

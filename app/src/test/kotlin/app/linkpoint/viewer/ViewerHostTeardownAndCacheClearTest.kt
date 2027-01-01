@@ -1077,4 +1077,156 @@ class ViewerHostTeardownAndCacheClearTest {
             host.webViewStorage.backend = originalBackend
         }
     }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun cacheTopologyTransitionsIncrementFetcherGenerationsBeforeMutatingDiskDirectories() = runBlocking(liveIoTestDispatcher()) {
+        val host = createHost("fence_before_disk_transitions")
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+
+        fun readAtomicGeneration(target: Any): Long {
+            val field = target.javaClass.getDeclaredField("generation").apply { isAccessible = true }
+            return (field.get(target) as java.util.concurrent.atomic.AtomicLong).get()
+        }
+
+        val deleteActionField = host.caches.textures.javaClass.getDeclaredField("deleteFileAction").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val originalDeleteAction = deleteActionField.get(host.caches.textures) as (java.io.File) -> Boolean
+
+        try {
+            // 1. clearCacheBucket(TEXTURES) increments TextureFetcher generation before DiskByteCache deletes files.
+            host.caches.textures.putImmediate("bucket-fence-key", ByteArray(64) { 0x11 })
+            val texGenBeforeBucket = readAtomicGeneration(host.textures)
+            var texGenDuringBucketDelete: Long? = null
+            deleteActionField.set(
+                host.caches.textures,
+                { file: java.io.File ->
+                    if (texGenDuringBucketDelete == null) {
+                        texGenDuringBucketDelete = readAtomicGeneration(host.textures)
+                    }
+                    originalDeleteAction(file)
+                },
+            )
+            host.clearCacheBucket(CacheBucket.TEXTURES)
+            val bucketResult = withTimeout(10_000L) {
+                host.cacheOperationState.first { it is CacheOperationState.Succeeded || it is CacheOperationState.Failed }
+            }
+            assertTrue("Expected TEXTURES bucket clear to succeed, got $bucketResult", bucketResult is CacheOperationState.Succeeded)
+            assertNotNull("Expected DiskByteCache.clear to invoke deleteFileAction", texGenDuringBucketDelete)
+            assertTrue(
+                "TextureFetcher generation must increment before TEXTURES disk clear (before=$texGenBeforeBucket, during=$texGenDuringBucketDelete)",
+                texGenDuringBucketDelete!! > texGenBeforeBucket,
+            )
+
+            // 2. clearAllCaches() increments all fetcher generations before caches.clearAll() deletes disk files.
+            host.caches.textures.putImmediate("active-clear-key", ByteArray(64) { 0x22 })
+            val clearGenBeforeActive = host.assetCacheClearGeneration.value
+            val texGenBeforeActive = readAtomicGeneration(host.textures)
+            val meshGenBeforeActive = readAtomicGeneration(host.meshes)
+            val soundGenBeforeActive = readAtomicGeneration(host.sounds)
+            val mapGenBeforeActive = host.mapTileLoader.currentCacheGeneration()
+            var observedActive: List<Long>? = null
+            deleteActionField.set(
+                host.caches.textures,
+                { file: java.io.File ->
+                    if (observedActive == null) {
+                        observedActive = listOf(
+                            readAtomicGeneration(host.textures),
+                            readAtomicGeneration(host.meshes),
+                            readAtomicGeneration(host.sounds),
+                            host.mapTileLoader.currentCacheGeneration(),
+                        )
+                    }
+                    originalDeleteAction(file)
+                },
+            )
+            host.clearAllCaches()
+            withTimeout(10_000L) {
+                host.assetCacheClearGeneration.first { it > clearGenBeforeActive }
+                host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+            val active = requireNotNull(observedActive) { "Expected clearAllCaches() to delete disk file" }
+            assertTrue("textures generation must advance before clearAll()", active[0] > texGenBeforeActive)
+            assertTrue("meshes generation must advance before clearAll()", active[1] > meshGenBeforeActive)
+            assertTrue("sounds generation must advance before clearAll()", active[2] > soundGenBeforeActive)
+            assertTrue("mapTileLoader generation must advance before clearAll()", active[3] > mapGenBeforeActive)
+
+            // 3. clearAllGridCaches() increments all fetcher generations before caches.clearAllGrids() deletes disk files.
+            host.caches.textures.putImmediate("all-clear-key", ByteArray(64) { 0x33 })
+            val clearGenBeforeAll = host.assetCacheClearGeneration.value
+            val texGenBeforeAll = readAtomicGeneration(host.textures)
+            val meshGenBeforeAll = readAtomicGeneration(host.meshes)
+            val soundGenBeforeAll = readAtomicGeneration(host.sounds)
+            val mapGenBeforeAll = host.mapTileLoader.currentCacheGeneration()
+            var observedAll: List<Long>? = null
+            deleteActionField.set(
+                host.caches.textures,
+                { file: java.io.File ->
+                    if (observedAll == null) {
+                        observedAll = listOf(
+                            readAtomicGeneration(host.textures),
+                            readAtomicGeneration(host.meshes),
+                            readAtomicGeneration(host.sounds),
+                            host.mapTileLoader.currentCacheGeneration(),
+                        )
+                    }
+                    originalDeleteAction(file)
+                },
+            )
+            host.clearAllGridCaches()
+            withTimeout(10_000L) {
+                host.assetCacheClearGeneration.first { it > clearGenBeforeAll }
+                host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+            val all = requireNotNull(observedAll) { "Expected clearAllGridCaches() to delete disk file" }
+            assertTrue("textures generation must advance before clearAllGrids()", all[0] > texGenBeforeAll)
+            assertTrue("meshes generation must advance before clearAllGrids()", all[1] > meshGenBeforeAll)
+            assertTrue("sounds generation must advance before clearAllGrids()", all[2] > soundGenBeforeAll)
+            assertTrue("mapTileLoader generation must advance before clearAllGrids()", all[3] > mapGenBeforeAll)
+
+            // 4. switchActiveGridCache() fences all fetchers before caches.switchGrid() and cleans up in finally,
+            // advancing each fetcher generation at least twice while emitting assetCacheClearGeneration only once.
+            val targetGrid = if (host.caches.activeGridKey() == app.linkpoint.core.cache.GridCacheKey.fromGrid(Grid.OSGRID)) {
+                Grid.ADITI
+            } else {
+                Grid.OSGRID
+            }
+            val targetGridKey = app.linkpoint.core.cache.GridCacheKey.fromGrid(targetGrid)
+            val clearGenBeforeSwitch = host.assetCacheClearGeneration.value
+            val texGenBeforeSwitch = readAtomicGeneration(host.textures)
+            val meshGenBeforeSwitch = readAtomicGeneration(host.meshes)
+            val soundGenBeforeSwitch = readAtomicGeneration(host.sounds)
+            val mapGenBeforeSwitch = host.mapTileLoader.currentCacheGeneration()
+
+            host.switchActiveGridCache(targetGrid)
+
+            assertEquals("Expected active grid cache key to switch", targetGridKey, host.caches.activeGridKey())
+            assertTrue(
+                "textures generation must advance in both pre-switch fence and finally",
+                readAtomicGeneration(host.textures) >= texGenBeforeSwitch + 2L,
+            )
+            assertTrue(
+                "meshes generation must advance in both pre-switch fence and finally",
+                readAtomicGeneration(host.meshes) >= meshGenBeforeSwitch + 2L,
+            )
+            assertTrue(
+                "sounds generation must advance in both pre-switch fence and finally",
+                readAtomicGeneration(host.sounds) >= soundGenBeforeSwitch + 2L,
+            )
+            assertTrue(
+                "mapTileLoader generation must advance in both pre-switch fence and finally",
+                host.mapTileLoader.currentCacheGeneration() >= mapGenBeforeSwitch + 2L,
+            )
+            assertEquals(
+                "assetCacheClearGeneration must emit exactly once during switchActiveGridCache",
+                clearGenBeforeSwitch + 1L,
+                host.assetCacheClearGeneration.value,
+            )
+        } finally {
+            deleteActionField.set(host.caches.textures, originalDeleteAction)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
 }
