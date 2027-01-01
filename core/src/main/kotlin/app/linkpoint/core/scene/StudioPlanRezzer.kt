@@ -325,6 +325,100 @@ class StudioPlanRezCoordinator(
     }
 
     /**
+     * Compute a deterministic reconciliation plan for [project], optionally predicting the
+     * effect of promoting queued local/bundled textures and glTF PBR materials via
+     * [syntheticPredictedAssetUuid] when [uploadBundledAssets] is enabled.
+     *
+     * Pure and deterministic: performs no network calls, no texture transcoding, and no
+     * manifest writes.
+     */
+    fun planPredictedReconciliation(
+        project: PrimforgeProject,
+        manifest: StudioBuildSyncManifest? = null,
+        provenance: StudioBuildManifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+        anchorOverride: Vec3? = null,
+        uploadBundledAssets: Boolean = true,
+        relativeToRoot: Boolean = true,
+    ): StudioBuildReconcilePlan? {
+        val verifiedManifest = (manifest ?: loadManifest(project, provenance))?.takeIf { it.matchesProvenance(provenance) }
+        val initialPromotedTextures = verifiedManifest?.promotedTextureUuids().orEmpty()
+        val initialPromotedMaterials = verifiedManifest?.promotedMaterialUuids().orEmpty()
+        if (!uploadBundledAssets || verifiedManifest == null) {
+            return planReconciliation(
+                project = project,
+                manifest = verifiedManifest,
+                provenance = provenance,
+                anchorOverride = anchorOverride,
+                promotedTextures = initialPromotedTextures,
+                promotedMaterials = initialPromotedMaterials,
+                relativeToRoot = relativeToRoot,
+            )
+        }
+        val uploadPlan = project.planAssetUploads(
+            includePbrMaterials = session.hasModifyMaterialParamsCapability,
+            includeLegacyMaterials = session.hasRenderMaterialsCapability,
+        )
+        val queuedTextureIds = uploadPlan.textureIds.filter { texId ->
+            texId !in initialPromotedTextures && assetUploader.hasTexturePayloadCandidate(texId, project)
+        }
+        val queuedMaterialIds = uploadPlan.materialIds.filter { matId ->
+            matId !in initialPromotedMaterials && assetUploader.hasValidMaterialPayload(matId, project)
+        }
+        if (queuedTextureIds.isEmpty() && queuedMaterialIds.isEmpty()) {
+            return planReconciliation(
+                project = project,
+                manifest = verifiedManifest,
+                provenance = provenance,
+                anchorOverride = anchorOverride,
+                promotedTextures = initialPromotedTextures,
+                promotedMaterials = initialPromotedMaterials,
+                relativeToRoot = relativeToRoot,
+            )
+        }
+        return planReconciliationWithPredictedPromotions(
+            project = project,
+            manifest = verifiedManifest,
+            provenance = provenance,
+            anchorOverride = anchorOverride,
+            initialPromotedTextures = initialPromotedTextures,
+            initialPromotedMaterials = initialPromotedMaterials,
+            queuedTextureIds = queuedTextureIds,
+            queuedMaterialIds = queuedMaterialIds,
+            relativeToRoot = relativeToRoot,
+        )
+    }
+
+    private fun planReconciliationWithPredictedPromotions(
+        project: PrimforgeProject,
+        manifest: StudioBuildSyncManifest,
+        provenance: StudioBuildManifestProvenance,
+        anchorOverride: Vec3?,
+        initialPromotedTextures: Map<UUID, UUID>,
+        initialPromotedMaterials: Map<UUID, UUID>,
+        queuedTextureIds: Iterable<UUID>,
+        queuedMaterialIds: Iterable<UUID>,
+        relativeToRoot: Boolean,
+    ): StudioBuildReconcilePlan? {
+        val predictedPromotedTextures = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
+        for (textureId in queuedTextureIds) {
+            predictedPromotedTextures[textureId] = syntheticPredictedAssetUuid(textureId)
+        }
+        val predictedPromotedMaterials = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
+        for (materialId in queuedMaterialIds) {
+            predictedPromotedMaterials[materialId] = syntheticPredictedAssetUuid(materialId)
+        }
+        return planReconciliation(
+            project = project,
+            manifest = manifest,
+            provenance = provenance,
+            anchorOverride = anchorOverride,
+            promotedTextures = predictedPromotedTextures,
+            promotedMaterials = predictedPromotedMaterials,
+            relativeToRoot = relativeToRoot,
+        )
+    }
+
+    /**
      * Request server upload fee quotes for all un-promoted bundled/local textures and glTF PBR
      * materials referenced by [project]. No asset bytes are uploaded and no L$ is charged.
      */
@@ -494,21 +588,15 @@ class StudioPlanRezCoordinator(
             !approveInPlaceUpdates &&
             (textureUploadQueue.isNotEmpty() || materialUploadQueue.isNotEmpty())
         ) {
-            val predictedPromotedTextures = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
-            for (texture in textureUploadQueue) {
-                predictedPromotedTextures[texture.localTextureId] = syntheticPredictedAssetUuid(texture.localTextureId)
-            }
-            val predictedPromotedMaterials = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
-            for (materialId in materialUploadQueue) {
-                predictedPromotedMaterials[materialId] = syntheticPredictedAssetUuid(materialId)
-            }
-            val predictedPlan = planReconciliation(
+            val predictedPlan = planReconciliationWithPredictedPromotions(
                 project = project,
                 manifest = initialManifest,
                 provenance = manifestProvenance,
                 anchorOverride = initialPlan.anchorPosition,
-                promotedTextures = predictedPromotedTextures,
-                promotedMaterials = predictedPromotedMaterials,
+                initialPromotedTextures = initialPromotedTextures,
+                initialPromotedMaterials = initialPromotedMaterials,
+                queuedTextureIds = textureUploadQueue.map { it.localTextureId },
+                queuedMaterialIds = materialUploadQueue,
                 relativeToRoot = relativeToRoot,
             )
             if (predictedPlan != null && predictedPlan.updateCount > 0) {
