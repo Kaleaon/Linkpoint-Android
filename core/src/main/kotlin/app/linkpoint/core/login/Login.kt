@@ -30,7 +30,8 @@ data class ProbedGridInfo(
     val registerUrl: String = "",
     val passwordUrl: String = "",
     val helpUrl: String = "",
-    val helperUri: String = "",
+    val economyUrl: String = "",
+    val helperUri: String = economyUrl,
 )
 
 /**
@@ -56,7 +57,7 @@ data class Grid(
     val termsUrl: String = "",
     /** HTTPS web portal URL for purchasing grid currency (L$), or empty when unsupported. */
     val buyCurrencyUrl: String = "",
-    /** HTTPS (or per-grid cleartext opt-in) XML-RPC currency/land helper URI base, or empty when unsupported. */
+    /** HTTPS (or per-grid cleartext opt-in) base URL for economy XML-RPC helper scripts (`currency.php`, `landtool.php`), or empty when unsupported. */
     val helperUri: String = "",
     /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
     val transactionHistoryUrl: String = "",
@@ -130,7 +131,7 @@ data class Grid(
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
-            helperUri = "https://secondlife.aditi.lindenlab.com/helpers/",
+            helperUri = "https://aditi-secondlife.webdev.lindenlab.com/helpers/",
             transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
             registerUrl = "https://join.secondlife.com/",
             passwordUrl = "https://secondlife.com/my/account/request.php",
@@ -1164,7 +1165,7 @@ object LoginClient {
         val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty(), allowCleartext)
         val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty(), allowCleartext)
         val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty(), allowCleartext)
-        val helperUri = sanitizeOptionalHttpsOrLoopbackUrl(
+        val economy = sanitizeOptionalHttpsOrLoopbackUrl(
             fields["economy"]?.takeIf { it.isNotBlank() } ?: fields["helperuri"].orEmpty(),
             allowCleartext,
         )
@@ -1177,7 +1178,8 @@ object LoginClient {
             registerUrl = register,
             passwordUrl = password,
             helpUrl = help,
-            helperUri = helperUri,
+            economyUrl = economy,
+            helperUri = economy,
         )
     }
 
@@ -1231,7 +1233,7 @@ object LoginClient {
             splashUrl = probed?.splashUrl.orEmpty(),
             destinationsUrl = probed?.destinationsUrl.orEmpty(),
             gridInfoUrl = if (probed != null) probeUrl else "",
-            helperUri = probed?.helperUri.orEmpty(),
+            helperUri = probed?.helperUri?.takeIf { it.isNotBlank() } ?: probed?.economyUrl.orEmpty(),
             registerUrl = probed?.registerUrl.orEmpty(),
             passwordUrl = probed?.passwordUrl.orEmpty(),
             helpUrl = probed?.helpUrl.orEmpty(),

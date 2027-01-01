@@ -99,9 +99,9 @@ class GlesAlphaMaskedShadowTest {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
 
-            for ((label, pair, isEs3) in listOf(
-                Triple("${id.name} ES3", es3, true),
-                Triple("${id.name} ES2", es2, false),
+            for ((label, pair) in listOf(
+                "${id.name} ES3" to es3,
+                "${id.name} ES2" to es2,
             )) {
                 assertTrue("$label VS must declare aUv", "aUv" in pair.vertexSource)
                 assertTrue("$label VS must declare uUvTransform", "uUvTransform" in pair.vertexSource)
@@ -112,15 +112,13 @@ class GlesAlphaMaskedShadowTest {
                 assertTrue("$label FS must multiply by uColor.a", "uColor.a" in pair.fragmentSource)
                 assertTrue("$label FS must test uAlphaCutoff", "uAlphaCutoff" in pair.fragmentSource)
                 assertTrue("$label FS must execute discard", "discard" in pair.fragmentSource)
-
-                if (isEs3) {
-                    assertTrue("$label FS must declare uKhrBaseXform", "uKhrBaseXform" in pair.fragmentSource)
-                    assertTrue("$label FS must declare uKhrBaseRot", "uKhrBaseRot" in pair.fragmentSource)
-                    assertTrue("$label FS must apply khrUv", "khrUv(" in pair.fragmentSource)
-                } else {
-                    assertFalse("$label FS must not declare uKhrBaseXform", "uKhrBaseXform" in pair.fragmentSource)
-                    assertFalse("$label FS must not declare uKhrBaseRot", "uKhrBaseRot" in pair.fragmentSource)
-                }
+                assertTrue("$label FS must declare uKhrBaseXform", "uKhrBaseXform" in pair.fragmentSource)
+                assertTrue("$label FS must declare uKhrBaseRot", "uKhrBaseRot" in pair.fragmentSource)
+                assertTrue("$label FS must apply khrUv", "khrUv(" in pair.fragmentSource)
+                val khrCallIdx = pair.fragmentSource.indexOf("vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);")
+                val flipYIdx = pair.fragmentSource.indexOf("mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY)")
+                assertTrue("$label FS must compute baseUv via khrUv", khrCallIdx >= 0)
+                assertTrue("$label FS must apply uTexFlipY after khrUv", flipYIdx > khrCallIdx)
             }
         }
 
@@ -143,6 +141,25 @@ class GlesAlphaMaskedShadowTest {
             "ES 2.0 default-block vertex uniforms ($es2VertexUniformVectors vec4s) must fit within 128-vector minimum",
             es2VertexUniformVectors <= 128,
         )
+    }
+
+    @Test
+    fun es2LitAndRiggedFragmentShadersDeclareAndApplyKhrBaseUvTransformBeforeFlipY() {
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
+            val fs = es2.fragmentSource
+            val label = "${id.name} ES2 FS"
+            assertTrue("$label must declare #version 100", fs.startsWith("#version 100"))
+            assertTrue("$label must use ES 2.0 varying vUv", "varying vec2 vUv;" in fs)
+            assertTrue("$label must sample via texture2D", "texture2D(uTex, sampleUv)" in fs)
+            assertTrue("$label must declare uKhrBaseXform", "uniform vec4 uKhrBaseXform;" in fs)
+            assertTrue("$label must declare uKhrBaseRot", "uniform vec2 uKhrBaseRot;" in fs)
+            assertTrue("$label must define khrUv helper", "vec2 khrUv(vec2 uv, vec4 xform, vec2 rot)" in fs)
+            val khrCallIdx = fs.indexOf("vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);")
+            val flipYIdx = fs.indexOf("vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));")
+            assertTrue("$label must compute baseUv via khrUv", khrCallIdx >= 0)
+            assertTrue("$label must apply uTexFlipY after khrUv", flipYIdx > khrCallIdx)
+        }
     }
 
     @Test

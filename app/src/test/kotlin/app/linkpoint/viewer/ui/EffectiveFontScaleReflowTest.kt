@@ -67,6 +67,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -75,6 +76,7 @@ import java.util.UUID
  * [currentEffectiveFontScale], while preserving default 1.0x layouts and OS >= 1.35x scaling.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class EffectiveFontScaleReflowTest {
     @get:Rule

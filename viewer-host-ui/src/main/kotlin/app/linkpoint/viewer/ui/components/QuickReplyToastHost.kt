@@ -51,7 +51,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -242,11 +244,14 @@ fun QuickReplyToastHost(
             key(item.coalesceKey) {
                 val draftKey = item.draftKey()
                 if (draftStore != null && draftKey != null) {
-                    QuickReplyToastDraftSync(
-                        draftKey = draftKey,
-                        draftStore = draftStore,
-                        controller = controller,
-                    )
+                    val hasExternalDraftSync by controller.hasExternalDraftSync.collectAsStateWithLifecycle()
+                    if (!hasExternalDraftSync) {
+                        QuickReplyToastDraftSync(
+                            draftKey = draftKey,
+                            draftStore = draftStore,
+                            controller = controller,
+                        )
+                    }
                 }
                 val unavailableReason = sendUnavailableReason(item)
                 QuickReplyToastCard(
@@ -261,9 +266,9 @@ fun QuickReplyToastHost(
                             unfocusGraceMs = resolvedUnfocusGraceMs,
                         )
                     },
-                    onSend = {
+                    onSend = { latestDraft ->
                         controller.setSendError(item.coalesceKey, null)
-                        when (val result = onSend(item, item.draft.trim())) {
+                        when (val result = onSend(item, latestDraft.trim())) {
                             QuickReplySendResult.Sent -> {
                                 controller.clearDraft(item.coalesceKey)
                                 val _ = controller.dismiss(item.coalesceKey)
@@ -292,7 +297,7 @@ private fun QuickReplyToastCard(
     unavailableReason: QuickReplySendFailure?,
     onDraftChange: (String) -> Unit,
     onFocusChange: (Boolean) -> Unit,
-    onSend: () -> Unit,
+    onSend: (String) -> Unit,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -308,16 +313,36 @@ private fun QuickReplyToastCard(
         messageCount = item.messageCount,
         moreMessagesLabel = moreMessagesLabel,
     )
+    var fieldValue by remember(item.coalesceKey) {
+        mutableStateOf(
+            TextFieldValue(
+                text = item.draft,
+                selection = TextRange(item.draft.length),
+            ),
+        )
+    }
+    val syncState = remember(item.coalesceKey) {
+        ExternalTextSyncState(lastObservedExternalText = item.draft)
+    }
+    var replyExpanded by remember(item.coalesceKey) {
+        mutableStateOf(item.draft.isNotBlank() || item.sendError != null)
+    }
+    if (syncState.reconcileExternalText(externalText = item.draft, currentLocalText = fieldValue.text)) {
+        fieldValue = TextFieldValue(
+            text = item.draft,
+            selection = TextRange(item.draft.length),
+        )
+        if (item.draft.isNotBlank()) {
+            replyExpanded = true
+        }
+    }
     val effectiveError = unavailableReason ?: item.sendError
-    val sendEnabled = canSendQuickReply(item.draft, sendAvailable = unavailableReason == null)
+    val sendEnabled = canSendQuickReply(fieldValue.text, sendAvailable = unavailableReason == null)
     val channelIcon = quickReplyChannelIcon(item.kind)
     val channelBadge = quickReplyChannelBadgeLabel(item.kind)
     val channelTint = quickReplyChannelTint(item.kind)
 
     val swipeState = rememberToastSwipeDismissState(key = item.coalesceKey)
-    var replyExpanded by remember(item.coalesceKey) {
-        mutableStateOf(item.draft.isNotBlank() || item.sendError != null)
-    }
     var cardHasFocus by remember(item.coalesceKey) { mutableStateOf(false) }
     var wasFocused by remember(item.coalesceKey) { mutableStateOf(false) }
     val currentOnFocusChange by rememberUpdatedState(onFocusChange)
@@ -434,6 +459,7 @@ private fun QuickReplyToastCard(
                             tint = channelTint,
                             modifier = Modifier
                                 .size(20.dp)
+                                .semantics(mergeDescendants = true) {}
                                 .testTag("quick_reply_channel_icon_${item.conversationKey}"),
                         )
                         Text(
@@ -481,19 +507,6 @@ private fun QuickReplyToastCard(
                                 contentDescription = announcement
                             },
                     )
-                    if (effectiveError != null) {
-                        Text(
-                            text = quickReplyErrorText(effectiveError),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier
-                                .padding(end = densityTokens.listSpacing)
-                                .semantics {
-                                    liveRegion = LiveRegionMode.Polite
-                                }
-                                .testTag("quick_reply_error_${item.conversationKey}"),
-                        )
-                    }
                 }
                 ThemedEntityIconButton(
                     icon = if (replyExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Comms.Chat,
@@ -513,6 +526,19 @@ private fun QuickReplyToastCard(
                     modifier = Modifier.testTag("quick_reply_dismiss_${item.conversationKey}"),
                 )
             }
+            if (effectiveError != null) {
+                Text(
+                    text = quickReplyErrorText(effectiveError),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .padding(end = densityTokens.listSpacing)
+                        .semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                        .testTag("quick_reply_error_${item.conversationKey}"),
+                )
+            }
             if (replyExpanded) {
                 Column(
                     modifier = Modifier
@@ -521,14 +547,21 @@ private fun QuickReplyToastCard(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     ThemedTextField(
-                        value = item.draft,
-                        onValueChange = onDraftChange,
+                        value = fieldValue,
+                        onValueChange = { incoming ->
+                            val previousText = fieldValue.text
+                            fieldValue = incoming
+                            if (incoming.text != previousText) {
+                                syncState.recordDispatch(incoming.text)
+                                onDraftChange(incoming.text)
+                            }
+                        },
                         placeholder = { Text(replyHintLabel) },
                         accessibilityLabel = replyFieldEntityLabel,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(
-                            onSend = { if (sendEnabled) onSend() },
+                            onSend = { if (sendEnabled) onSend(fieldValue.text) },
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -552,7 +585,7 @@ private fun QuickReplyToastCard(
                         ThemedEntityActionButton(
                             actionLabel = sendLabel,
                             entityName = item.title,
-                            onClick = onSend,
+                            onClick = { onSend(fieldValue.text) },
                             style = EntityActionButtonStyle.FILLED,
                             enabled = sendEnabled,
                             modifier = Modifier.testTag("quick_reply_send_${item.conversationKey}"),

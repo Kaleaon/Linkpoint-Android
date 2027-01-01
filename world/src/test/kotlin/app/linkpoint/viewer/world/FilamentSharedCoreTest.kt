@@ -847,7 +847,10 @@ class FilamentSharedCoreTest {
         assertTrue("WorldRenderer must reclaim retired MaterialInstances", worldRenderer.contains("reclaimUnusedRetiredMaterials"))
 
         assertTrue("GlesWorldRenderer must use SharedAvatarPoseCoordinator", glesRenderer.contains("SharedAvatarPoseCoordinator("))
-        assertTrue("GlesWorldRenderer must use SharedSceneCuller", glesRenderer.contains("SharedSceneCuller.collectCandidates("))
+        assertTrue(
+            "GlesWorldRenderer must use SharedSceneCuller",
+            glesRenderer.contains("collectAndBudgetSceneCandidates(") && worldRenderer.contains("SharedSceneCuller.collectCandidates("),
+        )
         assertTrue("GlesWorldRenderer must use LocalLightBudgeter", glesRenderer.contains("LocalLightBudgeter.selectTopLights("))
         assertTrue("GlesWorldRenderer must support backgroundWarmupEnabled", glesRenderer.contains("override var backgroundWarmupEnabled"))
 

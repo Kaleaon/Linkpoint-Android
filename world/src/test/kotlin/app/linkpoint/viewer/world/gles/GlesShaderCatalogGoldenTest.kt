@@ -2,7 +2,10 @@ package app.linkpoint.viewer.world.gles
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /**
@@ -61,6 +64,232 @@ class GlesShaderCatalogGoldenTest {
         assertEquals(emptyList<String>(), mismatches)
     }
 
+    @Test
+    fun `every generated shader satisfies GLSL cubemap precision, function declarations, and arity contracts`() {
+        val shaderEntries = collectAllGeneratedShaders()
+        val violations = mutableListOf<String>()
+        for ((label, stage, source) in shaderEntries) {
+            violations += validateGlslContracts(label = "$label[$stage]", source = source)
+        }
+
+        val glslangPath = findGlslangValidator()
+        if (glslangPath != null) {
+            val tempDir = Files.createTempDirectory("linkpoint-glsl-validate")
+            try {
+                for ((index, entry) in shaderEntries.withIndex()) {
+                    val (label, stage, source) = entry
+                    val ext = if (stage == "vert") "vert" else "frag"
+                    val shaderFile = tempDir.resolve("shader_$index.$ext").toFile()
+                    shaderFile.writeText(source)
+                    val process = ProcessBuilder(glslangPath, shaderFile.absolutePath)
+                        .redirectErrorStream(true)
+                        .start()
+                    val output = process.inputStream.bufferedReader().readText().trim()
+                    val exitCode = process.waitFor()
+                    if (exitCode != 0) {
+                        violations += "glslangValidator failed for $label[$stage] (exit=$exitCode): $output"
+                    }
+                }
+            } finally {
+                val deleted = tempDir.toFile().deleteRecursively()
+                assertTrue("Failed to clean up temporary GLSL validation directory", deleted)
+            }
+        }
+
+        assertEquals(emptyList<String>(), violations)
+    }
+
+    @Test
+    fun `extended PBR fragment shaders maintain ES 3 precision, probe, projector, and lighting parity`() {
+        for (instanced in listOf(false, true)) {
+            val src = GlesLitExtShaders.litExtFragmentShader(instanced = instanced)
+            val tag = "litExtFragmentShader(instanced=$instanced)"
+            assertTrue("$tag must declare precision mediump samplerCube;", src.contains("precision mediump samplerCube;"))
+            assertTrue("$tag must call sampleLocalProbeRadiance", src.contains("sampleLocalProbeRadiance("))
+            assertTrue(
+                "$tag must pass 4 arguments to evalSpotProjectorsDiffuse",
+                src.contains("evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb, viewDir)"),
+            )
+            assertTrue("$tag must scale IBL by uIblParams.z * uIblAmbiance", src.contains("uIblParams.z * uIblAmbiance"))
+            assertTrue("$tag must scale point lights by att * 2.2", src.contains("att * 2.2"))
+            assertTrue("$tag must scale PBR skin SSS by (1.0 - metallic)", src.contains(") * (1.0 - metallic);"))
+            assertTrue("$tag must add pointLightSss in non-PBR skin SSS", src.contains("+ pointLightSss;"))
+        }
+    }
+
+    private fun collectAllGeneratedShaders(): List<Triple<String, String, String>> {
+        val result = mutableListOf<Triple<String, String, String>>()
+        for (id in GlesShaderProgramId.entries) {
+            for (useEs3 in listOf(false, true)) {
+                for (profile in GlesShaderProfile.entries) {
+                    val pair = GlesShaderCatalog.shaderPair(id, useEs3 = useEs3, profile = profile)
+                    val label = "standard($id, es3=$useEs3, profile=$profile)"
+                    result += Triple(label, "vert", pair.vertexSource)
+                    result += Triple(label, "frag", pair.fragmentSource)
+                }
+            }
+            for (profile in GlesShaderProfile.entries) {
+                val pair = GlesShaderCatalog.instancedShaderPair(id, profile = profile) ?: continue
+                val label = "instanced($id, profile=$profile)"
+                result += Triple(label, "vert", pair.vertexSource)
+                result += Triple(label, "frag", pair.fragmentSource)
+            }
+        }
+        return result
+    }
+
+    private fun validateGlslContracts(
+        label: String,
+        source: String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val stripped = GLSL_COMMENT_REGEX.replace(source, "")
+        val isEs3 = ES3_VERSION_REGEX.containsMatchIn(stripped)
+
+        // 1. Check GLSL ES 3.00 section 4.5.4: samplerCube has no default precision.
+        if (isEs3) {
+            var hasDefaultSamplerCubePrecision = false
+            for (rawLine in stripped.lines()) {
+                val line = rawLine.trim()
+                if (line.isEmpty() || line.startsWith("#")) continue
+                if (SAMPLER_CUBE_PRECISION_REGEX.containsMatchIn(line)) {
+                    hasDefaultSamplerCubePrecision = true
+                    continue
+                }
+                val uniformMatch = UNIFORM_SAMPLER_CUBE_REGEX.find(line)
+                if (uniformMatch != null) {
+                    val inlinePrecision = uniformMatch.groupValues[1]
+                    if (inlinePrecision.isEmpty() && !hasDefaultSamplerCubePrecision) {
+                        val uniformName = uniformMatch.groupValues[2]
+                        violations += "$label: unqualified 'uniform samplerCube $uniformName' without 'precision <qual> samplerCube;'"
+                    }
+                }
+            }
+        }
+
+        // 2. Collect function-like macros and strip preprocessor directive lines.
+        val functionMacros = HashSet<String>()
+        val codeWithoutDirectives = StringBuilder()
+        for (rawLine in stripped.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("#")) {
+                val macroMatch = FUNC_MACRO_REGEX.find(trimmed)
+                if (macroMatch != null) {
+                    val added = functionMacros.add(macroMatch.groupValues[1])
+                    check(added || macroMatch.groupValues[1] in functionMacros)
+                }
+                codeWithoutDirectives.appendLine()
+            } else {
+                codeWithoutDirectives.appendLine(rawLine)
+            }
+        }
+        val code = codeWithoutDirectives.toString()
+
+        // 3. Parse all user-defined function definitions & prototypes (name -> set of arities).
+        val declaredFunctions = LinkedHashMap<String, MutableSet<Int>>()
+        val declarationCallPositions = HashSet<Int>()
+        for (match in FUNC_DECL_REGEX.findAll(code)) {
+            val name = match.groupValues[1]
+            if (name in GLSL_KEYWORDS || name in GLSL_TYPE_CONSTRUCTORS) continue
+            val openParenIdx = match.range.last
+            val closeParenIdx = findMatchingCloseParen(code, openParenIdx) ?: continue
+            val afterParen = nextNonWhitespaceChar(code, closeParenIdx + 1)
+            if (afterParen != '{' && afterParen != ';') continue
+            val paramsText = code.substring(openParenIdx + 1, closeParenIdx).trim()
+            val arity = countGlslArgs(paramsText, treatVoidAsZero = true)
+            val arities = declaredFunctions.getOrPut(name) { LinkedHashSet() }
+            val added = arities.add(arity)
+            check(added || arity in arities)
+            val nameStart = match.groups[1]?.range?.first ?: continue
+            val tracked = declarationCallPositions.add(nameStart)
+            check(tracked || nameStart in declarationCallPositions)
+        }
+
+        // 4. Scan all function call sites and verify declaration + argument count.
+        for (match in CALL_SITE_REGEX.findAll(code)) {
+            val nameGroup = match.groups[1] ?: continue
+            val name = nameGroup.value
+            val nameStart = nameGroup.range.first
+            if (nameStart in declarationCallPositions) continue
+            if (nameStart > 0 && code[nameStart - 1] == '.') continue
+            if (name in GLSL_KEYWORDS || name in GLSL_TYPE_CONSTRUCTORS || name in GLSL_BUILTINS || name in functionMacros) {
+                continue
+            }
+            val openParenIdx = match.range.last
+            val closeParenIdx = findMatchingCloseParen(code, openParenIdx) ?: continue
+            val argsText = code.substring(openParenIdx + 1, closeParenIdx).trim()
+            val argCount = countGlslArgs(argsText, treatVoidAsZero = false)
+
+            val declaredArities = declaredFunctions[name]
+            if (declaredArities == null) {
+                violations += "$label: call to undeclared function '$name(...)' with $argCount argument(s)"
+            } else if (argCount !in declaredArities) {
+                violations += "$label: call to '$name(...)' passed $argCount argument(s), expected one of $declaredArities"
+            }
+        }
+
+        return violations
+    }
+
+    private fun findMatchingCloseParen(
+        text: String,
+        openParenIdx: Int,
+    ): Int? {
+        var depth = 0
+        for (i in openParenIdx until text.length) {
+            when (text[i]) {
+                '(' -> depth++
+
+                ')' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+        }
+        return null
+    }
+
+    private fun nextNonWhitespaceChar(
+        text: String,
+        startIdx: Int,
+    ): Char? {
+        for (i in startIdx until text.length) {
+            val ch = text[i]
+            if (!ch.isWhitespace()) return ch
+        }
+        return null
+    }
+
+    private fun countGlslArgs(
+        argsText: String,
+        treatVoidAsZero: Boolean,
+    ): Int {
+        if (argsText.isEmpty()) return 0
+        if (treatVoidAsZero && argsText == "void") return 0
+        var depth = 0
+        var commas = 0
+        for (ch in argsText) {
+            when (ch) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> depth--
+                ',' -> if (depth == 0) commas++
+            }
+        }
+        return commas + 1
+    }
+
+    private fun findGlslangValidator(): String? {
+        val pathEnv = System.getenv("PATH") ?: return null
+        for (dir in pathEnv.split(File.pathSeparatorChar)) {
+            if (dir.isBlank()) continue
+            val candidate = File(dir, "glslangValidator")
+            if (candidate.isFile && candidate.canExecute()) {
+                return candidate.absolutePath
+            }
+        }
+        return null
+    }
+
     private fun sha256(pair: GlesShaderPair): String {
         val md = MessageDigest.getInstance("SHA-256")
         md.update(pair.glslVersionLabel.toByteArray(Charsets.UTF_8))
@@ -72,46 +301,204 @@ class GlesShaderCatalogGoldenTest {
     }
 
     private companion object {
+        val GLSL_COMMENT_REGEX = Regex("""//[^\n]*|/\*[\s\S]*?\*/""")
+        val ES3_VERSION_REGEX = Regex("""(?m)^\s*#version\s+300\s+es\b""")
+        val SAMPLER_CUBE_PRECISION_REGEX = Regex("""^precision\s+(?:lowp|mediump|highp)\s+samplerCube\s*;""")
+        val UNIFORM_SAMPLER_CUBE_REGEX = Regex("""\buniform\s+(?:(lowp|mediump|highp)\s+)?samplerCube\s+(\w+)\b""")
+        val FUNC_MACRO_REGEX = Regex("""^#\s*define\s+(\w+)\s*\(""")
+        val FUNC_DECL_REGEX = Regex(
+            """(?<![.\w])(?:(?:lowp|mediump|highp)\s+)?(?:void|bool|int|uint|float|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234](?:x[234])?)\s+(\w+)\s*\(""",
+        )
+        val CALL_SITE_REGEX = Regex("""(?<!\w)(\w+)\s*\(""")
+
+        val GLSL_KEYWORDS = setOf(
+            "if",
+            "for",
+            "while",
+            "switch",
+            "return",
+            "layout",
+            "defined",
+        )
+
+        val GLSL_TYPE_CONSTRUCTORS = setOf(
+            "bool",
+            "int",
+            "uint",
+            "float",
+            "vec2",
+            "vec3",
+            "vec4",
+            "ivec2",
+            "ivec3",
+            "ivec4",
+            "uvec2",
+            "uvec3",
+            "uvec4",
+            "bvec2",
+            "bvec3",
+            "bvec4",
+            "mat2",
+            "mat3",
+            "mat4",
+            "mat2x2",
+            "mat2x3",
+            "mat2x4",
+            "mat3x2",
+            "mat3x3",
+            "mat3x4",
+            "mat4x2",
+            "mat4x3",
+            "mat4x4",
+        )
+
+        val GLSL_BUILTINS = setOf(
+            // Angle & trigonometry
+            "radians",
+            "degrees",
+            "sin",
+            "cos",
+            "tan",
+            "asin",
+            "acos",
+            "atan",
+            "sinh",
+            "cosh",
+            "tanh",
+            "asinh",
+            "acosh",
+            "atanh",
+            // Exponential
+            "pow",
+            "exp",
+            "log",
+            "exp2",
+            "log2",
+            "sqrt",
+            "inversesqrt",
+            // Common
+            "abs",
+            "sign",
+            "floor",
+            "trunc",
+            "round",
+            "roundEven",
+            "ceil",
+            "fract",
+            "mod",
+            "modf",
+            "min",
+            "max",
+            "clamp",
+            "mix",
+            "step",
+            "smoothstep",
+            "isnan",
+            "isinf",
+            "floatBitsToInt",
+            "floatBitsToUint",
+            "intBitsToFloat",
+            "uintBitsToFloat",
+            // Geometric
+            "length",
+            "distance",
+            "dot",
+            "cross",
+            "normalize",
+            "faceforward",
+            "reflect",
+            "refract",
+            // Matrix
+            "matrixCompMult",
+            "outerProduct",
+            "transpose",
+            "determinant",
+            "inverse",
+            // Vector relational
+            "lessThan",
+            "lessThanEqual",
+            "greaterThan",
+            "greaterThanEqual",
+            "equal",
+            "notEqual",
+            "any",
+            "all",
+            "not",
+            // Texture lookup (ES 1.00 & ES 3.00)
+            "texture2D",
+            "texture2DProj",
+            "texture2DLod",
+            "texture2DProjLod",
+            "textureCube",
+            "textureCubeLod",
+            "texture",
+            "textureProj",
+            "textureLod",
+            "textureOffset",
+            "texelFetch",
+            "texelFetchOffset",
+            "textureProjOffset",
+            "textureLodOffset",
+            "textureProjLod",
+            "textureProjLodOffset",
+            "textureGrad",
+            "textureGradOffset",
+            "textureProjGrad",
+            "textureProjGradOffset",
+            "textureSize",
+            // Fragment derivatives
+            "dFdx",
+            "dFdy",
+            "fwidth",
+            // Floating-point pack/unpack
+            "packSnorm2x16",
+            "unpackSnorm2x16",
+            "packUnorm2x16",
+            "unpackUnorm2x16",
+            "packHalf2x16",
+            "unpackHalf2x16",
+        )
+
         val EXPECTED_STANDARD_DIGESTS: Map<Triple<GlesShaderProgramId, Boolean, GlesShaderProfile>, String> =
             mapOf(
                 Triple(GlesShaderProgramId.SKY, false, GlesShaderProfile.STANDARD) to
-                    "72add4c14754da29c8283394162cc7a1199429e3c3ae2e3d9259a0066a0eec74",
+                    "ee049619c0a338a5662c4f0437fdeaea16d40cd5d7c62f92dc0e8d0206530791",
                 Triple(GlesShaderProgramId.SKY, false, GlesShaderProfile.CONSTRAINED) to
-                    "72add4c14754da29c8283394162cc7a1199429e3c3ae2e3d9259a0066a0eec74",
+                    "ee049619c0a338a5662c4f0437fdeaea16d40cd5d7c62f92dc0e8d0206530791",
                 Triple(GlesShaderProgramId.SKY, true, GlesShaderProfile.STANDARD) to
-                    "8dabb6e52574864db089df4bd3b2df86aa63b3e7ce42c4e9364d8618c8432bd7",
+                    "814451e8d4bfdd262224c84f9f87fc39f1f05e972ae3ac89766cbb893ab42968",
                 Triple(GlesShaderProgramId.SKY, true, GlesShaderProfile.CONSTRAINED) to
-                    "8dabb6e52574864db089df4bd3b2df86aa63b3e7ce42c4e9364d8618c8432bd7",
+                    "814451e8d4bfdd262224c84f9f87fc39f1f05e972ae3ac89766cbb893ab42968",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, false, GlesShaderProfile.STANDARD) to
-                    "8937051799fc4054f3442d362445d7df4e731b4feed2283ca9ed3ca9ccdfc3ae",
+                    "8a865a9e2befac309d39817dc008e624dbcce615283cbe430bcd019a3ced6d92",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, false, GlesShaderProfile.CONSTRAINED) to
-                    "8937051799fc4054f3442d362445d7df4e731b4feed2283ca9ed3ca9ccdfc3ae",
+                    "8a865a9e2befac309d39817dc008e624dbcce615283cbe430bcd019a3ced6d92",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, true, GlesShaderProfile.STANDARD) to
-                    "6c767a7e8518f79f7997c44b7c40a5f261d81eb3a6ebdacbb37caa6c1f2014cc",
+                    "4ebc86ce0e25bf7051e24c6ffda4c909e0674eb668ed7400c04323c01487e543",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, true, GlesShaderProfile.CONSTRAINED) to
-                    "6c767a7e8518f79f7997c44b7c40a5f261d81eb3a6ebdacbb37caa6c1f2014cc",
+                    "4ebc86ce0e25bf7051e24c6ffda4c909e0674eb668ed7400c04323c01487e543",
                 Triple(GlesShaderProgramId.TERRAIN, false, GlesShaderProfile.STANDARD) to
                     "0968f8d0bf40c62820adc343493cc2169b18f8fba8666c35182c9dc8822092b6",
                 Triple(GlesShaderProgramId.TERRAIN, false, GlesShaderProfile.CONSTRAINED) to
                     "0968f8d0bf40c62820adc343493cc2169b18f8fba8666c35182c9dc8822092b6",
                 Triple(GlesShaderProgramId.TERRAIN, true, GlesShaderProfile.STANDARD) to
-                    "3bca6f6b4106b51bc63aa335def07e94cb045fc470794442ff9f880bca48ec73",
+                    "b443864a2f4bbbfdf67d6b9615e15d0d50d0e39d36b3ac4681bf7089c5fb7425",
                 Triple(GlesShaderProgramId.TERRAIN, true, GlesShaderProfile.CONSTRAINED) to
-                    "3bca6f6b4106b51bc63aa335def07e94cb045fc470794442ff9f880bca48ec73",
+                    "b443864a2f4bbbfdf67d6b9615e15d0d50d0e39d36b3ac4681bf7089c5fb7425",
                 Triple(GlesShaderProgramId.PRIM_LIT, false, GlesShaderProfile.STANDARD) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT, false, GlesShaderProfile.CONSTRAINED) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT, true, GlesShaderProfile.STANDARD) to
                     "41274232962e952efea7b5731cd924a18e9e248d285e6c5b0d82912322f54907",
                 Triple(GlesShaderProgramId.PRIM_LIT, true, GlesShaderProfile.CONSTRAINED) to
                     "27c6f2a956ac668fdc4507ab644cd7d807e6785517756a3dae04c6dde377657a",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, false, GlesShaderProfile.STANDARD) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, false, GlesShaderProfile.CONSTRAINED) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, true, GlesShaderProfile.STANDARD) to
-                    "69d420c4c37e8980b725df8d69a93efa0e23e6055650c6bc9e82fecdf72f6962",
+                    "cba01eb89516107fcb662a51577af08069ba3baa66353cf5ab2ac09124969fc5",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, true, GlesShaderProfile.CONSTRAINED) to
                     "27c6f2a956ac668fdc4507ab644cd7d807e6785517756a3dae04c6dde377657a",
                 Triple(GlesShaderProgramId.PRIM_UNLIT, false, GlesShaderProfile.STANDARD) to
@@ -123,29 +510,29 @@ class GlesShaderCatalogGoldenTest {
                 Triple(GlesShaderProgramId.PRIM_UNLIT, true, GlesShaderProfile.CONSTRAINED) to
                     "3aaa809614530f9be1d465ec5573ef95224067c0414d2251147bae4131122eeb",
                 Triple(GlesShaderProgramId.RIGGED_MESH, false, GlesShaderProfile.STANDARD) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH, false, GlesShaderProfile.CONSTRAINED) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH, true, GlesShaderProfile.STANDARD) to
                     "09c8fc8a4f52559298a26080aefc9c9d36750702ed6b7e2701d96eb93b2be392",
                 Triple(GlesShaderProgramId.RIGGED_MESH, true, GlesShaderProfile.CONSTRAINED) to
                     "0fa706811ad2b50ca7708ff7c084ba2d50bd95728044ccc511342702c0306e09",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, false, GlesShaderProfile.STANDARD) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, false, GlesShaderProfile.CONSTRAINED) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, true, GlesShaderProfile.STANDARD) to
-                    "3b670e4c4a143ca9c523daf1032b05becab765d6d7e2b00753e1aa2a79cf158c",
+                    "a95d0babbdfc0dc32f71acb603e560d99cd0abd0394d13920cdbe40355687223",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, true, GlesShaderProfile.CONSTRAINED) to
                     "0fa706811ad2b50ca7708ff7c084ba2d50bd95728044ccc511342702c0306e09",
                 Triple(GlesShaderProgramId.WATER, false, GlesShaderProfile.STANDARD) to
-                    "c646217c197c082a25767acc0e868c07aa6e7ac635f552f8ee5fde966c709a12",
+                    "a06c76b179f22e94c2e5d14e1dd7d92ce6cba183b11bf6b431f4ee80624e97e0",
                 Triple(GlesShaderProgramId.WATER, false, GlesShaderProfile.CONSTRAINED) to
-                    "c646217c197c082a25767acc0e868c07aa6e7ac635f552f8ee5fde966c709a12",
+                    "a06c76b179f22e94c2e5d14e1dd7d92ce6cba183b11bf6b431f4ee80624e97e0",
                 Triple(GlesShaderProgramId.WATER, true, GlesShaderProfile.STANDARD) to
-                    "2111bf306c377ee3e42f86c66eb869eeb15b190273ec76644a302799e496ec9a",
+                    "72502cf5abbab7886d9110d8ed10b31b7f2b0f93e7c56aaaca23c0602fbda84f",
                 Triple(GlesShaderProgramId.WATER, true, GlesShaderProfile.CONSTRAINED) to
-                    "2111bf306c377ee3e42f86c66eb869eeb15b190273ec76644a302799e496ec9a",
+                    "72502cf5abbab7886d9110d8ed10b31b7f2b0f93e7c56aaaca23c0602fbda84f",
                 Triple(GlesShaderProgramId.PARTICLE, false, GlesShaderProfile.STANDARD) to
                     "8c81662232a4fc9cec3e7635c725cae8c15860b18661e98c4be114e1d4797977",
                 Triple(GlesShaderProgramId.PARTICLE, false, GlesShaderProfile.CONSTRAINED) to
@@ -195,17 +582,17 @@ class GlesShaderCatalogGoldenTest {
                 Triple(GlesShaderProgramId.SHADOW_RIGGED, true, GlesShaderProfile.CONSTRAINED) to
                     "fcfe27ac8ba73f794c746b187837e30a456c120415af1f8360f38ac068afbce1",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, false, GlesShaderProfile.STANDARD) to
-                    "333fc9fbd29b294a7985d9b200ff6553afe5e2940dcc6d357cb413fef4626a78",
+                    "9eaaa4fb49c863f004d42958787a807de7494eb63b92726fa30b704ccde7863d",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, false, GlesShaderProfile.CONSTRAINED) to
-                    "333fc9fbd29b294a7985d9b200ff6553afe5e2940dcc6d357cb413fef4626a78",
+                    "9eaaa4fb49c863f004d42958787a807de7494eb63b92726fa30b704ccde7863d",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, true, GlesShaderProfile.STANDARD) to
                     "3409493e8973aab1a244221cc4b6ddc8c1584a5003573de1ef609bd42c4d028b",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, true, GlesShaderProfile.CONSTRAINED) to
                     "3409493e8973aab1a244221cc4b6ddc8c1584a5003573de1ef609bd42c4d028b",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, false, GlesShaderProfile.STANDARD) to
-                    "73995cd635e9077adc940c944a5cc66d8ff2fdc542fa401232cd9fd34d77e546",
+                    "b7fe0fc460e09d0f8289c59b636d44032228769d7142c3536379fcf4664a75d7",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, false, GlesShaderProfile.CONSTRAINED) to
-                    "73995cd635e9077adc940c944a5cc66d8ff2fdc542fa401232cd9fd34d77e546",
+                    "b7fe0fc460e09d0f8289c59b636d44032228769d7142c3536379fcf4664a75d7",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, true, GlesShaderProfile.STANDARD) to
                     "f71cdeb28124f731b35ec2551f6bbbe1fc9471ff571bc5b5efc791af18c9b367",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, true, GlesShaderProfile.CONSTRAINED) to
@@ -235,7 +622,7 @@ class GlesShaderCatalogGoldenTest {
                 (GlesShaderProgramId.PRIM_LIT to GlesShaderProfile.CONSTRAINED) to
                     "0e282bb3420d3b4b525df0d86284263a9b3586bdfdff0546839f445753db0cdb",
                 (GlesShaderProgramId.PRIM_LIT_EXT to GlesShaderProfile.STANDARD) to
-                    "af39e9bde2fc8072419d05f1663f43606ab7fb5b71c739e67bb20a3c90783ebb",
+                    "78ba017aa7b3d3f3efa1bad8dabe70b4f30a60f213857e39b68f8fb3e2c8591a",
                 (GlesShaderProgramId.PRIM_LIT_EXT to GlesShaderProfile.CONSTRAINED) to
                     "0e282bb3420d3b4b525df0d86284263a9b3586bdfdff0546839f445753db0cdb",
                 (GlesShaderProgramId.PRIM_UNLIT to GlesShaderProfile.STANDARD) to

@@ -149,7 +149,6 @@ fun BuyLindenSheet(
     quoteDebounceMs: Long = BuyLindenSheetLogic.DEFAULT_QUOTE_DEBOUNCE_MS,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val monoFont = look.monoFontFamily
@@ -371,6 +370,7 @@ fun BuyLindenSheet(
             }
         },
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),

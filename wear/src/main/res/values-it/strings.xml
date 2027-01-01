@@ -80,7 +80,7 @@
     <string name="wear_nav_camera">Fotocamera</string>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
-        <item quantity="one">%1$d non letti</item>
+        <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>
         <item quantity="other">%1$d non letti</item>
     </plurals>
@@ -98,13 +98,13 @@
     </plurals>
     <string name="wear_nav_radar">Radar</string>
     <plurals name="wear_nav_radar_count_summary">
-        <item quantity="one">%1$d vicini</item>
+        <item quantity="one">%1$d vicino</item>
         <item quantity="many">%1$d vicini</item>
         <item quantity="other">%1$d vicini</item>
     </plurals>
     <string name="wear_nav_routines">Routine</string>
     <plurals name="wear_nav_routines_count_summary">
-        <item quantity="one">%1$d disponibili</item>
+        <item quantity="one">%1$d disponibile</item>
         <item quantity="many">%1$d disponibili</item>
         <item quantity="other">%1$d disponibili</item>
     </plurals>

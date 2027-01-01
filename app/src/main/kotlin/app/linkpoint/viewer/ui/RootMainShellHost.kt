@@ -157,6 +157,7 @@ internal fun RootMainChromeShellHost(
     onSetDesktopShellActive: (Boolean) -> Unit,
     onSetShellTopOverlayInsetDp: (Dp) -> Unit,
     onSetShellTopLeadingClearance: (ShellTopLeadingClearance) -> Unit = {},
+    onSetShellTopCenterClearance: (ShellTopCenterClearance) -> Unit = {},
     onOpenBalanceDialog: () -> Unit,
     onOpenAppearanceSheet: () -> Unit,
     onOpenParcelStatusSheet: () -> Unit = {},
@@ -336,19 +337,19 @@ internal fun RootMainChromeShellHost(
             viewportWidthDp = maxWidth,
             posture = shellWindowClass.posture,
         )
-        val useStartRail = compactPolicy.useStartRail ||
-            shouldUseFloatingBookCompactRail(
-                effectiveNavChrome = effectiveNavChrome,
-                keypadActive = keypadActive,
-                hasBookLeadingPane = bookLeadingPaneWidthDp != null,
-                isCompactHeight = isCompactHeight,
-                compactPolicy = compactPolicy,
-            )
+        val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
+            effectiveNavChrome = effectiveNavChrome,
+            keypadActive = keypadActive,
+            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+            isCompactHeight = isCompactHeight,
+            compactPolicy = compactPolicy,
+        )
+        val useStartRail = effectiveCompactPolicy.useStartRail
         val renderedNavChromeMode = resolveRenderedNavChromeMode(
             effectiveNavChrome = effectiveNavChrome,
             useStartRail = useStartRail,
             isUltraCompact = isUltraCompactWidth || isCompactHeight,
-            suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+            suppressPspPivotStrip = effectiveCompactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
             isDesktopShellActive = isDesktopShellActive,
         )
         val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
@@ -465,9 +466,10 @@ internal fun RootMainChromeShellHost(
         CompositionLocalProvider(
             LocalShellTopOverlayInsetReporter provides onSetShellTopOverlayInsetDp,
             LocalShellTopLeadingClearanceReporter provides onSetShellTopLeadingClearance,
+            LocalShellTopCenterClearanceReporter provides onSetShellTopCenterClearance,
             LocalShellSubscreenHeaderController provides if (hostMoreHeaderInShell) subscreenHeaderController else null,
             LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
-            LocalShellCompactHeightPolicy provides compactPolicy,
+            LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
             LocalRenderedNavChromeMode provides renderedNavChromeMode,
         ) {
             LinkpointNavChromeShell(
@@ -520,6 +522,7 @@ internal fun RootMainTopOverlayHost(
     zenMode: Boolean,
     shellTopOverlayInsetDp: Dp,
     shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
+    shellTopCenterClearance: ShellTopCenterClearance = ShellTopCenterClearance.Zero,
     dismissedRestartId: String? = null,
     onDismissRestartId: ((String) -> Unit)? = null,
     onOpenOptions: (() -> Unit)? = null,
@@ -596,6 +599,7 @@ internal fun RootMainTopOverlayHost(
             privacyShield = privacyShield,
             topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
             topLeadingClearance = if (!zenMode) shellTopLeadingClearance else ShellTopLeadingClearance.Zero,
+            topCenterClearance = if (!zenMode) shellTopCenterClearance else ShellTopCenterClearance.Zero,
             maxHeightDp = resolveTopOverlayMaxHeightDp(
                 windowWidthDp = windowWidthDp,
                 windowHeightDp = windowHeightDp,

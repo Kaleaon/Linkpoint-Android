@@ -40,8 +40,10 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.fetchEstateCovenantText
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.LandPreflightState
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelPurchaseSubmissionResult
 import app.linkpoint.core.model.ParcelPurchaseValidationResult
@@ -159,6 +161,21 @@ object BuyLandModalDefaults {
 
         ParcelPurchaseValidationResult.PassNotEnabled ->
             UiText.StringResource(FeatureWorldToolsR.string.commerce_buy_land_validation_pass_not_enabled)
+
+        ParcelPurchaseValidationResult.PreflightPending ->
+            UiText.StringResource(FeatureWorldToolsR.string.commerce_buy_land_validation_preflight_pending)
+
+        is ParcelPurchaseValidationResult.PreflightFailed ->
+            UiText.StringResource(
+                FeatureWorldToolsR.string.commerce_buy_land_validation_preflight_failed,
+                reason.message,
+            )
+
+        ParcelPurchaseValidationResult.MembershipUpgradeRequired ->
+            UiText.StringResource(FeatureWorldToolsR.string.commerce_buy_land_validation_membership_upgrade_required)
+
+        ParcelPurchaseValidationResult.TierIncreaseNotAccepted ->
+            UiText.StringResource(FeatureWorldToolsR.string.commerce_buy_land_validation_tier_increase_not_accepted)
     }
 
     /** Localized [validationSummary] for production UI. */
@@ -332,7 +349,7 @@ fun EstateCovenantViewer(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureWorldToolsR.string.commerce_buy_land_covenant_retry))
                         }
                     },
@@ -367,8 +384,290 @@ fun EstateCovenantViewer(
 }
 
 /**
+ * Inline Land Tier Impact card rendered inside [BuyLandModal] between the L$ ledger breakdown and
+ * Estate Covenant section. Displays loading, no-change, monthly tier-increase warning (with
+ * explicit 48dp acknowledgment checkbox), membership-upgrade blocker (with HTTPS upgrade link),
+ * or retryable error states. Hidden when [state] is [LandPreflightState.NotApplicable].
+ */
+@Composable
+internal fun LandTierImpactCard(
+    state: LandPreflightState,
+    tierIncreaseAccepted: Boolean,
+    onTierIncreaseAcceptedChange: (Boolean) -> Unit,
+    onRetry: () -> Unit,
+    onOpenUpgradeUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state is LandPreflightState.NotApplicable) return
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("buy_land_tier_impact_section"),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        ThemedSectionTitle(
+            title = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_section_title),
+        )
+
+        when (state) {
+            LandPreflightState.NotApplicable -> Unit
+
+            LandPreflightState.Loading -> {
+                ThemedSurface(
+                    shape = look.tileShape,
+                    containerColor = cs.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("buy_land_preflight_loading"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.sectionSpacing),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            label = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_loading),
+                        )
+                    }
+                }
+            }
+
+            is LandPreflightState.Error -> {
+                ThemedInlineStatusBanner(
+                    message = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_error, state.message),
+                    modifier = Modifier.testTag("buy_land_preflight_error"),
+                    bottomAction = {
+                        ThemedButton(
+                            onClick = onRetry,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("buy_land_preflight_retry_btn"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(density.compactSpacing))
+                            Text(stringResource(FeatureWorldToolsR.string.commerce_buy_land_covenant_retry))
+                        }
+                    },
+                )
+            }
+
+            is LandPreflightState.Ready -> {
+                val membership = state.result.membership
+                val landUse = state.result.landUse
+                when {
+                    membership.upgradeRequired -> {
+                        val safeUpgradeUrl = remember(membership.upgradeUrl) {
+                            BuyLandModalDefaults.validatedHttpsUrl(membership.upgradeUrl)
+                        }
+                        ThemedSurface(
+                            shape = look.tileShape,
+                            containerColor = cs.surfaceContainer,
+                            borderColor = cs.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointAssertiveAlert()
+                                .testTag("buy_land_preflight_membership_blocker"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(density.cardPadding),
+                                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = cs.error,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_membership_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = cs.onSurface,
+                                    )
+                                }
+                                Text(
+                                    text = membership.action.ifBlank {
+                                        stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_membership_body)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                if (membership.planLabels.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(
+                                            FeatureWorldToolsR.string.commerce_buy_land_tier_membership_plans,
+                                            membership.planLabels.joinToString(", "),
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurface,
+                                    )
+                                }
+                                if (safeUpgradeUrl != null) {
+                                    ThemedButton(
+                                        onClick = { onOpenUpgradeUrl(safeUpgradeUrl) },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("buy_land_membership_upgrade_btn"),
+                                    ) {
+                                        Text(stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_membership_upgrade_action))
+                                        Spacer(Modifier.width(density.compactSpacing))
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.OpenExternal,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    landUse.upgradeRequired -> {
+                        ThemedSurface(
+                            shape = look.tileShape,
+                            containerColor = cs.surfaceContainer,
+                            borderColor = cs.tertiary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("buy_land_preflight_tier_increase"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(density.cardPadding),
+                                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.WarningAmber,
+                                        contentDescription = null,
+                                        tint = cs.tertiary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_increase_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = cs.onSurface,
+                                    )
+                                }
+                                if (landUse.action.isNotBlank()) {
+                                    Text(
+                                        text = landUse.action,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.tertiary,
+                                        modifier = Modifier.testTag("buy_land_preflight_tier_action_text"),
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_increase_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(look.tileShape)
+                                .themedAudioToggleable(
+                                    shape = look.tileShape,
+                                    drawBorder = false,
+                                    value = tierIncreaseAccepted,
+                                    role = Role.Checkbox,
+                                    onValueChange = onTierIncreaseAcceptedChange,
+                                )
+                                .padding(horizontal = density.microSpacing)
+                                .testTag("buy_land_tier_ack_checkbox"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            SkinCheckboxIndicator(
+                                checked = tierIncreaseAccepted,
+                                enabled = true,
+                            )
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_ack_label),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        ThemedSurface(
+                            shape = look.tileShape,
+                            containerColor = cs.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("buy_land_preflight_no_change"),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(density.cardPadding),
+                                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.CheckCircle,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_no_change_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = cs.onSurface,
+                                    )
+                                }
+                                Text(
+                                    text = landUse.action.ifBlank {
+                                        stringResource(FeatureWorldToolsR.string.commerce_buy_land_tier_no_change_body)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Guarded Land Purchase modal built on [ThemedToolPanel], mirroring the Official Second Life Viewer
- * (`llfloaterbuyland.cpp`) and approved Stitch mockup (`c21df3692fc84d96af370945e9d9ec49`).
+ * (`llfloaterbuyland.cpp`) and approved Stitch mockup (`35b2bdbd94b64419a5cdf44a3eca3704`).
  */
 @Composable
 fun BuyLandModal(
@@ -377,6 +676,7 @@ fun BuyLandModal(
     onDismiss: () -> Unit,
     onStatus: (String) -> Unit,
     modifier: Modifier = Modifier,
+    preflightLoader: (suspend (billableArea: Int, currencyBuy: Int, language: String, grid: Grid) -> LandPreflightState)? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -385,6 +685,7 @@ fun BuyLandModal(
         ?: LocaleFormatters.defaultLocale()
 
     val balance by session.balance.collectAsStateWithLifecycle()
+    val connectionState by session.state.collectAsStateWithLifecycle()
     val covenant by session.estateCovenant.collectAsStateWithLifecycle()
     val allGroups by session.groups.collectAsStateWithLifecycle()
     val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
@@ -415,8 +716,19 @@ fun BuyLandModal(
     var groupMenuOpen by remember { mutableStateOf(false) }
     var covenantAccepted by remember { mutableStateOf(false) }
     var covenantRetryNonce by remember { mutableIntStateOf(0) }
+    var tierIncreaseAccepted by remember { mutableStateOf(false) }
+    var preflightRetryNonce by remember { mutableIntStateOf(0) }
+    val preflightEnabled = activeGrid.helperUri.isNotBlank() &&
+        (preflightLoader != null || connectionState == ConnectionState.CONNECTED)
+    var preflightState by remember(preflightEnabled, activeGrid.helperUri) {
+        mutableStateOf<LandPreflightState>(
+            if (preflightEnabled) LandPreflightState.Loading else LandPreflightState.NotApplicable,
+        )
+    }
     var submissionError by remember { mutableStateOf<String?>(null) }
     var showBuyLindenSheet by remember { mutableStateOf(false) }
+
+    val billableArea = if (buyForGroup) 0 else parcel.areaSqm.coerceAtLeast(0)
 
     LaunchedEffect(Unit) {
         try {
@@ -425,6 +737,37 @@ fun BuyLandModal(
             throw e
         } catch (_: Exception) {
             // Balance remains null/stale until next refresh
+        }
+    }
+
+    LaunchedEffect(preflightEnabled, activeGrid.helperUri, buyForGroup, billableArea, preflightRetryNonce) {
+        tierIncreaseAccepted = false
+        if (!preflightEnabled) {
+            preflightState = LandPreflightState.NotApplicable
+            return@LaunchedEffect
+        }
+        preflightState = LandPreflightState.Loading
+        preflightState = try {
+            val language = activeLocale.language.ifBlank { "en" }
+            if (preflightLoader != null) {
+                preflightLoader(billableArea, 0, language, activeGrid)
+            } else {
+                session.preflightLandPurchase(
+                    billableArea = billableArea,
+                    currencyBuy = 0,
+                    language = language,
+                    grid = activeGrid,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LandPreflightState.Error(
+                e.toUserFacingError(
+                    context = context,
+                    fallbackResId = FeatureWorldToolsR.string.commerce_buy_land_tier_error_fallback,
+                ),
+            )
         }
     }
 
@@ -450,6 +793,8 @@ fun BuyLandModal(
         covenantId = covenantId,
         covenantLoaded = covenantReady,
         covenantAccepted = covenantAccepted,
+        preflightState = preflightState,
+        tierIncreaseAccepted = tierIncreaseAccepted,
     )
     val canConfirm = covenant != null &&
         validation is ParcelPurchaseValidationResult.Valid &&
@@ -609,7 +954,24 @@ fun BuyLandModal(
                 },
             )
 
-            // 3. Estate Covenant section
+            // 3. Inline Land Tier Impact card (hidden when grid has no helperUri)
+            LandTierImpactCard(
+                state = preflightState,
+                tierIncreaseAccepted = tierIncreaseAccepted,
+                onTierIncreaseAcceptedChange = { accepted ->
+                    tierIncreaseAccepted = accepted
+                    submissionError = null
+                },
+                onRetry = {
+                    submissionError = null
+                    preflightRetryNonce++
+                },
+                onOpenUpgradeUrl = { url ->
+                    val _ = launchValidatedHttpsUrl(context, url)
+                },
+            )
+
+            // 4. Estate Covenant section
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -661,7 +1023,7 @@ fun BuyLandModal(
                                     submissionError = null
                                 },
                             )
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                             .testTag("buy_land_covenant_checkbox"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -718,6 +1080,8 @@ fun BuyLandModal(
                             groupId = selectedGroup?.id,
                             covenantLoaded = covenantReady,
                             covenantAccepted = covenantAccepted,
+                            preflightState = preflightState,
+                            tierIncreaseAccepted = tierIncreaseAccepted,
                         )
                         when (result) {
                             is ParcelPurchaseSubmissionResult.Sent -> {

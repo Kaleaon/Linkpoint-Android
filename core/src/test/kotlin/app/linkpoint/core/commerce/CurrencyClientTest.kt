@@ -65,7 +65,7 @@ class CurrencyClientTest {
     @Test
     fun gridPresetsPopulateSecondLifeHelperUrisAndParseGridInfoXml() {
         assertEquals("https://secondlife.com/helpers/", Grid.AGNI.helperUri)
-        assertEquals("https://secondlife.aditi.lindenlab.com/helpers/", Grid.ADITI.helperUri)
+        assertEquals("https://aditi-secondlife.webdev.lindenlab.com/helpers/", Grid.ADITI.helperUri)
         assertEquals("", Grid.OSGRID.helperUri)
         assertEquals("", Grid.KITELY.helperUri)
         assertEquals("", Grid.LOCAL.helperUri)

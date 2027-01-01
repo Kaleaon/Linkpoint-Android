@@ -1848,6 +1848,8 @@
     <string name="world_map_copied_slurl">SLurl copiada: %1$s</string>
     <string name="world_map_destination_invalid">Introduce un nombre de región válido, Región/x/y/z o una SLurl</string>
     <string name="world_map_destination_label">Destino: %1$s</string>
+    <string name="world_map_double_tap_teleport_summary">Teletranspórtate al instante al tocar dos veces una región en línea</string>
+    <string name="world_map_double_tap_teleport_title">Doble toque en el mapa mundial para teletransportarse</string>
     <string name="world_map_enter_valid_destination">Introduce un nombre de región válido, Región/x/y/z o SLurl</string>
     <string name="world_map_find">Encontrar</string>
     <string name="world_map_friend_dismiss">Sueldo</string>
@@ -2266,12 +2268,12 @@
     <string name="world_parcel_highlight_banner_clear">Borrar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">Resaltando %1$d objetos de la parcela</item>
+        <item quantity="one">Resaltando %1$d objeto de la parcela</item>
         <item quantity="many">Resaltando %1$d objetos de la parcela</item>
         <item quantity="other">Resaltando %1$d objetos de la parcela</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Resaltando %1$s · %2$d objetos</item>
+        <item quantity="one">Resaltando %1$s · %2$d objeto</item>
         <item quantity="many">Resaltando %1$s · %2$d objetos</item>
         <item quantity="other">Resaltando %1$s · %2$d objetos</item>
     </plurals>

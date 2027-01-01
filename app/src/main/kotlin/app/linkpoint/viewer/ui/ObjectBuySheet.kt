@@ -448,7 +448,7 @@ fun ObjectBuySheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
                     .testTag("object_buy_daily_spend_summary"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -675,7 +675,7 @@ fun ObjectBuySheet(
                     textAlign = TextAlign.End,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing, top = 2.dp, bottom = 4.dp)
+                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing, top = 2.dp, bottom = LocalLinkpointDensity.current.microSpacing)
                         .linkpointPoliteStatus()
                         .testTag("object_buy_confirm_guard_reason"),
                 )
@@ -683,7 +683,7 @@ fun ObjectBuySheet(
             AdaptiveActionButtonGroup(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = LocalLinkpointDensity.current.microSpacing),
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) { itemModifier ->
                 ThemedButton(

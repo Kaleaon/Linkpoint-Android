@@ -204,7 +204,7 @@ internal fun SpendGuardrailBanner(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.commerce_guardrail_adjust_button))
                     }
                 }
@@ -556,7 +556,7 @@ internal fun TransactionLedgerCard(
                 defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
             ),
             top = LocalLinkpointDensity.current.rowVerticalPadding,
-            bottom = 4.dp,
+            bottom = LocalLinkpointDensity.current.microSpacing,
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -688,7 +688,7 @@ internal fun TransactionLedgerCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         text = stringResource(R.string.transactions_action_view_receipt),
                         maxLines = 1,
@@ -709,7 +709,7 @@ internal fun TransactionLedgerCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             text = stringResource(R.string.transactions_action_profile),
                             maxLines = 1,
