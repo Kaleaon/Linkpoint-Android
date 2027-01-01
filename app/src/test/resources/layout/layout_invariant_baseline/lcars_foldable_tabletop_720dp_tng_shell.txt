@@ -1,1 +1,0 @@
-lcars_foldable_tabletop_720dp_tng_shell|lcars_foldable_tabletop_720dp_tng_shell|vertical_clipping|tag='hinge_safe_tool_panel_pane'

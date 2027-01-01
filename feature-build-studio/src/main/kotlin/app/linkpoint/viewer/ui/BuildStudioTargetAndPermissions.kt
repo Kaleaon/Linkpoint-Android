@@ -140,6 +140,7 @@ fun BuildStudioEditLinkedBar(
         containerColor = cs.surfaceContainerLow,
         shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
