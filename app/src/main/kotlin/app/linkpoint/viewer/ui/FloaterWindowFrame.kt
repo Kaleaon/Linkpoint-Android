@@ -560,62 +560,22 @@ internal fun FloaterWindowFrame(
                                 isRoundedBevel = isRoundedBevel,
                             ),
                         )
-                        .then(
-                            when {
-                                chrome.isStargateTacticalFrame -> {
-                                    Modifier.stargateTacticalFrameForSurface(
-                                        accentColor = stargateAccentColor,
-                                        containerColor = if (shaded) titleBarBackground else chrome.windowSurface,
-                                        topSurfaceColor = titleBarBackground,
-                                        colorScheme = cs,
-                                        chamferSize = if (shaded) 4.dp else 6.dp,
-                                        showChevronNotches = !shaded && clampedRect.widthDp >= 240,
-                                        highContrast = LocalHighContrastEnabled.current || look.highContrast,
-                                    )
-                                }
-
-                                isMacAquaChrome -> {
-                                    Modifier.macAquaPorcelainSurface(
-                                        cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
-                                        containerColor = chrome.windowSurface,
-                                        paintBaseFill = porcelainOwnsFill,
-                                    )
-                                }
-
-                                chrome.isCyberpunkCornerTicksFrame -> {
-                                    val tickColors = resolveCyberpunkFloaterTickColors(
-                                        colorScheme = cs,
-                                        windowSurface = chrome.windowSurface,
-                                        titleBarBackground = titleBarBackground,
-                                        isFocused = isFocused,
-                                        shaded = shaded,
-                                        highContrast = LocalLinkpointLook.current.highContrast,
-                                    )
-                                    Modifier
-                                        .cyberpunkCornerTicks(
-                                            color = tickColors.bottomColor,
-                                            cutSize = if (shaded) 4.dp else 8.dp,
-                                            topColor = tickColors.topColor,
-                                        )
-                                        .testTag("floater_cyberpunk_frame_$panelId")
-                                }
-
-                                isGeometricSteppedChrome -> {
-                                    val effectiveTitleBarBackground = titleBarBackground.compositeOver(chrome.windowSurface)
-                                    Modifier
-                                        .artDecoSteppedFrame(
-                                            fallbackAccent = artDecoAccentColor,
-                                            outerStrokeWidth = chrome.borderWidth,
-                                            isFocused = isFocused,
-                                            surfaceBackground = if (shaded) effectiveTitleBarBackground else chrome.windowSurface,
-                                            topSurfaceBackground = if (shaded) null else effectiveTitleBarBackground,
-                                            topZoneHeight = if (shaded) 0.dp else headerHeightDp,
-                                        )
-                                        .testTag("floater_art_deco_frame_$panelId")
-                                }
-
-                                else -> Modifier
-                            },
+                        .floaterThemeFrameDecoration(
+                            panelId = panelId,
+                            isStargateTacticalFrame = chrome.isStargateTacticalFrame,
+                            isMacAquaChrome = isMacAquaChrome,
+                            isCyberpunkCornerTicksFrame = chrome.isCyberpunkCornerTicksFrame,
+                            isGeometricSteppedChrome = isGeometricSteppedChrome,
+                            stargateAccentColor = stargateAccentColor,
+                            artDecoAccentColor = artDecoAccentColor,
+                            windowSurface = chrome.windowSurface,
+                            titleBarBackground = titleBarBackground,
+                            borderWidth = chrome.borderWidth,
+                            shaded = shaded,
+                            isFocused = isFocused,
+                            showChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                            porcelainOwnsFill = porcelainOwnsFill,
+                            headerHeightDp = headerHeightDp,
                         ),
                 ) {
                     val compactActiveAccentColor = if (chrome.isCompactDockChrome && chrome.isActive) {
@@ -623,45 +583,13 @@ internal fun FloaterWindowFrame(
                     } else {
                         null
                     }
-                    val frameInsetOverlayModifier = when {
-                        compactActiveAccentColor != null -> Modifier.drawWithContent {
-                            drawContent()
-                            val borderInset = chrome.borderWidth.toPx()
-                            val barWidthPx = 2.dp.toPx()
-                            val startX = if (layoutDirection == LayoutDirection.Rtl) {
-                                (size.width - borderInset - barWidthPx).coerceAtLeast(0f)
-                            } else {
-                                borderInset
-                            }
-                            drawRect(
-                                color = compactActiveAccentColor,
-                                topLeft = Offset(startX, borderInset),
-                                size = Size(barWidthPx, (size.height - borderInset * 2f).coerceAtLeast(0f)),
-                            )
-                        }
-
-                        chrome.isWinampClassicChrome && !look.highContrast -> Modifier.drawWithContent {
-                            drawContent()
-                            val stroke = 1.dp.toPx()
-                            val borderInset = chrome.borderWidth.toPx()
-                            val startX = borderInset
-                            val endX = (size.width - borderInset).coerceAtLeast(startX)
-                            drawLine(
-                                color = ColorContrast.WHITE.copy(alpha = if (chrome.isActive) 0.22f else 0.16f),
-                                start = Offset(startX, borderInset + stroke / 2f),
-                                end = Offset(endX, borderInset + stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                            drawLine(
-                                color = ColorContrast.BLACK.copy(alpha = if (chrome.isActive) 0.70f else 0.60f),
-                                start = Offset(startX, size.height - borderInset - stroke / 2f),
-                                end = Offset(endX, size.height - borderInset - stroke / 2f),
-                                strokeWidth = stroke,
-                            )
-                        }
-
-                        else -> Modifier
-                    }
+                    val frameInsetOverlayModifier = Modifier.floaterFrameInsetOverlay(
+                        borderWidth = chrome.borderWidth,
+                        isWinampClassicChrome = chrome.isWinampClassicChrome,
+                        isActive = chrome.isActive,
+                        highContrast = look.highContrast,
+                        compactActiveAccentColor = compactActiveAccentColor,
+                    )
                     Column(modifier = containerSizeModifier.then(frameInsetOverlayModifier)) {
                         var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                         val titlebarFocusShape = chrome.titleBarFocusShape
@@ -1069,4 +997,130 @@ internal fun FloaterWindowFrame(
             }
         }
     }
+}
+
+@Composable
+private fun Modifier.floaterThemeFrameDecoration(
+    panelId: String,
+    isStargateTacticalFrame: Boolean,
+    isMacAquaChrome: Boolean,
+    isCyberpunkCornerTicksFrame: Boolean,
+    isGeometricSteppedChrome: Boolean,
+    stargateAccentColor: androidx.compose.ui.graphics.Color,
+    artDecoAccentColor: androidx.compose.ui.graphics.Color,
+    windowSurface: androidx.compose.ui.graphics.Color,
+    titleBarBackground: androidx.compose.ui.graphics.Color,
+    borderWidth: androidx.compose.ui.unit.Dp,
+    shaded: Boolean,
+    isFocused: Boolean,
+    showChevronNotches: Boolean,
+    porcelainOwnsFill: Boolean,
+    headerHeightDp: androidx.compose.ui.unit.Dp,
+): Modifier {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    return this.then(
+        when {
+            isStargateTacticalFrame -> {
+                Modifier.stargateTacticalFrameForSurface(
+                    accentColor = stargateAccentColor,
+                    containerColor = if (shaded) titleBarBackground else windowSurface,
+                    topSurfaceColor = titleBarBackground,
+                    colorScheme = cs,
+                    chamferSize = if (shaded) 4.dp else 6.dp,
+                    showChevronNotches = showChevronNotches,
+                    highContrast = LocalHighContrastEnabled.current || look.highContrast,
+                )
+            }
+
+            isMacAquaChrome -> {
+                Modifier.macAquaPorcelainSurface(
+                    cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
+                    containerColor = windowSurface,
+                    paintBaseFill = porcelainOwnsFill,
+                )
+            }
+
+            isCyberpunkCornerTicksFrame -> {
+                val tickColors = resolveCyberpunkFloaterTickColors(
+                    colorScheme = cs,
+                    windowSurface = windowSurface,
+                    titleBarBackground = titleBarBackground,
+                    isFocused = isFocused,
+                    shaded = shaded,
+                    highContrast = look.highContrast,
+                )
+                Modifier
+                    .cyberpunkCornerTicks(
+                        color = tickColors.bottomColor,
+                        cutSize = if (shaded) 4.dp else 8.dp,
+                        topColor = tickColors.topColor,
+                    )
+                    .testTag("floater_cyberpunk_frame_$panelId")
+            }
+
+            isGeometricSteppedChrome -> {
+                val effectiveTitleBarBackground = titleBarBackground.compositeOver(windowSurface)
+                Modifier
+                    .artDecoSteppedFrame(
+                        fallbackAccent = artDecoAccentColor,
+                        outerStrokeWidth = borderWidth,
+                        isFocused = isFocused,
+                        surfaceBackground = if (shaded) effectiveTitleBarBackground else windowSurface,
+                        topSurfaceBackground = if (shaded) null else effectiveTitleBarBackground,
+                        topZoneHeight = if (shaded) 0.dp else headerHeightDp,
+                    )
+                    .testTag("floater_art_deco_frame_$panelId")
+            }
+
+            else -> Modifier
+        },
+    )
+}
+
+private fun Modifier.floaterFrameInsetOverlay(
+    borderWidth: androidx.compose.ui.unit.Dp,
+    isWinampClassicChrome: Boolean,
+    isActive: Boolean,
+    highContrast: Boolean,
+    compactActiveAccentColor: androidx.compose.ui.graphics.Color?,
+): Modifier = when {
+    compactActiveAccentColor != null -> this.drawWithContent {
+        drawContent()
+        val borderInset = borderWidth.toPx()
+        val barWidthPx = 2.dp.toPx()
+        val startX = if (layoutDirection == LayoutDirection.Rtl) {
+            (size.width - borderInset - barWidthPx).coerceAtLeast(0f)
+        } else {
+            borderInset
+        }
+        drawRect(
+            color = compactActiveAccentColor,
+            topLeft = Offset(startX, borderInset),
+            size = Size(barWidthPx, (size.height - borderInset * 2f).coerceAtLeast(0f)),
+        )
+    }
+
+    isWinampClassicChrome && !highContrast -> this.drawWithContent {
+        drawContent()
+        val stroke = 1.dp.toPx()
+        val borderInset = borderWidth.toPx()
+        val startX = borderInset
+        val endX = (size.width - borderInset).coerceAtLeast(startX)
+        drawLine(
+            color = ColorContrast.WHITE.copy(alpha = if (isActive) 0.22f else 0.16f),
+            start = Offset(startX, borderInset + stroke / 2f),
+            end = Offset(endX, borderInset + stroke / 2f),
+            strokeWidth = stroke,
+        )
+        drawLine(
+            color = ColorContrast.BLACK.copy(alpha = if (isActive) 0.70f else 0.60f),
+            start = Offset(startX, size.height - borderInset - stroke / 2f),
+            end = Offset(endX, size.height - borderInset - stroke / 2f),
+            strokeWidth = stroke,
+        )
+    }
+
+    else -> this
 }

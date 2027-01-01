@@ -550,27 +550,12 @@ internal fun NonWorldSplitHost(
         dualPaneInventoryEnabled
     val canToggleDualPaneInventory = splitMode != SplitCockpitMode.NONE &&
         effectiveDestination == NavDestination.INVENTORY
-    val inventoryHostContext = InventoryHostContext(
-        canToggleDualPane = canToggleDualPaneInventory,
-        isDualPaneActive = isDualPaneInventoryActive,
-        onToggleDualPane = if (canToggleDualPaneInventory) {
-            {
-                if (isDualPaneInventoryActive) {
-                    host.inventoryPaneCoordinator.setDualPaneEnabled(false)
-                } else {
-                    host.inventoryPaneCoordinator.setDualPaneEnabled(true)
-                    if (!sidePaneVisible) {
-                        onToggleSidePaneVisible()
-                    }
-                }
-            }
-        } else {
-            null
-        },
-        canOpenNewWindow = true,
-        hasMultipleWindows = isDualPaneInventoryActive,
-        onOpenNewWindow = { host.openNewInventoryWindow() },
-        onCloseAllWindows = { host.closeAllInventoryWindows() },
+    val inventoryHostContext = createNonWorldInventoryHostContext(
+        host = host,
+        canToggleDualPaneInventory = canToggleDualPaneInventory,
+        isDualPaneInventoryActive = isDualPaneInventoryActive,
+        sidePaneVisible = sidePaneVisible,
+        onToggleSidePaneVisible = onToggleSidePaneVisible,
     )
     val isBookMode = splitMode == SplitCockpitMode.BOOK
     val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
@@ -1960,3 +1945,32 @@ internal fun PersistentRadarMapPane(
         }
     }
 }
+
+private fun createNonWorldInventoryHostContext(
+    host: ViewerHost,
+    canToggleDualPaneInventory: Boolean,
+    isDualPaneInventoryActive: Boolean,
+    sidePaneVisible: Boolean,
+    onToggleSidePaneVisible: () -> Unit,
+): InventoryHostContext = InventoryHostContext(
+    canToggleDualPane = canToggleDualPaneInventory,
+    isDualPaneActive = isDualPaneInventoryActive,
+    onToggleDualPane = if (canToggleDualPaneInventory) {
+        {
+            if (isDualPaneInventoryActive) {
+                host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+            } else {
+                host.inventoryPaneCoordinator.setDualPaneEnabled(true)
+                if (!sidePaneVisible) {
+                    onToggleSidePaneVisible()
+                }
+            }
+        }
+    } else {
+        null
+    },
+    canOpenNewWindow = true,
+    hasMultipleWindows = isDualPaneInventoryActive,
+    onOpenNewWindow = { host.openNewInventoryWindow() },
+    onCloseAllWindows = { host.closeAllInventoryWindows() },
+)

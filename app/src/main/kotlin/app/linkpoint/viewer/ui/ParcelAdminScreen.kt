@@ -541,95 +541,25 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     )
                 }
 
-                val pendingSwitch = activeDraft.pendingParcelSwitch
-                if (pendingSwitch != null) {
-                    ThemedInlineStatusBanner(
-                        message = stringResource(
-                            R.string.settings_parcel_admin_parcel_switched_notice,
-                            if (privacyPolicy.hideLocation) {
-                                hiddenLocationLabel
-                            } else {
-                                pendingSwitch.name.ifBlank {
-                                    stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
-                                }
-                            },
-                        ),
-                        tone = StatusBadgeTone.WARNING,
-                        bottomAction = {
-                            ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                                ThemedButton(
-                                    onClick = {
-                                        draft = activeDraft.discardAndLoadPendingParcel()
-                                        autoReturnError = null
-                                        passPriceErrorRes = null
-                                        passHoursErrorRes = null
-                                    },
-                                    variant = ThemedButtonVariant.PRIMARY,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_discard_switch"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_discard_and_load_new))
-                                }
-                                ThemedButton(
-                                    onClick = { draft = activeDraft.keepEditingAfterParcelSwitch() },
-                                    variant = ThemedButtonVariant.TEXT,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_keep_editing"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_keep_editing))
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("parcel_draft_switch_banner"),
-                    )
-                } else if (activeDraft.serverChangedWhileDirty) {
-                    ThemedInlineStatusBanner(
-                        message = stringResource(R.string.settings_parcel_admin_conflict_notice),
-                        tone = StatusBadgeTone.WARNING,
-                        bottomAction = {
-                            ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                                ThemedButton(
-                                    onClick = { draft = activeDraft.keepLocalEdits() },
-                                    variant = ThemedButtonVariant.PRIMARY,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_keep_local"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_keep_local_edits))
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        draft = activeDraft.reloadServerValues()
-                                        autoReturnError = null
-                                        passPriceErrorRes = null
-                                        passHoursErrorRes = null
-                                    },
-                                    variant = ThemedButtonVariant.TEXT,
-                                    modifier = Modifier
-                                        .defaultMinSize(
-                                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                        )
-                                        .testTag("parcel_draft_reload_server"),
-                                ) {
-                                    Text(stringResource(R.string.settings_parcel_admin_reload_server_values))
-                                }
-                            }
-                        },
-                        modifier = Modifier.testTag("parcel_draft_conflict_banner"),
-                    )
-                }
+                ParcelDraftConflictBanners(
+                    activeDraft = activeDraft,
+                    hideLocation = privacyPolicy.hideLocation,
+                    hiddenLocationLabel = hiddenLocationLabel,
+                    onDiscardAndLoadPending = {
+                        draft = activeDraft.discardAndLoadPendingParcel()
+                        autoReturnError = null
+                        passPriceErrorRes = null
+                        passHoursErrorRes = null
+                    },
+                    onKeepEditingAfterSwitch = { draft = activeDraft.keepEditingAfterParcelSwitch() },
+                    onKeepLocalEdits = { draft = activeDraft.keepLocalEdits() },
+                    onReloadServerValues = {
+                        draft = activeDraft.reloadServerValues()
+                        autoReturnError = null
+                        passPriceErrorRes = null
+                        passHoursErrorRes = null
+                    },
+                )
 
                 LinkpointInlineStatusBanner(
                     feedback = actionFeedback,
@@ -882,6 +812,97 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 onDismiss = { activeTexturePickerTarget = null },
             )
         }
+    }
+}
+
+@Composable
+private fun ParcelDraftConflictBanners(
+    activeDraft: ParcelEditDraft,
+    hideLocation: Boolean,
+    hiddenLocationLabel: String,
+    onDiscardAndLoadPending: () -> Unit,
+    onKeepEditingAfterSwitch: () -> Unit,
+    onKeepLocalEdits: () -> Unit,
+    onReloadServerValues: () -> Unit,
+) {
+    val pendingSwitch = activeDraft.pendingParcelSwitch
+    if (pendingSwitch != null) {
+        ThemedInlineStatusBanner(
+            message = stringResource(
+                R.string.settings_parcel_admin_parcel_switched_notice,
+                if (hideLocation) {
+                    hiddenLocationLabel
+                } else {
+                    pendingSwitch.name.ifBlank {
+                        stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
+                    }
+                },
+            ),
+            tone = StatusBadgeTone.WARNING,
+            bottomAction = {
+                ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                    ThemedButton(
+                        onClick = onDiscardAndLoadPending,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_discard_switch"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_discard_and_load_new))
+                    }
+                    ThemedButton(
+                        onClick = onKeepEditingAfterSwitch,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_keep_editing"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_keep_editing))
+                    }
+                }
+            },
+            modifier = Modifier.testTag("parcel_draft_switch_banner"),
+        )
+    } else if (activeDraft.serverChangedWhileDirty) {
+        ThemedInlineStatusBanner(
+            message = stringResource(R.string.settings_parcel_admin_conflict_notice),
+            tone = StatusBadgeTone.WARNING,
+            bottomAction = {
+                ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                    ThemedButton(
+                        onClick = onKeepLocalEdits,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_keep_local"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_keep_local_edits))
+                    }
+                    ThemedButton(
+                        onClick = onReloadServerValues,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_draft_reload_server"),
+                    ) {
+                        Text(stringResource(R.string.settings_parcel_admin_reload_server_values))
+                    }
+                }
+            },
+            modifier = Modifier.testTag("parcel_draft_conflict_banner"),
+        )
     }
 }
 

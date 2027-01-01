@@ -785,40 +785,48 @@ fun LiveDesignPreviewCard(
                         }
                     }
                 }
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
-                        .testTag("appearance_v3_profile_summary"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.outlineVariant,
-                    )
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.outlineVariant,
-                    )
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+                LiveDesignPreviewProfileSummaryRow(activeLayout = activeLayout)
             }
         }
+    }
+}
+
+@Composable
+private fun LiveDesignPreviewProfileSummaryRow(
+    activeLayout: LayoutPack,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
+            .testTag("appearance_v3_profile_summary"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+        Text(
+            text = "·",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.outlineVariant,
+        )
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+        Text(
+            text = "·",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.outlineVariant,
+        )
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
     }
 }

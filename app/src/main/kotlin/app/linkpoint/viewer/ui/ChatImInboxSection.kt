@@ -259,43 +259,11 @@ internal fun ChatImInboxSection(
     }
 
     val inboxActionHeader: @Composable (Boolean) -> Unit = { folded ->
-        val density = LocalLinkpointDensity.current
-        val horizontalPad = if (folded) 0.dp else density.screenPadding
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .widthIn(max = readingMeasure)
-                .fillMaxWidth()
-                .padding(horizontal = horizontalPad, vertical = density.compactSpacing),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedSectionTitle(
-                title = stringResource(R.string.chat_im_inbox_heading),
-            )
-            val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
-            ThemedButton(
-                onClick = onComposeNewMessage,
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = newMessageCd }
-                    .testTag("im_inbox_new_message_button"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(density.compactSpacing))
-                Text(
-                    text = stringResource(R.string.chat_im_new_message),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        ChatImInboxActionHeader(
+            folded = folded,
+            readingMeasure = readingMeasure,
+            onComposeNewMessage = onComposeNewMessage,
+        )
     }
 
     fun LazyListScope.imThreadRows(
@@ -597,6 +565,51 @@ internal fun ChatImInboxSection(
             },
             onDismiss = { snoozePickerTarget = null },
         )
+    }
+}
+
+@Composable
+private fun ChatImInboxActionHeader(
+    folded: Boolean,
+    readingMeasure: androidx.compose.ui.unit.Dp,
+    onComposeNewMessage: () -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    val horizontalPad = if (folded) 0.dp else density.screenPadding
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .widthIn(max = readingMeasure)
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPad, vertical = density.compactSpacing),
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 8.dp,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(
+            title = stringResource(R.string.chat_im_inbox_heading),
+        )
+        val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
+        ThemedButton(
+            onClick = onComposeNewMessage,
+            variant = ThemedButtonVariant.TONAL,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = newMessageCd }
+                .testTag("im_inbox_new_message_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Add,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(density.compactSpacing))
+            Text(
+                text = stringResource(R.string.chat_im_new_message),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

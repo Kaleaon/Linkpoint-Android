@@ -1559,107 +1559,17 @@ fun ThemedDialog(
                         }
                         val measuredFooterSlot: (@Composable () -> Unit)? = if (hasFooter) {
                             {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .onSizeChanged { measuredFooterHeightPx = it.height },
-                                ) {
-                                    val footerChrome = resolveThemedDialogFooterChrome(
-                                        tokens = resolvedLook.dialogFooterChrome,
-                                        colorScheme = cs,
-                                        chromeProfile = resolvedLook.chromeProfile,
-                                    )
-                                    if (footerChrome.showDivider) {
-                                        when (resolvedLook.dialogFooterChrome.dividerKind) {
-                                            DialogFooterDividerKind.EDITORIAL -> {
-                                                val footerRule = resolveThemedDividerStyle(
-                                                    look = resolvedLook,
-                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                                ThemedHorizontalDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    thickness = footerRule.thickness,
-                                                    color = footerRule.color,
-                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.ART_DECO_RULE -> {
-                                                ArtDecoRuleHeaderDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    metallic = lp.metallic,
-                                                    fallbackAccent = accentColor,
-                                                    showSteppedTicks = true,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.CYBERPUNK_RULE -> {
-                                                CyberpunkTelemetryHeaderRule(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(4.dp)
-                                                        .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
-                                                    accentColor = accentColor,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.STARGATE_RULE -> {
-                                                StargateTacticalFooterRule(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    accentColor = accentColor,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                            }
-
-                                            else -> {
-                                                val footerRule = resolveThemedDividerStyle(
-                                                    look = resolvedLook,
-                                                    style = ThemedDividerStyle.SINGLE,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                                ThemedHorizontalDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    thickness = footerRule.thickness,
-                                                    color = footerRule.color,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
-                                    ThemedFlowActionRow(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
-                                            .then(
-                                                if (footerChrome.backgroundColor != Color.Transparent) {
-                                                    Modifier.background(footerChrome.backgroundColor)
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
-                                            .padding(
-                                                PaddingValues(
-                                                    start = dialogPad + footerChrome.horizontalInsetOffset,
-                                                    end = dialogPad + footerChrome.horizontalInsetOffset,
-                                                    top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
-                                                    bottom = dialogPad,
-                                                ),
-                                            ),
-                                        horizontalSpacing = footerSpacing,
-                                        verticalSpacing = 8.dp,
-                                        horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
-                                    ) {
-                                        dismissButton?.invoke(this)
-                                        confirmButton?.invoke(this)
-                                    }
-                                }
+                                ThemedDialogFooter(
+                                    resolvedLook = resolvedLook,
+                                    colorScheme = cs,
+                                    accentColor = accentColor,
+                                    opaqueSurfaceRef = tokens.opaqueSurfaceRef,
+                                    equalWidthButtons = equalWidthButtons,
+                                    dialogPad = dialogPad,
+                                    onFooterHeightChanged = { measuredFooterHeightPx = it },
+                                    dismissButton = dismissButton,
+                                    confirmButton = confirmButton,
+                                )
                             }
                         } else {
                             null
@@ -1805,6 +1715,122 @@ fun ThemedDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ThemedDialogFooter(
+    resolvedLook: ResolvedLook,
+    colorScheme: ColorScheme,
+    accentColor: Color,
+    opaqueSurfaceRef: Color,
+    equalWidthButtons: Boolean,
+    dialogPad: Dp,
+    onFooterHeightChanged: (Int) -> Unit,
+    dismissButton: (@Composable RowScope.() -> Unit)?,
+    confirmButton: (@Composable RowScope.() -> Unit)?,
+) {
+    val lp = LocalLinkpoint.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { onFooterHeightChanged(it.height) },
+    ) {
+        val footerChrome = resolveThemedDialogFooterChrome(
+            tokens = resolvedLook.dialogFooterChrome,
+            colorScheme = colorScheme,
+            chromeProfile = resolvedLook.chromeProfile,
+        )
+        if (footerChrome.showDivider) {
+            when (resolvedLook.dialogFooterChrome.dividerKind) {
+                DialogFooterDividerKind.EDITORIAL -> {
+                    val footerRule = resolveThemedDividerStyle(
+                        look = resolvedLook,
+                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                        surfaceColor = opaqueSurfaceRef,
+                        highContrast = resolvedLook.highContrast,
+                    )
+                    ThemedHorizontalDivider(
+                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                        thickness = footerRule.thickness,
+                        color = footerRule.color,
+                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                        surfaceColor = opaqueSurfaceRef,
+                    )
+                }
+
+                DialogFooterDividerKind.ART_DECO_RULE -> {
+                    ArtDecoRuleHeaderDivider(
+                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                        metallic = lp.metallic,
+                        fallbackAccent = accentColor,
+                        showSteppedTicks = true,
+                        surfaceBackground = opaqueSurfaceRef,
+                    )
+                }
+
+                DialogFooterDividerKind.CYBERPUNK_RULE -> {
+                    CyberpunkTelemetryHeaderRule(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+                        accentColor = accentColor,
+                        surfaceBackground = opaqueSurfaceRef,
+                    )
+                }
+
+                DialogFooterDividerKind.STARGATE_RULE -> {
+                    StargateTacticalFooterRule(
+                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                        accentColor = accentColor,
+                        surfaceBackground = opaqueSurfaceRef,
+                        highContrast = resolvedLook.highContrast,
+                    )
+                }
+
+                else -> {
+                    val footerRule = resolveThemedDividerStyle(
+                        look = resolvedLook,
+                        style = ThemedDividerStyle.SINGLE,
+                        surfaceColor = opaqueSurfaceRef,
+                        highContrast = resolvedLook.highContrast,
+                    )
+                    ThemedHorizontalDivider(
+                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                        thickness = footerRule.thickness,
+                        color = footerRule.color,
+                    )
+                }
+            }
+        }
+        val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+                .then(
+                    if (footerChrome.backgroundColor != Color.Transparent) {
+                        Modifier.background(footerChrome.backgroundColor)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(
+                    PaddingValues(
+                        start = dialogPad + footerChrome.horizontalInsetOffset,
+                        end = dialogPad + footerChrome.horizontalInsetOffset,
+                        top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
+                        bottom = dialogPad,
+                    ),
+                ),
+            horizontalSpacing = footerSpacing,
+            verticalSpacing = 8.dp,
+            horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
+        ) {
+            dismissButton?.invoke(this)
+            confirmButton?.invoke(this)
         }
     }
 }

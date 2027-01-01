@@ -767,44 +767,16 @@ fun ChangeThumbnailSheet(
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         ) {
             // Sheet Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureInventoryR.string.thumbnail_sheet_title, target.name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .linkpointHeading()
-                        .testTag("change_thumbnail_title"),
-                )
-                ThemedIconButton(
-                    onClick = {
-                        if (!isSheetBusy) {
-                            emitModalCloseAudio?.invoke()
-                            onDismiss()
-                        }
-                    },
-                    enabled = !isSheetBusy,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("change_thumbnail_close"),
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(FeatureInventoryR.string.thumbnail_sheet_close_cd),
-                        tint = contentCs.onSurfaceVariant,
-                    )
-                }
-            }
+            ChangeThumbnailSheetHeader(
+                targetName = target.name,
+                isSheetBusy = isSheetBusy,
+                onDismiss = {
+                    if (!isSheetBusy) {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    }
+                },
+            )
 
             // Centered 4:3 Preview
             ChangeThumbnailPreviewHeader(
@@ -1117,6 +1089,48 @@ fun ChangeThumbnailSheet(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ChangeThumbnailSheetHeader(
+    targetName: String,
+    isSheetBusy: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = LocalLinkpointDensity.current.cardPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        Text(
+            text = stringResource(FeatureInventoryR.string.thumbnail_sheet_title, targetName),
+            style = MaterialTheme.typography.titleLarge,
+            color = contentCs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .linkpointHeading()
+                .testTag("change_thumbnail_title"),
+        )
+        ThemedIconButton(
+            onClick = onDismiss,
+            enabled = !isSheetBusy,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("change_thumbnail_close"),
+            playInteractionSound = false,
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Close,
+                contentDescription = stringResource(FeatureInventoryR.string.thumbnail_sheet_close_cd),
+                tint = contentCs.onSurfaceVariant,
+            )
+        }
     }
 }
 

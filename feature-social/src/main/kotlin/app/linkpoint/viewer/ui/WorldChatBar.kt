@@ -974,32 +974,10 @@ fun WorldChatBar(
                                     modifier = Modifier.size(20.dp),
                                 )
                                 if (unreadBadgeLabel != null) {
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.BADGE,
-                                        shape = look.badgeShape,
-                                        containerColor = contentCs.primaryContainer,
-                                        contentColor = contentCs.onPrimaryContainer,
-                                        applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 8.dp, y = (-6).dp)
-                                            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-                                            .clearAndSetSemantics {}
-                                            .testTag("world_chat_history_unread_badge"),
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
-                                        ) {
-                                            Text(
-                                                text = unreadBadgeLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
+                                    WorldChatHistoryUnreadBadge(
+                                        unreadBadgeLabel = unreadBadgeLabel,
+                                        modifier = Modifier.align(Alignment.TopEnd),
+                                    )
                                 }
                             }
                         }
@@ -1098,6 +1076,40 @@ fun WorldChatBar(
                 onSelectEmoji = composerAssist.onInsertEmoji,
                 onDismiss = { emojiPickerOpen = false },
                 archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldChatHistoryUnreadBadge(
+    unreadBadgeLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = contentCs.primaryContainer,
+        contentColor = contentCs.onPrimaryContainer,
+        applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+        modifier = modifier
+            .offset(x = 8.dp, y = (-6).dp)
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .clearAndSetSemantics {}
+            .testTag("world_chat_history_unread_badge"),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
+        ) {
+            Text(
+                text = unreadBadgeLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

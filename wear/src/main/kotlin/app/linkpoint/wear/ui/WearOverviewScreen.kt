@@ -119,95 +119,17 @@ internal fun WearOverviewScreen(
         }
 
         item {
-            val statusLabel = when {
-                !norm.connected -> stringResource(R.string.wear_presence_offline)
-                norm.presenceStatus == PresenceStatus.AWAY -> stringResource(R.string.wear_presence_away)
-                norm.presenceStatus == PresenceStatus.BUSY -> stringResource(R.string.wear_presence_busy)
-                else -> stringResource(R.string.wear_presence_online)
-            }
-            val statusColor = palette.statusColor(norm.connected, norm.presenceStatus)
-            val regionTitle = when {
-                norm.connected ->
-                    norm.regionName?.let { isolateWearDynamicName(it) }
-                        ?: stringResource(R.string.wear_region_unknown)
-
-                isEmptySnapshot -> stringResource(R.string.wear_overview_empty_headline)
-
-                else -> stringResource(R.string.wear_presence_offline)
-            }
-
-            WearAudioTitleCard(
-                onClick = { onCommand(WearCommand.RequestSync) },
-                enabled = !isSending,
-                colors = CardDefaults.cardColors(
-                    containerColor = palette.cardSurface,
-                    contentColor = palette.textSecondary,
-                    titleColor = palette.textPrimary,
-                    timeColor = statusColor,
-                ),
+            WearOverviewRegionStatusCard(
+                norm = norm,
+                isEmptySnapshot = isEmptySnapshot,
+                isSending = isSending,
                 transformation = SurfaceTransformation(transformationSpec),
-                title = {
-                    Text(
-                        text = regionTitle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                time = {
-                    Text(
-                        text = statusLabel,
-                        color = statusColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag(WearCompanionTestTags.STATUS_BADGE),
-                    )
-                },
+                onRequestSync = { onCommand(WearCommand.RequestSync) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.REGION_CARD),
-            ) {
-                when {
-                    norm.connected -> {
-                        val friendsText = pluralStringResource(
-                            R.plurals.wear_friends_count,
-                            norm.onlineFriendsCount,
-                            norm.onlineFriendsCount,
-                        )
-                        val summary = if (norm.unreadImCount > 0) {
-                            val imText = pluralStringResource(
-                                R.plurals.wear_unread_im_count,
-                                norm.unreadImCount,
-                                norm.unreadImCount,
-                            )
-                            "$friendsText · $imText"
-                        } else {
-                            friendsText
-                        }
-                        Text(
-                            text = summary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    isEmptySnapshot -> {
-                        Text(
-                            text = stringResource(R.string.wear_overview_empty_body),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    else -> {
-                        Text(
-                            text = stringResource(R.string.wear_status_disconnected_hint),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            )
         }
 
         if (freshness.tier != WearSnapshotFreshnessTier.EMPTY) {
@@ -892,45 +814,11 @@ internal fun WearOverviewScreen(
         }
 
         item {
-            val offWristLabel = when {
-                !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
-                offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
-                else -> stringResource(R.string.wear_off_wrist_away_off)
-            }
-            val offWristSecondary = when {
-                !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_no_sensor_hint)
-                offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_tap_to_disable)
-                else -> stringResource(R.string.wear_off_wrist_away_tap_to_enable)
-            }
-            val offWristColors = if (offWristSensorAvailable && offWristAwayEnabled) {
-                ButtonDefaults.buttonColors(
-                    containerColor = palette.away,
-                    contentColor = palette.onAway,
-                    secondaryContentColor = palette.onAway,
-                )
-            } else {
-                ButtonDefaults.filledTonalButtonColors()
-            }
-            WearAudioButton(
-                onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
-                enabled = offWristSensorAvailable,
-                colors = offWristColors,
-                icon = { WearChipLeadingIcon(R.drawable.ic_wear_watch, "off_wrist_away") },
+            WearOverviewOffWristAwayChip(
+                offWristSensorAvailable = offWristSensorAvailable,
+                offWristAwayEnabled = offWristAwayEnabled,
                 transformation = SurfaceTransformation(transformationSpec),
-                label = {
-                    Text(
-                        text = offWristLabel,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                secondaryLabel = {
-                    Text(
-                        text = offWristSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+                onToggleOffWristAway = onToggleOffWristAway,
                 modifier = Modifier
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
@@ -938,4 +826,154 @@ internal fun WearOverviewScreen(
             )
         }
     }
+}
+
+@Composable
+private fun WearOverviewRegionStatusCard(
+    norm: WearPresenceSnapshot,
+    isEmptySnapshot: Boolean,
+    isSending: Boolean,
+    transformation: SurfaceTransformation,
+    onRequestSync: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalWearStatusColors.current
+    val statusLabel = when {
+        !norm.connected -> stringResource(R.string.wear_presence_offline)
+        norm.presenceStatus == PresenceStatus.AWAY -> stringResource(R.string.wear_presence_away)
+        norm.presenceStatus == PresenceStatus.BUSY -> stringResource(R.string.wear_presence_busy)
+        else -> stringResource(R.string.wear_presence_online)
+    }
+    val statusColor = palette.statusColor(norm.connected, norm.presenceStatus)
+    val regionTitle = when {
+        norm.connected ->
+            norm.regionName?.let { isolateWearDynamicName(it) }
+                ?: stringResource(R.string.wear_region_unknown)
+
+        isEmptySnapshot -> stringResource(R.string.wear_overview_empty_headline)
+
+        else -> stringResource(R.string.wear_presence_offline)
+    }
+
+    WearAudioTitleCard(
+        onClick = onRequestSync,
+        enabled = !isSending,
+        colors = CardDefaults.cardColors(
+            containerColor = palette.cardSurface,
+            contentColor = palette.textSecondary,
+            titleColor = palette.textPrimary,
+            timeColor = statusColor,
+        ),
+        transformation = transformation,
+        title = {
+            Text(
+                text = regionTitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        time = {
+            Text(
+                text = statusLabel,
+                color = statusColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(WearCompanionTestTags.STATUS_BADGE),
+            )
+        },
+        modifier = modifier,
+    ) {
+        when {
+            norm.connected -> {
+                val friendsText = pluralStringResource(
+                    R.plurals.wear_friends_count,
+                    norm.onlineFriendsCount,
+                    norm.onlineFriendsCount,
+                )
+                val summary = if (norm.unreadImCount > 0) {
+                    val imText = pluralStringResource(
+                        R.plurals.wear_unread_im_count,
+                        norm.unreadImCount,
+                        norm.unreadImCount,
+                    )
+                    "$friendsText · $imText"
+                } else {
+                    friendsText
+                }
+                Text(
+                    text = summary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            isEmptySnapshot -> {
+                Text(
+                    text = stringResource(R.string.wear_overview_empty_body),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            else -> {
+                Text(
+                    text = stringResource(R.string.wear_status_disconnected_hint),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WearOverviewOffWristAwayChip(
+    offWristSensorAvailable: Boolean,
+    offWristAwayEnabled: Boolean,
+    transformation: SurfaceTransformation,
+    onToggleOffWristAway: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalWearStatusColors.current
+    val offWristLabel = when {
+        !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
+        offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
+        else -> stringResource(R.string.wear_off_wrist_away_off)
+    }
+    val offWristSecondary = when {
+        !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_no_sensor_hint)
+        offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_tap_to_disable)
+        else -> stringResource(R.string.wear_off_wrist_away_tap_to_enable)
+    }
+    val offWristColors = if (offWristSensorAvailable && offWristAwayEnabled) {
+        ButtonDefaults.buttonColors(
+            containerColor = palette.away,
+            contentColor = palette.onAway,
+            secondaryContentColor = palette.onAway,
+        )
+    } else {
+        ButtonDefaults.filledTonalButtonColors()
+    }
+    WearAudioButton(
+        onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
+        enabled = offWristSensorAvailable,
+        colors = offWristColors,
+        icon = { WearChipLeadingIcon(R.drawable.ic_wear_watch, "off_wrist_away") },
+        transformation = transformation,
+        label = {
+            Text(
+                text = offWristLabel,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        secondaryLabel = {
+            Text(
+                text = offWristSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        modifier = modifier,
+    )
 }

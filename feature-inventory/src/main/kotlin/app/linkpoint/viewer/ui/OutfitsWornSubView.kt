@@ -638,56 +638,10 @@ fun OutfitsWornSubView(
             }
 
             item(key = "sec_appearance_diagnostics", span = { GridItemSpan(maxLineSpan) }) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .themedAudioClickable(
-                                role = Role.Button,
-                                shape = MaterialTheme.shapes.small,
-                                onClickLabel = stringResource(if (diagnosticsExpanded) FeatureInventoryR.string.outfits_diagnostics_collapse_cd else FeatureInventoryR.string.outfits_diagnostics_expand_cd),
-                            ) { diagnosticsExpanded = !diagnosticsExpanded }
-                            .linkpointExpandableState(
-                                expanded = diagnosticsExpanded,
-                                expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")),
-                                collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")),
-                            )
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
-                            .testTag("outfits_diagnostics_toggle"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.HealthSafety,
-                            contentDescription = null,
-                            tint = contentCs.primary,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(FeatureInventoryR.string.outfits_diagnostics_section_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = contentCs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(FeatureInventoryR.string.outfits_diagnostics_section_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            imageVector = if (diagnosticsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                            contentDescription = null,
-                            tint = contentCs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
+                OutfitsDiagnosticsToggleTile(
+                    expanded = diagnosticsExpanded,
+                    onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
+                )
             }
 
             if (diagnosticsExpanded) {
@@ -701,47 +655,15 @@ fun OutfitsWornSubView(
                 }
 
                 item(key = "avatar_health_shortcut", span = { GridItemSpan(maxLineSpan) }) {
-                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                        val frostedCs = MaterialTheme.colorScheme
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.HealthSafety,
-                                contentDescription = null,
-                                tint = frostedCs.primary,
+                    OutfitsAvatarHealthShortcutCard(
+                        onOpenAvatarHealth = {
+                            host.requestAppNavigation(
+                                tab = "WORLD",
+                                clearMoreScreen = true,
+                                worldTool = "AVATAR_HEALTH",
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_title", "Avatar Health")),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = frostedCs.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(FeatureInventoryR.string.outfits_avatar_health_card_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = frostedCs.onSurfaceVariant,
-                                )
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    host.requestAppNavigation(
-                                        tab = "WORLD",
-                                        clearMoreScreen = true,
-                                        worldTool = "AVATAR_HEALTH",
-                                    )
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("outfits_open_avatar_health_button"),
-                            ) {
-                                Text(stringResource(FeatureInventoryR.string.outfits_avatar_health_open_button))
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -876,6 +798,103 @@ fun OutfitsWornSubView(
         onSetPendingAttachConflict = { pendingAttachConflict = it },
         onStatus = onStatus,
     )
+}
+
+@Composable
+private fun OutfitsDiagnosticsToggleTile(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .themedAudioClickable(
+                    role = Role.Button,
+                    shape = MaterialTheme.shapes.small,
+                    onClickLabel = stringResource(if (expanded) FeatureInventoryR.string.outfits_diagnostics_collapse_cd else FeatureInventoryR.string.outfits_diagnostics_expand_cd),
+                ) { onToggle() }
+                .linkpointExpandableState(
+                    expanded = expanded,
+                    expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")),
+                    collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")),
+                )
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
+                .testTag("outfits_diagnostics_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.HealthSafety,
+                contentDescription = null,
+                tint = contentCs.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(FeatureInventoryR.string.outfits_diagnostics_section_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = contentCs.onSurface,
+                )
+                Text(
+                    text = stringResource(FeatureInventoryR.string.outfits_diagnostics_section_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                contentDescription = null,
+                tint = contentCs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OutfitsAvatarHealthShortcutCard(onOpenAvatarHealth: () -> Unit) {
+    ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val frostedCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.HealthSafety,
+                contentDescription = null,
+                tint = frostedCs.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_title", "Avatar Health")),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = frostedCs.onSurface,
+                )
+                Text(
+                    text = stringResource(FeatureInventoryR.string.outfits_avatar_health_card_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = frostedCs.onSurfaceVariant,
+                )
+            }
+            ThemedButton(
+                onClick = onOpenAvatarHealth,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_open_avatar_health_button"),
+            ) {
+                Text(stringResource(FeatureInventoryR.string.outfits_avatar_health_open_button))
+            }
+        }
+    }
 }
 
 @Composable

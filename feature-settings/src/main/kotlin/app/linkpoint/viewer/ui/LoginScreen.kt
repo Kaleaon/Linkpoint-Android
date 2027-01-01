@@ -332,19 +332,7 @@ fun LoginScreen(host: ViewerHost) {
         { openedFromDeveloperSettings = false },
         { startupOverlay = it },
     )
-    val loginOptionsSoftKeyLabel = viewerStringResource("shell_soft_key_options", "Options")
-    val loginSelectSoftKeyLabel = viewerStringResource("shell_soft_key_select", "Select")
-    RegisterSoftKeys(
-        left = SoftKeyAction(
-            label = loginOptionsSoftKeyLabel,
-            onInvoke = { showAppearance = true },
-        ),
-        center = SoftKeyAction(
-            label = loginSelectSoftKeyLabel,
-            legendOnly = true,
-        ),
-        right = null,
-    )
+    LoginScreenSoftKeys(onOpenAppearance = { showAppearance = true })
     if (startupOverlay != StartupOverlay.NONE) {
         FeatureSettingsHostBridge.host.LoginStartupOverlay(
             host = host,
@@ -598,20 +586,11 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 if (saved != null) {
                     name = saved.residentName
-                    saveProfileFeedbackMessage = UiText.StringResource(
-                        ViewerResourceBridge.stringResByName("shell_login_save_profile_saved", "Saved profile for %1\$s on %2\$s."),
-                        saved.residentName,
-                        grid.label,
-                    )
-                    saveProfileFeedbackIsError = false
-                    saveProfileFeedbackToken += 1L
-                } else {
-                    saveProfileFeedbackMessage = UiText.StringResource(
-                        ViewerResourceBridge.stringResByName("shell_login_save_profile_name_required", "Enter a resident name before saving a profile."),
-                    )
-                    saveProfileFeedbackIsError = true
-                    saveProfileFeedbackToken += 1L
                 }
+                val (feedbackMessage, isError) = buildSaveProfileFeedback(saved?.residentName, grid.label)
+                saveProfileFeedbackMessage = feedbackMessage
+                saveProfileFeedbackIsError = isError
+                saveProfileFeedbackToken += 1L
             }
         },
         onOpenOfflineHub = { startupOverlay = StartupOverlay.OFFLINE_HUB },
@@ -659,6 +638,18 @@ fun LoginScreen(host: ViewerHost) {
             startupOverlay = StartupOverlay.DIAGNOSTICS
         },
     )
+    val resetAddGridDialogState: () -> Unit = {
+        showAddGridDialog = false
+        scannedCustomGridUri = ""
+        scannedCustomGridLabel = ""
+        scannedCustomGridTlsFingerprint = null
+    }
+    val finishAddedCustomGrid: (Grid) -> Unit = { added ->
+        gridKey = added.key
+        selectedDest = null
+        if (start.startsWith("uri:")) start = "last"
+        resetAddGridDialogState()
+    }
     LoginModalDialogs(
         host = host, pendingCrash = pendingCrash, working = working, startupOverlay = startupOverlay,
         showAppearance = showAppearance, onDismissAppearance = { showAppearance = false },
@@ -670,52 +661,30 @@ fun LoginScreen(host: ViewerHost) {
             password = code
             passwordEditedManually = true
         },
-        onDismissAddGrid = {
-            showAddGridDialog = false
-            scannedCustomGridUri = ""
-            scannedCustomGridLabel = ""
-            scannedCustomGridTlsFingerprint = null
-        },
+        onDismissAddGrid = resetAddGridDialogState,
         onAddGrid = { rawUri, nickname ->
-            val added = host.addCustomGrid(rawUri, nickname)
-            gridKey = added.key
-            selectedDest = null
-            if (start.startsWith("uri:")) start = "last"
-            showAddGridDialog = false
-            scannedCustomGridUri = ""
-            scannedCustomGridLabel = ""
-            scannedCustomGridTlsFingerprint = null
+            finishAddedCustomGrid(host.addCustomGrid(rawUri, nickname))
         },
         onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
-            val added = host.addCustomGrid(
-                rawUri,
-                nickname,
-                allowCleartextCaps = allowCleartextCaps,
-                allowInsecureTls = allowInsecureTls,
+            finishAddedCustomGrid(
+                host.addCustomGrid(
+                    rawUri,
+                    nickname,
+                    allowCleartextCaps = allowCleartextCaps,
+                    allowInsecureTls = allowInsecureTls,
+                ),
             )
-            gridKey = added.key
-            selectedDest = null
-            if (start.startsWith("uri:")) start = "last"
-            showAddGridDialog = false
-            scannedCustomGridUri = ""
-            scannedCustomGridLabel = ""
-            scannedCustomGridTlsFingerprint = null
         },
         onAddGridWithTlsPin = { rawUri, nickname, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256 ->
-            val added = host.addCustomGrid(
-                rawUri,
-                nickname,
-                allowCleartextCaps = allowCleartextCaps,
-                allowInsecureTls = allowInsecureTls,
-                tlsFingerprintSha256 = tlsFingerprintSha256,
+            finishAddedCustomGrid(
+                host.addCustomGrid(
+                    rawUri,
+                    nickname,
+                    allowCleartextCaps = allowCleartextCaps,
+                    allowInsecureTls = allowInsecureTls,
+                    tlsFingerprintSha256 = tlsFingerprintSha256,
+                ),
             )
-            gridKey = added.key
-            selectedDest = null
-            if (start.startsWith("uri:")) start = "last"
-            showAddGridDialog = false
-            scannedCustomGridUri = ""
-            scannedCustomGridLabel = ""
-            scannedCustomGridTlsFingerprint = null
         },
         editingCustomGrid = editingCustomGrid,
         onDismissEditGrid = { editingCustomGrid = null },
@@ -813,6 +782,40 @@ fun LoginScreen(host: ViewerHost) {
             showJoinAccountSheet = false
         },
     )
+}
+
+@Composable
+private fun LoginScreenSoftKeys(
+    onOpenAppearance: () -> Unit,
+) {
+    val loginOptionsSoftKeyLabel = viewerStringResource("shell_soft_key_options", "Options")
+    val loginSelectSoftKeyLabel = viewerStringResource("shell_soft_key_select", "Select")
+    RegisterSoftKeys(
+        left = SoftKeyAction(
+            label = loginOptionsSoftKeyLabel,
+            onInvoke = onOpenAppearance,
+        ),
+        center = SoftKeyAction(
+            label = loginSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = null,
+    )
+}
+
+private fun buildSaveProfileFeedback(
+    savedResidentName: String?,
+    gridLabel: String,
+): Pair<UiText, Boolean> = if (savedResidentName != null) {
+    UiText.StringResource(
+        ViewerResourceBridge.stringResByName("shell_login_save_profile_saved", "Saved profile for %1\$s on %2\$s."),
+        savedResidentName,
+        gridLabel,
+    ) to false
+} else {
+    UiText.StringResource(
+        ViewerResourceBridge.stringResByName("shell_login_save_profile_name_required", "Enter a resident name before saving a profile."),
+    ) to true
 }
 
 private sealed interface CustomGridDeletionResult {
