@@ -2,13 +2,14 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -327,7 +328,9 @@ fun DesktopWindowGeometryPopover(
             val densityTokens = look.densityTokens
             val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
-                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -349,137 +352,83 @@ fun DesktopWindowGeometryPopover(
                 ThemedSectionTitle(
                     title = moveSectionLabel,
                 )
-                ThemedFlowActionRow(
+                Box(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                    itemVerticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaXDp = -stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_left_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronLeft,
-                            contentDescription = moveLeftLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaYDp = -stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_up_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronUp,
+                    LpDirectionalPad(
+                        up = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = moveUpLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaYDp = stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_down_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronDown,
+                            onClick = { applyStep(deltaYDp = -stepDp) },
+                            testTag = "floater_move_up_$panelId",
+                        ),
+                        down = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = moveDownLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaXDp = stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_right_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
+                            onClick = { applyStep(deltaYDp = stepDp) },
+                            testTag = "floater_move_down_$panelId",
+                        ),
+                        left = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Nav.ChevronLeft,
+                            contentDescription = moveLeftLabel,
+                            onClick = { applyStep(deltaXDp = -stepDp) },
+                            testTag = "floater_move_left_$panelId",
+                        ),
+                        right = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = moveRightLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                            onClick = { applyStep(deltaXDp = stepDp) },
+                            testTag = "floater_move_right_$panelId",
+                        ),
+                        buttonSize = 48.dp,
+                        iconSize = 20.dp,
+                        gridSpacing = compactGap,
+                        buttonShape = look.buttonShape,
+                        buttonStyle = LpDirectionalPadButtonStyle.FILLED_TONAL,
+                        testTag = "floater_move_pad_$panelId",
+                    )
                 }
 
                 ThemedSectionTitle(
                     title = resizeSectionLabel,
                 )
-                ThemedFlowActionRow(
+                Box(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                    itemVerticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaWidthDp = -stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_resize_narrower_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Decrease,
-                            contentDescription = narrowerLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaWidthDp = stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_resize_wider_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Add,
-                            contentDescription = widerLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaHeightDp = -stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_resize_shorter_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronUp,
+                    LpDirectionalPad(
+                        up = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = shorterLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaHeightDp = stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_resize_taller_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronDown,
+                            onClick = { applyStep(deltaHeightDp = -stepDp) },
+                            testTag = "floater_resize_shorter_$panelId",
+                        ),
+                        down = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = tallerLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                            onClick = { applyStep(deltaHeightDp = stepDp) },
+                            testTag = "floater_resize_taller_$panelId",
+                        ),
+                        left = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Action.Decrease,
+                            contentDescription = narrowerLabel,
+                            onClick = { applyStep(deltaWidthDp = -stepDp) },
+                            testTag = "floater_resize_narrower_$panelId",
+                        ),
+                        right = LpDirectionalPadAction(
+                            icon = LinkpointIcons.Action.Add,
+                            contentDescription = widerLabel,
+                            onClick = { applyStep(deltaWidthDp = stepDp) },
+                            testTag = "floater_resize_wider_$panelId",
+                        ),
+                        buttonSize = 48.dp,
+                        iconSize = 20.dp,
+                        gridSpacing = compactGap,
+                        buttonShape = look.buttonShape,
+                        buttonStyle = LpDirectionalPadButtonStyle.FILLED_TONAL,
+                        testTag = "floater_resize_pad_$panelId",
+                    )
                 }
 
                 ThemedHorizontalDivider()
