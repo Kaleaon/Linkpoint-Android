@@ -712,6 +712,18 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Keine automatischen Beschäftigt-Antworten an markierte VIP-Freunde senden</string>
     <string name="social_presence_vip_skip_auto_reply_title">Beschäftigt-Antwort für VIP-Freunde überspringen</string>
     <string name="social_profile_add_pick_here">Favorit am aktuellen Ort hinzufügen</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d Monat</item>
+        <item quantity="other">%1$d Monate</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d Jahr</item>
+        <item quantity="other">%1$d Jahre</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Kleinanzeige</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Automatisch verlängern"</string>
     <string name="social_profile_classified_details">Kleinanzeigendetails</string>
@@ -739,6 +751,7 @@
     <string name="social_profile_error_save_pick">Empfehlung konnte nicht gespeichert werden.</string>
     <string name="social_profile_extras_auto_renew_weekly">Wöchentlich automatisch verlängern</string>
     <string name="social_profile_extras_born">Geboren: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Geboren: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Kleinanzeige</string>
     <string name="social_profile_extras_copy_uuid">Kopieren Sie UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Kleinanzeige löschen</string>
@@ -765,6 +778,9 @@
     <string name="social_profile_loading_pick_details">Favoritendetails werden geladen…</string>
     <string name="social_profile_new_classified_listing">Neue Kleinanzeige</string>
     <string name="social_profile_new_pick">Neuer Favorit</string>
+    <string name="social_profile_payment_info_none">Keine Zahlungsdaten hinterlegt</string>
+    <string name="social_profile_payment_info_on_file">Zahlungsdaten hinterlegt</string>
+    <string name="social_profile_payment_info_used">Zahlungsdaten verwendet</string>
     <string name="social_profile_pick_default_name">Meine Wahl</string>
     <string name="social_profile_pick_details">Favoritendetails</string>
     <string name="social_profile_pick_fallback_name">Empfehlung</string>
