@@ -476,10 +476,9 @@ internal fun ParcelSharedMediaCard(
                 .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.parcel_shared_media_title),

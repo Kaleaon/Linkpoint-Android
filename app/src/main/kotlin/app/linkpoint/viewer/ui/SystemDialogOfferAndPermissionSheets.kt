@@ -115,6 +115,8 @@ internal fun OfferSheetContent(
         is PendingOffer.GroupInvitation -> stringResource(R.string.system_dialog_category_group_invitation) to LinkpointIcons.Avatar.NearbyGroup
 
         is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to LinkpointIcons.Avatar.NearbyGroup
+
+        is PendingOffer.CallingCard -> stringResource(R.string.system_dialog_category_calling_card_offer) to LinkpointIcons.Avatar.ContactCard
     }
 
     val displaySender = resolveOfferDisplaySender(
@@ -249,10 +251,11 @@ internal fun OfferSheetContent(
                 }
             }
 
-            is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest -> {
+            is PendingOffer.Lure, is PendingOffer.Friend, is PendingOffer.TeleportRequest, is PendingOffer.CallingCard -> {
                 val what = when (offer) {
                     is PendingOffer.Lure -> stringResource(R.string.system_dialog_offer_action_lure)
                     is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_offer_action_tp_request)
+                    is PendingOffer.CallingCard -> stringResource(R.string.system_dialog_offer_action_calling_card)
                     else -> stringResource(R.string.system_dialog_offer_action_friend)
                 }
                 Text(

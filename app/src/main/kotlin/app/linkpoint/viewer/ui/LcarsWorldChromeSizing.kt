@@ -3,9 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import kotlin.math.floor
 
-internal val LCARS_WORLD_MIN_RAIL_WIDTH: Dp = 48.dp
+internal val LCARS_WORLD_MIN_RAIL_WIDTH: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
 internal const val LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP = 20f
 internal const val LCARS_WORLD_TOP_BAR_VERTICAL_PADDING_DP = 16f
 internal const val LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP = 16f
@@ -23,8 +24,8 @@ internal const val LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP = 18f
  */
 internal fun resolveLcarsWorldMaxRailWidth(
     lcarsViewportWidth: Dp,
-    railGap: Dp = 4.dp,
-    frameHorizontalPadding: Dp = 2.dp,
+    railGap: Dp = LcarsChromeTokens.Default.worldRailGap,
+    frameHorizontalPadding: Dp = LcarsChromeTokens.Default.worldHeaderHorizontalPadding,
     defaultMaxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     minRailWidth: Dp = LCARS_WORLD_MIN_RAIL_WIDTH,
 ): Dp {
@@ -65,10 +66,11 @@ internal fun resolveLcarsWorldTopBarHeight(
  */
 internal fun resolveLcarsWorldBottomBarHeight(
     dockBarHeight: Dp,
-    tabVerticalPadding: Dp = 2.dp,
+    tabVerticalPadding: Dp = LcarsChromeTokens.Default.worldHeaderHorizontalPadding,
     effectiveFontScale: Float = 1f,
     labelSmallLineHeightSp: Float = LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP,
-    activeIndicatorHeight: Dp = 3.dp,
+    activeIndicatorHeight: Dp = LcarsChromeTokens.Default.activeTabIndicatorHeight,
+    barVerticalPadding: Dp = LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING,
 ): Dp {
     val safeFontScale = effectiveFontScale.coerceAtLeast(1f)
     val safeLabelLineHeight = labelSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
@@ -82,6 +84,6 @@ internal fun resolveLcarsWorldBottomBarHeight(
     val tabHeight = maxOf(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, scaledTabContentHeight)
     return maxOf(
         dockBarHeight,
-        tabHeight + (LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING * 2),
+        tabHeight + (barVerticalPadding * 2),
     )
 }

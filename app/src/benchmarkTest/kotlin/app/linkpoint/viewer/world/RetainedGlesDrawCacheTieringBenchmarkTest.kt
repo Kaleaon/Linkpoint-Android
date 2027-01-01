@@ -219,6 +219,38 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                 unit = "ms",
             )
 
+            // 4. Measure steady-state per-step heap allocations for transparent-only and full resorts.
+            val noRebuild: () -> List<GlesDrawItem<String>> = {
+                error("Tiered cache must not rebuild during allocation measurement")
+            }
+            val transparentAllocBudgetBytes = if (objectCount <= 1000) 1_024L else 2_048L
+            val fullResortAllocBudgetBytes = if (objectCount <= 1000) 400_000L else 1_000_000L
+            tieredCache.clear()
+            val _ = tieredCache.getOrRebuild(1L, true, 0f, 0f, 0f, false) { buildSceneItems(0f, 0f, 0f) }
+            BenchmarkReporter.recordAllocations(
+                suite = "RetainedGlesDrawCacheTieringBenchmarkTest",
+                metric = "transparent_resort_${objectCount}_objs_alloc_bytes",
+                sampleCount = sampleSteps,
+                warmupPasses = 4,
+                maxAllowedBytes = transparentAllocBudgetBytes,
+            ) { pass ->
+                val camX = if (pass % 2 == 0) 0.5f else 1.0f
+                val buckets = tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false, noRebuild)
+                blackhole.consume(buckets.transparent.size)
+            }
+            BenchmarkReporter.recordAllocations(
+                suite = "RetainedGlesDrawCacheTieringBenchmarkTest",
+                metric = "full_resort_${objectCount}_objs_alloc_bytes",
+                sampleCount = sampleSteps,
+                warmupPasses = 4,
+                maxAllowedBytes = fullResortAllocBudgetBytes,
+            ) { pass ->
+                val camX = if (pass % 2 == 0) 4.5f else -4.5f
+                val buckets = tieredCache.getOrRebuild(1L, true, camX, 0f, 0f, false, noRebuild)
+                blackhole.consume(buckets.opaque.size)
+                blackhole.consume(buckets.transparent.size)
+            }
+
             val sortedTransparentNs = transparentStepNs.sortedArray()
             val sortedFullNs = fullResortStepNs.sortedArray()
             val transparentMedianNs = sortedTransparentNs[sampleSteps / 2]

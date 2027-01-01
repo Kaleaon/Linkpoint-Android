@@ -323,6 +323,52 @@ class SharedSceneCullerBenchmarkTest {
         assertTrue("Expected blackhole to consume culling results", blackhole.consumedCount > 0L)
         assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
+        val isJellyDolledFalse: (Long) -> Boolean = { false }
+        BenchmarkReporter.recordAllocations(
+            suite = "SharedSceneCullerBenchmarkTest",
+            metric = "collect_candidates_1650_objs_alloc_bytes",
+            sampleCount = samples,
+            warmupPasses = 4,
+            maxAllowedBytes = 120_000L,
+        ) { pass ->
+            val res = SharedSceneCuller.collectCandidates(
+                all = allObjects,
+                scene = scene,
+                camX = 128f,
+                camY = 128f,
+                camZ = 27f,
+                drawDistanceMeters = 128f,
+                culler = cullers[pass % poseCount],
+                filter = filter,
+                selfLocalId = selfLocalId,
+                isMouselook = false,
+                waterHiddenLocalIds = waterHidden,
+                isJellyDolled = isJellyDolledFalse,
+                selfAvatarId = selfAvatarId,
+                minScreenSizePx = 4f,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                priorVisibleLocalIds = priorVisible,
+                scratch = scratch,
+            )
+            blackhole.consume(res.candidates.size)
+            blackhole.consume(res.culledCount)
+        }
+        BenchmarkReporter.recordAllocations(
+            suite = "SharedSceneCullerBenchmarkTest",
+            metric = "select_draw_budget_250_cap_alloc_bytes",
+            sampleCount = samples,
+            warmupPasses = 4,
+            maxAllowedBytes = 256L,
+        ) { pass ->
+            val selected = SharedSceneCuller.selectDrawBudgetCandidates(
+                candidates = capturedCandidates[pass],
+                maxDrawnObjects = 250,
+                minWorldGeometryShare = 0.40f,
+            )
+            blackhole.consume(selected.size)
+        }
+
         BenchmarkReporter.recordNanos(
             suite = "SharedSceneCullerBenchmarkTest",
             metric = "collect_candidates_1650_objs",

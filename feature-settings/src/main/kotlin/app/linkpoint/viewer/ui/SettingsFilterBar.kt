@@ -70,6 +70,7 @@ fun filterSettingsPanels(
     titleProvider: (SettingsPanelDescriptor) -> String,
     subtitleProvider: (SettingsPanelDescriptor) -> String = { "" },
     keywordsProvider: (SettingsPanelDescriptor) -> String = { "" },
+    sectionTitlesProvider: (SettingsPanelDescriptor) -> String = { "" },
     categoryProvider: (SettingsPanelDescriptor) -> String = { "" },
     locale: Locale = Locale.getDefault(),
 ): List<SettingsPanelDescriptor> {
@@ -87,6 +88,11 @@ fun filterSettingsPanels(
                 if (localizedKeywords.isNotEmpty()) {
                     append(' ')
                     append(localizedKeywords)
+                }
+                val localizedSectionTitles = sectionTitlesProvider(descriptor)
+                if (localizedSectionTitles.isNotEmpty()) {
+                    append(' ')
+                    append(localizedSectionTitles)
                 }
                 for (keyword in descriptor.keywords) {
                     append(' ')

@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,6 +103,7 @@ fun <T> ThemedSegmentedSelector(
     role: Role = Role.Tab,
     fillMaxWidth: Boolean = true,
     scrollable: Boolean = fillMaxWidth && options.size > 3,
+    wrapContentRows: Boolean = false,
     compact: Boolean = false,
     useHudScrim: Boolean = false,
     minTouchTargetHeight: Dp? = null,
@@ -142,6 +145,7 @@ fun <T> ThemedSegmentedSelector(
     val isRetroBevel = tokens.isRetroBevel
     val isSkeuomorphBevel = tokens.isSkeuomorphBevel
     val isStargateCommand = tokens.isStargateCommand
+    val isCyberpunk = tokens.isCyberpunk
     val pipBoyRuleWidth = tokens.pipBoyRuleWidth
     val activeContainer = tokens.activeContainer
     val activeContent = tokens.activeContent
@@ -182,6 +186,18 @@ fun <T> ThemedSegmentedSelector(
                     colorScheme = cs,
                     chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     showChevronNotches = false,
+                    highContrast = look.highContrast,
+                )
+
+                isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = if (!useHudScrim && containerColor.alpha > 0f) {
+                        containerColor.copy(alpha = 1f)
+                    } else {
+                        cs.surfaceContainer.copy(alpha = 1f)
+                    },
+                    colorScheme = cs,
+                    cutSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     highContrast = look.highContrast,
                 )
 
@@ -365,11 +381,23 @@ fun <T> ThemedSegmentedSelector(
                 } else {
                     0.dp
                 }
+                val trailingLabelWidthDp = option.trailingLabel?.let { trailing ->
+                    with(density) {
+                        textMeasurer.measure(
+                            text = trailing,
+                            style = subtitleBaseStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width.toDp()
+                    }
+                } ?: 0.dp
                 SegmentedOptionWidthSpec(
                     textWidthDp = textWidthDp,
                     hasIcon = option.icon != null,
-                    hasLeadingIndicator = option.leadingIndicatorColor != null,
+                    hasLeadingIndicator = option.leadingIndicatorColor != null || option.leadingContent != null,
                     badgeWidthDp = badgeWidthDp,
+                    trailingLabelWidthDp = trailingLabelWidthDp,
+                    siblingActionWidthDp = if (option.siblingAction != null) 48.dp else 0.dp,
                 )
             }
             computeSegmentedSelectorWidthBudgetDp(
@@ -425,7 +453,7 @@ fun <T> ThemedSegmentedSelector(
                     look.headerLetterSpacing > 0.8f
                 val effectivePanelWidthDp = measuredWidthDp
                     ?: clampedAvailableWidthDp?.let { (it - outerHorizontalPadding * 2).coerceAtLeast(0.dp) }
-                val useScroll = fillMaxWidth && (
+                val useScroll = !wrapContentRows && fillMaxWidth && (
                     adaptiveScroll ||
                         shouldScrollSegmentedSubViewBar(
                             entryCount = options.size,
@@ -439,7 +467,7 @@ fun <T> ThemedSegmentedSelector(
                             contentWidthBudgetDp = if (effectivePanelWidthDp != null) contentWidthBudgetDp else null,
                         )
                     )
-                val useFitOrScrollLayout = useScroll && segStyle != SegStyle.PIVOT
+                val useFitOrScrollLayout = !wrapContentRows && useScroll && segStyle != SegStyle.PIVOT
                 val scrollState = rememberScrollState()
                 val scope = rememberCoroutineScope()
                 val rowModifier = if (useScroll) {
@@ -516,8 +544,10 @@ fun <T> ThemedSegmentedSelector(
                             minTouchTargetHeight,
                         )
 
+                        val optionSiblingAction = option.siblingAction
+                        val hasSiblingAction = optionSiblingAction != null
                         val itemBaseModifier = when {
-                            !fillMaxWidth -> Modifier.defaultMinSize(
+                            !fillMaxWidth || hasSiblingAction || wrapContentRows -> Modifier.defaultMinSize(
                                 minWidth = 48.dp,
                                 minHeight = minTouchHeight,
                             )
@@ -641,9 +671,10 @@ fun <T> ThemedSegmentedSelector(
                             else -> Modifier.background(segBg)
                         }
                         val optionContentDescription = option.contentDescription
-                        CompositionLocalProvider(LocalFocusRingShape provides segShape) {
+                        val optionStateDescription = option.stateDescription
+                        val renderSegmentBox: @Composable (Modifier) -> Unit = { boxModifier ->
                             Box(
-                                modifier = itemBaseModifier
+                                modifier = boxModifier
                                     .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
@@ -670,9 +701,14 @@ fun <T> ThemedSegmentedSelector(
                                     )
                                     .then(underlineModifier)
                                     .then(
-                                        if (optionContentDescription != null) {
+                                        if (optionContentDescription != null || optionStateDescription != null) {
                                             Modifier.semantics {
-                                                contentDescription = optionContentDescription
+                                                if (optionContentDescription != null) {
+                                                    contentDescription = optionContentDescription
+                                                }
+                                                if (optionStateDescription != null) {
+                                                    stateDescription = optionStateDescription
+                                                }
                                             }
                                         } else {
                                             Modifier
@@ -714,8 +750,11 @@ fun <T> ThemedSegmentedSelector(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
+                                        val leadingContent = option.leadingContent
                                         val indicatorColor = option.leadingIndicatorColor
-                                        if (indicatorColor != null) {
+                                        if (leadingContent != null) {
+                                            leadingContent()
+                                        } else if (indicatorColor != null) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(SEGMENTED_OPTION_INDICATOR_SIZE_DP)
@@ -796,8 +835,24 @@ fun <T> ThemedSegmentedSelector(
                                                 )
                                             }
                                         }
+                                        val trailingLabel = option.trailingLabel
+                                        if (trailingLabel != null) {
+                                            Text(
+                                                text = trailingLabel,
+                                                style = subtitleBaseStyle,
+                                                color = segFg,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = option.trailingLabelTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                            )
+                                        }
                                         if (option.badgeCount > 0) {
-                                            LinkpointBadge(count = option.badgeCount, tag = option.badgeTag)
+                                            LinkpointBadge(
+                                                count = option.badgeCount,
+                                                contentDescription = option.badgeContentDescription,
+                                                tag = option.badgeTag,
+                                            )
                                         }
                                     }
                                 }
@@ -834,10 +889,62 @@ fun <T> ThemedSegmentedSelector(
                                 }
                             }
                         }
+                        CompositionLocalProvider(LocalFocusRingShape provides segShape) {
+                            if (optionSiblingAction != null) {
+                                val siblingContainerModifier = when {
+                                    !fillMaxWidth || wrapContentRows -> Modifier
+
+                                    useScroll ->
+                                        Modifier
+                                            .onGloballyPositioned { coords ->
+                                                if (coords.size.width > 0 && coords.size.height > 0) {
+                                                    isPlaced = true
+                                                }
+                                            }
+                                            .bringIntoViewRequester(bringIntoViewRequester)
+                                            .onFocusChanged { focusState ->
+                                                if (focusState.isFocused && isPlaced) {
+                                                    scope.launch {
+                                                        try {
+                                                            bringIntoViewRequester.bringIntoView()
+                                                        } catch (_: IllegalStateException) {
+                                                            // Outer scroll parent not yet placed.
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                    else -> rowScope?.run { Modifier.weight(1f) } ?: Modifier
+                                }
+                                Row(
+                                    modifier = siblingContainerModifier,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    renderSegmentBox(
+                                        if (!useScroll && fillMaxWidth && !wrapContentRows) {
+                                            itemBaseModifier.weight(1f)
+                                        } else {
+                                            itemBaseModifier
+                                        },
+                                    )
+                                    optionSiblingAction()
+                                }
+                            } else {
+                                renderSegmentBox(itemBaseModifier)
+                            }
+                        }
                     }
                 }
                 val barContent: @Composable () -> Unit = {
-                    if (useFitOrScrollLayout) {
+                    if (wrapContentRows) {
+                        FlowRow(
+                            modifier = rowModifier,
+                            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                        ) {
+                            renderSegments(null)
+                        }
+                    } else if (useFitOrScrollLayout) {
                         val fitOrScrollMeasurePolicy = remember(itemSpacing, innerPadding, scrollable) {
                             MeasurePolicy { measurables, constraints ->
                                 if (measurables.isEmpty()) {

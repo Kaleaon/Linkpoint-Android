@@ -67,6 +67,7 @@ fun ThemedHoldActionButton(
         LocalLinkpointLook.current.tonalButtonContent
     },
     border: BorderStroke? = null,
+    separatorBorder: BorderStroke? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     pointerInputKey: Any? = Unit,
@@ -112,13 +113,32 @@ fun ThemedHoldActionButton(
         useShaderBackdrop = false,
     )
 
+    val useDualRingBorder = enabled && border != null && separatorBorder != null
+    val dualRingBorderModifier = if (useDualRingBorder) {
+        // Modifier.border draws after drawContent(), so the outer stroke comes first in the
+        // chain and paints over the outer half of the wider inner separator stroke.
+        Modifier
+            .themedBorder(
+                border = border,
+                shape = shape,
+                enforceContrast = false,
+            )
+            .themedBorder(
+                border = separatorBorder,
+                shape = shape,
+                enforceContrast = false,
+            )
+    } else {
+        Modifier
+    }
+
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             shape = shape,
             containerColor = containerColor,
             contentColor = contentColor,
-            border = border,
+            border = if (useDualRingBorder) null else border,
             useDefaultBorder = false,
             tonalElevation = resolvedTonalElevation,
             shadowElevation = resolvedShadowElevation,
@@ -129,6 +149,7 @@ fun ThemedHoldActionButton(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
+                .then(dualRingBorderModifier)
                 .themedInteractiveState(
                     interactionSource = resolvedInteractionSource,
                     enabled = enabled,

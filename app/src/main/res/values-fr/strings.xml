@@ -639,6 +639,7 @@
     <string name="inventory_bulk_verb_sharing">Partage</string>
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
+    <string name="inventory_calling_card_conference_unavailable">Aucun contact valide de carte de visite pour démarrer une conférence.</string>
     <string name="inventory_clear_filters">Effacer les filtres</string>
     <string name="inventory_clipboard_clear">Effacer</string>
     <string name="inventory_clipboard_copied">« %1$s » copié — ouvrez un dossier et choisissez Coller.</string>
@@ -1597,6 +1598,7 @@
     <string name="system_dialog_anonymous_resident">Un résident</string>
     <string name="system_dialog_block_object">Bloquer l\'objet</string>
     <string name="system_dialog_block_owner">Bloquer le propriétaire</string>
+    <string name="system_dialog_category_calling_card_offer">OFFRE DE CARTE DE VISITE</string>
     <string name="system_dialog_category_conference_invitation">INVITATION À UNE CONFÉRENCE</string>
     <string name="system_dialog_category_estate_message">MESSAGE DE DOMAINE</string>
     <string name="system_dialog_category_experience_permission">AUTORISATION D\'EXPÉRIENCE</string>
@@ -1617,6 +1619,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">Frais d\'inscription : %1$s (facturés à l\'adhésion)</string>
     <string name="system_dialog_object_fallback">Objet</string>
     <string name="system_dialog_offer_accept">Accepter</string>
+    <string name="system_dialog_offer_action_calling_card">vous a proposé une carte de visite</string>
     <string name="system_dialog_offer_action_friend">a envoyé une demande d\'amitié</string>
     <string name="system_dialog_offer_action_lure">a proposé une téléportation</string>
     <string name="system_dialog_offer_action_tp_request">a demandé une téléportation</string>

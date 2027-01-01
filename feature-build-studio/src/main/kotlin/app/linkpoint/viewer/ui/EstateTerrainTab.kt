@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -713,22 +714,28 @@ private fun TerrainGroundSurfacesCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_ground_surfaces),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentCs.onSurface,
-                )
-                Text(
-                    text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_slot_count),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
+            ThemedAdaptiveKeyValueRow(
+                labelWeight = 0.6f,
+                valueWeight = 0.4f,
+                rowVerticalAlignment = Alignment.CenterVertically,
+                stackWidthThreshold = 260.dp,
+                label = { labelModifier ->
+                    Text(
+                        text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_ground_surfaces),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentCs.onSurface,
+                        modifier = labelModifier,
+                    )
+                },
+                value = { valueModifier ->
+                    Text(
+                        text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_slot_count),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = valueModifier,
+                    )
+                },
+            )
 
             // Segmented surface mode toggle: Diffuse Textures vs PBR Materials
             val isDiffuse = surfaceMode == TerrainSurfaceMode.DIFFUSE
@@ -838,23 +845,28 @@ private fun TerrainGroundSurfacesCard(
                 val activeSlotLabel = stringResource(TERRAIN_SLOT_LABEL_RES[selectedSlot])
                 val activeUv = uvDrafts[selectedSlot]
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_uv_transform),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = activeSlotLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.primary,
-                        modifier = Modifier.testTag("estate_terrain_uv_slot_label"),
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.55f,
+                    valueWeight = 0.45f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_uv_transform),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = activeSlotLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = contentCs.primary,
+                            modifier = valueModifier.testTag("estate_terrain_uv_slot_label"),
+                        )
+                    },
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
