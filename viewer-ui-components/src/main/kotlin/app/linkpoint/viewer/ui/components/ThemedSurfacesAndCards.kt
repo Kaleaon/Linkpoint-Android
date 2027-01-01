@@ -110,7 +110,10 @@ internal fun Modifier.themedViewportOverlayTacticalFrame(
             containerColor = containerColor,
             colorScheme = colorScheme,
             chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-            strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+            strokeWidth = resolveStargateTacticalStrokeWidth(
+                highContrast = effectiveHighContrast,
+                baseWidth = 1.5.dp,
+            ),
             showChevronNotches = showTacticalChevronNotches,
             cornerRadii = resolveStargateChromeCornerRadii(
                 cornerRadii = cornerGeometry.asymmetricCornerRadii,
