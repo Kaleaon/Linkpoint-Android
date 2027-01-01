@@ -138,14 +138,14 @@ class MobileNetworkHandoverAndDisconnectUiTest {
 
     @Test
     fun shellsAndScreensExposeRecoveryBannersCancelAndReconnectControls() {
-        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
-        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val designPackSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val hostSrc = KotlinPackageSourceLookup.readPackageSourceAcrossModules("app.linkpoint.viewer")
+        val rootSrc = KotlinPackageSourceLookup.readPackageSourceAcrossModules("app.linkpoint.viewer.ui")
+        val designPackSrc = rootSrc
         val recoverySrc =
             KotlinPackageSourceLookup.resolveAppSourceFile(
                 "src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
             ).readText()
-        val loginSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
+        val loginSrc = rootSrc
 
         // ViewerHost wires monitor, recovery manager, reconnect-aware ViewerService retention/stop on DISCONNECTED, and login cancel.
         assertTrue(hostSrc.contains("networkMonitor = networkMonitor"))
@@ -157,9 +157,11 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(hostSrc.contains("fun dismissDisconnectNotice()"))
         assertTrue(hostSrc.contains("fun retryActiveRecovery()"))
 
-        // Root keeps Main mounted during RECONNECTING, passes safeTopBarPadding to ErrorRecoveryBanner in Zen mode, and shows Cancel on ConnectingScreen.
+        // Root keeps Main mounted during RECONNECTING, renders ShellTopBarFrame (which wraps ErrorRecoveryBanner with safe top padding) in Zen mode when active, and shows Cancel on ConnectingScreen.
         assertTrue(rootSrc.contains("ConnectionState.RECONNECTING"))
-        assertTrue(rootSrc.contains("ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())"))
+        assertTrue(rootSrc.contains("val zenErrorBannerActive = rememberErrorRecoveryBannerActive(host)"))
+        assertTrue(rootSrc.contains("if (zenErrorBannerActive)"))
+        assertTrue(rootSrc.contains("ShellTopBarFrame(host = host)"))
         assertTrue(rootSrc.contains("connecting_cancel_button"))
         assertTrue(rootSrc.contains("host.cancelLogin()"))
 
