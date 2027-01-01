@@ -1457,6 +1457,28 @@ class LitShaderContractTest {
     }
 
     @Test
+    fun allMaterialsFilterBuiltInFilamentFogVariant() {
+        val matFiles = materialsDir()
+            .listFiles { file -> file.isFile && file.extension == "mat" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("Expected .mat definitions in ${materialsDir().path}", matFiles.isNotEmpty())
+
+        for (file in matFiles) {
+            val parsed = MatFileParser.parse(mat(file.name))
+            assertTrue(
+                "${file.name} must filter built-in Filament 'fog' variant (Linkpoint disables View.FogOptions in favor of Z-up shader fog)",
+                parsed.variantFilter.any { it.equals("fog", ignoreCase = true) },
+            )
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertTrue(
+                "${file.name} variantFilter mask must set UserVariantFilterBit.FOG",
+                (filterMask and Material.UserVariantFilterBit.FOG) != 0,
+            )
+        }
+    }
+
+    @Test
     fun avatarSkinSubsurfaceMaterialsSatisfyShadingModelVariantFilterPrepareOrderAndSamplerBudget() {
         val specs = listOf(
             Triple("avatar_skin_sss.mat", "opaque", false),
