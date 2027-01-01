@@ -42,6 +42,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -448,7 +449,6 @@ internal fun DesktopMenuButtonsRow(
         }
     }
     val currentHandleHeaderHover by rememberUpdatedState(handleHeaderHover)
-
     LaunchedEffect(desktopChrome.menuBarActivationNonce) {
         val nonce = desktopChrome.menuBarActivationNonce
         if (nonce == handledActivationNonce) return@LaunchedEffect
@@ -774,6 +774,7 @@ internal fun DesktopMenuButtonsRow(
                                             isCtrlPressed = keyEvent.isCtrlPressed,
                                             isShiftPressed = keyEvent.isShiftPressed,
                                             isAltPressed = keyEvent.isAltPressed,
+                                            isMetaPressed = keyEvent.isMetaPressed,
                                         )
                                         if (shortcut != null) {
                                             navState = DesktopMenuNavigationReducer.closeMenu(
