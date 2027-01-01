@@ -1,4 +1,4 @@
 {
-  "baseline_sha": "db7c103a8efc75c726c01459195f58a3b213254b",
-  "reason": "Audited baseline acknowledging historical direct pushes on main between 4e9eea6911b3b18eca7e8d38204838f66a8d652b and db7c103a8efc75c726c01459195f58a3b213254b, including 45b9759b371f2c523300906373c713f51d565141 (Persist unsaved notecard drafts per account) and db7c103a8efc75c726c01459195f58a3b213254b (Add session inventory clipboard policy), so provenance enforcement resumes on all subsequent commits."
+  "baseline_sha": "42bbfb34ff61c95145199bfae475950d8c6de131",
+  "reason": "Audited baseline acknowledging historical direct pushes on main up to 42bbfb34ff61c95145199bfae475950d8c6de131 (2026-12-31T19:37:45Z), before the Protect main ruleset activated 2026-12-31T20:11:55Z (pull_request required, 0 approvals, no code-owner review, no required status checks, bypass_actors empty, current_user_can_bypass never). First-parent audit 2026-12-31T20:11:55Z..b450b5c58863d3ca41c718a4b2b7f68f03fdebfc: 626 commits, all merge commits, zero single-parent direct pushes. Provenance enforcement resumes on all subsequent commits; CI remains informational."
 }

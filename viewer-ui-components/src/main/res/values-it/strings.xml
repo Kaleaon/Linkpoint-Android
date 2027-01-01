@@ -1060,6 +1060,15 @@
     <string name="core_notice_group_join_failed">Impossibile unirsi al gruppo</string>
     <string name="core_notice_group_land_contribution_negative">Il contributo di terreno non può essere negativo.</string>
     <string name="core_notice_group_leave_failed">Impossibile lasciare il gruppo</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">La modifica di oggetti e la costruzione sono bloccate mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">La chat di conferenza in uscita è bloccata mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">La chat di gruppo in uscita è bloccata mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">I messaggi istantanei in uscita sono bloccati mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">Le modifiche all\'inventario sono bloccate mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">La chat in uscita è bloccata mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">I pagamenti in L$ sono bloccati mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">Le modifiche sociali e di gruppo sono bloccate mentre la modalità Passaggio ospite è attiva.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">I teletrasporti sono bloccati mentre la modalità Passaggio ospite è attiva.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Saldo insufficiente: richiesto L$%1$d, disponibili L$%2$d.</item>
         <item quantity="many">Saldo insufficiente: richiesti L$%1$d, disponibili L$%2$d.</item>
@@ -2640,6 +2649,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La fascia del dispositivo, la protezione termica o il risparmio energetico stanno disattivando le mappe PBR secondarie sugli avatar.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La scalatura dinamica della risoluzione richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’illuminazione dinamica del cielo basata su immagini (IBL) richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Avatar con rig e Animesh calcolati su GPU tramite i materiali principali Filament</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Avatar con rig e Animesh calcolati su GPU tramite vertex shader OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Non disponibile su questo driver grafico o renderer software — fallback su skinning vertici CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Lo skinning GPU hardware richiede OpenGL ES 3.0+ (skinning CPU attivo su OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 attivo · Risoluzione dinamica, proiettori spot, Sky IBL, FXAA e post-FX richiedono ES 3.0+; 4x MSAA resta disponibile</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES attivo · FXAA e 4x MSAA disponibili; TAA richiede Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direzionale + ombre di contatto + proiettori spot</string>
@@ -2651,6 +2664,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Shadow map direzionali Sole/Luna PCF a 4 cascate</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Ombre direzionali Sole/Luna PCF a mappa singola su OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Livello limitato</string>
+    <string name="settings_graphics_badge_cpu_fallback">Fallback CPU</string>
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regolatore: Bilanciato</string>
     <string name="settings_graphics_badge_governor_conserve">Regolatore: Risparmio</string>

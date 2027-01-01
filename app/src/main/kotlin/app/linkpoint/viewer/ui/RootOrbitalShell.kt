@@ -479,7 +479,6 @@ internal fun OrbitalHudShell(
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
     )
-
     val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
         Box(
             modifier = railModifier
@@ -515,6 +514,7 @@ internal fun OrbitalHudShell(
                 extraFixedHeight = railBudget.extraFixedHeight,
                 labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
+                fillMaxHeight = !floatOverWorld,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {

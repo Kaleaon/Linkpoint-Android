@@ -42,9 +42,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -57,6 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +79,9 @@ import java.util.UUID
 object PressVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "PressVisualSnapshotTest",
     testMethodNames = listOf(
+        "compactPhone360dpPressAccordionSections",
+        "compactPhone360dpPressAccordionSectionsHighContrast",
+        "compactPhone360dpPressAccordionSectionsLight",
         "compactPhone360dpPressEditorialShell",
         "compactPhone360dpPressEditorialShellFontScale150",
         "compactPhone360dpPressEditorialShellFontScale200",
@@ -91,6 +101,9 @@ object PressVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "standardPhone412dpPressChatScreenLight",
         "standardPhone412dpPressProfileScreen",
         "tablet1024dpPressChatScreen",
+        "tablet1024dpPressCreativeStudioDialog",
+        "tablet1024dpPressCreativeStudioDialogHighContrast",
+        "tablet1024dpPressCreativeStudioDialogLight",
         "tablet1024dpPressEditorialShell",
         "tablet1024dpPressEditorialShellHighContrast",
         "tablet1024dpPressEditorialShellLight",
@@ -453,6 +466,208 @@ class PressVisualSnapshotTest {
         captureRootSnapshot(frameCount = 6)
     }
 
+    private fun renderPressAccordionSections(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PressDeterministicOverlayFixture(
+                palette = palette,
+                highContrastOverride = highContrastOverride,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedAccordionSection(
+                        title = "Region Visibility",
+                        summary = "Draw distance and avatar impostor budget",
+                        count = 4,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Collapsed section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    ThemedAccordionSection(
+                        title = "Atmosphere & Lighting",
+                        summary = "Parcel sky preset and shadow bias",
+                        count = 3,
+                        expanded = true,
+                        onToggle = {},
+                    ) {
+                        ThemedAccordionBodyContainer { contentPadding ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(contentPadding),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Flat unruled Press accordion body aligned flush with the editorial column.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                ThemedRadioRow(
+                                    title = "Use parcel environment",
+                                    selected = true,
+                                    onClick = {},
+                                )
+                            }
+                        }
+                    }
+                    ThemedAccordionSection(
+                        title = "Phototools Overrides",
+                        summary = "Custom lens and exposure calibration",
+                        count = 5,
+                        activeCount = 2,
+                        hasActiveOverride = true,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Active override section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    ThemedAccordionSection(
+                        title = "Parcel Reset & Purge",
+                        summary = "Clear local cache and return scripted objects",
+                        count = 2,
+                        isDanger = true,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Danger section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    private fun renderTabletPressCreativeStudioDialog(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
+        var observedSpec: AdaptiveDialogSpec? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PressDeterministicOverlayFixture(
+                palette = palette,
+                highContrastOverride = highContrastOverride,
+            ) {
+                ThemedDialog(
+                    title = "Object Backup Studio",
+                    subtitle = "Sandbox Cordova · Creative Studio Export",
+                    onDismissRequest = {},
+                    archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                    playTransitionSound = false,
+                    dismissButton = {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.OUTLINED,
+                            playInteractionSound = false,
+                        ) {
+                            Text("Cancel")
+                        }
+                    },
+                    confirmButton = {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            playInteractionSound = false,
+                        ) {
+                            Text("Export Archive")
+                        }
+                    },
+                ) {
+                    observedSpec = LocalAdaptiveDialogSpec.current
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Export Controls",
+                            subtitle = "OXP · Mesh & Textures",
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Include inventory contents",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    ThemedSwitch(checked = true, onCheckedChange = {})
+                                }
+                                SkinSlider(
+                                    value = 0.72f,
+                                    onValueChange = {},
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    text = "Two-pane studio layout bypasses Press's 520dp reading measure on tablet widths.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        ThemedToolPanel(
+                            title = "Archive Preview",
+                            subtitle = "Courtyard Pavilion · 24 prims",
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Linkset Audit: 24/24 exportable",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Textures: 18 PBR & diffuse maps verified.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Estimated bundle size: 4.8 MB (.oxp)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+        val spec = requireNotNull(observedSpec) { "Expected LocalAdaptiveDialogSpec to be observed inside CREATIVE_STUDIO dialog" }
+        assertTrue("Expected twoColumn=true for Press CREATIVE_STUDIO dialog on 1024dp", spec.twoColumn)
+        assertFalse("Expected applyReadingMeasure=false for Press CREATIVE_STUDIO dialog", spec.applyReadingMeasure)
+    }
+
     private fun renderWidePressEditorialShell(
         palette: PaletteDef = Palettes.ALL.first(),
         highContrastOverride: Boolean? = null,
@@ -635,6 +850,42 @@ class PressVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpPressNativeControlsHighContrast() {
         renderPressNativeControls(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressAccordionSections() {
+        renderPressAccordionSections()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressAccordionSectionsLight() {
+        renderPressAccordionSections(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressAccordionSectionsHighContrast() {
+        renderPressAccordionSections(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressCreativeStudioDialog() {
+        renderTabletPressCreativeStudioDialog()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressCreativeStudioDialogLight() {
+        renderTabletPressCreativeStudioDialog(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressCreativeStudioDialogHighContrast() {
+        renderTabletPressCreativeStudioDialog(highContrastOverride = true)
     }
 
     @Test

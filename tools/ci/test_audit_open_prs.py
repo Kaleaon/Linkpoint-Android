@@ -3609,6 +3609,8 @@ class WorkflowConfigTest(unittest.TestCase):
                         for idx, arg in enumerate(args[1:]):
                             fmt = fmt.replace(f"{{{idx}}}", "" if arg is None else str(arg))
                         return fmt
+                    if ident == "cancelled":
+                        return bool(ctx.get("cancelled", False))
                     raise AssertionError(f"Unsupported function in test evaluator: {ident}")
                 if ident == "true":
                     return True

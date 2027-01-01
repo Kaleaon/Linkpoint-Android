@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.benchmark.CanonicalLoopbackCodec
 import app.linkpoint.core.fastTestViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -28,9 +29,6 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -101,7 +99,7 @@ class ObjectBackupExportDialogLegacyMaterialCacheRobolectricTest {
         MockGrid().start().use { grid ->
             val realHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val spyHttp = RenderMaterialsSpyHttp(realHttp, renderMatCapUrl, materialMaps)
-            val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+            val scope = liveIoTestScope()
             val session = fastTestViewerSession(spyHttp, scope)
             try {
                 runBlocking {
@@ -210,7 +208,7 @@ class ObjectBackupExportDialogLegacyMaterialCacheRobolectricTest {
         MockGrid().start().use { grid ->
             val realHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val spyHttp = RenderMaterialsSpyHttp(realHttp, renderMatCapUrl, materialMaps)
-            val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+            val scope = liveIoTestScope()
             val session = fastTestViewerSession(spyHttp, scope)
             try {
                 runBlocking {

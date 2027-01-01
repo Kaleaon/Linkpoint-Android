@@ -204,7 +204,7 @@ class NotificationPayloadLocalizationTest {
         val store = InMemoryNotificationStore()
         val sc = liveIoTestScope()
         try {
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
                 scope = sc,
                 notificationStore = store,
