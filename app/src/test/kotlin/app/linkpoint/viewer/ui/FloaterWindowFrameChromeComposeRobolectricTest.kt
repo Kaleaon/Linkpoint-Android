@@ -102,6 +102,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.DESKTOP_FLOATER_ACCESSIBLE_STEP_DP
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
@@ -6026,5 +6027,68 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
                 .assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun rtlGeometryPopoverPreservesPhysicalLeftToRightMoveControlsAndDeltaXDirection() {
+        val initialRect = LpRect(120, 120, 360, 280)
+        var currentRect by mutableStateOf(initialRect)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        DesktopWindowGeometryPopover(
+                            panelId = "rtl_move",
+                            windowTitle = "Chat",
+                            rect = currentRect,
+                            viewport = LpViewport(1280, 800),
+                            onFocus = {},
+                            onRectChange = { currentRect = it },
+                            onReset = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val moveLeftBounds = composeRule.onNodeWithTag("floater_move_left_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val moveUpBounds = composeRule.onNodeWithTag("floater_move_up_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val moveDownBounds = composeRule.onNodeWithTag("floater_move_down_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val moveRightBounds = composeRule.onNodeWithTag("floater_move_right_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "In RTL, floater_move_left ($moveLeftBounds) must stay physically left of floater_move_right ($moveRightBounds)",
+            moveLeftBounds.right <= moveRightBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "In RTL, floater_move_left ($moveLeftBounds) must stay physically left of floater_move_up ($moveUpBounds)",
+            moveLeftBounds.right <= moveUpBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "In RTL, floater_move_down ($moveDownBounds) must stay physically left of floater_move_right ($moveRightBounds)",
+            moveDownBounds.right <= moveRightBounds.left + 0.5.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("floater_move_left_rtl_move").performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialRect.xDp - DESKTOP_FLOATER_ACCESSIBLE_STEP_DP, currentRect.xDp)
+
+        val _ = composeRule.onNodeWithTag("floater_move_right_rtl_move").performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialRect.xDp, currentRect.xDp)
     }
 }
