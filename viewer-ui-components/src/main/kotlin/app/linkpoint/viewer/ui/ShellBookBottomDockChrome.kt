@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -324,9 +325,19 @@ fun DecoratedChromeSurface(
 
         else -> null
     }
+    val porcelainOwnsFill = applySurfaceTreatment &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
+        surfaceStyle.containerColor != Color.Transparent
     val decoratedModifier = modifier.then(
         if (applySurfaceTreatment) {
             Modifier
+                .then(
+                    if (porcelainOwnsFill && surfaceStyle.shadowElevation > 0.dp) {
+                        Modifier.shadow(elevation = surfaceStyle.shadowElevation, shape = shape, clip = false)
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(if (surfaceStyle.usesShaderBackdrop) Modifier.clip(shape) else Modifier)
                 .rememberThemedChromeSurfaceDecoration(
                     pack = pack,
@@ -339,23 +350,25 @@ fun DecoratedChromeSurface(
                     glassEnabled = glassEnabled,
                     cornerRadii = resolvedCornerRadii,
                     frameSurfaceBackground = surfaceStyle.containerColor,
+                    paintPorcelainBaseFill = porcelainOwnsFill,
                 )
         } else {
             Modifier
         },
     )
     ThemedSurface(
-        containerColor = surfaceStyle.containerColor,
+        containerColor = if (porcelainOwnsFill) Color.Transparent else surfaceStyle.containerColor,
         contentColor = contentColor,
         shape = shape,
         border = border,
         useDefaultBorder = false,
         allowBorderlessInBrutalist = true,
-        tonalElevation = surfaceStyle.tonalElevation,
-        shadowElevation = surfaceStyle.shadowElevation,
+        tonalElevation = if (porcelainOwnsFill) 0.dp else surfaceStyle.tonalElevation,
+        shadowElevation = if (porcelainOwnsFill) 0.dp else surfaceStyle.shadowElevation,
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
         allowNeutralCardFillNormalization = false,
+        backdropColor = if (porcelainOwnsFill) surfaceStyle.containerColor else null,
         modifier = decoratedModifier,
     ) {
         FrostedBackdropScope(

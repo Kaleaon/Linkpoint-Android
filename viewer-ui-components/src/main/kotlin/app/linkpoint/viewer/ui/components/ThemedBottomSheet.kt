@@ -927,7 +927,7 @@ fun ThemedDockedSheetSurface(
                     cornerRadii = shaderCornerRadii,
                     topSurfaceColor = frameSurfaceColors.topSurfaceColor,
                     frameContainerColor = frameSurfaceColors.frameContainerColor,
-                    frameSurfaceBackground = tokens.surfaceColor,
+                    frameSurfaceBackground = tokens.opaqueSurfaceRef,
                     showChevronNotches = frameSurfaceColors.showChevronNotches,
                     allowFrostedBackdropInHost = true,
                 )

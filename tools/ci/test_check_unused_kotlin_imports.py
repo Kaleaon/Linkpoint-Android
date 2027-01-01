@@ -14,11 +14,13 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from check_unused_kotlin_imports import (
+    check_files,
     check_repo,
     find_unused_import_violations,
     find_unused_imports,
     is_implicit_operator_name,
     main,
+    prune_unused_imports,
 )
 
 
@@ -349,6 +351,76 @@ class CheckUnusedKotlinImportsTest(unittest.TestCase):
                 ok_code = main(["--repo-root", str(root)])
             self.assertEqual(ok_code, 0)
             self.assertIn("[check_unused_kotlin_imports] OK:", stdout.getvalue())
+
+    def test_prune_unused_imports_preserves_line_endings_and_removes_duplicates(self) -> None:
+        source = (
+            "package app.linkpoint.viewer.ui\r\n"
+            "\r\n"
+            "import androidx.compose.material3.ButtonDefaults\r\n"
+            "import java.util.UUID\r\n"
+            "import java.util.UUID\r\n"
+            "\r\n"
+            "val id: UUID = UUID.randomUUID()\r\n"
+        )
+        updated, removed = prune_unused_imports(source)
+        self.assertEqual(
+            [(e.line, e.fqn) for e in removed],
+            [(3, "androidx.compose.material3.ButtonDefaults"), (5, "java.util.UUID")],
+        )
+        self.assertEqual(
+            updated,
+            (
+                "package app.linkpoint.viewer.ui\r\n"
+                "\r\n"
+                "import java.util.UUID\r\n"
+                "\r\n"
+                "val id: UUID = UUID.randomUUID()\r\n"
+            ),
+        )
+
+    def test_cli_fix_scoped_to_explicit_files_leaves_other_files_untouched(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "app/src/main/kotlin/app/linkpoint/viewer/ui/Target.kt"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import androidx.compose.material3.ButtonDefaults\n"
+                "import java.util.UUID\n"
+                "val id: UUID = UUID.randomUUID()\n",
+                encoding="utf-8",
+            )
+            unrelated = root / "app/src/main/kotlin/app/linkpoint/viewer/ui/Unrelated.kt"
+            unrelated_original = (
+                "package app.linkpoint.viewer.ui\n"
+                "import java.io.File\n"
+                "fun noop() {}\n"
+            )
+            unrelated.write_text(unrelated_original, encoding="utf-8")
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                code = main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--fix",
+                        "app/src/main/kotlin/app/linkpoint/viewer/ui/Target.kt",
+                    ]
+                )
+            self.assertEqual(code, 0)
+            self.assertIn("removed 1 unused import(s) across 1 Kotlin file(s)", stdout.getvalue())
+            self.assertEqual(
+                target.read_text(encoding="utf-8"),
+                "package app.linkpoint.viewer.ui\nimport java.util.UUID\nval id: UUID = UUID.randomUUID()\n",
+            )
+            self.assertEqual(unrelated.read_text(encoding="utf-8"), unrelated_original)
+            violations, scanned, removed_count = check_files(
+                root, [Path("app/src/main/kotlin/app/linkpoint/viewer/ui/Target.kt")]
+            )
+            self.assertEqual(violations, [])
+            self.assertEqual(scanned, 1)
+            self.assertEqual(removed_count, 0)
 
 
 if __name__ == "__main__":

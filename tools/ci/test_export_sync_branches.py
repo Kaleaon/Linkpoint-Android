@@ -2242,7 +2242,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
-        self.assertIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
+        self.assertNotIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
+        self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
         self.assertNotIn("tools/ci/test_", manifest["included_prefixes"])
         self.assertEqual(
             manifest["included_exact_files"],
@@ -2251,7 +2252,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 19)
 
         # Verify against the real repository: all 19 exact baseline/allowlist/runtime files and all
-        # raw_material_icons_allowlist shards export into tests-only, while orphaned
+        # tracked design-token files export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
         tracked_source_files = export_sync_branches.list_source_files(REPO_ROOT)
@@ -2265,13 +2266,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
             self.assertNotIn(rel, repo_result.tests_only_files)
             self.assertNotIn(rel, repo_result.import_build_files)
 
-        tracked_icon_shards = sorted(
+        tracked_design_tokens = sorted(
             rel
             for rel in tracked_source_files
-            if rel.startswith("tools/ci/raw_material_icons_allowlist/")
+            if rel.startswith("app/src/main/design-tokens/")
         )
-        self.assertGreater(len(tracked_icon_shards), 0)
-        for rel in tracked_icon_shards:
+        self.assertGreater(len(tracked_design_tokens), 0)
+        self.assertIn("app/src/main/design-tokens/icon-registry.v1.json", tracked_design_tokens)
+        for rel in tracked_design_tokens:
             self.assertIn(rel, repo_result.tests_only_files)
             self.assertNotIn(rel, repo_result.import_build_files)
 
@@ -2338,6 +2340,22 @@ class ExportSyncBranchesTest(unittest.TestCase):
         prefixes = export_sync_branches.TESTS_ONLY_DIR_PREFIXES
         duplicates = sorted({p for p in prefixes if prefixes.count(p) > 1})
         self.assertEqual(duplicates, [], msg=f"duplicate TESTS_ONLY_DIR_PREFIXES entries: {duplicates}")
+
+    def test_tests_only_dir_prefixes_match_tracked_repository_files(self) -> None:
+        tracked_source_files = export_sync_branches.list_source_files(REPO_ROOT)
+        stale_prefixes = [
+            prefix
+            for prefix in export_sync_branches.TESTS_ONLY_DIR_PREFIXES
+            if not any(rel.startswith(prefix) for rel in tracked_source_files)
+        ]
+        self.assertEqual(
+            stale_prefixes,
+            [],
+            msg=(
+                "stale TESTS_ONLY_DIR_PREFIXES entries match no tracked repository files: "
+                f"{stale_prefixes}"
+            ),
+        )
 
     def test_tests_only_exports_have_no_orphaned_module_or_ci_test_suites(self) -> None:
         result = self._repo_export_result

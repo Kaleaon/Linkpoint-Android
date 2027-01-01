@@ -1,13 +1,34 @@
 package app.linkpoint.core.diagnostics
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.SimStatsFreshness
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Messages
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 class LagMeterEvaluatorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun healthyLiveTelemetry(nowMs: Long = 10_000L): SimTelemetry = SimTelemetry(
         simFps = 45.0f,
@@ -271,5 +292,101 @@ class LagMeterEvaluatorTest {
         )
         assertNull(missingAll.effectivePingRttMs)
         assertNull(missingAll.effectivePacketLossRatio)
+    }
+
+    @Test
+    fun `sliding window circuit packet loss spike recovers to NORMAL after 10s window clears and idle circuit falls back to sim loss`(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply {
+            soTimeout = 2_000
+        }
+        val fakeMono = AtomicLong(10_000L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 100L,
+            maxResends = 2,
+            ackIntervalMs = 20L,
+            monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            // Before any UDP activity, hasUdpActivity is false -> provider yields null and falls back to sim loss.
+            val idleSnap = circuit.telemetrySnapshot(fakeMono.get())
+            assertFalse("Idle circuit must report hasUdpActivity == false", idleSnap.hasUdpActivity)
+            val idleCircuitLoss = idleSnap.takeIf { it.hasUdpActivity }?.windowPacketLossRatio
+            assertNull("Idle circuit must not mask live sim loss with 0f", idleCircuitLoss)
+
+            val simWarningTelemetry = healthyLiveTelemetry(nowMs = fakeMono.get()).copy(
+                packetLossRatio = 0.04f,
+            )
+            val idleFallbackAssessment = LagMeterEvaluator.evaluate(
+                clientFps = 60,
+                simTelemetry = simWarningTelemetry,
+                nowMs = fakeMono.get(),
+                circuitPacketLossRatio = idleCircuitLoss,
+            )
+            assertEquals(LagSeverity.WARNING, idleFallbackAssessment.network.severity)
+            assertEquals(LagCause.NETWORK_PACKET_LOSS, idleFallbackAssessment.network.cause)
+            assertEquals(0.04f, idleFallbackAssessment.effectivePacketLossRatio ?: -1f, 1e-5f)
+
+            // Drive a reliable packet through 2 resends and terminal expiry without peer ACK.
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 1))
+            val recvBuf = ByteArray(2048)
+            peer.receive(DatagramPacket(recvBuf, recvBuf.size))
+
+            fakeMono.addAndGet(150L)
+            circuit.wakeMaintenance()
+            peer.receive(DatagramPacket(recvBuf, recvBuf.size))
+
+            fakeMono.addAndGet(150L)
+            circuit.wakeMaintenance()
+            peer.receive(DatagramPacket(recvBuf, recvBuf.size))
+
+            fakeMono.addAndGet(150L)
+            circuit.wakeMaintenance()
+            withTimeout(2_000L) {
+                while (circuit.packetsLost == 0L) {
+                    yield()
+                }
+            }
+
+            // During the spike, sliding-window loss drives Network severity to CRITICAL.
+            val spikeSnap = circuit.telemetrySnapshot(fakeMono.get())
+            assertTrue("Active circuit must report hasUdpActivity == true", spikeSnap.hasUdpActivity)
+            assertTrue(
+                "Expected critical window loss during spike, got ${spikeSnap.windowPacketLossRatio}",
+                spikeSnap.windowPacketLossRatio >= 0.05f,
+            )
+            val spikeAssessment = LagMeterEvaluator.evaluate(
+                clientFps = 60,
+                simTelemetry = healthyLiveTelemetry(nowMs = fakeMono.get()).copy(packetLossRatio = 0f),
+                nowMs = fakeMono.get(),
+                circuitPacketLossRatio = spikeSnap.takeIf { it.hasUdpActivity }?.windowPacketLossRatio,
+            )
+            assertEquals(LagSeverity.CRITICAL, spikeAssessment.network.severity)
+            assertEquals(LagCause.NETWORK_PACKET_LOSS, spikeAssessment.network.cause)
+
+            // Advance past the 10-second sliding window: lifetime loss stays high, but window loss clears.
+            fakeMono.addAndGet(12_000L)
+            val recoveredSnap = circuit.telemetrySnapshot(fakeMono.get())
+            assertTrue("Lifetime circuit.packetLossRatio must remain high", circuit.packetLossRatio >= 0.05f)
+            assertEquals(0f, recoveredSnap.windowPacketLossRatio, 1e-5f)
+
+            val recoveredAssessment = LagMeterEvaluator.evaluate(
+                clientFps = 60,
+                simTelemetry = healthyLiveTelemetry(nowMs = fakeMono.get()).copy(packetLossRatio = 0f),
+                nowMs = fakeMono.get(),
+                circuitPacketLossRatio = recoveredSnap.takeIf { it.hasUdpActivity }?.windowPacketLossRatio,
+            )
+            assertEquals(LagSeverity.NORMAL, recoveredAssessment.network.severity)
+            assertEquals(LagCause.NONE, recoveredAssessment.network.cause)
+            assertEquals(0f, recoveredAssessment.effectivePacketLossRatio ?: -1f, 1e-5f)
+        } finally {
+            circuit.close()
+            peer.close()
+            scope.cancel()
+        }
     }
 }

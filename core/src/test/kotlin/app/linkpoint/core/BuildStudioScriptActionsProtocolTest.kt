@@ -1456,7 +1456,8 @@ class BuildStudioScriptActionsProtocolTest {
                 assertNotNull(uploadedLsl)
                 assertTrue(uploadedLsl!!.contains("//start_unprocessed_text"))
                 assertTrue(uploadedLsl.contains("llSay(0, \"Hello Preprocessed\");"))
-                assertTrue(uploadedLsl.contains("if (gState == 0)"))
+                assertTrue(uploadedLsl.contains("list __lsl_sw_val_0 = [(gState)];"))
+                assertTrue(uploadedLsl.contains("if (llListFindList(__lsl_sw_val_0, [(0)]) != -1)"))
                 assertEquals(originalUnprocessed, LslUnprocessedBlockCodec.decode(uploadedLsl).unprocessedSource)
 
                 val sluaProgress = session.recompileTaskScripts(
@@ -1466,6 +1467,113 @@ class BuildStudioScriptActionsProtocolTest {
                 )
                 assertEquals(1, sluaProgress.compiledCount)
                 assertEquals(sluaSource, uploadedByItem[sluaItemId])
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun recompileTaskScriptsPreservesFirestormWrappedScriptWhenPreprocessorDisabled() = runBlocking {
+        val taskId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val lslItemId = UUID.randomUUID()
+        val lslAssetId = UUID.randomUUID()
+        val seedUrl = "https://sim.example.test/seed-preproc-disabled"
+        val viewerAssetUrl = "https://sim.example.test/asset-preproc-disabled"
+        val updateScriptUrl = "https://sim.example.test/update-script-task-preproc-disabled"
+
+        val originalUnprocessed = """
+            #define MSG "Hello Wrapped"
+            default {
+                state_entry() {
+                    llSay(0, MSG);
+                }
+            }
+        """.trimIndent()
+        val previouslyWrapped = LslUnprocessedBlockCodec.encode(
+            unprocessedSource = originalUnprocessed,
+            preprocessedCode = "default { state_entry() { llSay(0, \"Hello Wrapped\"); } }",
+        )
+        val lslScript = TaskInventoryItem(
+            itemId = lslItemId,
+            parentId = taskId,
+            name = "WrappedScript.lsl",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            assetId = lslAssetId,
+            ownerId = ownerId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+
+        val uploadedByItem = LinkedHashMap<UUID, String>()
+        ScriptTaskFakeSim(taskId, "", agentId = ownerId).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val http = FakeHttp { reqUrl, reqBody ->
+                when {
+                    reqUrl == seedUrl -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "ViewerAsset" to viewerAssetUrl,
+                                "UpdateScriptTask" to updateScriptUrl,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    reqUrl.startsWith(viewerAssetUrl) && reqUrl.contains(lslAssetId.toString()) ->
+                        HttpResponse(200, previouslyWrapped.toByteArray(Charsets.UTF_8))
+
+                    reqUrl == updateScriptUrl -> {
+                        val parsed = Llsd.parseXml(reqBody).asLlsdMap()!!
+                        val itemId = parsed["item_id"] as UUID
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("uploader" to "https://sim.example.test/upload-preproc-disabled/$itemId")).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    reqUrl.startsWith("https://sim.example.test/upload-preproc-disabled/") -> {
+                        val itemId = UUID.fromString(reqUrl.substringAfterLast('/'))
+                        uploadedByItem[itemId] = reqBody
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("state" to "complete", "compiled" to true, "new_asset" to UUID.randomUUID())).toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val session = createTestViewerSession(http, sc)
+            // Default config has LslPreprocessorConfig(enabled = false)
+            try {
+                session.connect(loginResult(sim, seedCapability = seedUrl))
+                sim.send(
+                    Outgoing(
+                        Msg.ObjectProperties,
+                        buildObjectPropertiesBody(
+                            objectId = taskId,
+                            ownerId = ownerId,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.capabilities.awaitStateValue(what = "script capabilities") { caps ->
+                    if ("ViewerAsset" in caps && "UpdateScriptTask" in caps) caps else null
+                }
+                val _ = session.objectProperties.awaitStateValue(what = "prim properties") { it[taskId] }
+
+                val progress = session.recompileTaskScripts(
+                    taskId = taskId,
+                    scripts = listOf(lslScript),
+                    target = ScriptTarget.MONO,
+                )
+                assertEquals(1, progress.compiledCount)
+                assertEquals(previouslyWrapped, uploadedByItem[lslItemId])
             } finally {
                 session.logout()
                 sc.cancel()

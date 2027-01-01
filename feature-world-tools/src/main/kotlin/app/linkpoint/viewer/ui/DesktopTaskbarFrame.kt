@@ -43,7 +43,7 @@ fun DesktopBarViewportDividers(
 ) {
     if (lcarsSweepColors != null) {
         LcarsSweepBar(
-            height = 6.dp,
+            height = state.look.lcars.desktopBarSweepHeight,
             primaryColor = lcarsSweepColors.primarySweepColor,
             secondaryColor = lcarsSweepColors.secondarySweepColor,
             tertiaryColor = lcarsSweepColors.tertiarySweepColor,
@@ -110,6 +110,7 @@ fun DesktopTaskbarFrame(
     modifier: Modifier = Modifier,
     applySurfaceTreatment: Boolean = !isFloatingDock,
     surfaceModifier: Modifier = Modifier,
+    backdropColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     if (isFloatingDock) {
@@ -125,6 +126,7 @@ fun DesktopTaskbarFrame(
                 shadowElevation = shadowElevation,
                 applySurfaceTreatment = false,
                 allowNeutralCardFillNormalization = false,
+                backdropColor = backdropColor,
                 content = content,
             )
         }
@@ -140,6 +142,7 @@ fun DesktopTaskbarFrame(
             shadowElevation = shadowElevation,
             applySurfaceTreatment = applySurfaceTreatment,
             allowNeutralCardFillNormalization = false,
+            backdropColor = backdropColor,
             content = content,
         )
     }
