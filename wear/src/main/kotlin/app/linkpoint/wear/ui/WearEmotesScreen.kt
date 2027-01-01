@@ -52,7 +52,6 @@ internal fun WearEmotesScreen(
     modifier: Modifier = Modifier,
 ) {
     val norm = gesturesSnapshot.normalized()
-    val effectiveConnected = isConnected && norm.connected
     val canSend = isConnected && !isSending
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
@@ -99,72 +98,27 @@ internal fun WearEmotesScreen(
                         .testTag(WearCompanionTestTags.EMOTES_OFFLINE_TEXT),
                 )
             }
-        } else {
-            if (effectiveConnected && norm.gestures.isNotEmpty()) {
-                items(norm.gestures, key = { it.itemId }) { gesture ->
-                    WearAudioButton(
-                        onClick = {
-                            onTriggerGesture(WearCommand.TriggerGesture(itemId = gesture.itemId))
-                        },
-                        enabled = canSend,
-                        colors = ButtonDefaults.filledTonalButtonColors(),
-                        transformation = SurfaceTransformation(transformationSpec),
-                        label = {
-                            Text(
-                                text = isolateWearDynamicName(gesture.name),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        secondaryLabel = {
-                            Text(
-                                text = stringResource(R.string.wear_emotes_kind_gesture),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                            .testTag("${WearCompanionTestTags.EMOTE_GESTURE_PREFIX}${gesture.itemId}"),
-                    )
-                }
-            } else {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_emotes_no_gestures),
-                        color = palette.textSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(WearCompanionTestTags.EMOTES_EMPTY_GESTURES_TEXT),
-                    )
-                }
-            }
+        }
 
-            items(BUILT_IN_WEAR_EMOTES, key = { it.id }) { emote ->
+        if (norm.gestures.isNotEmpty()) {
+            items(norm.gestures, key = { it.itemId }) { gesture ->
                 WearAudioButton(
                     onClick = {
-                        onSendEmoteChat(
-                            WearCommand.SendLocalChat(
-                                message = emote.chatCommand,
-                                chatType = WearLocalChatType.SAY,
-                            ),
-                        )
+                        onTriggerGesture(WearCommand.TriggerGesture(itemId = gesture.itemId))
                     },
                     enabled = canSend,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
-                            text = stringResource(emote.labelRes),
+                            text = isolateWearDynamicName(gesture.name),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
                     secondaryLabel = {
                         Text(
-                            text = "/me",
+                            text = stringResource(R.string.wear_emotes_kind_gesture),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -172,43 +126,88 @@ internal fun WearEmotesScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .transformedHeight(this, transformationSpec)
-                        .testTag("${WearCompanionTestTags.EMOTE_BUILTIN_PREFIX}${emote.id}"),
+                        .testTag("${WearCompanionTestTags.EMOTE_GESTURE_PREFIX}${gesture.itemId}"),
                 )
             }
-
+        } else {
             item {
-                val autoAwayLabel = when {
-                    !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
-                    offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
-                    else -> stringResource(R.string.wear_off_wrist_away_off)
-                }
-                val autoAwayColors = if (offWristSensorAvailable && offWristAwayEnabled) {
-                    ButtonDefaults.buttonColors(
-                        containerColor = palette.away,
-                        contentColor = palette.onAway,
-                        secondaryContentColor = palette.onAway,
-                    )
-                } else {
-                    ButtonDefaults.filledTonalButtonColors()
-                }
-                WearAudioCompactButton(
-                    onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
-                    enabled = offWristSensorAvailable,
-                    colors = autoAwayColors,
-                    transformation = SurfaceTransformation(transformationSpec),
-                    label = {
-                        Text(
-                            text = autoAwayLabel,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                Text(
+                    text = stringResource(R.string.wear_emotes_no_gestures),
+                    color = palette.textSecondary,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL),
+                        .testTag(WearCompanionTestTags.EMOTES_EMPTY_GESTURES_TEXT),
                 )
             }
+        }
+
+        items(BUILT_IN_WEAR_EMOTES, key = { it.id }) { emote ->
+            WearAudioButton(
+                onClick = {
+                    onSendEmoteChat(
+                        WearCommand.SendLocalChat(
+                            message = emote.chatCommand,
+                            chatType = WearLocalChatType.SAY,
+                        ),
+                    )
+                },
+                enabled = canSend,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = stringResource(emote.labelRes),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                secondaryLabel = {
+                    Text(
+                        text = "/me",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag("${WearCompanionTestTags.EMOTE_BUILTIN_PREFIX}${emote.id}"),
+            )
+        }
+
+        item(key = WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL) {
+            val autoAwayLabel = when {
+                !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
+                offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
+                else -> stringResource(R.string.wear_off_wrist_away_off)
+            }
+            val autoAwayColors = if (offWristSensorAvailable && offWristAwayEnabled) {
+                ButtonDefaults.buttonColors(
+                    containerColor = palette.away,
+                    contentColor = palette.onAway,
+                    secondaryContentColor = palette.onAway,
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors()
+            }
+            WearAudioCompactButton(
+                onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
+                enabled = offWristSensorAvailable,
+                colors = autoAwayColors,
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = autoAwayLabel,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL),
+            )
         }
     }
 }
