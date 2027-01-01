@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">Куплено: %1$s за %2$s</string>
     <string name="commerce_area_search_buy_price">Купить за %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">Купить «%1$s» (%2$s) за %3$s?</string>
-    <string name="commerce_area_search_confirm_buy_title">Купить %1$s?</string>
     <string name="commerce_area_search_filter_max_price">Макс. L$</string>
     <string name="commerce_area_search_filter_min_price">Мин. L$</string>
     <string name="commerce_area_search_filter_sale_header">Продажа</string>

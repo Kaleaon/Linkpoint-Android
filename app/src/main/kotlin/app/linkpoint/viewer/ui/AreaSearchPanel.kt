@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -130,7 +128,6 @@ data class AreaSearchActionCallbacks(
     val onReturnObject: (Long) -> Unit,
     val onDeleteObject: (Long) -> Unit,
     val onTakeObject: (Long) -> Unit,
-    val onBuyObject: suspend (AreaSearchItem) -> BuyObjectResult,
     val onBlacklistObject: (UUID, String) -> Boolean,
     val onMuteObject: (UUID, String) -> Unit,
     val onRequestObjectProperties: (Long, UUID?, Boolean) -> Unit,
@@ -147,15 +144,6 @@ data class AreaSearchActionCallbacks(
             },
             onTakeObject = { localId ->
                 val _ = host.session.takeObject(localId)
-            },
-            onBuyObject = { item ->
-                host.session.buyObjectAsync(
-                    localId = item.localId,
-                    saleType = item.saleType,
-                    salePrice = item.salePrice,
-                    objectName = item.name,
-                    objectId = item.fullId,
-                )
             },
             onBlacklistObject = { id, name ->
                 host.derenderPermanent(id = id, name = name, type = AssetBlacklistType.OBJECT)
@@ -459,7 +447,6 @@ internal val AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.C
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
  * and quick touch actions. Styled via [ThemedToolPanel] to match all 6 Layout Packs.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AreaSearchPanel(
     host: ViewerHost,

@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">%1$s을(를) %2$s에 구매했습니다</string>
     <string name="commerce_area_search_buy_price">%1$s 구매</string>
-    <string name="commerce_area_search_confirm_buy_message">\"%1$s\" (%2$s)을(를) %3$s에 구매하시겠습니까?</string>
-    <string name="commerce_area_search_confirm_buy_title">%1$s을(를) 구매하시겠습니까?</string>
     <string name="commerce_area_search_filter_max_price">최대 L$</string>
     <string name="commerce_area_search_filter_min_price">최소 L$</string>
     <string name="commerce_area_search_filter_sale_header">판매</string>

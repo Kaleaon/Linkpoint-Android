@@ -1,8 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="commerce_area_search_bulk_status_purchased">Purchased %1$s for %2$s</string>
     <string name="commerce_area_search_buy_price">Buy %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">Buy \"%1$s\" (%2$s) for %3$s?</string>
-    <string name="commerce_area_search_confirm_buy_title">Buy %1$s?</string>
     <string name="commerce_area_search_filter_max_price">Max L$</string>
     <string name="commerce_area_search_filter_min_price">Min L$</string>
     <string name="commerce_area_search_filter_sale_header">Sale</string>
