@@ -122,9 +122,11 @@ class OfflineBuildStudioState(
         val maxId = prims.maxOfOrNull { it.localId } ?: (FIRST_LOCAL_ID - 1L)
         nextLocalId = (maxId + 1L).coerceAtLeast(FIRST_LOCAL_ID)
         val sorted = scene.snapshot().sortedBy { it.localId }
-        selectedLocalIds = sorted.firstOrNull()?.let { listOf(it.localId) } ?: emptyList()
-        referenceLocalId = sorted.firstOrNull()?.localId
-        selectedFaceIndex = ALL_FACES_INDEX
+        updateSelectionInternal(
+            nextSelectedLocalIds = sorted.firstOrNull()?.let { listOf(it.localId) } ?: emptyList(),
+            nextReferenceLocalId = sorted.firstOrNull()?.localId,
+            nextSelectedFaceIndex = ALL_FACES_INDEX,
+        )
         if (clearHistory) {
             sceneHistory.clear()
             historyRevision++
@@ -198,7 +200,7 @@ class OfflineBuildStudioState(
         internal set
 
     var selectedLocalIds: List<Long> by mutableStateOf(emptyList())
-        internal set
+        private set
 
     var editLinkedEnabled: Boolean by mutableStateOf(false)
         private set
@@ -275,7 +277,7 @@ class OfflineBuildStudioState(
         get() {
             val _ = editedMeshRevision
             val activeId = subObjectEditLocalId ?: return false
-            return editableMeshMap.containsKey(activeId) && scene.get(activeId) != null
+            return activeId in selectedLocalIds && editableMeshMap.containsKey(activeId) && scene.get(activeId) != null
         }
 
     fun editableMeshFor(localId: Long): EditableStudioMesh? {
@@ -506,7 +508,8 @@ class OfflineBuildStudioState(
         selectedLocalIds = nextSelectedLocalIds
         referenceLocalId = nextReferenceLocalId
         selectedFaceIndex = nextSelectedFaceIndex
-        if (subObjectEditLocalId != null && subObjectEditLocalId !in nextSelectedLocalIds) {
+        val activeEditId = subObjectEditLocalId
+        if (activeEditId != null && (activeEditId !in nextSelectedLocalIds || !editableMeshMap.containsKey(activeEditId))) {
             exitSubObjectEditMode()
         }
     }
@@ -630,11 +633,10 @@ class OfflineBuildStudioState(
 
     fun selectPrim(localId: Long) {
         if (scene.get(localId) == null) return
-        selectedLocalIds = listOf(localId)
-        selectedFaceIndex = ALL_FACES_INDEX
-        if (subObjectEditLocalId != null && subObjectEditLocalId != localId) {
-            exitSubObjectEditMode()
-        }
+        updateSelectionInternal(
+            nextSelectedLocalIds = listOf(localId),
+            nextSelectedFaceIndex = ALL_FACES_INDEX,
+        )
     }
 
     fun selectFace(faceIndex: Int) {
@@ -646,26 +648,25 @@ class OfflineBuildStudioState(
 
     fun toggleSelectPrim(localId: Long) {
         if (scene.get(localId) == null) return
-        selectedLocalIds = if (localId in selectedLocalIds) {
+        val nextIds = if (localId in selectedLocalIds) {
             selectedLocalIds.filterNot { it == localId }
         } else {
             selectedLocalIds + localId
         }
-        if (subObjectEditLocalId != null && subObjectEditLocalId !in selectedLocalIds) {
-            exitSubObjectEditMode()
-        }
-        if (selectedLocalIds.size == 1) {
-            selectedFaceIndex = ALL_FACES_INDEX
-        }
+        val nextFaceIndex = if (nextIds.size == 1) ALL_FACES_INDEX else selectedFaceIndex
+        updateSelectionInternal(
+            nextSelectedLocalIds = nextIds,
+            nextSelectedFaceIndex = nextFaceIndex,
+        )
     }
 
     fun selectAll() {
         val allIds = primsSnapshot().map { it.localId }
-        selectedLocalIds = allIds
+        updateSelectionInternal(nextSelectedLocalIds = allIds)
     }
 
     fun clearSelection() {
-        selectedLocalIds = emptyList()
+        updateSelectionInternal(nextSelectedLocalIds = emptyList())
     }
 
     /**
@@ -681,8 +682,10 @@ class OfflineBuildStudioState(
             copySelectionEnabled = false
             if (selectedLocalIds.size > 1) {
                 primarySelectedId?.let { primaryId ->
-                    selectedLocalIds = listOf(primaryId)
-                    selectedFaceIndex = ALL_FACES_INDEX
+                    updateSelectionInternal(
+                        nextSelectedLocalIds = listOf(primaryId),
+                        nextSelectedFaceIndex = ALL_FACES_INDEX,
+                    )
                 }
             }
         } else {
@@ -773,8 +776,10 @@ class OfflineBuildStudioState(
         }
         val next = resolved.toList()
         if (next.isNotEmpty()) {
-            selectedLocalIds = next
-            selectedFaceIndex = ALL_FACES_INDEX
+            updateSelectionInternal(
+                nextSelectedLocalIds = next,
+                nextSelectedFaceIndex = ALL_FACES_INDEX,
+            )
         }
         return next
     }
@@ -880,8 +885,10 @@ class OfflineBuildStudioState(
         }
         val nextIds = promoted.toList()
         if (nextIds != selectedLocalIds) {
-            selectedLocalIds = nextIds
-            selectedFaceIndex = ALL_FACES_INDEX
+            updateSelectionInternal(
+                nextSelectedLocalIds = nextIds,
+                nextSelectedFaceIndex = ALL_FACES_INDEX,
+            )
         }
     }
 

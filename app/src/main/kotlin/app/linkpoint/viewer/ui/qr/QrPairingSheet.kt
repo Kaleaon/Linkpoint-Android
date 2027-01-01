@@ -249,7 +249,7 @@ fun QrPairingSheet(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

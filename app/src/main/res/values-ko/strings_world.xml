@@ -1566,6 +1566,8 @@
     <string name="world_map_copied_slurl">SLurl 복사됨: %1$s</string>
     <string name="world_map_destination_invalid">유효한 지역 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_destination_label">목적지: %1$s</string>
+    <string name="world_map_double_tap_teleport_summary">온라인 지역을 두 번 탭하면 즉시 텔레포트합니다</string>
+    <string name="world_map_double_tap_teleport_title">월드 맵을 두 번 탭하여 텔레포트</string>
     <string name="world_map_enter_valid_destination">유효한 리전 이름, Region/x/y/z 또는 SLurl을 입력하세요</string>
     <string name="world_map_find">찾기</string>
     <string name="world_map_friend_dismiss">닫기</string>

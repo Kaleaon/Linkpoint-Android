@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ProceduralArrayInstance
@@ -75,6 +76,12 @@ data class ProceduralArrayCreateResult(
     val succeeded: Boolean
         get() = createdLocalIds.isNotEmpty() && !cancelled && errorMessage == null && errorMessageRes == null
 }
+
+/** Outcome of [BuildMutationBackend.deployTaskScript]. */
+data class ParticleScriptDeployResult(
+    val success: Boolean,
+    val errorMessage: String? = null,
+)
 
 /**
  * Backend-agnostic transform delta for batch position/rotation/scale updates.
@@ -361,6 +368,16 @@ interface BuildMutationBackend {
         onError: (String) -> Unit = {},
     ): Boolean
 
+    /**
+     * Updates local prim [ParticleParams] directly in backends that own the scene store
+     * (offline Build Studio). Live simulator sessions deploy particles via LSL script instead.
+     */
+    fun updateObjectParticles(
+        localId: Long,
+        particles: ParticleParams?,
+        onError: (String) -> Unit = {},
+    ): Boolean = false
+
     // ---- Pathfinding Linkset ----
 
     /** True when the backend supports querying and updating Second Life Pathfinding linkset attributes. */
@@ -447,6 +464,21 @@ interface BuildMutationBackend {
         name: String = "New Script",
         onError: (String) -> Unit = {},
     ): Boolean
+
+    /**
+     * Creates a new task script named [name] inside prim [localId] and uploads/saves [source]
+     * as a running Mono LSL script.
+     */
+    suspend fun deployTaskScript(
+        localId: Long,
+        objectId: UUID?,
+        name: String,
+        source: String,
+        onError: (String) -> Unit = {},
+    ): ParticleScriptDeployResult = ParticleScriptDeployResult(
+        success = false,
+        errorMessage = disconnectedMessage,
+    )
 
     fun createTaskNotecard(
         localId: Long,

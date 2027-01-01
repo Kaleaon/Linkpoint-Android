@@ -22,7 +22,6 @@ import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -44,7 +43,6 @@ internal fun PoserGroupPresetsSection(
     onRequestDeleteGroupPreset: (GroupPosePreset) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val inlineSpacing = LocalLinkpointDensity.current.compactSpacing
     Column(
         modifier = Modifier.fillMaxWidth().testTag("poser_group_presets_section"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -113,7 +111,7 @@ internal fun PoserGroupPresetsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(inlineSpacing))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
                 Text(stringResource(R.string.world_poser_save))
             }
         }

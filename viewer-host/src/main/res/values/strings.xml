@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">Array</string>
     <string name="enum_build_studio_tab_create">Create</string>
     <string name="enum_build_studio_tab_features">Features</string>
+    <string name="enum_build_studio_tab_particles">Particles</string>
     <string name="enum_build_studio_tab_shape">Shape</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">SL Camera &amp; Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Left stick Move &amp; Turn, D-Pad Camera Orbit, LT/RT Zoom, LB Sit/Stand, RB Mouselook, R3 Reset Camera</string>
@@ -368,6 +369,7 @@
     <string name="shell_subview_build_contents_short">CNT</string>
     <string name="shell_subview_build_create_short">NEW</string>
     <string name="shell_subview_build_features_short">FTR</string>
+    <string name="shell_subview_build_particles_short">PRT</string>
     <string name="shell_subview_build_perms_short">PRM</string>
     <string name="shell_subview_build_shape_short">SHP</string>
     <string name="shell_subview_build_texture_short">TEX</string>

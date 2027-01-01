@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
@@ -1327,5 +1328,104 @@ class GlesWaterPrimRendererTest {
         assertEquals("Crossed LOD boundary must rebuild mesh water prim", 2, resolveCalls)
         assertEquals(2, counters.triangulateCalls)
         assertEquals("Parametric water prim must not rebuild on LOD change", 1, counters.parametricBuilds)
+    }
+
+    @Test
+    fun syncCopiesNormalMapWaveletScaleTurbulenceBlurAndTracksActiveTextures() {
+        val harness = FakeGpuHarness()
+        val touchedTextures = ArrayList<UUID>()
+        val renderer = GlesWaterPrimRenderer(
+            uploadFace = harness::upload,
+            destroyBuffer = harness::destroy,
+            onTouchReleasedTexture = { touchedTextures += it },
+        )
+
+        val primA = UUID.randomUUID()
+        val primB = UUID.randomUUID()
+        val normalA1 = UUID.fromString("11111111-2222-3333-4444-555555555551")
+        val normalA2 = UUID.fromString("11111111-2222-3333-4444-555555555552")
+
+        val entryA1 = boxEntry(
+            id = primA,
+            settings = WaterPrim.parseDescription(
+                "m$normalA1 n2.5,0.75,1.25 T0.65 l0.30 Y0 S1.5",
+            ),
+        )
+        val entryBBase = boxEntry(
+            id = primB,
+            settings = WaterPrim.parseDescription(
+                "n0.5,0.5,2.0 T0.20 l0.10",
+            ),
+        )
+        val entryBNull = entryBBase.copy(
+            plan = entryBBase.plan.copy(
+                params = entryBBase.plan.params.copy(normalMapId = FaceAppearance.NULL_ID),
+            ),
+        )
+
+        renderer.sync(listOf(entryA1, entryBNull), isEs3 = true)
+
+        val byId = renderer.activePrims.associateBy { it.objectId }
+        val cachedA = byId.getValue(primA)
+        assertEquals(normalA1, cachedA.normalMapId)
+        assertEquals(2.5f, cachedA.waveletNormalScale[0], 1e-5f)
+        assertEquals(0.75f, cachedA.waveletNormalScale[1], 1e-5f)
+        assertEquals(1.25f, cachedA.waveletNormalScale[2], 1e-5f)
+        assertEquals(0.65f, cachedA.turbulence, 1e-5f)
+        assertEquals(0.30f, cachedA.blurMultiplier, 1e-5f)
+        assertEquals(WaterGlint.glintRoughness(0.30).toFloat(), cachedA.roughness, 1e-5f)
+        assertFalse(cachedA.dynamicWaves)
+        assertEquals(1.5f, cachedA.timeScale, 1e-5f)
+
+        val cachedB = byId.getValue(primB)
+        assertNull("FaceAppearance.NULL_ID must normalize to null", cachedB.normalMapId)
+        assertEquals(0.5f, cachedB.waveletNormalScale[0], 1e-5f)
+        assertEquals(0.5f, cachedB.waveletNormalScale[1], 1e-5f)
+        assertEquals(2.0f, cachedB.waveletNormalScale[2], 1e-5f)
+        assertEquals(0.20f, cachedB.turbulence, 1e-5f)
+        assertEquals(0.10f, cachedB.blurMultiplier, 1e-5f)
+        assertEquals(WaterGlint.glintRoughness(0.10).toFloat(), cachedB.roughness, 1e-5f)
+
+        val activeTextures = HashSet<UUID>()
+        renderer.collectActiveTextures(activeTextures)
+        assertEquals(setOf(normalA1), activeTextures)
+        assertTrue("Initial bind must not touch released textures", touchedTextures.isEmpty())
+
+        // Swapping normalMapId on primA touches normalA1 without rebuilding GPU buffers.
+        val uploadsBeforeSwap = harness.uploadedFaces.size
+        val entryA2 = boxEntry(
+            id = primA,
+            settings = WaterPrim.parseDescription("m$normalA2 T0.90 l0.45"),
+        )
+        renderer.sync(listOf(entryA2, entryBNull), isEs3 = true)
+        assertEquals(uploadsBeforeSwap, harness.uploadedFaces.size)
+        assertEquals(listOf(normalA1), touchedTextures)
+        activeTextures.clear()
+        renderer.collectActiveTextures(activeTextures)
+        assertEquals(setOf(normalA2), activeTextures)
+
+        // Removing primA touches normalA2 and removes it from collectActiveTextures.
+        renderer.sync(listOf(entryBNull), isEs3 = true)
+        assertEquals(listOf(normalA1, normalA2), touchedTextures)
+        activeTextures.clear()
+        renderer.collectActiveTextures(activeTextures)
+        assertTrue(activeTextures.isEmpty())
+
+        // Re-add primA and verify resetAfterContextLoss clears active textures without touching.
+        touchedTextures.clear()
+        renderer.sync(listOf(entryA2), isEs3 = true)
+        renderer.resetAfterContextLoss()
+        activeTextures.clear()
+        renderer.collectActiveTextures(activeTextures)
+        assertTrue(activeTextures.isEmpty())
+        assertTrue("Context loss must not touch textures", touchedTextures.isEmpty())
+
+        // Re-add primA and verify destroy() touches normalA2 and clears active textures.
+        renderer.sync(listOf(entryA2), isEs3 = true)
+        renderer.destroy()
+        assertEquals(listOf(normalA2), touchedTextures)
+        activeTextures.clear()
+        renderer.collectActiveTextures(activeTextures)
+        assertTrue(activeTextures.isEmpty())
     }
 }

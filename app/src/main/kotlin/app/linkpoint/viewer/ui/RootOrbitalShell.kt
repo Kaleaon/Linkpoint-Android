@@ -368,14 +368,15 @@ internal fun OrbitalHudShell(
         keypadActive = keypadActive,
     )
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
-    val useBookCompactRail = shouldUseFloatingBookCompactRail(
+    val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
         effectiveNavChrome = effectiveNavChrome,
         keypadActive = keypadActive,
         hasBookLeadingPane = bookLeadingPaneWidthDp != null,
         isCompactHeight = state.isCompactHeight,
         compactPolicy = compactPolicy,
     )
-    val useStartRail = compactPolicy.useStartRail || useBookCompactRail
+    val useBookCompactRail = effectiveCompactPolicy.useStartRail && !compactPolicy.useStartRail
+    val useStartRail = effectiveCompactPolicy.useStartRail
     val renderedNavChromeMode = if (useStartRail) {
         RenderedNavChromeMode.START_RAIL
     } else {
@@ -595,62 +596,65 @@ internal fun OrbitalHudShell(
         }
     }
 
-    val orbitalCanopy: @Composable (Modifier, Dp) -> Unit = { canopyModifier, reservedLeadingWidthDp ->
-        val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
-        ShellTopBarFrame(
-            host = state.host,
-            modifier = canopyModifier,
-            applyStatusBarsPadding = false,
-            applySurfaceTreatment = true,
-            bannerOutsideSurface = true,
-            containerColor = cs.surfaceContainerHigh,
-            shape = canopyShape,
-            cornerRadius = state.layout.cornerLarge,
-            border = capsuleBorder,
-            tonalElevation = chromeElevation,
-            shadowElevation = chromeElevation,
-            containerModifier = Modifier.testTag("shell_orbital_canopy"),
-        ) {
-            ShellHeaderRow(
-                state = state,
-                modifier = Modifier.padding(
-                    start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                    end = LocalLinkpointDensity.current.compactSpacing,
-                    top = if (collapseHeader) 0.dp else 2.dp,
-                    bottom = if (collapseHeader) 0.dp else 2.dp,
-                ),
-                titleText = if (state.layout.uppercaseHeaders) state.title.uppercase() else state.title,
-                subtitleText = if (floatOverWorld && useStartRail) "" else state.subtitle.uppercase(),
-                titleStyle = MaterialTheme.typography.titleSmall,
-                titleColor = canopyTitleColor,
-                titleLetterSpacing = state.layout.headerLetterSpacing.sp,
-                subtitleColor = resolveOrbitalCanopySubtitleColor(
-                    colorScheme = cs,
-                    glassEnabled = glassEnabled,
-                    highlight = lp.specularHighlight,
-                    isLight = lp.isLight,
-                    highContrast = look.highContrast,
-                ),
-                leadingContent = {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(look.badgeShape)
-                            .background(accentBorderColor),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                },
-                trailingActions = {
-                    HeaderActionIcons(
-                        state = state,
-                        forceCollapseSecondary = (floatOverWorld && useStartRail) || useBookCompactRail,
-                        reservedLeadingWidthDp = reservedLeadingWidthDp.coerceAtLeast(0.dp),
-                    )
-                },
-                collapseToSingleLine = collapseHeader,
-            )
+    val orbitalCanopy: @Composable (Modifier, Dp, Dp?) -> Unit =
+        { canopyModifier, reservedLeadingWidthDp, availableWidthDpOverride ->
+            val collapseHeader = rememberShouldCollapseShellHeader(effectiveCompactPolicy, state)
+            ShellTopBarFrame(
+                host = state.host,
+                modifier = canopyModifier,
+                applyStatusBarsPadding = false,
+                applySurfaceTreatment = true,
+                bannerOutsideSurface = true,
+                containerColor = cs.surfaceContainerHigh,
+                shape = canopyShape,
+                cornerRadius = state.layout.cornerLarge,
+                border = capsuleBorder,
+                tonalElevation = chromeElevation,
+                shadowElevation = chromeElevation,
+                clampToBookLeadingPane = false,
+                availableWidthDpOverride = availableWidthDpOverride,
+                containerModifier = Modifier.testTag("shell_orbital_canopy"),
+            ) {
+                ShellHeaderRow(
+                    state = state,
+                    modifier = Modifier.padding(
+                        start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                        end = LocalLinkpointDensity.current.compactSpacing,
+                        top = if (collapseHeader) 0.dp else 2.dp,
+                        bottom = if (collapseHeader) 0.dp else 2.dp,
+                    ),
+                    titleText = if (state.layout.uppercaseHeaders) state.title.uppercase() else state.title,
+                    subtitleText = if (floatOverWorld && useStartRail) "" else state.subtitle.uppercase(),
+                    titleStyle = MaterialTheme.typography.titleSmall,
+                    titleColor = canopyTitleColor,
+                    titleLetterSpacing = state.layout.headerLetterSpacing.sp,
+                    subtitleColor = resolveOrbitalCanopySubtitleColor(
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        highlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        highContrast = look.highContrast,
+                    ),
+                    leadingContent = {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(look.badgeShape)
+                                .background(accentBorderColor),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                    },
+                    trailingActions = {
+                        HeaderActionIcons(
+                            state = state,
+                            forceCollapseSecondary = (floatOverWorld && useStartRail) || useBookCompactRail,
+                            reservedLeadingWidthDp = reservedLeadingWidthDp.coerceAtLeast(0.dp),
+                        )
+                    },
+                    collapseToSingleLine = collapseHeader,
+                )
+            }
         }
-    }
 
     val orbitalDock: @Composable (Modifier) -> Unit = { dockWrapperModifier ->
         Box(
@@ -790,141 +794,161 @@ internal fun OrbitalHudShell(
             bottomCoversLeadingPaneOnly = dockCoversLeadingPaneOnly,
         )
         val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .then(
-                        if (coveredSafeAreaInsets != null) {
-                            Modifier.consumeWindowInsets(coveredSafeAreaInsets)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                CompositionLocalProvider(
-                    LocalShellOverlayInsets provides floatingInsets,
-                    LocalShellTopLeadingClearance provides topLeadingClearance,
-                    LocalShellLeadingPaneBottomDock provides (!imeVisible && bookDockWidthDp != null),
-                    LocalRenderedNavChromeMode provides renderedNavChromeMode,
+        CompositionLocalProvider(LocalShellCompactHeightPolicy provides effectiveCompactPolicy) {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .then(
+                            if (coveredSafeAreaInsets != null) {
+                                Modifier.consumeWindowInsets(coveredSafeAreaInsets)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
-                    content()
+                    CompositionLocalProvider(
+                        LocalShellOverlayInsets provides floatingInsets,
+                        LocalShellTopLeadingClearance provides topLeadingClearance,
+                        LocalShellLeadingPaneBottomDock provides (!imeVisible && bookDockWidthDp != null),
+                        LocalRenderedNavChromeMode provides renderedNavChromeMode,
+                    ) {
+                        content()
+                    }
                 }
-            }
-            if (useStartRail) {
-                orbitalRail(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .onSizeChanged { startRailWidthPx = it.width },
-                )
-                if (compactPolicy.mergeHeaderIntoRail) {
-                    if (mergedBannerActive) {
+                if (useStartRail) {
+                    orbitalRail(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .onSizeChanged { startRailWidthPx = it.width },
+                    )
+                    if (effectiveCompactPolicy.mergeHeaderIntoRail) {
+                        if (mergedBannerActive) {
+                            val mergedBannerMaxWidthDp = resolveBookLeadingPaneCanopyMaxWidth(
+                                bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                                useStartRail = true,
+                                startRailWidthDp = startInset,
+                            )
+                            Box(
+                                modifier = Modifier.bookLeadingPaneOverlayHost(
+                                    boxScope = this,
+                                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                                    bookAlignment = Alignment.TopStart,
+                                    defaultAlignment = Alignment.TopStart,
+                                    startOffsetDp = startInset,
+                                    verticalSafeAreaSide = WindowInsetsSides.Top,
+                                    applySafeAreaPadding = true,
+                                    startEdgeCovered = true,
+                                    onSizeChanged = { mergedBannerHeightPx = it.height },
+                                ),
+                            ) {
+                                // Banner stays owned by ShellTopBarFrame even when the
+                                // header merges into the rail and no canopy renders;
+                                // empty content keeps this banner-only.
+                                ShellTopBarFrame(
+                                    host = state.host,
+                                    applyStatusBarsPadding = false,
+                                    clampToBookLeadingPane = false,
+                                    availableWidthDpOverride = mergedBannerMaxWidthDp,
+                                ) {}
+                            }
+                        }
+                    } else {
+                        val wideCanopyMaxWidth = resolveOrbitalWideCanopyMaxWidth(
+                            splitMode = state.splitMode,
+                            viewportWidthDp = state.viewportWidthDp,
+                            startInset = startInset,
+                            horizontalPadding = panelGap * 2,
+                            isSplitCockpitOpen = state.isSplitCockpitOpen,
+                            bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        )
+                        val wideCanopyReservedLeadingWidthDp = if (bookLeadingPaneWidthDp != null) {
+                            panelGap
+                        } else {
+                            (windowWidthDp - wideCanopyMaxWidth).coerceAtLeast(0.dp)
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(start = startInset)
-                                .onSizeChanged { mergedBannerHeightPx = it.height }
-                                .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
+                                .onSizeChanged {
+                                    canopyHeightPx = it.height
+                                    canopyWidthPx = it.width
+                                }
+                                .then(
+                                    if (bookLeadingPaneWidthDp != null) {
+                                        Modifier.safeBookLeadingTopBarPadding(useStartRail = true)
+                                    } else {
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                                    },
+                                )
+                                .onSizeChanged { canopyWidthPx = it.width }
+                                .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
+                                .widthIn(max = wideCanopyMaxWidth),
                         ) {
-                            // Banner stays owned by ShellTopBarFrame even when the
-                            // header merges into the rail and no canopy renders;
-                            // empty content keeps this banner-only.
-                            ShellTopBarFrame(
-                                host = state.host,
-                                applyStatusBarsPadding = false,
-                            ) {}
+                            orbitalCanopy(
+                                Modifier,
+                                wideCanopyReservedLeadingWidthDp,
+                                if (bookLeadingPaneWidthDp != null) wideCanopyMaxWidth else null,
+                            )
                         }
                     }
                 } else {
-                    val wideCanopyMaxWidth = resolveOrbitalWideCanopyMaxWidth(
-                        splitMode = state.splitMode,
-                        viewportWidthDp = state.viewportWidthDp,
-                        startInset = startInset,
-                        horizontalPadding = panelGap * 2,
-                        isSplitCockpitOpen = state.isSplitCockpitOpen,
-                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
-                    )
-                    val wideCanopyReservedLeadingWidthDp = if (bookLeadingPaneWidthDp != null) {
+                    val compactCanopyReservedLeadingWidthDp = if (bookLeadingPaneWidthDp != null) {
                         panelGap
                     } else {
-                        (windowWidthDp - wideCanopyMaxWidth).coerceAtLeast(0.dp)
+                        0.dp
                     }
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = startInset)
-                            .onSizeChanged {
-                                canopyHeightPx = it.height
-                                canopyWidthPx = it.width
-                            }
+                            .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
                             .then(
                                 if (bookLeadingPaneWidthDp != null) {
-                                    Modifier.safeBookLeadingTopBarPadding(useStartRail = true)
+                                    Modifier.widthIn(max = bookLeadingPaneWidthDp)
                                 } else {
-                                    Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                                    Modifier
                                 },
                             )
-                            .onSizeChanged { canopyWidthPx = it.width }
-                            .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
-                            .widthIn(max = wideCanopyMaxWidth),
+                            .fillMaxWidth()
+                            .onSizeChanged { canopyHeightPx = it.height }
+                            .then(
+                                if (bookLeadingPaneWidthDp != null) {
+                                    Modifier.safeBookLeadingTopBarPadding(useStartRail = false)
+                                } else {
+                                    Modifier.safeTopBarPadding()
+                                },
+                            )
+                            .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                     ) {
-                        orbitalCanopy(Modifier, wideCanopyReservedLeadingWidthDp)
+                        orbitalCanopy(Modifier, compactCanopyReservedLeadingWidthDp, bookLeadingPaneWidthDp)
+                    }
+                    if (!imeVisible) {
+                        orbitalDock(
+                            Modifier.align(
+                                if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter,
+                            ),
+                        )
                     }
                 }
-            } else {
-                val compactCanopyReservedLeadingWidthDp = if (bookLeadingPaneWidthDp != null) {
-                    panelGap
-                } else {
-                    0.dp
+                val snackbarWindowInsets = when {
+                    bottomInset > 0.dp -> safeSnackbarInsets().only(WindowInsetsSides.Horizontal)
+                    useStartRail -> safeSnackbarInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.End)
+                    else -> safeSnackbarInsets()
                 }
-                Box(
+                LinkpointSnackbarHost(
+                    hostState = state.snack,
                     modifier = Modifier
-                        .align(if (bookLeadingPaneWidthDp != null) Alignment.TopStart else Alignment.TopCenter)
-                        .then(
-                            if (bookLeadingPaneWidthDp != null) {
-                                Modifier.widthIn(max = bookLeadingPaneWidthDp)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .fillMaxWidth()
-                        .onSizeChanged { canopyHeightPx = it.height }
-                        .then(
-                            if (bookLeadingPaneWidthDp != null) {
-                                Modifier.safeBookLeadingTopBarPadding(useStartRail = false)
-                            } else {
-                                Modifier.safeTopBarPadding()
-                            },
-                        )
-                        .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
-                ) {
-                    orbitalCanopy(Modifier, compactCanopyReservedLeadingWidthDp)
-                }
-                if (!imeVisible) {
-                    orbitalDock(
-                        Modifier.align(
-                            if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter,
-                        ),
-                    )
-                }
+                        .align(Alignment.BottomCenter)
+                        .padding(start = startInset, bottom = bottomInset),
+                    windowInsets = snackbarWindowInsets,
+                    applyWorldBottomClearance = true,
+                )
             }
-            val snackbarWindowInsets = when {
-                bottomInset > 0.dp -> safeSnackbarInsets().only(WindowInsetsSides.Horizontal)
-                useStartRail -> safeSnackbarInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.End)
-                else -> safeSnackbarInsets()
-            }
-            LinkpointSnackbarHost(
-                hostState = state.snack,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = startInset, bottom = bottomInset),
-                windowInsets = snackbarWindowInsets,
-                applyWorldBottomClearance = true,
-            )
         }
     } else {
         CompositionLocalProvider(
+            LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
             LocalRenderedNavChromeMode provides renderedNavChromeMode,
         ) {
             Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -979,6 +1003,7 @@ internal fun OrbitalHudShell(
                                         )
                                         .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
                                     nonWorldReservedLeadingWidthDp,
+                                    canopyBookMaxWidthDp,
                                 )
                             }
                         }
