@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
+import android.view.KeyEvent
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -12,17 +16,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.SkyHyperlapsePreset
@@ -50,6 +64,7 @@ import app.linkpoint.viewer.world.VideoResolution
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -846,6 +861,107 @@ class PhototoolsVideoUiComposeTest {
         composeRule.waitForIdle()
 
         assertEquals(1, wakeClicks)
+        assertEquals(1, stopClicks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun timelapseDimScreenOverlayHandlesSoftKeysBackEscapeAndDpadFocusNavigation() {
+        val backOwner = object : OnBackPressedDispatcherOwner {
+            private val registry = LifecycleRegistry(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+            override val lifecycle: Lifecycle get() = registry
+            override val onBackPressedDispatcher: OnBackPressedDispatcher = OnBackPressedDispatcher()
+        }
+        val softKeyHost = SoftKeyHost()
+        var inputModeManager: InputModeManager? = null
+        var showOverlay by mutableStateOf(false)
+        var parentRightInvocations = 0
+        var wakeClicks = 0
+        var stopClicks = 0
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 45_000L,
+            encodedFrames = 22,
+            captureMode = VideoCaptureMode.TIMELAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalOnBackPressedDispatcherOwner provides backOwner,
+                    LocalSoftKeyRegistry provides softKeyHost,
+                ) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("HUD") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") { parentRightInvocations++ },
+                    )
+                    if (showOverlay) {
+                        TimelapseDimScreenOverlay(
+                            videoRecordingState = recordingSnapshot,
+                            onWakeScreen = { wakeClicks++ },
+                            onStopCapture = { stopClicks++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+            showOverlay = true
+        }
+        composeRule.waitForIdle()
+
+        // Soft key bar exposes legend-only Select + Wake Screen right action above underlying SCREEN soft keys
+        val activeSoftKeys = softKeyHost.activeEntry.value
+        assertNull(activeSoftKeys?.left)
+        assertEquals("Select", activeSoftKeys?.center?.label)
+        assertTrue(activeSoftKeys?.center?.legendOnly == true)
+        assertEquals("Wake Screen", activeSoftKeys?.right?.label)
+        assertEquals(SoftKeyPriority.TOP_OVERLAY, activeSoftKeys?.priority)
+
+        // Initial focus lands on the Wake Screen chip
+        val wakeNode = composeRule.onNodeWithTag("timelapse_dim_overlay_wake")
+        val stopNode = composeRule.onNodeWithTag("timelapse_dim_overlay_stop")
+        val _ = wakeNode.assertIsFocused()
+
+        // D-pad center on initial focus invokes Wake Screen
+        val _ = wakeNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+
+        // Right Soft Key invokes Wake Screen without invoking underlying SCREEN right soft key
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, wakeClicks)
+        assertEquals(0, parentRightInvocations)
+
+        // Hardware Back invokes Wake Screen
+        composeRule.runOnUiThread {
+            backOwner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(3, wakeClicks)
+
+        // Hardware keyboard Escape invokes Wake Screen
+        val _ = wakeNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(4, wakeClicks)
+
+        // D-pad navigation moves focus from Wake Screen to Stop Capture and D-pad center invokes Stop
+        val _ = wakeNode.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = stopNode.assertIsFocused()
+        val _ = stopNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
         assertEquals(1, stopClicks)
     }
 }

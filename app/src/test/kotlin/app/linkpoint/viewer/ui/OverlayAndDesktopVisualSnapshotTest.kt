@@ -160,6 +160,14 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val invariantConfigNames: Set<String>
         get() = INVARIANT_CONFIG_NAMES
 
+    override val strictDesktopSnapshotFileNames: Set<String> = linkedSetOf(
+        SNAPSHOT_DESKTOP_DARK,
+        SNAPSHOT_DESKTOP_LIGHT,
+        SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
+        SNAPSHOT_DESKTOP_MAC_AQUA_DARK,
+        SNAPSHOT_DESKTOP_STARGATE,
+    )
+
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("overlay_") &&
         !fileName.startsWith(CatalogOverlayVisualSnapshotSpec.SNAPSHOT_PREFIX)
 }
@@ -255,9 +263,8 @@ class OverlayAndDesktopVisualSnapshotTest {
             configName = configName,
             observedViolations = violations,
         )
-        assertTrue(
-            evaluation.formatFailureReport(),
-            evaluation.isClean,
+        VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+            evaluation = evaluation,
         )
     }
 
@@ -278,7 +285,8 @@ class OverlayAndDesktopVisualSnapshotTest {
             viewportHeightDp = viewportHeightDp,
             filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = false,
-            roborazziOptions = roborazziOptions,
+            roborazziOptions = roborazziOptions
+                ?: OverlayAndDesktopVisualSnapshotSpec.strictDesktopRoborazziOptionsOrNull(fileName),
         )
     }
 

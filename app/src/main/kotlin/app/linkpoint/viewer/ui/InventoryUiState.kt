@@ -209,4 +209,5 @@ internal class InventoryUiState(
     var bulkFailureDetails by mutableStateOf<List<String>>(emptyList())
     var asyncVisible by mutableStateOf<InventoryVisibleEntries?>(null)
     var lastAsyncQuery by mutableStateOf("")
+    var resolvedSearchKnownNames by mutableStateOf<Map<UUID, String>>(emptyMap())
 }

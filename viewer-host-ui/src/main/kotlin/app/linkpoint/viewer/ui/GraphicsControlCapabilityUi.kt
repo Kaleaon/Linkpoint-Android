@@ -28,7 +28,6 @@ import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.VSyncDecision
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.BudgetTier
@@ -217,6 +216,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
     val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     return remember(
         renderBackendStatus,
         deviceTier,
@@ -226,6 +226,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         osPowerSaveMode,
         gameModeBattery,
         maxAllowedTextureDimension,
+        maxAllowedVramBudgetMb,
         backendLabels,
     ) {
         resolveGraphicsControlCapabilities(
@@ -238,6 +239,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
             osPowerSaveMode = osPowerSaveMode,
             gameModeBattery = gameModeBattery,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
+            maxAllowedVramBudgetMb = maxAllowedVramBudgetMb,
         )
     }
 }
@@ -294,8 +296,8 @@ fun rememberAvatarQualityUiState(
         rlvaMaxAvatarDistanceMeters,
         maxAttachmentsPerAvatar,
     ) {
-        val effectiveWorldDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-            userDrawDistanceMeters = worldDrawDistanceMeters,
+        val effectiveWorldDrawDistance = controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = worldDrawDistanceMeters,
             drawDistanceScale = budget.drawDistanceScale,
         )
         val clampedUserAvatarLod = RenderSettingBounds.clampAvatarLodFactor(avatarLodFactor)
@@ -472,6 +474,21 @@ fun effectsBudgetSummaryText(state: EffectsBudgetControlState): String {
             "Controls particle density, volumetric effects, and water ripples subject to device limits.",
         )
     }
+}
+
+@Composable
+fun vramBudgetSummaryText(
+    summaryKey: VramBudgetSummaryKey,
+    maxAllowedVramMb: Int,
+): String = when (summaryKey) {
+    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_constrained, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_hardware, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
+        "settings_graphics_vram_budget_summary",
+        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+    )
 }
 
 @Composable

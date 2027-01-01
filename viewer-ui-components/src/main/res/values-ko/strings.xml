@@ -2530,6 +2530,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">SSR을 활성화하려면 대기 / 동적 하늘 조명을 켜세요</string>
     <string name="settings_graphics_ssr_summary_off">오프 - 스카이 IBL 반사 만 사용 (모바일 GPU에서 빠른)</string>
     <string name="settings_graphics_ssr_summary_on">활성 — 광택 PBR 바닥과 수면에 주변 표면을 반사합니다</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">텍스처 메모리를 보호하기 위해 제한된 기기에서는 %1$d MB로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">기기 RAM 및 힙 제한으로 인해 %1$d MB로 제한됩니다. 저장된 설정은 유지됩니다.</string>
     <string name="settings_graphics_vsync_live_target_compact">실시간 목표: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">활성 스크립트 오브젝트 (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">정기연주회</string>
