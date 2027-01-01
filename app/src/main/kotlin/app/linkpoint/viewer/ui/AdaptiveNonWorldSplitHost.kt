@@ -191,22 +191,49 @@ internal fun resolveNonWorldSplitArtDecoStyle(
 }
 
 /**
- * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
- * shared [resolveSplitPaneWeights] resolver.
+ * Resolves live primary/secondary pane weights for [NonWorldSplitHost], delegating
+ * `WIDE_HORIZONTAL` splits with a positive [containerWidthDp] to [resolveWideHorizontalSplitGeometry]
+ * and delegating all other postures to [resolveSplitPaneWeights].
  */
 internal fun resolveNonWorldSplitWeights(
     splitMode: SplitCockpitMode,
     imeVisible: Boolean,
     primaryFocused: Boolean,
     secondaryFocused: Boolean,
-): SplitPaneWeights = resolveSplitPaneWeights(
-    splitMode = splitMode,
-    imeVisible = imeVisible,
-    primaryFocused = primaryFocused,
-    secondaryFocused = secondaryFocused,
-    defaultPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-    defaultSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
-)
+    containerWidthDp: Float = Float.NaN,
+    dividerWidthDp: Float = 0f,
+    trailingRailWidthDp: Float = 0f,
+): SplitPaneWeights {
+    if (splitMode == SplitCockpitMode.WIDE_HORIZONTAL && containerWidthDp.isFinite() && containerWidthDp > 0f) {
+        val geometry = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = containerWidthDp,
+            dividerWidthDp = dividerWidthDp,
+            trailingRailWidthDp = trailingRailWidthDp,
+        )
+        return SplitPaneWeights(
+            primaryWeight = geometry.primaryWeight,
+            secondaryWeight = geometry.secondaryWeight,
+        )
+    }
+    return resolveSplitPaneWeights(
+        splitMode = splitMode,
+        imeVisible = imeVisible,
+        primaryFocused = primaryFocused,
+        secondaryFocused = secondaryFocused,
+        defaultPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+        defaultSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+    )
+}
+
+private fun resolveNonWorldSecondarySafeAreaEdges(
+    isVerticalSplit: Boolean,
+    imeVisible: Boolean,
+): WindowInsetsSides = when {
+    isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
+    isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+    imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
+    else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+}
 
 /** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
 enum class PersistentSidePaneMode {
@@ -577,27 +604,22 @@ internal fun NonWorldSplitHost(
     val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
     val isVerticalSplit = isTabletopMode || isPortraitStackedMode
     val useCompactSplitChrome = isBookMode || isTabletopMode || isPortraitStackedMode
-    val useHeaderCollapse =
-        isBookMode || isTabletopMode || isPortraitStackedMode || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
-    val headerCollapseAction: (() -> Unit)? =
-        if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
+    val useHeaderCollapse = useCompactSplitChrome || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+    val headerCollapseAction = if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isVerticalSplit) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
     val imeVisible = rememberImeVisible()
     val isPortraitStackedImeActive = isPortraitStackedMode && imeVisible
-    val secondarySafeAreaEdges = when {
-        isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
-        isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
-        imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
-        else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
-    }
+    val secondarySafeAreaEdges = resolveNonWorldSecondarySafeAreaEdges(isVerticalSplit, imeVisible)
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
     var secondaryPaneHasFocus by remember { mutableStateOf(false) }
-    val splitWeights = resolveNonWorldSplitWeights(
-        splitMode = splitMode,
-        imeVisible = imeVisible,
-        primaryFocused = primaryPaneHasFocus,
-        secondaryFocused = secondaryPaneHasFocus,
+    val splitSizing = rememberNonWorldSplitSizing(
+        splitMode,
+        containerWidthPx,
+        imeVisible,
+        primaryPaneHasFocus,
+        secondaryPaneHasFocus,
+        sidePaneVisible,
     )
     val isSecondaryPaneVisible = splitMode != SplitCockpitMode.NONE && sidePaneVisible
     val isSplitDetailActive = isSecondaryPaneVisible &&
@@ -976,14 +998,15 @@ internal fun NonWorldSplitHost(
         containerHeightPx = containerHeightPx,
         modifier = modifier.testTag("non_world_split_host"),
         showSecondary = sidePaneVisible,
-        primaryWeight = splitWeights.primaryWeight,
-        secondaryWeight = splitWeights.secondaryWeight,
-        structuralPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-        structuralSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        primaryWeight = splitSizing.primaryWeight,
+        secondaryWeight = splitSizing.secondaryWeight,
+        structuralPrimaryWeight = splitSizing.structuralPrimaryWeight,
+        structuralSecondaryWeight = splitSizing.structuralSecondaryWeight,
         tabletopFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
         tabletopFallbackSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
         bookFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
         bookFallbackSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        wideHorizontalSecondaryWidthDp = splitSizing.wideHorizontalSecondaryWidthDp,
         horizontalHingeDividerColor = horizontalHingeDividerColor,
         verticalHingeDividerColor = verticalBorderColor,
         verticalDividerColor = verticalBorderColor,
@@ -1435,83 +1458,67 @@ internal fun NonWorldDetailSidePane(
                         )
                         CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                if (isDetailHydrating && destination != NavDestination.RADAR && destination != NavDestination.MAP) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .compactChromeAdaptiveVerticalScroll(),
-                                    ) {
-                                        SkeletonDetail(modifier = Modifier.fillMaxWidth())
-                                    }
-                                } else {
-                                    when (destination) {
-                                        NavDestination.CHAT -> ChatDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.INVENTORY -> InventoryDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            attachConflictCoordinator = attachConflictCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.RADAR -> Box(
+                                when {
+                                    isDetailHydrating -> {
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .testTag("detail_inspector_radar"),
+                                                .compactChromeAdaptiveVerticalScroll(),
                                         ) {
-                                            movablePersistentRadarMapPane(compactChrome)
+                                            SkeletonDetail(modifier = Modifier.fillMaxWidth())
                                         }
-
-                                        NavDestination.MAP -> Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("detail_inspector_map"),
-                                        ) {
-                                            movablePersistentRadarMapPane(compactChrome)
-                                        }
-
-                                        NavDestination.OUTFITS -> OutfitsDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            attachConflictCoordinator = attachConflictCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.OBJECTS -> ObjectsDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.PARCEL -> ParcelDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.MUTE_LIST -> MuteListDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        else -> movablePersistentRadarMapPane(compactChrome)
                                     }
+
+                                    destination == NavDestination.CHAT -> ChatDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.INVENTORY -> InventoryDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        attachConflictCoordinator = attachConflictCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.OUTFITS -> OutfitsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        attachConflictCoordinator = attachConflictCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.OBJECTS -> ObjectsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.PARCEL -> ParcelDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    else -> movablePersistentRadarMapPane(compactChrome)
                                 }
                             }
                         }

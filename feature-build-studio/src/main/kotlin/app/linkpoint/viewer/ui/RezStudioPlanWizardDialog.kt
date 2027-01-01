@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,7 +77,10 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -985,6 +990,7 @@ private fun RezStudioPlanWizardDialogFrame(
         showCloseButton = !state.isRunning && !state.isQueueing,
         closeTestTag = "rez_studio_plan_close_icon",
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         modifier = Modifier.testTag("rez_studio_plan_wizard_dialog"),
         dismissButton = {
             if (state.isRunning) {
@@ -1067,9 +1073,17 @@ private fun RezStudioPlanWizardDialogFrame(
             null
         },
     ) {
+        val look = LocalLinkpointLook.current
+        val density = look.densityTokens
+        val cardStackSpacing = look.cardStackSpacing
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val primaryScrollState = rememberScrollState()
+        val secondaryScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+            verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
         ) {
             state.queueError?.let { errorMsg ->
                 ThemedInlineStatusBanner(
@@ -1078,79 +1092,180 @@ private fun RezStudioPlanWizardDialogFrame(
                     modifier = Modifier.testTag("rez_studio_plan_queue_error"),
                 )
             }
-            if (!state.isRunning && !state.isQueueing) {
-                RezStudioPlanPickerSection(
-                    project = effectiveProject,
-                    loadError = state.loadError,
-                    trimmedNotice = state.trimmedNotice,
-                    onPickPlan = onPickPlan,
-                )
-            }
 
             val activeProgress = state.progress
             val activeOutcome = state.outcome
             if (state.isRunning && activeProgress != null) {
-                RezStudioPlanProgressSection(progress = activeProgress)
-            } else {
-                if (activeOutcome != null) {
-                    RezStudioPlanOutcomeSection(
-                        outcome = activeOutcome,
-                        hasResumableSession = showResumeAction,
-                        savedPrimCount = savedPrimCount,
-                        onResolveConflict = onStartRez,
-                    )
+                Column(
+                    modifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(singleColumnScrollState)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                ) {
+                    RezStudioPlanProgressSection(progress = activeProgress)
                 }
-                if (showConfirmAction && effectiveProject != null && preflight != null) {
-                    if (activeOutcome == null && state.importedFromExternalPicker && matchingExternalBuildName != null) {
-                        ThemedHorizontalDivider()
-                        RezStudioPlanExternalImportSection(
-                            existingBuildName = matchingExternalBuildName,
-                            bindToExistingEnabled = state.bindExternalToExistingManifest,
-                            onBindToExistingChange = { enabled ->
-                                state.bindExternalToExistingManifest = enabled
-                                state.confirmInPlaceUpdates = false
-                            },
+            } else {
+                val hasLoadedPlanAndPreflight = showConfirmAction && effectiveProject != null && preflight != null
+                val hasSecondaryOptions = effectiveUpdateInPlaceCount > 0 ||
+                    removedCount > 0 ||
+                    unpromotedUploadableAssetCount > 0
+                if (hasLoadedPlanAndPreflight) {
+                    if (activeOutcome != null) {
+                        RezStudioPlanOutcomeSection(
+                            outcome = activeOutcome,
+                            hasResumableSession = showResumeAction,
+                            savedPrimCount = savedPrimCount,
+                            onResolveConflict = onStartRez,
                         )
                     }
+                    val useTwoPane = twoColumn && hasSecondaryOptions
+                    MovableTwoPaneContainer(
+                        useTwoPane = useTwoPane,
+                        layoutKey = Pair(useTwoPane, isUnifiedScroll),
+                        twoPaneModifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
+                        stackedModifier = if (isUnifiedScroll) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(singleColumnScrollState)
+                        },
+                        primaryTwoPaneModifier = {
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(primaryScrollState)
+                        },
+                        secondaryTwoPaneModifier = {
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(secondaryScrollState)
+                        },
+                        horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                        verticalArrangement = if (hasSecondaryOptions) {
+                            Arrangement.spacedBy(cardStackSpacing)
+                        } else {
+                            Arrangement.Top
+                        },
+                        primaryContent = { paneModifier ->
+                            Column(
+                                modifier = paneModifier.testTag("rez_studio_plan_summary_pane"),
+                                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                            ) {
+                                if (!state.isRunning && !state.isQueueing) {
+                                    RezStudioPlanPickerSection(
+                                        project = effectiveProject,
+                                        loadError = state.loadError,
+                                        trimmedNotice = state.trimmedNotice,
+                                        onPickPlan = onPickPlan,
+                                    )
+                                }
+                                if (activeOutcome == null && state.importedFromExternalPicker && matchingExternalBuildName != null) {
+                                    ThemedHorizontalDivider()
+                                    RezStudioPlanExternalImportSection(
+                                        existingBuildName = matchingExternalBuildName,
+                                        bindToExistingEnabled = state.bindExternalToExistingManifest,
+                                        onBindToExistingChange = { enabled ->
+                                            state.bindExternalToExistingManifest = enabled
+                                            state.confirmInPlaceUpdates = false
+                                        },
+                                    )
+                                }
 
-                    ThemedHorizontalDivider()
-                    RezStudioPlanPreflightSection(
-                        preflight = preflight,
-                        isReconcilingExistingBuild = isReconcilingExistingBuild,
+                                ThemedHorizontalDivider()
+                                RezStudioPlanPreflightSection(
+                                    preflight = preflight,
+                                    isReconcilingExistingBuild = isReconcilingExistingBuild,
+                                )
+                            }
+                        },
+                        secondaryContent = { paneModifier ->
+                            if (hasSecondaryOptions) {
+                                Column(
+                                    modifier = paneModifier.testTag("rez_studio_plan_options_pane"),
+                                    verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                                ) {
+                                    var emittedSection = false
+                                    if (effectiveUpdateInPlaceCount > 0) {
+                                        if (!useTwoPane) {
+                                            ThemedHorizontalDivider()
+                                        }
+                                        RezStudioPlanUpdateInPlaceSection(
+                                            updateCount = effectiveUpdateInPlaceCount,
+                                            confirmed = state.confirmInPlaceUpdates,
+                                            onConfirmedChange = { state.confirmInPlaceUpdates = it },
+                                        )
+                                        emittedSection = true
+                                    }
+
+                                    if (removedCount > 0) {
+                                        if (!useTwoPane || emittedSection) {
+                                            ThemedHorizontalDivider()
+                                        }
+                                        RezStudioPlanRemovedPrimsSection(
+                                            removedCount = removedCount,
+                                            deleteRemoteEnabled = state.deleteRemovedPrims,
+                                            onDeleteRemoteEnabledChange = { state.deleteRemovedPrims = it },
+                                        )
+                                        emittedSection = true
+                                    }
+
+                                    if (unpromotedUploadableAssetCount > 0) {
+                                        if (!useTwoPane || emittedSection) {
+                                            ThemedHorizontalDivider()
+                                        }
+                                        RezStudioPlanTexturesSection(
+                                            referencedCount = unpromotedUploadableAssetCount,
+                                            uploadEnabled = state.uploadLocalTextures,
+                                            onUploadEnabledChange = { state.uploadLocalTextures = it },
+                                            isQuoting = state.isQuoting,
+                                            quoteSummary = activeQuoteSummary,
+                                            quoteError = state.quoteError,
+                                            uploadFeeApproved = state.confirmUploadFee,
+                                            onUploadFeeApprovedChange = { state.confirmUploadFee = it },
+                                            canQuote = connectionState == ConnectionState.CONNECTED && !state.isQuoting && !state.isLoadingFile && !state.isQueueing,
+                                            onRequestQuote = onRequestQuote,
+                                        )
+                                    }
+                                }
+                            }
+                        },
                     )
-
-                    if (effectiveUpdateInPlaceCount > 0) {
-                        ThemedHorizontalDivider()
-                        RezStudioPlanUpdateInPlaceSection(
-                            updateCount = effectiveUpdateInPlaceCount,
-                            confirmed = state.confirmInPlaceUpdates,
-                            onConfirmedChange = { state.confirmInPlaceUpdates = it },
-                        )
-                    }
-
-                    if (removedCount > 0) {
-                        ThemedHorizontalDivider()
-                        RezStudioPlanRemovedPrimsSection(
-                            removedCount = removedCount,
-                            deleteRemoteEnabled = state.deleteRemovedPrims,
-                            onDeleteRemoteEnabledChange = { state.deleteRemovedPrims = it },
-                        )
-                    }
-
-                    if (unpromotedUploadableAssetCount > 0) {
-                        ThemedHorizontalDivider()
-                        RezStudioPlanTexturesSection(
-                            referencedCount = unpromotedUploadableAssetCount,
-                            uploadEnabled = state.uploadLocalTextures,
-                            onUploadEnabledChange = { state.uploadLocalTextures = it },
-                            isQuoting = state.isQuoting,
-                            quoteSummary = activeQuoteSummary,
-                            quoteError = state.quoteError,
-                            uploadFeeApproved = state.confirmUploadFee,
-                            onUploadFeeApprovedChange = { state.confirmUploadFee = it },
-                            canQuote = connectionState == ConnectionState.CONNECTED && !state.isQuoting && !state.isLoadingFile && !state.isQueueing,
-                            onRequestQuote = onRequestQuote,
-                        )
+                } else {
+                    Column(
+                        modifier = if (isUnifiedScroll) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(singleColumnScrollState)
+                        },
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                    ) {
+                        if (!state.isRunning && !state.isQueueing) {
+                            RezStudioPlanPickerSection(
+                                project = effectiveProject,
+                                loadError = state.loadError,
+                                trimmedNotice = state.trimmedNotice,
+                                onPickPlan = onPickPlan,
+                            )
+                        }
+                        if (activeOutcome != null) {
+                            RezStudioPlanOutcomeSection(
+                                outcome = activeOutcome,
+                                hasResumableSession = showResumeAction,
+                                savedPrimCount = savedPrimCount,
+                                onResolveConflict = onStartRez,
+                            )
+                        }
                     }
                 }
             }

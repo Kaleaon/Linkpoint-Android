@@ -354,6 +354,7 @@ private fun AxisNudgeRowChrome(
             role = ThemedSurfaceRole.TILE,
             shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
+            enabled = enabled,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -381,6 +382,7 @@ private fun AxisNudgeRowChrome(
             role = ThemedSurfaceRole.TILE,
             shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
+            enabled = enabled,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -439,6 +441,7 @@ private fun AxisNudgeStackedChrome(
                 role = ThemedSurfaceRole.TILE,
                 shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainer,
+                enabled = enabled,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
@@ -467,6 +470,7 @@ private fun AxisNudgeStackedChrome(
                 role = ThemedSurfaceRole.TILE,
                 shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainer,
+                enabled = enabled,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
