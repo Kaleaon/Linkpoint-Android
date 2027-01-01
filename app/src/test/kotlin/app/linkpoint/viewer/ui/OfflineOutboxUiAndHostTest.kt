@@ -41,6 +41,7 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -1003,7 +1004,7 @@ class OfflineOutboxUiAndHostTest {
 
         val _ = composeRule.onNodeWithTag("offline_outbox_error_build-inplace-approval-1")
             .assertIsDisplayed()
-            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_in_place_approval_required))
+            .assertTextEquals(app.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_in_place_approval_required))
     }
 
     @Test
@@ -1141,3 +1142,4 @@ class OfflineOutboxUiAndHostTest {
         }
     }
 }
+
