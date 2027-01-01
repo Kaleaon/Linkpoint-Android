@@ -1,13 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -238,6 +242,71 @@ class DeclutterContractsParityTest {
             defaultVisible,
             DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED,
         )
+
+        val preservedShortcuts = cfg.getValue("preserveKeyboardShortcutsWhenOpen")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        assertEquals(
+            "splitPane.preserveKeyboardShortcutsWhenOpen must match canonical linkpoint-design contract",
+            listOf("Ctrl+Shift+K", "Ctrl+K", "Cmd+K"),
+            preservedShortcuts,
+        )
+
+        val openGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        preservedShortcuts.forEach { chord ->
+            val outcome = when (chord) {
+                "Ctrl+Shift+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Ctrl+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Cmd+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            val expectedOutcome = when (chord) {
+                "Ctrl+Shift+K" -> ShellPreviewShortcutOutcome.CyclePersistentSidePane
+
+                "Ctrl+K", "Cmd+K" -> ShellPreviewShortcutOutcome.DispatchDesktopAction(
+                    DesktopMenuAction.OpenCommandPalette,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            assertEquals(
+                "Expected split-pane preserved shortcut $chord to resolve via resolveShellPreviewShortcut",
+                expectedOutcome,
+                outcome,
+            )
+        }
     }
 
     @Test
@@ -707,6 +776,78 @@ class DeclutterContractsParityTest {
                     ),
                 )
             }
+        }
+    }
+
+    @Test
+    fun buildStudioAccordionDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("buildStudio").jsonObject
+        val maxDefaultExpanded = cfg.getValue("maxDefaultExpandedSectionsPerTab").jsonPrimitive.int
+        val showActiveBadgeWhenCollapsed = cfg.getValue("showActiveBadgeWhenCollapsed").jsonPrimitive.boolean
+        val preserveAcrossTabs = cfg.getValue("preserveExpandedStateAcrossTabSwitches").jsonPrimitive.boolean
+        val resetOnClose = cfg.getValue("resetExpandedStateOnSheetClose").jsonPrimitive.boolean
+        val contractTabs = cfg.getValue("tabs").jsonArray
+
+        val androidContract = BUILD_STUDIO_DISCLOSURE_CONTRACT
+        assertEquals(maxDefaultExpanded, androidContract.maxDefaultExpandedSectionsPerTab)
+        assertEquals(showActiveBadgeWhenCollapsed, androidContract.showActiveBadgeWhenCollapsed)
+        assertEquals(preserveAcrossTabs, androidContract.preserveExpandedStateAcrossTabSwitches)
+        assertEquals(resetOnClose, androidContract.resetExpandedStateOnSheetClose)
+
+        assertEquals(
+            "Build Studio contract tab count must match declutter-contracts.v1.json",
+            contractTabs.size,
+            androidContract.tabs.size,
+        )
+
+        val defaultState = BuildStudioSectionState()
+        contractTabs.forEachIndexed { tabIndex, tabElement ->
+            val tabJson = tabElement.jsonObject
+            val androidTab = androidContract.tabs[tabIndex]
+            val tabId = tabJson.getValue("id").jsonPrimitive.content
+            val tabLabel = tabJson.getValue("label").jsonPrimitive.content
+            val defaultExpandedSectionId = tabJson.getValue("defaultExpandedSectionId").let {
+                if (it is JsonNull) null else it.jsonPrimitive.contentOrNull
+            }
+            val sectionsJson = tabJson.getValue("sections").jsonArray
+
+            assertEquals("Tab[$tabIndex].id mismatch", tabId, androidTab.id)
+            assertEquals("Tab[$tabIndex].label mismatch", tabLabel, androidTab.label)
+            assertEquals(
+                "Tab '$tabId' defaultExpandedSectionId mismatch",
+                defaultExpandedSectionId,
+                androidTab.defaultExpandedSectionId,
+            )
+            assertEquals(
+                "Tab '$tabId' section count mismatch",
+                sectionsJson.size,
+                androidTab.sections.size,
+            )
+
+            var expandedCount = 0
+            sectionsJson.forEachIndexed { sectionIndex, sectionElement ->
+                val secJson = sectionElement.jsonObject
+                val androidSec = androidTab.sections[sectionIndex]
+                val secId = secJson.getValue("id").jsonPrimitive.content
+                val secLabel = secJson.getValue("label").jsonPrimitive.content
+                val defaultExpanded = secJson.getValue("defaultExpanded").jsonPrimitive.boolean
+                val activeBadgeRule = secJson.getValue("activeBadgeRule").jsonPrimitive.content
+
+                assertEquals("Tab '$tabId' section[$sectionIndex].id mismatch", secId, androidSec.id)
+                assertEquals("Section '$secId' label mismatch", secLabel, androidSec.label)
+                assertEquals("Section '$secId' defaultExpanded mismatch", defaultExpanded, androidSec.defaultExpanded)
+                assertEquals("Section '$secId' activeBadgeRule mismatch", activeBadgeRule, androidSec.activeBadgeRule)
+                assertEquals(
+                    "BuildStudioSectionState default expansion for '$secId' must match contract",
+                    defaultExpanded,
+                    defaultState.isExpanded(secId),
+                )
+                if (defaultExpanded) expandedCount += 1
+            }
+            assertTrue(
+                "Tab '$tabId' must have at most $maxDefaultExpanded default-expanded section",
+                expandedCount <= maxDefaultExpanded,
+            )
         }
     }
 

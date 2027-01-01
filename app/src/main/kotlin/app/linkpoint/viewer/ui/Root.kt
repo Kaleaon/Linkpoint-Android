@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -804,6 +805,14 @@ internal fun Main(
 
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val openDockedPane: (SplitCockpitPane) -> Unit = { pane ->
+        val sound = resolveOpenDockedPaneSound(zenMode, splitCockpitEnabled, splitPaneTab, pane)
+        zenMode = false
+        splitCockpitEnabled = true
+        splitPaneTab = pane
+        splitCockpitFocusNonce++
+        currentPerformUiAudio(sound)
+    }
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
@@ -858,19 +867,7 @@ internal fun Main(
                         isDesktopFloatersActive = isDesktopFloatersActive,
                         desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
                         desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
-                        onOpenDockedPane = { pane ->
-                            val sound = resolveOpenDockedPaneSound(
-                                wasZenMode = zenMode,
-                                wasSplitCockpitEnabled = splitCockpitEnabled,
-                                currentPane = splitPaneTab,
-                                targetPane = pane,
-                            )
-                            zenMode = false
-                            splitCockpitEnabled = true
-                            splitPaneTab = pane
-                            splitCockpitFocusNonce++
-                            currentPerformUiAudio(sound)
-                        },
+                        onOpenDockedPane = openDockedPane,
                         onOpenDesktopFloater = openDesktopFloater,
                         onToggleDesktopFloater = { floaterId ->
                             if (desktopMoreModalOpen) {
@@ -1068,7 +1065,6 @@ internal fun Main(
     }
 
     var dismissedTopOverlayRestartId by rememberSaveable { mutableStateOf<String?>(null) }
-
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, activePostRailSplitState)
         val currentPrivacyShield = host.privacyShieldState.value
@@ -1083,6 +1079,7 @@ internal fun Main(
             isCtrlPressed = keyEvent.isCtrlPressed,
             isShiftPressed = keyEvent.isShiftPressed,
             isAltPressed = keyEvent.isAltPressed,
+            isMetaPressed = keyEvent.isMetaPressed,
             textInputFocused = host.worldInput.textInputFocused,
             hasOpenModal = hasOpenModalState.value,
             hasOpenWorldOverlay = host.worldInput.overlayOpen,
@@ -1167,6 +1164,7 @@ internal fun Main(
                     onDismissDesktopMoreModal = dismissDesktopMoreModal,
                     onReturnFocusToViewport = returnFocusToViewport,
                     onSelectSplitPaneTab = { splitPaneTab = it },
+                    onOpenDockedPane = openDockedPane,
                     onSetSplitCockpitEnabled = { splitCockpitEnabled = it },
                     onSetDestination = { destination = it },
                     onSetReturnDestination = { returnDestination = it },
