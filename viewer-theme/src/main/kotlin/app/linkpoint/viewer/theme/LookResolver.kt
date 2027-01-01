@@ -1632,6 +1632,7 @@ object LookResolver {
             cardContrastSurface = cardContrastSurface,
             panelSurface = panelSurface,
             headerBg = headerBg,
+            surfaceTreatment = surfaceTreatment,
             isFrosted = isFrosted,
             isGloss = isGloss,
             glossHighlight = glossHighlight,

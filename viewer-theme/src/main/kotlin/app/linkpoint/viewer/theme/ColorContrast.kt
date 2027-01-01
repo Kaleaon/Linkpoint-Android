@@ -343,6 +343,93 @@ object ColorContrast {
     }
 
     /**
+     * Builds the treatment-aware list of opaque contrast backdrop stops for [baseSurface] under
+     * [surfaceTreatment].
+     *
+     * Handles every [SurfaceTreatment] exhaustively (no wildcard `else` branch) so new surface
+     * treatments cannot silently skip contrast calibration:
+     * - [SurfaceTreatment.GLOSS]: appends [aeroGlossCompositedSurface] using [specularHighlight]
+     *   plus any non-transparent [extraGlossBackdrops].
+     * - [SurfaceTreatment.FROSTED]: appends opaque entries from [frostedBackdrops].
+     * - [SurfaceTreatment.AQUA_PORCELAIN]: appends [aquaPorcelainCompositeEnvelope] using
+     *   [aquaPorcelainHighlightFor] and [ColorScheme.scrim] for [baseSurface], plus any
+     *   non-transparent [extraAquaPorcelainBackdrops].
+     * - [SurfaceTreatment.STANDARD] and [SurfaceTreatment.BEVEL]: returns the opaque base surface.
+     *
+     * When [highContrast] is `true`, decorative sheen/gloss/frosted envelopes are suppressed and
+     * only the opaque base surface is returned.
+     */
+    fun surfaceContrastBackdrops(
+        baseSurface: Color,
+        surfaceTreatment: SurfaceTreatment,
+        colorScheme: ColorScheme,
+        highContrast: Boolean = false,
+        specularHighlight: Color = specularHighlightFor(colorScheme),
+        frostedBackdrops: List<Color> = emptyList(),
+        extraGlossBackdrops: List<Color> = emptyList(),
+        extraAquaPorcelainBackdrops: List<Color> = emptyList(),
+    ): List<Color> {
+        val opaqueBase = when {
+            baseSurface == Color.Transparent || baseSurface == Color.Unspecified || baseSurface.alpha <= 0f ->
+                colorScheme.surface.copy(alpha = 1f)
+
+            baseSurface.alpha < 1f ->
+                compositeOver(baseSurface, colorScheme.surface)
+
+            else ->
+                baseSurface.copy(alpha = 1f)
+        }
+        return buildList {
+            add(opaqueBase)
+            if (highContrast) return@buildList
+            when (surfaceTreatment) {
+                SurfaceTreatment.GLOSS -> {
+                    add(aeroGlossCompositedSurface(opaqueBase, specularHighlight))
+                    extraGlossBackdrops.forEach { surface ->
+                        if (surface != Color.Transparent && surface != Color.Unspecified && surface.alpha > 0f) {
+                            add(surface.copy(alpha = 1f))
+                        }
+                    }
+                }
+
+                SurfaceTreatment.FROSTED -> {
+                    frostedBackdrops.forEach { surface ->
+                        if (surface != Color.Transparent && surface != Color.Unspecified && surface.alpha > 0f) {
+                            add(surface.copy(alpha = 1f))
+                        }
+                    }
+                }
+
+                SurfaceTreatment.AQUA_PORCELAIN -> {
+                    val isLightBackdrop = isLightSurface(opaqueBase)
+                    val highlight = aquaPorcelainHighlightFor(
+                        colorScheme = colorScheme,
+                        isLightBackdrop = isLightBackdrop,
+                        specularHighlight = specularHighlight,
+                    )
+                    addAll(
+                        aquaPorcelainCompositeEnvelope(
+                            base = opaqueBase,
+                            highlight = highlight,
+                            shadow = colorScheme.scrim,
+                            isLightBackdrop = isLightBackdrop,
+                        ),
+                    )
+                    extraAquaPorcelainBackdrops.forEach { surface ->
+                        if (surface != Color.Transparent && surface != Color.Unspecified && surface.alpha > 0f) {
+                            add(surface.copy(alpha = 1f))
+                        }
+                    }
+                }
+
+                SurfaceTreatment.STANDARD,
+                SurfaceTreatment.BEVEL,
+                -> Unit
+            }
+        }.distinct()
+    }
+
+    /**
      * Computes the worst-case opaque surface envelope for Mac OS X Aqua horizontal pinstripes
      * (`drawMacAquaPinstripe`), combining the opaque [base] fill, the `0.10f` composited stripe
      * tone, and any [additionalBackgrounds] (such as an active/inactive titlebar tint).

@@ -136,8 +136,16 @@ fun resolveThemedAccordionHeaderSurfaceContainerColor(
         isDanger = isDanger,
         highContrast = highContrast,
     )
-    val preCompositeDanger = look.surfaceTreatment == SurfaceTreatment.GLOSS ||
-        look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val preCompositeDanger = when (look.surfaceTreatment) {
+        SurfaceTreatment.GLOSS,
+        SurfaceTreatment.FROSTED,
+        SurfaceTreatment.AQUA_PORCELAIN,
+        -> true
+
+        SurfaceTreatment.STANDARD,
+        SurfaceTreatment.BEVEL,
+        -> false
+    }
     return if (isDanger && !highContrast && preCompositeDanger && headerBg.alpha < 1f) {
         ColorContrast.compositeOver(headerBg, colorScheme.surfaceContainerHigh)
     } else {
@@ -313,59 +321,59 @@ fun resolveThemedAccordionHeaderColors(
             }
         }
     }
-    val backgrounds = when {
-        look.surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast -> {
-            baseSurfaces + baseSurfaces.map { base ->
-                ColorContrast.aeroGlossCompositedSurface(base = base, highlight = specularHighlight)
+    val frostedBackdrops = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast) {
+        val frostedBase = resolveThemedAccordionHeaderSurfaceContainerColor(
+            look = look,
+            colorScheme = colorScheme,
+            isDanger = isDanger,
+            highContrast = false,
+        ).copy(alpha = 1f)
+        val frostedIsLight = ColorContrast.isLightSurface(frostedBase)
+        val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+        val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+        val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+        buildList {
+            if (!isDanger && look.frostedCardEnvelope.isNotEmpty()) {
+                addAll(look.frostedCardEnvelope)
             }
+            addAll(
+                resolveFrostedSurfaceTreatment(
+                    resolvedContainer = frostedBase,
+                    isLight = frostedIsLight,
+                    colorScheme = colorScheme,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                    minTextContrast = textFloor,
+                    minChromeContrast = chromeFloor,
+                ).compositeEnvelope,
+            )
+            addAll(
+                ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = frostedBase,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = specularHighlight,
+                    isLight = frostedIsLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                    minTextContrast = textFloor,
+                ),
+            )
         }
-
-        look.surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast -> {
-            val frostedBase = resolveThemedAccordionHeaderSurfaceContainerColor(
-                look = look,
-                colorScheme = colorScheme,
-                isDanger = isDanger,
-                highContrast = false,
-            ).copy(alpha = 1f)
-            val frostedIsLight = ColorContrast.isLightSurface(frostedBase)
-            val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
-            val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
-            val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
-            buildList {
-                addAll(baseSurfaces)
-                if (!isDanger && look.frostedCardEnvelope.isNotEmpty()) {
-                    addAll(look.frostedCardEnvelope)
-                }
-                addAll(
-                    resolveFrostedSurfaceTreatment(
-                        resolvedContainer = frostedBase,
-                        isLight = frostedIsLight,
-                        colorScheme = colorScheme,
-                        overlayColor = overlayColor,
-                        overlayOpacity = overlayOpacity,
-                        overlayBlendMode = overlayBlendMode,
-                        minTextContrast = textFloor,
-                        minChromeContrast = chromeFloor,
-                    ).compositeEnvelope,
-                )
-                addAll(
-                    ColorContrast.frostedControlCompositeEnvelope(
-                        baseSurface = frostedBase,
-                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                        highlight = specularHighlight,
-                        isLight = frostedIsLight,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                        overlayColor = overlayColor,
-                        overlayOpacity = overlayOpacity,
-                        overlayBlendMode = overlayBlendMode,
-                        minTextContrast = textFloor,
-                    ),
-                )
-            }.distinct()
-        }
-
-        else -> baseSurfaces
+    } else {
+        emptyList()
     }
+    val backgrounds = baseSurfaces.flatMap { base ->
+        look.contrastBackdropsFor(
+            baseSurface = base,
+            colorScheme = colorScheme,
+            highContrast = highContrast,
+            specularHighlight = specularHighlight,
+            frostedBackdrops = frostedBackdrops,
+        )
+    }.distinct()
     val roleColor = resolveSectionTitleColor(
         role = look.sectionTitleChrome.titleColorRole,
         colorScheme = colorScheme,
