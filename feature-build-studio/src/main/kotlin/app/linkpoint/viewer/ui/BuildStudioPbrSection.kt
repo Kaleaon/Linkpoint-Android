@@ -974,7 +974,7 @@ fun BuildStudioPbrSection(
 }
 
 @Composable
-private fun PbrTextureSlotRow(
+internal fun PbrTextureSlotRow(
     slotName: String,
     label: String,
     value: String,
@@ -1006,6 +1006,7 @@ private fun PbrTextureSlotRow(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         val contentCs = MaterialTheme.colorScheme

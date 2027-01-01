@@ -1353,6 +1353,7 @@ fun ChangeThumbnailActionRow(
         ThemedSurface(
             shape = look.badgeShape,
             containerColor = cs.surfaceContainer,
+            enabled = enabled,
             modifier = Modifier.size(40.dp),
         ) {
             val contentCs = MaterialTheme.colorScheme

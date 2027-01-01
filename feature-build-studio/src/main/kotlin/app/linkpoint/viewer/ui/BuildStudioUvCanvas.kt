@@ -427,6 +427,7 @@ fun BuildStudioUvCanvasCard(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerHigh,
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("${tagPrefix}_uv_canvas_card"),
@@ -491,6 +492,7 @@ fun BuildStudioUvCanvasCard(
                     containerColor = contentCs.surfaceContainerLowest,
                     shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
+                    enabled = enabled,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .viewportBoundedAspectRatio(
@@ -792,6 +794,7 @@ fun BuildStudioUvCanvasCard(
                                 role = ThemedSurfaceRole.TILE,
                                 containerColor = contentCs.hudOverlaySurface(look),
                                 allowRuleBorderRouting = false,
+                                enabled = enabled,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(density.listSpacing)
@@ -848,6 +851,7 @@ fun BuildStudioUvCanvasCard(
                                     shape = look.badgeShape,
                                     borderColor = contentCs.primary,
                                     allowRuleBorderRouting = false,
+                                    enabled = enabled,
                                     modifier = Modifier.size(16.dp),
                                 ) {}
                             }
@@ -890,6 +894,7 @@ fun BuildStudioUvCanvasCard(
                                     shape = look.badgeShape,
                                     borderColor = contentCs.primary,
                                     allowRuleBorderRouting = false,
+                                    enabled = enabled,
                                     modifier = Modifier.size(16.dp),
                                 ) {}
                             }

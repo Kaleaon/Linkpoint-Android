@@ -719,6 +719,7 @@ fun OfflineOutboxItemCard(
             )
 
             if (isStale) {
+                // guardrail-allow-unforwarded-enabled: read-only stale status badge remains legible while item actions are disabled
                 ThemedSurface(
                     shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = contentCs.tertiaryContainer,

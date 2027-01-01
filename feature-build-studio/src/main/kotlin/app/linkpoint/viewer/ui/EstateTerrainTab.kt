@@ -1216,6 +1216,7 @@ private fun TerrainSurfaceSwatch(
                     containerColor = contentCs.hudOverlaySurface(look),
                     borderColor = if (isSelected) contentCs.primary else null,
                     contentPadding = LocalLinkpointLook.current.densityTokens.compactContentPadding,
+                    enabled = enabled,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(LocalLinkpointLook.current.densityTokens.compactSpacing)

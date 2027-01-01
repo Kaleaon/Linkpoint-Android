@@ -843,6 +843,7 @@ private fun GestureShortcutControls(
 
         if (conflicts.isNotEmpty() && hotkeyLabel != null) {
             val warningColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+            // guardrail-allow-unforwarded-enabled: live-region conflict warning banner remains full-strength while controls are disabled
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = LocalLinkpointLook.current.tileShape,

@@ -326,7 +326,7 @@ fun ResponsiveAxisTripleRow(
 }
 
 @Composable
-private fun AxisNudgeRowChrome(
+internal fun AxisNudgeRowChrome(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -354,6 +354,7 @@ private fun AxisNudgeRowChrome(
             role = ThemedSurfaceRole.TILE,
             shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
+            enabled = enabled,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -381,6 +382,7 @@ private fun AxisNudgeRowChrome(
             role = ThemedSurfaceRole.TILE,
             shape = LocalLinkpointLook.current.cardShape,
             containerColor = cs.surfaceContainer,
+            enabled = enabled,
         ) {
             ThemedIconButton(
                 enabled = enabled,
@@ -407,7 +409,7 @@ private fun AxisNudgeRowChrome(
 }
 
 @Composable
-private fun AxisNudgeStackedChrome(
+internal fun AxisNudgeStackedChrome(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -439,6 +441,7 @@ private fun AxisNudgeStackedChrome(
                 role = ThemedSurfaceRole.TILE,
                 shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainer,
+                enabled = enabled,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
@@ -467,6 +470,7 @@ private fun AxisNudgeStackedChrome(
                 role = ThemedSurfaceRole.TILE,
                 shape = LocalLinkpointLook.current.cardShape,
                 containerColor = cs.surfaceContainer,
+                enabled = enabled,
                 modifier = Modifier.weight(1f),
             ) {
                 ThemedIconButton(
