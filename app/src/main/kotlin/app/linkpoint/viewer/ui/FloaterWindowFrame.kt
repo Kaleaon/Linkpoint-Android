@@ -838,54 +838,17 @@ internal fun FloaterWindowFrame(
                                 horizontalArrangement = Arrangement.spacedBy(chrome.titleBarGap),
                             ) {
                                 if (chrome.elbowBadge.visible) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .onSizeChanged { size ->
-                                                if (size.width > 0) {
-                                                    val measured = with(density) { size.width.toDp() }
-                                                    if (measuredElbowBadgeWidthDp != measured) {
-                                                        measuredElbowBadgeWidthDp = measured
-                                                    }
-                                                }
-                                            },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxHeight()
-                                                .widthIn(
-                                                    min = chrome.elbowBadge.elbowWidth,
-                                                    max = elbowBadgeLayout.maxBadgeWidth,
-                                                )
-                                                .clip(chrome.elbowBadge.shape)
-                                                .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
-                                                .padding(horizontal = elbowBadgeHorizontalPadding)
-                                                .clearAndSetSemantics {
-                                                    testTag = "floater_elbow_badge_$panelId"
-                                                    this[LcarsDecorativeLabelKey] = chrome.elbowBadge.label
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            LcarsDecorativeText(
-                                                text = chrome.elbowBadge.label,
-                                                style = elbowBadgeLayout.labelStyle,
-                                                color = chrome.elbowBadge.foreground,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        if (elbowBadgeLayout.hasSeparator) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxHeight()
-                                                    .width(chrome.elbowBadge.separatorWidth)
-                                                    .background(chrome.elbowBadge.separatorColor)
-                                                    .testTag("floater_elbow_separator_$panelId"),
-                                            )
-                                        }
-                                    }
+                                    FloaterTitleBarElbowBadge(
+                                        panelId = panelId,
+                                        chrome = chrome,
+                                        elbowBadgeLayout = elbowBadgeLayout,
+                                        elbowBadgeHorizontalPadding = elbowBadgeHorizontalPadding,
+                                        onMeasuredWidthChange = { measured ->
+                                            if (measuredElbowBadgeWidthDp != measured) {
+                                                measuredElbowBadgeWidthDp = measured
+                                            }
+                                        },
+                                    )
                                 }
                                 if (isMacAqua && !useTrafficLightControls) {
                                     MacAquaTrafficLights()
@@ -1003,28 +966,17 @@ internal fun FloaterWindowFrame(
                             )
                         }
                         if (titleBarExtraAction != null && wrapExtraActionToSecondRow) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(titleBarBackground)
-                                    .padding(chrome.titleBarPadding)
-                                    .testTag("floater_extra_action_row_$panelId"),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier.onSizeChanged { size ->
-                                        if (size.width > 0) {
-                                            val measured = with(density) { size.width.toDp() }
-                                            if (measuredExtraActionWidthDp != measured) {
-                                                measuredExtraActionWidthDp = measured
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    titleBarExtraAction()
-                                }
-                            }
+                            FloaterWrappedExtraActionRow(
+                                panelId = panelId,
+                                titleBarBackground = titleBarBackground,
+                                titleBarPadding = chrome.titleBarPadding,
+                                onMeasuredWidthChange = { measured ->
+                                    if (measuredExtraActionWidthDp != measured) {
+                                        measuredExtraActionWidthDp = measured
+                                    }
+                                },
+                                titleBarExtraAction = titleBarExtraAction,
+                            )
                         }
                         if (!shaded) {
                             FloaterExpandedBodySection(
@@ -1067,6 +1019,93 @@ internal fun FloaterWindowFrame(
                     showPrimaryGripIcon = !isGeometricSteppedChrome,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FloaterTitleBarElbowBadge(
+    panelId: String,
+    chrome: app.linkpoint.viewer.theme.ResolvedFloaterChrome,
+    elbowBadgeLayout: FloaterElbowBadgeLayout,
+    elbowBadgeHorizontalPadding: Dp,
+    onMeasuredWidthChange: (Dp) -> Unit,
+) {
+    val elbowBadge = chrome.elbowBadge
+    val density = LocalDensity.current
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .onSizeChanged { size ->
+                if (size.width > 0) {
+                    onMeasuredWidthChange(with(density) { size.width.toDp() })
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(
+                    min = elbowBadge.elbowWidth,
+                    max = elbowBadgeLayout.maxBadgeWidth,
+                )
+                .clip(elbowBadge.shape)
+                .background(elbowBadge.background, elbowBadge.shape)
+                .padding(horizontal = elbowBadgeHorizontalPadding)
+                .clearAndSetSemantics {
+                    testTag = "floater_elbow_badge_$panelId"
+                    this[LcarsDecorativeLabelKey] = elbowBadge.label
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            LcarsDecorativeText(
+                text = elbowBadge.label,
+                style = elbowBadgeLayout.labelStyle,
+                color = elbowBadge.foreground,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (elbowBadgeLayout.hasSeparator) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(elbowBadge.separatorWidth)
+                    .background(elbowBadge.separatorColor)
+                    .testTag("floater_elbow_separator_$panelId"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloaterWrappedExtraActionRow(
+    panelId: String,
+    titleBarBackground: Color,
+    titleBarPadding: PaddingValues,
+    onMeasuredWidthChange: (Dp) -> Unit,
+    titleBarExtraAction: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(titleBarBackground)
+            .padding(titleBarPadding)
+            .testTag("floater_extra_action_row_$panelId"),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.onSizeChanged { size ->
+                if (size.width > 0) {
+                    onMeasuredWidthChange(with(density) { size.width.toDp() })
+                }
+            },
+        ) {
+            titleBarExtraAction()
         }
     }
 }

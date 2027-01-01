@@ -948,64 +948,12 @@ fun <T> ThemedSegmentedSelector(
                         }
                     } else if (useFitOrScrollLayout) {
                         val fitOrScrollMeasurePolicy = remember(itemSpacing, innerPadding, scrollable) {
-                            MeasurePolicy { measurables, constraints ->
-                                if (measurables.isEmpty()) {
-                                    return@MeasurePolicy layout(constraints.minWidth, constraints.minHeight) {}
-                                }
-                                val spacingPx = itemSpacing.roundToPx()
-                                val minSegmentWidthPx = 64.dp.roundToPx()
-                                val intrinsicWidthsPx = measurables.map { measurable ->
-                                    measurable.maxIntrinsicWidth(constraints.maxHeight)
-                                        .coerceAtLeast(minSegmentWidthPx)
-                                }
-                                // Explicitly scrollable bars keep intrinsic, density-scaled
-                                // segment widths: fill-distributing leftover width made
-                                // compact tabs wider than standard ones (smaller outer
-                                // padding/spacing left more to distribute), inverting
-                                // density monotonicity. Bars that only scroll because the
-                                // panel is narrow (scrollable=false) are fill bars, so
-                                // when their segments fit they fill the tray width;
-                                // computeSegmentedBarWidthsPx returns intrinsic widths
-                                // unchanged on overflow, preserving scroll behaviour.
-                                val availableInnerWidthPx = measuredWidthPx?.let { widthPx ->
-                                    (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
-                                }
-                                val targetWidthsPx = if (
-                                    !scrollable && availableInnerWidthPx != null && availableInnerWidthPx > 0
-                                ) {
-                                    computeSegmentedBarWidthsPx(
-                                        intrinsicWidthsPx = intrinsicWidthsPx,
-                                        availableWidthPx = availableInnerWidthPx,
-                                        spacingPx = spacingPx,
-                                    )
-                                } else {
-                                    intrinsicWidthsPx
-                                }
-                                val childConstraintsBase = constraints.copy(minWidth = 0)
-                                val placeables = measurables.mapIndexed { index, measurable ->
-                                    val targetWidth = targetWidthsPx[index]
-                                    measurable.measure(
-                                        childConstraintsBase.copy(
-                                            minWidth = targetWidth,
-                                            maxWidth = targetWidth,
-                                        ),
-                                    )
-                                }
-                                val totalWidth = (
-                                    placeables.sumOf { it.width } +
-                                        spacingPx * (placeables.size - 1).coerceAtLeast(0)
-                                    ).coerceIn(constraints.minWidth, constraints.maxWidth)
-                                val maxHeight = placeables.maxOf { it.height }
-                                    .coerceIn(constraints.minHeight, constraints.maxHeight)
-                                layout(totalWidth, maxHeight) {
-                                    var x = 0
-                                    placeables.forEach { placeable ->
-                                        val y = Alignment.CenterVertically.align(placeable.height, maxHeight)
-                                        placeable.placeRelative(x, y)
-                                        x += placeable.width + spacingPx
-                                    }
-                                }
-                            }
+                            createFitOrScrollSegmentedBarMeasurePolicy(
+                                itemSpacing = itemSpacing,
+                                innerPadding = innerPadding,
+                                scrollable = scrollable,
+                                measuredWidthPxProvider = { measuredWidthPx },
+                            )
                         }
                         Layout(
                             content = { renderSegments(null) },
@@ -1030,6 +978,70 @@ fun <T> ThemedSegmentedSelector(
                     barContent()
                 }
             }
+        }
+    }
+}
+
+private fun createFitOrScrollSegmentedBarMeasurePolicy(
+    itemSpacing: Dp,
+    innerPadding: Dp,
+    scrollable: Boolean,
+    measuredWidthPxProvider: () -> Int?,
+): MeasurePolicy = MeasurePolicy { measurables, constraints ->
+    if (measurables.isEmpty()) {
+        return@MeasurePolicy layout(constraints.minWidth, constraints.minHeight) {}
+    }
+    val spacingPx = itemSpacing.roundToPx()
+    val minSegmentWidthPx = 64.dp.roundToPx()
+    val intrinsicWidthsPx = measurables.map { measurable ->
+        measurable.maxIntrinsicWidth(constraints.maxHeight)
+            .coerceAtLeast(minSegmentWidthPx)
+    }
+    // Explicitly scrollable bars keep intrinsic, density-scaled
+    // segment widths: fill-distributing leftover width made
+    // compact tabs wider than standard ones (smaller outer
+    // padding/spacing left more to distribute), inverting
+    // density monotonicity. Bars that only scroll because the
+    // panel is narrow (scrollable=false) are fill bars, so
+    // when their segments fit they fill the tray width;
+    // computeSegmentedBarWidthsPx returns intrinsic widths
+    // unchanged on overflow, preserving scroll behaviour.
+    val availableInnerWidthPx = measuredWidthPxProvider()?.let { widthPx ->
+        (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
+    }
+    val targetWidthsPx = if (
+        !scrollable && availableInnerWidthPx != null && availableInnerWidthPx > 0
+    ) {
+        computeSegmentedBarWidthsPx(
+            intrinsicWidthsPx = intrinsicWidthsPx,
+            availableWidthPx = availableInnerWidthPx,
+            spacingPx = spacingPx,
+        )
+    } else {
+        intrinsicWidthsPx
+    }
+    val childConstraintsBase = constraints.copy(minWidth = 0)
+    val placeables = measurables.mapIndexed { index, measurable ->
+        val targetWidth = targetWidthsPx[index]
+        measurable.measure(
+            childConstraintsBase.copy(
+                minWidth = targetWidth,
+                maxWidth = targetWidth,
+            ),
+        )
+    }
+    val totalWidth = (
+        placeables.sumOf { it.width } +
+            spacingPx * (placeables.size - 1).coerceAtLeast(0)
+        ).coerceIn(constraints.minWidth, constraints.maxWidth)
+    val maxHeight = placeables.maxOf { it.height }
+        .coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(totalWidth, maxHeight) {
+        var x = 0
+        placeables.forEach { placeable ->
+            val y = Alignment.CenterVertically.align(placeable.height, maxHeight)
+            placeable.placeRelative(x, y)
+            x += placeable.width + spacingPx
         }
     }
 }

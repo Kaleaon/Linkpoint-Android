@@ -591,67 +591,83 @@ fun GridSearchScreenState.FilterControlsSection(
                 }
 
                 if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
-                    val canStepDays = isConnected && !searchState.searching
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("grid_search_event_day_row"),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        ThemedActionChip(
-                            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_previous", "Previous day")),
-                            enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, -1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_previous"),
-                        )
-                        ThemedChip(
-                            label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_day_today),
-                            selected = eventDayOffset == 0,
-                            enabled = canStepDays,
-                            onClick = {
-                                eventDayOffset = 0
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = 0,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_today"),
-                        )
-                        ThemedActionChip(
-                            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_next", "Next day")),
-                            enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, 1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_next"),
-                        )
-                    }
+                    EventDayControlsRow(
+                        searchState = searchState,
+                        isConnected = isConnected,
+                    )
                 }
             }
         }
     }
 
+    GridSearchStatusBanner()
+}
+
+@Composable
+private fun GridSearchScreenState.EventDayControlsRow(
+    searchState: GridSearchState,
+    isConnected: Boolean,
+) {
+    val canStepDays = isConnected && !searchState.searching
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("grid_search_event_day_row"),
+        horizontalSpacing = 6.dp,
+    ) {
+        ThemedActionChip(
+            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_previous", "Previous day")),
+            enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+            onClick = {
+                val nextOffset = stepEventDayOffset(eventDayOffset, -1)
+                eventDayOffset = nextOffset
+                submitSearch(
+                    targetQueryStart = 0,
+                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                    targetEventDayOffset = nextOffset,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_search_event_day_previous"),
+        )
+        ThemedChip(
+            label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_day_today),
+            selected = eventDayOffset == 0,
+            enabled = canStepDays,
+            onClick = {
+                eventDayOffset = 0
+                submitSearch(
+                    targetQueryStart = 0,
+                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                    targetEventDayOffset = 0,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_search_event_day_today"),
+        )
+        ThemedActionChip(
+            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_next", "Next day")),
+            enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+            onClick = {
+                val nextOffset = stepEventDayOffset(eventDayOffset, 1)
+                eventDayOffset = nextOffset
+                submitSearch(
+                    targetQueryStart = 0,
+                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                    targetEventDayOffset = nextOffset,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_search_event_day_next"),
+        )
+    }
+}
+
+@Composable
+private fun GridSearchScreenState.GridSearchStatusBanner() {
     statusMessage?.let { msg ->
         ThemedInlineStatusBanner(
             message = msg,

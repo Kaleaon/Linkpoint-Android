@@ -944,77 +944,109 @@ fun BuildStudioUvCanvasCard(
         }
 
         // Interactive filter chips + Reset UV
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        UvFilterChipsRow(
+            tagPrefix = tagPrefix,
+            enabled = enabled,
+            showLivePreviewToggle = showLivePreviewToggle,
+            livePreviewEnabled = livePreviewEnabled,
+            onLivePreviewToggle = onLivePreviewToggle,
+            lockAspect = lockAspect,
+            onToggleLockAspect = { lockAspect = !lockAspect },
+            snapRotation15 = snapRotation15,
+            onToggleSnapRotation15 = {
+                val next = !snapRotation15
+                snapRotation15 = next
+                if (next) {
+                    val quantized = BuildStudioTextureLogic.quantizeUvTransform(
+                        state = uvTransform,
+                        snapRotation15 = true,
+                        snapRepeatQuarter = snapRepeatQuarter,
+                    )
+                    rawTransform = quantized
+                    lastEmitted = quantized
+                    onTransformChange(quantized)
+                }
+            },
+            snapRepeatQuarter = snapRepeatQuarter,
+            onToggleSnapRepeatQuarter = {
+                val next = !snapRepeatQuarter
+                snapRepeatQuarter = next
+                if (next) {
+                    val quantized = BuildStudioTextureLogic.quantizeUvTransform(
+                        state = uvTransform,
+                        snapRotation15 = snapRotation15,
+                        snapRepeatQuarter = true,
+                    )
+                    rawTransform = quantized
+                    lastEmitted = quantized
+                    onTransformChange(quantized)
+                }
+            },
+            onResetUv = resetUv,
+        )
+    }
+}
+
+@Composable
+private fun UvFilterChipsRow(
+    tagPrefix: String,
+    enabled: Boolean,
+    showLivePreviewToggle: Boolean,
+    livePreviewEnabled: Boolean,
+    onLivePreviewToggle: ((Boolean) -> Unit)?,
+    lockAspect: Boolean,
+    onToggleLockAspect: () -> Unit,
+    snapRotation15: Boolean,
+    onToggleSnapRotation15: () -> Unit,
+    snapRepeatQuarter: Boolean,
+    onToggleSnapRepeatQuarter: () -> Unit,
+    onResetUv: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        if (showLivePreviewToggle && onLivePreviewToggle != null) {
+            ThemedToggleChip(
+                checked = livePreviewEnabled && enabled,
+                enabled = enabled,
+                onClick = { onLivePreviewToggle(!livePreviewEnabled) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_live_preview)) },
+                modifier = Modifier.testTag("${tagPrefix}_uv_live_preview_chip"),
+            )
+        }
+        ThemedToggleChip(
+            checked = lockAspect,
+            enabled = enabled,
+            onClick = onToggleLockAspect,
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_lock_aspect)) },
+            modifier = Modifier.testTag("${tagPrefix}_uv_lock_aspect_chip"),
+        )
+        ThemedToggleChip(
+            checked = snapRotation15,
+            enabled = enabled,
+            onClick = onToggleSnapRotation15,
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_rotation)) },
+            modifier = Modifier.testTag("${tagPrefix}_uv_snap_rotation_chip"),
+        )
+        ThemedToggleChip(
+            checked = snapRepeatQuarter,
+            enabled = enabled,
+            onClick = onToggleSnapRepeatQuarter,
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_quarter)) },
+            modifier = Modifier.testTag("${tagPrefix}_uv_snap_repeat_chip"),
+        )
+        ThemedButton(
+            onClick = onResetUv,
+            enabled = enabled,
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("${tagPrefix}_uv_reset_button"),
         ) {
-            if (showLivePreviewToggle && onLivePreviewToggle != null) {
-                ThemedToggleChip(
-                    checked = livePreviewEnabled && enabled,
-                    enabled = enabled,
-                    onClick = { onLivePreviewToggle(!livePreviewEnabled) },
-                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_live_preview)) },
-                    modifier = Modifier.testTag("${tagPrefix}_uv_live_preview_chip"),
-                )
-            }
-            ThemedToggleChip(
-                checked = lockAspect,
-                enabled = enabled,
-                onClick = { lockAspect = !lockAspect },
-                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_lock_aspect)) },
-                modifier = Modifier.testTag("${tagPrefix}_uv_lock_aspect_chip"),
-            )
-            ThemedToggleChip(
-                checked = snapRotation15,
-                enabled = enabled,
-                onClick = {
-                    val next = !snapRotation15
-                    snapRotation15 = next
-                    if (next) {
-                        val quantized = BuildStudioTextureLogic.quantizeUvTransform(
-                            state = uvTransform,
-                            snapRotation15 = true,
-                            snapRepeatQuarter = snapRepeatQuarter,
-                        )
-                        rawTransform = quantized
-                        lastEmitted = quantized
-                        onTransformChange(quantized)
-                    }
-                },
-                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_rotation)) },
-                modifier = Modifier.testTag("${tagPrefix}_uv_snap_rotation_chip"),
-            )
-            ThemedToggleChip(
-                checked = snapRepeatQuarter,
-                enabled = enabled,
-                onClick = {
-                    val next = !snapRepeatQuarter
-                    snapRepeatQuarter = next
-                    if (next) {
-                        val quantized = BuildStudioTextureLogic.quantizeUvTransform(
-                            state = uvTransform,
-                            snapRotation15 = snapRotation15,
-                            snapRepeatQuarter = true,
-                        )
-                        rawTransform = quantized
-                        lastEmitted = quantized
-                        onTransformChange(quantized)
-                    }
-                },
-                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_quarter)) },
-                modifier = Modifier.testTag("${tagPrefix}_uv_snap_repeat_chip"),
-            )
-            ThemedButton(
-                onClick = resetUv,
-                enabled = enabled,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_reset_button"),
-            ) {
-                Text(stringResource(BuildStudioR.string.world_build_studio_uv_reset))
-            }
+            Text(stringResource(BuildStudioR.string.world_build_studio_uv_reset))
         }
     }
 }

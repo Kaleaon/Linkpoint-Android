@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
@@ -1766,43 +1767,79 @@ fun ThemedDialog(
                         colorScheme = cs,
                         fallback = LocalTonalContainerTier.current,
                     )
-                    Surface(
+                    ThemedDialogDecoratedSurface(
                         modifier = decoratedModifier,
                         shape = resolvedShape,
-                        color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
-                        contentColor = resolvedContentColor,
+                        porcelainOwnsFill = porcelainOwnsFill,
+                        resolvedSurfaceColor = resolvedSurfaceColor,
+                        resolvedContentColor = resolvedContentColor,
                         border = tokens.border,
-                        tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
-                        shadowElevation = if (porcelainOwnsFill) 0.dp else elevation.shadow,
-                    ) {
-                        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
-                            ?: cs.surfaceContainerHigh
-                        CompositionLocalProvider(
-                            LocalTonalContainerTier provides dialogTonalTier,
-                            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
-                        ) {
-                            FrostedBackdropScope(
-                                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
-                                containerTint = cs.surfaceContainerHigh,
-                                rawContentColor = resolvedContentColor,
-                                glassAlpha = 0.88f,
-                                refractionStrength = 0.95f,
-                            ) {
-                                GlossedBackdropScope(
-                                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
-                                    containerColor = glossContainerColor,
-                                    rawContentColor = resolvedContentColor,
-                                    containerAlpha = glossContainerColor.alpha,
-                                ) {
-                                    PanelSpineContainer(
-                                        spine = style.spine,
-                                        accentColor = accentColor,
-                                        content = dialogColumn,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        resolvedTonalElevation = resolvedTonalElevation,
+                        shadowElevation = elevation.shadow,
+                        dialogTonalTier = dialogTonalTier,
+                        decorationKind = decorationKind,
+                        glassEnabled = glassEnabled,
+                        spine = style.spine,
+                        accentColor = accentColor,
+                        content = dialogColumn,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemedDialogDecoratedSurface(
+    modifier: Modifier,
+    shape: Shape,
+    porcelainOwnsFill: Boolean,
+    resolvedSurfaceColor: Color,
+    resolvedContentColor: Color,
+    border: BorderStroke?,
+    resolvedTonalElevation: Dp,
+    shadowElevation: Dp,
+    dialogTonalTier: TonalSurfaceTier,
+    decorationKind: ChromeSurfaceDecorationKind,
+    glassEnabled: Boolean,
+    spine: PanelSpineStyle,
+    accentColor: Color,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
+        contentColor = resolvedContentColor,
+        border = border,
+        tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
+        shadowElevation = if (porcelainOwnsFill) 0.dp else shadowElevation,
+    ) {
+        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
+            ?: cs.surfaceContainerHigh
+        CompositionLocalProvider(
+            LocalTonalContainerTier provides dialogTonalTier,
+            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
+        ) {
+            FrostedBackdropScope(
+                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = resolvedContentColor,
+                glassAlpha = 0.88f,
+                refractionStrength = 0.95f,
+            ) {
+                GlossedBackdropScope(
+                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                    containerColor = glossContainerColor,
+                    rawContentColor = resolvedContentColor,
+                    containerAlpha = glossContainerColor.alpha,
+                ) {
+                    PanelSpineContainer(
+                        spine = spine,
+                        accentColor = accentColor,
+                        content = content,
+                    )
                 }
             }
         }

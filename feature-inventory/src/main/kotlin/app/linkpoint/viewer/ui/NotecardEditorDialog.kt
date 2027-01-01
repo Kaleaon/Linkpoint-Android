@@ -789,226 +789,330 @@ fun NotecardEditorDialog(
                     }
                 }
             }
-            val wireBodyResolver: (String) -> String = { candidate ->
-                NotecardEditorLogic.resolveWireBody(
-                    mode = effectiveMode,
-                    editedBody = candidate,
-                    attachments = attachments,
-                    attachmentsChanged = attachmentsChanged,
-                )
-            }
-            NotecardFindReplaceBar(
-                visible = findState.isOpen,
-                query = findState.query,
-                onQueryChange = {
-                    replaceOverflowBytes = null
-                    findState.updateQuery(it)
-                },
-                matchCase = findState.matchCase,
-                onToggleMatchCase = {
-                    replaceOverflowBytes = null
-                    findState.toggleMatchCase()
-                },
-                activeMatchIndex = activeEditorMatchIndex,
-                totalMatches = editorMatches.size,
-                onPrevious = { findState.previousMatch(editorMatches.size) },
-                onNext = { findState.nextMatch(editorMatches.size) },
-                onClose = {
-                    replaceOverflowBytes = null
-                    findState.close()
-                },
-                testTagPrefix = "notecard_editor",
-                worldInput = host.worldInput,
-                showReplace = true,
-                replacement = findState.replacement,
-                onReplacementChange = {
-                    replaceOverflowBytes = null
-                    findState.updateReplacement(it)
-                },
-                onReplace = {
-                    val range = editorMatches.getOrNull(activeEditorMatchIndex) ?: return@NotecardFindReplaceBar
-                    val result = replaceNotecardMatch(
-                        text = body,
-                        matchRange = range,
-                        replacement = findState.replacement,
-                        protectEmbeddedTokens = true,
-                        maxUtf8Bytes = NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                        wireBodyResolver = wireBodyResolver,
-                    )
-                    if (result.rejectedForByteLimit) {
-                        replaceOverflowBytes = result.resultingByteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
-                    } else if (result.replacedCount > 0) {
-                        replaceOverflowBytes = null
-                        userEditedSinceOpen = true
-                        val nextMatches = findNotecardMatchRanges(
-                            text = result.text,
-                            query = findState.query,
-                            matchCase = findState.matchCase,
-                            protectEmbeddedTokens = true,
-                        )
-                        val nextIndex = nextMatches.indexOfFirst { it.first >= result.selectionEnd }
-                            .let { found ->
-                                when {
-                                    found >= 0 -> found
-                                    nextMatches.isNotEmpty() -> 0
-                                    else -> -1
-                                }
-                            }
-                        val nextSelection = nextMatches.getOrNull(nextIndex)?.let { TextRange(it.first, it.last + 1) }
-                            ?: TextRange(result.selectionStart, result.selectionEnd)
-                        bodyFieldValue = TextFieldValue(text = result.text, selection = nextSelection)
-                        body = result.text
-                        findState.setActiveMatchIndex(nextIndex, nextMatches.size)
-                        syncSessionCache(nextBody = result.text)
-                    }
-                },
-                onReplaceAll = {
-                    val result = replaceAllNotecardMatches(
-                        text = body,
-                        query = findState.query,
-                        replacement = findState.replacement,
-                        matchCase = findState.matchCase,
-                        protectEmbeddedTokens = true,
-                        maxUtf8Bytes = NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                        wireBodyResolver = wireBodyResolver,
-                    )
-                    if (result.rejectedForByteLimit) {
-                        replaceOverflowBytes = result.resultingByteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
-                    } else if (result.replacedCount > 0) {
-                        replaceOverflowBytes = null
-                        userEditedSinceOpen = true
-                        bodyFieldValue = TextFieldValue(
-                            text = result.text,
-                            selection = TextRange(result.selectionStart, result.selectionEnd),
-                        )
-                        body = result.text
-                        syncSessionCache(nextBody = result.text)
-                    }
-                },
-                replaceEnabled = !saving,
-            )
-            val highContrast = LocalHighContrastEnabled.current
-            val editorSearchHighlight = remember(
-                contentCs.secondary,
-                contentCs.onSecondary,
-                contentCs.secondaryContainer,
-                contentCs.onSecondaryContainer,
-                contentCs.surface,
-                contentCs.surfaceContainerLow,
-                contentCs.surfaceContainer,
-                contentCs.surfaceContainerHigh,
-                contentCs.onSurface,
-                contentCs.onSurfaceVariant,
-                highContrast,
-            ) {
-                contentCs.searchHighlightColors(highContrast = highContrast)
-            }
-            val bodyVisualTransformation = remember(
-                findState.isOpen,
-                findState.query,
-                findState.matchCase,
-                activeEditorMatchIndex,
-                editorSearchHighlight,
-                contentCs.primary,
-            ) {
-                if (findState.isOpen && findState.query.isNotBlank()) {
-                    NotecardSearchHighlightVisualTransformation(
-                        searchQuery = findState.query,
-                        matchCase = findState.matchCase,
-                        activeMatchIndex = activeEditorMatchIndex.takeIf { it >= 0 },
-                        searchHighlight = editorSearchHighlight,
-                        embeddedTokenTint = contentCs.primary,
-                    )
-                } else {
-                    VisualTransformation.None
-                }
-            }
-            val editorLineBounds = resolveAdaptiveEditorLineBounds(
-                windowHeightDp = hostWindowHeightDp,
-                isImeVisible = hostImeVisible || rememberImeVisible(),
+            NotecardEditorBodyAndFindSection(
+                host = host,
+                effectiveMode = effectiveMode,
+                body = body,
+                bodyFieldValue = bodyFieldValue,
+                attachments = attachments,
+                attachmentsChanged = attachmentsChanged,
+                findState = findState,
+                activeEditorMatchIndex = activeEditorMatchIndex,
+                editorMatches = editorMatches,
+                saving = saving,
+                hostWindowHeightDp = hostWindowHeightDp,
+                hostImeVisible = hostImeVisible,
                 effectiveFontScale = effectiveFontScale,
-            )
-            ThemedTextField(
-                value = bodyFieldValue,
-                onValueChange = { nextValue ->
+                byteCount = byteCount,
+                isOverLimit = isOverLimit,
+                replaceOverflowBytes = replaceOverflowBytes,
+                isDirty = isDirty,
+                isCreate = isCreate,
+                error = error,
+                onReplaceOverflowBytesChange = { replaceOverflowBytes = it },
+                onApplyBodyEdit = { nextValue, nextBody ->
                     bodyFieldValue = nextValue
-                    if (nextValue.text != body) {
-                        replaceOverflowBytes = null
+                    if (nextBody != body) {
                         userEditedSinceOpen = true
-                        body = nextValue.text
-                        syncSessionCache(nextBody = nextValue.text)
+                        body = nextBody
+                        syncSessionCache(nextBody = nextBody)
                     }
                 },
-                label = { Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_notecard_body_utf_8"))) },
-                visualTransformation = bodyVisualTransformation,
-                minLines = editorLineBounds.minLines,
-                maxLines = editorLineBounds.maxLines,
-                enabled = !saving,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("notecard_editor_body_input"),
             )
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = pluralStringResource(
-                        ViewerResourceBridge.pluralResByName("commerce_inventory_shopping_too_bytes_utf_8"),
-                        NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                        byteCount,
-                        NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isOverLimit) contentCs.error else contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("notecard_editor_size_counter"),
-                )
-                if (isDirty) {
-                    Text(
-                        text = stringResource(
-                            if (isCreate) {
-                                FeatureInventoryR.string.commerce_notecard_ready_to_create
-                            } else {
-                                ViewerResourceBridge.stringResByName("commerce_notecard_unsaved_changes")
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.primary,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-            if (isOverLimit || replaceOverflowBytes != null) {
-                val excessBytes = if (isOverLimit) {
-                    byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
-                } else {
-                    replaceOverflowBytes ?: 0
-                }
-                ThemedInlineStatusBanner(
-                    message = pluralStringResource(
-                        FeatureInventoryR.plurals.commerce_notecard_body_too_large,
-                        excessBytes,
-                        NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                        excessBytes,
-                    ),
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Polite,
-                    modifier = Modifier.testTag("notecard_editor_size_error"),
-                )
-            }
-            error?.let { err ->
-                ThemedInlineStatusBanner(
-                    message = err,
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Polite,
-                )
-            }
         }
     }
 
+    NotecardEditorAuxiliaryDialogs(
+        host = host,
+        mode = mode,
+        effectiveMode = effectiveMode,
+        isTaskEdit = isTaskEdit,
+        showAttachPicker = showAttachPicker,
+        showDiscardConfirm = showDiscardConfirm,
+        title = title,
+        defaultNewTitle = defaultNewTitle,
+        body = body,
+        attachments = attachments,
+        attachmentsChanged = attachmentsChanged,
+        editorKey = editorKey,
+        draftAccountKey = draftAccountKey,
+        draftKey = draftKey,
+        onAppendAttachment = { nextBody, updatedItems ->
+            userEditedSinceOpen = true
+            body = nextBody
+            attachments = updatedItems
+            attachmentsModified = true
+            syncSessionCache(nextBody = nextBody, nextAttachments = updatedItems)
+        },
+        onDismissAttachPicker = { showAttachPicker = false },
+        onConfirmDiscard = {
+            showDiscardConfirm = false
+            draftCleared = true
+            onDismiss()
+        },
+        onDismissDiscard = { showDiscardConfirm = false },
+    )
+}
+
+@Composable
+private fun NotecardEditorBodyAndFindSection(
+    host: ViewerHost,
+    effectiveMode: NotecardEditMode,
+    body: String,
+    bodyFieldValue: TextFieldValue,
+    attachments: List<NotecardEmbeddedItem>,
+    attachmentsChanged: Boolean,
+    findState: NotecardFindReplaceState,
+    activeEditorMatchIndex: Int,
+    editorMatches: List<IntRange>,
+    saving: Boolean,
+    hostWindowHeightDp: androidx.compose.ui.unit.Dp,
+    hostImeVisible: Boolean,
+    effectiveFontScale: Float,
+    byteCount: Int,
+    isOverLimit: Boolean,
+    replaceOverflowBytes: Int?,
+    isDirty: Boolean,
+    isCreate: Boolean,
+    error: String?,
+    onReplaceOverflowBytesChange: (Int?) -> Unit,
+    onApplyBodyEdit: (TextFieldValue, String) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val wireBodyResolver: (String) -> String = { candidate ->
+        NotecardEditorLogic.resolveWireBody(
+            mode = effectiveMode,
+            editedBody = candidate,
+            attachments = attachments,
+            attachmentsChanged = attachmentsChanged,
+        )
+    }
+    NotecardFindReplaceBar(
+        visible = findState.isOpen,
+        query = findState.query,
+        onQueryChange = {
+            onReplaceOverflowBytesChange(null)
+            findState.updateQuery(it)
+        },
+        matchCase = findState.matchCase,
+        onToggleMatchCase = {
+            onReplaceOverflowBytesChange(null)
+            findState.toggleMatchCase()
+        },
+        activeMatchIndex = activeEditorMatchIndex,
+        totalMatches = editorMatches.size,
+        onPrevious = { findState.previousMatch(editorMatches.size) },
+        onNext = { findState.nextMatch(editorMatches.size) },
+        onClose = {
+            onReplaceOverflowBytesChange(null)
+            findState.close()
+        },
+        testTagPrefix = "notecard_editor",
+        worldInput = host.worldInput,
+        showReplace = true,
+        replacement = findState.replacement,
+        onReplacementChange = {
+            onReplaceOverflowBytesChange(null)
+            findState.updateReplacement(it)
+        },
+        onReplace = {
+            val range = editorMatches.getOrNull(activeEditorMatchIndex) ?: return@NotecardFindReplaceBar
+            val result = replaceNotecardMatch(
+                text = body,
+                matchRange = range,
+                replacement = findState.replacement,
+                protectEmbeddedTokens = true,
+                maxUtf8Bytes = NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                wireBodyResolver = wireBodyResolver,
+            )
+            if (result.rejectedForByteLimit) {
+                onReplaceOverflowBytesChange(result.resultingByteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES)
+            } else if (result.replacedCount > 0) {
+                onReplaceOverflowBytesChange(null)
+                val nextMatches = findNotecardMatchRanges(
+                    text = result.text,
+                    query = findState.query,
+                    matchCase = findState.matchCase,
+                    protectEmbeddedTokens = true,
+                )
+                val nextIndex = nextMatches.indexOfFirst { it.first >= result.selectionEnd }
+                    .let { found ->
+                        when {
+                            found >= 0 -> found
+                            nextMatches.isNotEmpty() -> 0
+                            else -> -1
+                        }
+                    }
+                val nextSelection = nextMatches.getOrNull(nextIndex)?.let { TextRange(it.first, it.last + 1) }
+                    ?: TextRange(result.selectionStart, result.selectionEnd)
+                onApplyBodyEdit(TextFieldValue(text = result.text, selection = nextSelection), result.text)
+                findState.setActiveMatchIndex(nextIndex, nextMatches.size)
+            }
+        },
+        onReplaceAll = {
+            val result = replaceAllNotecardMatches(
+                text = body,
+                query = findState.query,
+                replacement = findState.replacement,
+                matchCase = findState.matchCase,
+                protectEmbeddedTokens = true,
+                maxUtf8Bytes = NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                wireBodyResolver = wireBodyResolver,
+            )
+            if (result.rejectedForByteLimit) {
+                onReplaceOverflowBytesChange(result.resultingByteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES)
+            } else if (result.replacedCount > 0) {
+                onReplaceOverflowBytesChange(null)
+                onApplyBodyEdit(
+                    TextFieldValue(
+                        text = result.text,
+                        selection = TextRange(result.selectionStart, result.selectionEnd),
+                    ),
+                    result.text,
+                )
+            }
+        },
+        replaceEnabled = !saving,
+    )
+    val highContrast = LocalHighContrastEnabled.current
+    val editorSearchHighlight = remember(
+        contentCs.secondary,
+        contentCs.onSecondary,
+        contentCs.secondaryContainer,
+        contentCs.onSecondaryContainer,
+        contentCs.surface,
+        contentCs.surfaceContainerLow,
+        contentCs.surfaceContainer,
+        contentCs.surfaceContainerHigh,
+        contentCs.onSurface,
+        contentCs.onSurfaceVariant,
+        highContrast,
+    ) {
+        contentCs.searchHighlightColors(highContrast = highContrast)
+    }
+    val bodyVisualTransformation = remember(
+        findState.isOpen,
+        findState.query,
+        findState.matchCase,
+        activeEditorMatchIndex,
+        editorSearchHighlight,
+        contentCs.primary,
+    ) {
+        if (findState.isOpen && findState.query.isNotBlank()) {
+            NotecardSearchHighlightVisualTransformation(
+                searchQuery = findState.query,
+                matchCase = findState.matchCase,
+                activeMatchIndex = activeEditorMatchIndex.takeIf { it >= 0 },
+                searchHighlight = editorSearchHighlight,
+                embeddedTokenTint = contentCs.primary,
+            )
+        } else {
+            VisualTransformation.None
+        }
+    }
+    val editorLineBounds = resolveAdaptiveEditorLineBounds(
+        windowHeightDp = hostWindowHeightDp,
+        isImeVisible = hostImeVisible || rememberImeVisible(),
+        effectiveFontScale = effectiveFontScale,
+    )
+    ThemedTextField(
+        value = bodyFieldValue,
+        onValueChange = { nextValue ->
+            if (nextValue.text != body) {
+                onReplaceOverflowBytesChange(null)
+            }
+            onApplyBodyEdit(nextValue, nextValue.text)
+        },
+        label = { Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_notecard_body_utf_8"))) },
+        visualTransformation = bodyVisualTransformation,
+        minLines = editorLineBounds.minLines,
+        maxLines = editorLineBounds.maxLines,
+        enabled = !saving,
+        modifier = Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(host.worldInput)
+            .testTag("notecard_editor_body_input"),
+    )
+    ThemedFlowActionRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = pluralStringResource(
+                ViewerResourceBridge.pluralResByName("commerce_inventory_shopping_too_bytes_utf_8"),
+                NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                byteCount,
+                NotecardParser.MAX_NOTECARD_BODY_BYTES,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isOverLimit) contentCs.error else contentCs.onSurfaceVariant,
+            modifier = Modifier.testTag("notecard_editor_size_counter"),
+        )
+        if (isDirty) {
+            Text(
+                text = stringResource(
+                    if (isCreate) {
+                        FeatureInventoryR.string.commerce_notecard_ready_to_create
+                    } else {
+                        ViewerResourceBridge.stringResByName("commerce_notecard_unsaved_changes")
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentCs.primary,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+    if (isOverLimit || replaceOverflowBytes != null) {
+        val excessBytes = if (isOverLimit) {
+            byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
+        } else {
+            replaceOverflowBytes ?: 0
+        }
+        ThemedInlineStatusBanner(
+            message = pluralStringResource(
+                FeatureInventoryR.plurals.commerce_notecard_body_too_large,
+                excessBytes,
+                NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                excessBytes,
+            ),
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = LiveRegionMode.Polite,
+            modifier = Modifier.testTag("notecard_editor_size_error"),
+        )
+    }
+    error?.let { err ->
+        ThemedInlineStatusBanner(
+            message = err,
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = LiveRegionMode.Polite,
+        )
+    }
+}
+
+@Composable
+private fun NotecardEditorAuxiliaryDialogs(
+    host: ViewerHost,
+    mode: NotecardEditMode,
+    effectiveMode: NotecardEditMode,
+    isTaskEdit: Boolean,
+    showAttachPicker: Boolean,
+    showDiscardConfirm: Boolean,
+    title: String,
+    defaultNewTitle: String,
+    body: String,
+    attachments: List<NotecardEmbeddedItem>,
+    attachmentsChanged: Boolean,
+    editorKey: String,
+    draftAccountKey: String,
+    draftKey: NotecardDraftKey,
+    onAppendAttachment: (nextBody: String, updatedItems: List<NotecardEmbeddedItem>) -> Unit,
+    onDismissAttachPicker: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onDismissDiscard: () -> Unit,
+) {
     if (!isTaskEdit && showAttachPicker) {
         NotecardAttachmentPickerSheet(
             host = host,
@@ -1025,13 +1129,9 @@ fun NotecardEditorDialog(
                     item = picked,
                 )
                 val nextBody = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
-                userEditedSinceOpen = true
-                body = nextBody
-                attachments = updatedItems
-                attachmentsModified = true
-                syncSessionCache(nextBody = nextBody, nextAttachments = updatedItems)
+                onAppendAttachment(nextBody, updatedItems)
             },
-            onDismiss = { showAttachPicker = false },
+            onDismiss = onDismissAttachPicker,
         )
     }
 
@@ -1047,15 +1147,13 @@ fun NotecardEditorDialog(
             confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_confirm")),
             dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep")),
             onConfirm = {
-                showDiscardConfirm = false
-                draftCleared = true
                 host.notecardEditorSessions.remove(editorKey)
                 host.scope.launch(NotecardDraftIo.dispatcher) {
                     val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
                 }
-                onDismiss()
+                onConfirmDiscard()
             },
-            onDismiss = { showDiscardConfirm = false },
+            onDismiss = onDismissDiscard,
             confirmTestTag = "notecard_discard_confirm",
             dismissTestTag = "notecard_discard_cancel",
         )
