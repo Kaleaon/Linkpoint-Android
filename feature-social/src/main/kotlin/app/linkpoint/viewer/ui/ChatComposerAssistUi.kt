@@ -518,80 +518,24 @@ fun rememberChatComposerAssistController(
     }
 
     val handlePreviewKeyEventWithAudio: (KeyEvent, (UiInteractionSound) -> Unit) -> Boolean = { keyEvent, dispatchAudio ->
-        if (keyEvent.type != KeyEventType.KeyDown) {
-            false
-        } else if (
-            mentionSuggestions.isEmpty() &&
-            emojiSuggestions.isNotEmpty() &&
-            fieldValue.composition == null &&
-            (keyEvent.key == Key.Tab || keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-        ) {
-            dispatchAudio(UiInteractionSound.SELECTION_TICK)
-            onSelectEmoji(emojiSuggestions.first())
-            true
-        } else if (
-            mentionSuggestions.isEmpty() &&
-            emojiSuggestions.isEmpty() &&
-            gestureTriggerSuggestions.isNotEmpty() &&
-            fieldValue.composition == null &&
-            keyEvent.key == Key.Tab
-        ) {
-            dispatchAudio(UiInteractionSound.SELECTION_TICK)
-            onSelectGestureTrigger(gestureTriggerSuggestions.first())
-            true
-        } else if (
-            mentionSuggestions.isEmpty() &&
-            emojiSuggestions.isEmpty() &&
-            gestureTriggerSuggestions.isEmpty() &&
-            slashCommandSuggestions.isNotEmpty() &&
-            !slashCommandSuggestions.first().isArgumentHint &&
-            fieldValue.composition == null &&
-            keyEvent.key == Key.Tab
-        ) {
-            dispatchAudio(UiInteractionSound.SELECTION_TICK)
-            onSelectSlashCommand(slashCommandSuggestions.first())
-            true
-        } else if (
-            !ChatMentionMatcher.shouldHandleHistoryKey(
-                text = fieldValue.text,
-                isCtrlPressed = keyEvent.isCtrlPressed,
-                isKeypadMode = isKeypadMode,
-            )
-        ) {
-            if (isKeypadMode && !keyEvent.isCtrlPressed && !fieldValue.text.contains('\n')) {
-                when (keyEvent.key) {
-                    Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
-                    Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
-                    else -> false
-                }
-            } else {
-                false
-            }
-        } else {
-            when (keyEvent.key) {
-                Key.DirectionUp -> {
-                    if (canRecallPrevious) {
-                        dispatchAudio(UiInteractionSound.BUTTON_TAP)
-                        onRecallPrevious()
-                        true
-                    } else {
-                        false
-                    }
-                }
-
-                Key.DirectionDown -> {
-                    if (canRecallNext) {
-                        dispatchAudio(UiInteractionSound.BUTTON_TAP)
-                        onRecallNext()
-                        true
-                    } else {
-                        false
-                    }
-                }
-
-                else -> false
-            }
-        }
+        handleChatComposerAssistPreviewKeyEvent(
+            keyEvent = keyEvent,
+            dispatchAudio = dispatchAudio,
+            fieldValue = fieldValue,
+            mentionSuggestions = mentionSuggestions,
+            emojiSuggestions = emojiSuggestions,
+            gestureTriggerSuggestions = gestureTriggerSuggestions,
+            slashCommandSuggestions = slashCommandSuggestions,
+            isKeypadMode = isKeypadMode,
+            canRecallPrevious = canRecallPrevious,
+            canRecallNext = canRecallNext,
+            focusManager = focusManager,
+            onSelectEmoji = onSelectEmoji,
+            onSelectGestureTrigger = onSelectGestureTrigger,
+            onSelectSlashCommand = onSelectSlashCommand,
+            onRecallPrevious = onRecallPrevious,
+            onRecallNext = onRecallNext,
+        )
     }
 
     val handlePreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
@@ -630,6 +574,101 @@ fun rememberChatComposerAssistController(
         recordSent = recordSent,
         handlePreviewKeyEventWithAudio = handlePreviewKeyEventWithAudio,
     )
+}
+
+private fun handleChatComposerAssistPreviewKeyEvent(
+    keyEvent: KeyEvent,
+    dispatchAudio: (UiInteractionSound) -> Unit,
+    fieldValue: TextFieldValue,
+    mentionSuggestions: List<MentionCandidate>,
+    emojiSuggestions: List<EmojiEntry>,
+    gestureTriggerSuggestions: List<GestureTriggerSuggestion>,
+    slashCommandSuggestions: List<ChatSlashCommandSuggestion>,
+    isKeypadMode: Boolean,
+    canRecallPrevious: Boolean,
+    canRecallNext: Boolean,
+    focusManager: androidx.compose.ui.focus.FocusManager,
+    onSelectEmoji: (EmojiEntry) -> Unit,
+    onSelectGestureTrigger: (GestureTriggerSuggestion) -> Unit,
+    onSelectSlashCommand: (ChatSlashCommandSuggestion) -> Unit,
+    onRecallPrevious: () -> Unit,
+    onRecallNext: () -> Unit,
+): Boolean {
+    if (keyEvent.type != KeyEventType.KeyDown) {
+        return false
+    }
+    return if (
+        mentionSuggestions.isEmpty() &&
+        emojiSuggestions.isNotEmpty() &&
+        fieldValue.composition == null &&
+        (keyEvent.key == Key.Tab || keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+    ) {
+        dispatchAudio(UiInteractionSound.SELECTION_TICK)
+        onSelectEmoji(emojiSuggestions.first())
+        true
+    } else if (
+        mentionSuggestions.isEmpty() &&
+        emojiSuggestions.isEmpty() &&
+        gestureTriggerSuggestions.isNotEmpty() &&
+        fieldValue.composition == null &&
+        keyEvent.key == Key.Tab
+    ) {
+        dispatchAudio(UiInteractionSound.SELECTION_TICK)
+        onSelectGestureTrigger(gestureTriggerSuggestions.first())
+        true
+    } else if (
+        mentionSuggestions.isEmpty() &&
+        emojiSuggestions.isEmpty() &&
+        gestureTriggerSuggestions.isEmpty() &&
+        slashCommandSuggestions.isNotEmpty() &&
+        !slashCommandSuggestions.first().isArgumentHint &&
+        fieldValue.composition == null &&
+        keyEvent.key == Key.Tab
+    ) {
+        dispatchAudio(UiInteractionSound.SELECTION_TICK)
+        onSelectSlashCommand(slashCommandSuggestions.first())
+        true
+    } else if (
+        !ChatMentionMatcher.shouldHandleHistoryKey(
+            text = fieldValue.text,
+            isCtrlPressed = keyEvent.isCtrlPressed,
+            isKeypadMode = isKeypadMode,
+        )
+    ) {
+        if (isKeypadMode && !keyEvent.isCtrlPressed && !fieldValue.text.contains('\n')) {
+            when (keyEvent.key) {
+                Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
+                Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
+                else -> false
+            }
+        } else {
+            false
+        }
+    } else {
+        when (keyEvent.key) {
+            Key.DirectionUp -> {
+                if (canRecallPrevious) {
+                    dispatchAudio(UiInteractionSound.BUTTON_TAP)
+                    onRecallPrevious()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            Key.DirectionDown -> {
+                if (canRecallNext) {
+                    dispatchAudio(UiInteractionSound.BUTTON_TAP)
+                    onRecallNext()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            else -> false
+        }
+    }
 }
 
 @Composable

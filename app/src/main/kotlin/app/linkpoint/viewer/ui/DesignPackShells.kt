@@ -697,50 +697,79 @@ internal fun LiquidGlassShell(
                             overflowTabHorizontalPadding = liquidTabHorizontalPadding,
                             preferNonScrollWhenLabelsFit = liquidPreferNonScrollWhenLabelsFit,
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            Column(
-                                modifier = itemModifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .then(
-                                        if (active) {
-                                            Modifier
-                                                .clip(navShape)
-                                                .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
-                                        } else {
-                                            Modifier.clip(navShape)
-                                        },
-                                    )
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = navShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    )
-                                    .padding(vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else liquidTabHorizontalPadding)
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
-                                    iconSize = 19.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
-                                    maxLines = 1,
-                                    softWrap = !isScrollable,
-                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
-                            }
+                            LiquidGlassDockTabItem(
+                                dest = dest,
+                                active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest,
+                                badgeCount = state.badgeCount(dest),
+                                isUltraCompactWidth = state.isUltraCompactWidth,
+                                isScrollable = isScrollable,
+                                navShape = navShape,
+                                liquidTabHorizontalPadding = liquidTabHorizontalPadding,
+                                onSelect = { state.onSelectDestination(dest) },
+                                modifier = itemModifier,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LiquidGlassDockTabItem(
+    dest: NavDestination,
+    active: Boolean,
+    badgeCount: Int,
+    isUltraCompactWidth: Boolean,
+    isScrollable: Boolean,
+    navShape: androidx.compose.ui.graphics.Shape,
+    liquidTabHorizontalPadding: androidx.compose.ui.unit.Dp,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Column(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .then(
+                if (active) {
+                    Modifier
+                        .clip(navShape)
+                        .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
+                } else {
+                    Modifier.clip(navShape)
+                },
+            )
+            .shellTabSelectable(
+                selected = active,
+                shape = navShape,
+                onClick = onSelect,
+            )
+            .padding(
+                vertical = if (isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing,
+                horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else liquidTabHorizontalPadding,
+            )
+            .testTag("nav_tab_${dest.testTagKey}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+    ) {
+        ShellBadgedTabIcon(
+            destination = dest,
+            badgeCount = badgeCount,
+            tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
+            iconSize = 19.dp,
+            active = active,
+        )
+        Text(
+            text = localizedTabLabel(dest),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
+            maxLines = 1,
+            softWrap = !isScrollable,
+            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+        )
     }
 }

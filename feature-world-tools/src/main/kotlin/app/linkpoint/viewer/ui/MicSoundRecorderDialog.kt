@@ -85,6 +85,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -608,92 +609,20 @@ fun MicSoundRecorderDialog(
         recordJobRef.set(
             scope.launch {
                 val result = try {
-                    withContext(ioDispatcher) {
-                        if (captureRunner != null) {
-                            try {
-                                val mainExecutor = ctx.mainExecutor
-                                captureRunner(captureBuffer, { recordingFlag.get() }) { level, dur, rem ->
-                                    // Never block the capture loop on the main
-                                    // thread: a stalled UI (or a test thread
-                                    // parked on a latch) would otherwise wedge
-                                    // recording past a focus-loss stop.
-                                    mainExecutor.execute {
-                                        if (recordingFlag.get()) {
-                                            liveLevel = level
-                                            elapsedSec = dur
-                                            remainingSec = rem
-                                        }
-                                    }
-                                }.recoverCatching { err ->
-                                    throw MicRecorderLocalizedException(
-                                        (err as? MicRecorderLocalizedException)?.localizedReason
-                                            ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
-                                    )
-                                }
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                Result.failure(err)
-                            }
-                        } else {
-                            var recorder: MicCaptureAudioHandle? = null
-                            var started = false
-                            try {
-                                if (!recordingFlag.get()) {
-                                    return@withContext Result.success(captureBuffer.toPcm16Array())
-                                }
-                                if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    throw SecurityException("RECORD_AUDIO permission denied")
-                                }
-                                @SuppressLint("MissingPermission")
-                                val created = audioFactory.createRecorder(WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                recorder = created
-                                activeRecorder.set(created)
-                                created.startRecording()
-                                started = true
-                                captureMicPcmLoop(
-                                    captureBuffer = captureBuffer,
-                                    isRecordingActive = { recordingFlag.get() },
-                                    readChunk = { chunk -> created.read(chunk, 0, chunk.size) },
-                                    readErrorMessage = { code -> ctx.getString(FeatureWorldToolsR.string.upload_mic_read_failed, code) },
-                                    emptyCaptureMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_empty_capture),
-                                    onProgress = { level, dur, rem ->
-                                        // Post progress without suspending the
-                                        // capture loop on Dispatchers.Main, as
-                                        // playback already does via mainExecutor.
-                                        ctx.mainExecutor.execute {
-                                            if (recordingFlag.get()) {
-                                                liveLevel = level
-                                                elapsedSec = dur
-                                                remainingSec = rem
-                                            }
-                                        }
-                                    },
-                                ).recoverCatching { err ->
-                                    throw MicRecorderLocalizedException(
-                                        (err as? MicRecorderLocalizedException)?.localizedReason
-                                            ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
-                                    )
-                                }
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (!recordingFlag.get()) {
-                                    Result.success(captureBuffer.toPcm16Array())
-                                } else {
-                                    Result.failure(err)
-                                }
-                            } finally {
-                                if (recorder != null) {
-                                    val _ = activeRecorder.compareAndSet(recorder, null)
-                                    if (started) {
-                                        val _ = runCatching { recorder.stop() }
-                                    }
-                                    val _ = runCatching { recorder.release() }
-                                }
-                            }
-                        }
-                    }
+                    captureMicPcm(
+                        ctx = ctx,
+                        ioDispatcher = ioDispatcher,
+                        captureRunner = captureRunner,
+                        audioFactory = audioFactory,
+                        captureBuffer = captureBuffer,
+                        recordingFlag = recordingFlag,
+                        activeRecorder = activeRecorder,
+                        onProgress = { level, dur, rem ->
+                            liveLevel = level
+                            elapsedSec = dur
+                            remainingSec = rem
+                        },
+                    )
                 } finally {
                     recordingFlag.set(false)
                     isRecording = false
@@ -797,82 +726,17 @@ fun MicSoundRecorderDialog(
                         pcm
                     }
                     if (playablePcm.isEmpty() || !playingFlag.get()) return@launch
-                    withContext(ioDispatcher) {
-                        val failedMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_playback_failed)
-                        if (playbackRunner != null) {
-                            try {
-                                do {
-                                    playbackRunner(playablePcm, { playingFlag.get() }) { progress ->
-                                        ctx.mainExecutor.execute {
-                                            if (playingFlag.get()) {
-                                                playbackProgress = progress
-                                            }
-                                        }
-                                    }.getOrThrow()
-                                } while (loopPlayback && currentCoroutineContext().isActive && playingFlag.get())
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (playingFlag.get()) {
-                                    playbackError = MicRecorderLocalizedException(
-                                        (err as? MicRecorderLocalizedException)?.localizedReason
-                                            ?: failedMessage,
-                                    )
-                                }
-                            }
-                        } else {
-                            var track: MicPlaybackAudioHandle? = null
-                            var started = false
-                            try {
-                                if (!playingFlag.get()) return@withContext
-                                val created = audioFactory.createPlayer(WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                track = created
-                                if (!created.isInitialized) {
-                                    playbackError = IllegalStateException("AudioTrack failed to initialize")
-                                    return@withContext
-                                }
-                                activePlayer.set(created)
-                                var lastReportedProgress = -1f
-                                val mainExecutor = ctx.mainExecutor
-                                playMicPcmLoop(
-                                    pcm = playablePcm,
-                                    trackState = AudioTrack.STATE_INITIALIZED,
-                                    isPlaybackActive = { playingFlag.get() },
-                                    startPlay = {
-                                        created.play()
-                                        started = true
-                                    },
-                                    writeChunk = { buffer, offset, count -> created.write(buffer, offset, count) },
-                                    playbackFailedMessage = failedMessage,
-                                    loop = loopPlayback,
-                                    onProgress = { progress ->
-                                        if (progress >= 1f || progress < lastReportedProgress || progress - lastReportedProgress >= 0.05f) {
-                                            lastReportedProgress = progress
-                                            mainExecutor.execute {
-                                                if (playingFlag.get()) {
-                                                    playbackProgress = progress
-                                                }
-                                            }
-                                        }
-                                    },
-                                ).getOrThrow()
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (playingFlag.get()) {
-                                    playbackError = err
-                                }
-                            } finally {
-                                if (track != null) {
-                                    val _ = activePlayer.compareAndSet(track, null)
-                                    if (started) {
-                                        val _ = runCatching { track.stop() }
-                                    }
-                                    val _ = runCatching { track.release() }
-                                }
-                            }
-                        }
-                    }
+                    playbackError = playMicPcm(
+                        ctx = ctx,
+                        ioDispatcher = ioDispatcher,
+                        playablePcm = playablePcm,
+                        loopPlayback = loopPlayback,
+                        playbackRunner = playbackRunner,
+                        audioFactory = audioFactory,
+                        playingFlag = playingFlag,
+                        activePlayer = activePlayer,
+                        onProgress = { progress -> playbackProgress = progress },
+                    )
                 } finally {
                     playingFlag.set(false)
                     isPlaying = false
@@ -908,102 +772,34 @@ fun MicSoundRecorderDialog(
         confirmButton = {
             val pcm = recordedPcm
             if (pcm != null && pcm.isNotEmpty() && !isRecording) {
-                ThemedButton(
+                MicSoundRecorderExportConfirmButton(
+                    isEncodingWav = isEncodingWav,
                     enabled = !isEncodingWav && selectedSamples > 0,
+                    isMultiChunk = isMultiChunk,
+                    includeLslScript = includeLslScript,
+                    chunkCount = chunkPlans.size,
                     onClick = {
-                        if (isEncodingWav) return@ThemedButton
+                        if (isEncodingWav) return@MicSoundRecorderExportConfirmButton
                         stopPlayback()
                         recorderError = null
                         isEncodingWav = true
-                        val editSpec = buildCurrentEditSpec(pcm.size)
-                        val applyDsp = hasEdits(pcm.size)
-                        val exportBaseName = clipBaseName
-                        val exportMultiChunk = isMultiChunk
-                        val exportIncludeLsl = includeLslScript
-                        val exportLoop = loopEnabled
-                        scope.launch {
-                            if (exportMultiChunk) {
-                                val splitRes = withContext(Dispatchers.Default) {
-                                    runCatching {
-                                        val processed = if (applyDsp) {
-                                            SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                        } else {
-                                            pcm
-                                        }
-                                        val split = SoundChunkSplicer.splitAndGenerateLsl(
-                                            pcm16Mono = processed,
-                                            baseName = exportBaseName,
-                                            sampleRateHz = WavPcmParser.SL_SAMPLE_RATE_HZ,
-                                            loopPlayback = exportLoop,
-                                        )
-                                        SoundStudioMultiChunkExport(
-                                            baseName = exportBaseName,
-                                            chunks = split.chunks,
-                                            includeLslScript = exportIncludeLsl,
-                                            lslScriptSource = if (exportIncludeLsl) split.lslScriptSource else "",
-                                            lslScriptName = split.lslScriptName,
-                                            loopPlayback = exportLoop,
-                                        )
-                                    }
-                                }
-                                isEncodingWav = false
-                                splitRes.onSuccess { export ->
-                                    onMultiChunkExport(export)
-                                }.onFailure {
-                                    recorderError = ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed)
-                                }
-                            } else {
-                                val encoded = withContext(Dispatchers.Default) {
-                                    runCatching {
-                                        val processed = if (applyDsp) {
-                                            SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                        } else {
-                                            pcm
-                                        }
-                                        wavEncoder(processed)
-                                    }
-                                }
-                                isEncodingWav = false
-                                encoded.onSuccess { wavBytes ->
-                                    onRecorded(wavBytes, "$exportBaseName.wav")
-                                }.onFailure {
-                                    recorderError = ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed)
-                                }
-                            }
-                        }
+                        scope.launchMicRecordingExport(
+                            ctx = ctx,
+                            pcm = pcm,
+                            editSpec = buildCurrentEditSpec(pcm.size),
+                            applyDsp = hasEdits(pcm.size),
+                            exportBaseName = clipBaseName,
+                            exportMultiChunk = isMultiChunk,
+                            exportIncludeLsl = includeLslScript,
+                            exportLoop = loopEnabled,
+                            wavEncoder = wavEncoder,
+                            onEncodingFinished = { isEncodingWav = false },
+                            onMultiChunkExport = onMultiChunkExport,
+                            onRecorded = onRecorded,
+                            onError = { recorderError = it },
+                        )
                     },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_use_btn"),
-                ) {
-                    if (isEncodingWav) {
-                        CrystalLoader(
-                            size = 18.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            modifier = Modifier.testTag("mic_record_use_busy"),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(FeatureWorldToolsR.string.upload_mic_encoding))
-                    } else if (isMultiChunk) {
-                        Text(
-                            if (includeLslScript) {
-                                pluralStringResource(
-                                    FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks_lsl,
-                                    chunkPlans.size,
-                                    chunkPlans.size,
-                                )
-                            } else {
-                                pluralStringResource(
-                                    FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks,
-                                    chunkPlans.size,
-                                    chunkPlans.size,
-                                )
-                            },
-                        )
-                    } else {
-                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(FeatureWorldToolsR.string.upload_mic_use_clip))
-                    }
-                }
+                )
             }
         },
     ) {
@@ -1061,6 +857,36 @@ fun MicSoundRecorderDialog(
         )
     }
 
+    MicSoundRecorderOverlayDialogs(
+        ctx = ctx,
+        showLslPreview = showLslPreview,
+        showDiscardConfirm = showDiscardConfirm,
+        chunkPlans = chunkPlans,
+        clipBaseName = clipBaseName,
+        loopEnabled = loopEnabled,
+        onDismissLslPreview = { showLslPreview = false },
+        onConfirmDiscard = {
+            showDiscardConfirm = false
+            stopRecording()
+            stopPlayback()
+            onDismiss()
+        },
+        onKeepEditing = { showDiscardConfirm = false },
+    )
+}
+
+@Composable
+private fun MicSoundRecorderOverlayDialogs(
+    ctx: Context,
+    showLslPreview: Boolean,
+    showDiscardConfirm: Boolean,
+    chunkPlans: List<SoundChunkPlan>,
+    clipBaseName: String,
+    loopEnabled: Boolean,
+    onDismissLslPreview: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onKeepEditing: () -> Unit,
+) {
     if (showLslPreview && chunkPlans.size > 1) {
         val previewSource = remember(chunkPlans, clipBaseName, loopEnabled) {
             SoundChunkSplicer.generateLslSequentialPlayerScript(
@@ -1076,7 +902,7 @@ fun MicSoundRecorderDialog(
                 val cm = ctx.getSystemService(ClipboardManager::class.java)
                 cm?.setPrimaryClip(ClipData.newPlainText(clipBaseName, previewSource))
             },
-            onDismiss = { showLslPreview = false },
+            onDismiss = onDismissLslPreview,
         )
     }
 
@@ -1088,16 +914,57 @@ fun MicSoundRecorderDialog(
             keepEditingLabel = stringResource(FeatureWorldToolsR.string.upload_mic_discard_keep),
             discardTestTag = "mic_record_discard_confirm_btn",
             keepEditingTestTag = "mic_record_discard_keep_btn",
-            onDiscard = {
-                showDiscardConfirm = false
-                stopRecording()
-                stopPlayback()
-                onDismiss()
-            },
-            onKeepEditing = {
-                showDiscardConfirm = false
-            },
+            onDiscard = onConfirmDiscard,
+            onKeepEditing = onKeepEditing,
         )
+    }
+}
+
+private fun CoroutineScope.launchMicRecordingExport(
+    ctx: Context,
+    pcm: ShortArray,
+    editSpec: SoundStudioEditSpec,
+    applyDsp: Boolean,
+    exportBaseName: String,
+    exportMultiChunk: Boolean,
+    exportIncludeLsl: Boolean,
+    exportLoop: Boolean,
+    wavEncoder: (ShortArray) -> ByteArray,
+    onEncodingFinished: () -> Unit,
+    onMultiChunkExport: ((SoundStudioMultiChunkExport) -> Unit)?,
+    onRecorded: (wavBytes: ByteArray, suggestedName: String) -> Unit,
+    onError: (String) -> Unit,
+) {
+    launch {
+        if (exportMultiChunk && onMultiChunkExport != null) {
+            val splitRes = encodeMultiChunkRecording(
+                pcm = pcm,
+                editSpec = editSpec,
+                applyDsp = applyDsp,
+                exportBaseName = exportBaseName,
+                exportIncludeLsl = exportIncludeLsl,
+                exportLoop = exportLoop,
+            )
+            onEncodingFinished()
+            splitRes.onSuccess { export ->
+                onMultiChunkExport(export)
+            }.onFailure {
+                onError(ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed))
+            }
+        } else {
+            val encoded = encodeSingleChunkRecording(
+                pcm = pcm,
+                editSpec = editSpec,
+                applyDsp = applyDsp,
+                wavEncoder = wavEncoder,
+            )
+            onEncodingFinished()
+            encoded.onSuccess { wavBytes ->
+                onRecorded(wavBytes, "$exportBaseName.wav")
+            }.onFailure {
+                onError(ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed))
+            }
+        }
     }
 }
 
@@ -1458,6 +1325,279 @@ private fun MicSoundRecorderDialogContent(
                     }
                 },
             )
+        }
+    }
+}
+
+private suspend fun captureMicPcm(
+    ctx: Context,
+    ioDispatcher: CoroutineDispatcher,
+    captureRunner: (suspend (MicPcmCaptureBuffer, () -> Boolean, suspend (Float, Float, Float) -> Unit) -> Result<ShortArray>)?,
+    audioFactory: MicRecorderAudioFactory,
+    captureBuffer: MicPcmCaptureBuffer,
+    recordingFlag: AtomicBoolean,
+    activeRecorder: AtomicReference<MicCaptureAudioHandle?>,
+    onProgress: (Float, Float, Float) -> Unit,
+): Result<ShortArray> = withContext(ioDispatcher) {
+    if (captureRunner != null) {
+        try {
+            val mainExecutor = ctx.mainExecutor
+            captureRunner(captureBuffer, { recordingFlag.get() }) { level, dur, rem ->
+                // Never block the capture loop on the main
+                // thread: a stalled UI (or a test thread
+                // parked on a latch) would otherwise wedge
+                // recording past a focus-loss stop.
+                mainExecutor.execute {
+                    if (recordingFlag.get()) {
+                        onProgress(level, dur, rem)
+                    }
+                }
+            }.recoverCatching { err ->
+                throw MicRecorderLocalizedException(
+                    (err as? MicRecorderLocalizedException)?.localizedReason
+                        ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            Result.failure(err)
+        }
+    } else {
+        var recorder: MicCaptureAudioHandle? = null
+        var started = false
+        try {
+            if (!recordingFlag.get()) {
+                return@withContext Result.success(captureBuffer.toPcm16Array())
+            }
+            if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                throw SecurityException("RECORD_AUDIO permission denied")
+            }
+            @SuppressLint("MissingPermission")
+            val created = audioFactory.createRecorder(WavPcmParser.SL_SAMPLE_RATE_HZ)
+            recorder = created
+            activeRecorder.set(created)
+            created.startRecording()
+            started = true
+            captureMicPcmLoop(
+                captureBuffer = captureBuffer,
+                isRecordingActive = { recordingFlag.get() },
+                readChunk = { chunk -> created.read(chunk, 0, chunk.size) },
+                readErrorMessage = { code -> ctx.getString(FeatureWorldToolsR.string.upload_mic_read_failed, code) },
+                emptyCaptureMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_empty_capture),
+                onProgress = { level, dur, rem ->
+                    // Post progress without suspending the
+                    // capture loop on Dispatchers.Main, as
+                    // playback already does via mainExecutor.
+                    ctx.mainExecutor.execute {
+                        if (recordingFlag.get()) {
+                            onProgress(level, dur, rem)
+                        }
+                    }
+                },
+            ).recoverCatching { err ->
+                throw MicRecorderLocalizedException(
+                    (err as? MicRecorderLocalizedException)?.localizedReason
+                        ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!recordingFlag.get()) {
+                Result.success(captureBuffer.toPcm16Array())
+            } else {
+                Result.failure(err)
+            }
+        } finally {
+            if (recorder != null) {
+                val _ = activeRecorder.compareAndSet(recorder, null)
+                if (started) {
+                    val _ = runCatching { recorder.stop() }
+                }
+                val _ = runCatching { recorder.release() }
+            }
+        }
+    }
+}
+
+private suspend fun playMicPcm(
+    ctx: Context,
+    ioDispatcher: CoroutineDispatcher,
+    playablePcm: ShortArray,
+    loopPlayback: Boolean,
+    playbackRunner: (suspend (ShortArray, () -> Boolean, suspend (Float) -> Unit) -> Result<Unit>)?,
+    audioFactory: MicRecorderAudioFactory,
+    playingFlag: AtomicBoolean,
+    activePlayer: AtomicReference<MicPlaybackAudioHandle?>,
+    onProgress: (Float) -> Unit,
+): Throwable? = withContext(ioDispatcher) {
+    var playbackError: Throwable? = null
+    val failedMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_playback_failed)
+    if (playbackRunner != null) {
+        try {
+            do {
+                playbackRunner(playablePcm, { playingFlag.get() }) { progress ->
+                    ctx.mainExecutor.execute {
+                        if (playingFlag.get()) {
+                            onProgress(progress)
+                        }
+                    }
+                }.getOrThrow()
+            } while (loopPlayback && currentCoroutineContext().isActive && playingFlag.get())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (playingFlag.get()) {
+                playbackError = MicRecorderLocalizedException(
+                    (err as? MicRecorderLocalizedException)?.localizedReason
+                        ?: failedMessage,
+                )
+            }
+        }
+    } else {
+        var track: MicPlaybackAudioHandle? = null
+        var started = false
+        try {
+            if (!playingFlag.get()) return@withContext null
+            val created = audioFactory.createPlayer(WavPcmParser.SL_SAMPLE_RATE_HZ)
+            track = created
+            if (!created.isInitialized) {
+                return@withContext IllegalStateException("AudioTrack failed to initialize")
+            }
+            activePlayer.set(created)
+            var lastReportedProgress = -1f
+            val mainExecutor = ctx.mainExecutor
+            playMicPcmLoop(
+                pcm = playablePcm,
+                trackState = AudioTrack.STATE_INITIALIZED,
+                isPlaybackActive = { playingFlag.get() },
+                startPlay = {
+                    created.play()
+                    started = true
+                },
+                writeChunk = { buffer, offset, count -> created.write(buffer, offset, count) },
+                playbackFailedMessage = failedMessage,
+                loop = loopPlayback,
+                onProgress = { progress ->
+                    if (progress >= 1f || progress < lastReportedProgress || progress - lastReportedProgress >= 0.05f) {
+                        lastReportedProgress = progress
+                        mainExecutor.execute {
+                            if (playingFlag.get()) {
+                                onProgress(progress)
+                            }
+                        }
+                    }
+                },
+            ).getOrThrow()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (playingFlag.get()) {
+                playbackError = err
+            }
+        } finally {
+            if (track != null) {
+                val _ = activePlayer.compareAndSet(track, null)
+                if (started) {
+                    val _ = runCatching { track.stop() }
+                }
+                val _ = runCatching { track.release() }
+            }
+        }
+    }
+    playbackError
+}
+
+private suspend fun encodeMultiChunkRecording(
+    pcm: ShortArray,
+    editSpec: SoundStudioEditSpec,
+    applyDsp: Boolean,
+    exportBaseName: String,
+    exportIncludeLsl: Boolean,
+    exportLoop: Boolean,
+): Result<SoundStudioMultiChunkExport> = withContext(Dispatchers.Default) {
+    runCatching {
+        val processed = if (applyDsp) {
+            SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
+        } else {
+            pcm
+        }
+        val split = SoundChunkSplicer.splitAndGenerateLsl(
+            pcm16Mono = processed,
+            baseName = exportBaseName,
+            sampleRateHz = WavPcmParser.SL_SAMPLE_RATE_HZ,
+            loopPlayback = exportLoop,
+        )
+        SoundStudioMultiChunkExport(
+            baseName = exportBaseName,
+            chunks = split.chunks,
+            includeLslScript = exportIncludeLsl,
+            lslScriptSource = if (exportIncludeLsl) split.lslScriptSource else "",
+            lslScriptName = split.lslScriptName,
+            loopPlayback = exportLoop,
+        )
+    }
+}
+
+private suspend fun encodeSingleChunkRecording(
+    pcm: ShortArray,
+    editSpec: SoundStudioEditSpec,
+    applyDsp: Boolean,
+    wavEncoder: (ShortArray) -> ByteArray,
+): Result<ByteArray> = withContext(Dispatchers.Default) {
+    runCatching {
+        val processed = if (applyDsp) {
+            SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
+        } else {
+            pcm
+        }
+        wavEncoder(processed)
+    }
+}
+
+@Composable
+private fun MicSoundRecorderExportConfirmButton(
+    isEncodingWav: Boolean,
+    enabled: Boolean,
+    isMultiChunk: Boolean,
+    includeLslScript: Boolean,
+    chunkCount: Int,
+    onClick: () -> Unit,
+) {
+    ThemedButton(
+        enabled = enabled,
+        onClick = onClick,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_use_btn"),
+    ) {
+        if (isEncodingWav) {
+            CrystalLoader(
+                size = 18.dp,
+                variant = CrystalLoaderVariant.Inline,
+                modifier = Modifier.testTag("mic_record_use_busy"),
+            )
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(FeatureWorldToolsR.string.upload_mic_encoding))
+        } else if (isMultiChunk) {
+            Text(
+                if (includeLslScript) {
+                    pluralStringResource(
+                        FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks_lsl,
+                        chunkCount,
+                        chunkCount,
+                    )
+                } else {
+                    pluralStringResource(
+                        FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks,
+                        chunkCount,
+                        chunkCount,
+                    )
+                },
+            )
+        } else {
+            Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(FeatureWorldToolsR.string.upload_mic_use_clip))
         }
     }
 }

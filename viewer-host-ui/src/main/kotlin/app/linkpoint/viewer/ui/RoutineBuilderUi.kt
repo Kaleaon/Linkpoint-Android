@@ -706,71 +706,18 @@ fun RoutineBuilderSheet(
             }
 
             val commitStep: () -> Unit = {
-                val builtStep: QuickRoutineStep? = when (selectedStepKind) {
-                    AutomationStepKind.OUTFIT -> {
-                        val query = textParam.trim()
-                        val folderUuid = selectedOutfitFolderUuid?.trim()?.takeIf { it.isNotEmpty() }
-                        if (query.isEmpty() && folderUuid == null) {
-                            null
-                        } else {
-                            AutomationStepBuilders.outfitStep(
-                                outfitQuery = query,
-                                folderUuid = folderUuid,
-                            )
-                        }
-                    }
-
-                    AutomationStepKind.AO_SET -> {
-                        val setName = textParam.trim()
-                        if (setName.isEmpty()) null else AutomationStepBuilders.aoSetStep(setName)
-                    }
-
-                    AutomationStepKind.EEP_ENVIRONMENT -> {
-                        val mode = if (presetParam.equals("Region", ignoreCase = true)) "shared" else "preset"
-                        AutomationStepBuilders.eepEnvironmentStep(mode = mode, preset = presetParam)
-                    }
-
-                    AutomationStepKind.LANDMARK -> {
-                        when {
-                            isHomeTeleportSelected -> AutomationStepBuilders.teleportHomeStep()
-                            textParam.isNotBlank() -> AutomationStepBuilders.landmarkStep(textParam.trim())
-                            else -> null
-                        }
-                    }
-
-                    AutomationStepKind.PRESENCE -> AutomationStepBuilders.presenceStep(presetParam)
-
-                    AutomationStepKind.CAMERA -> AutomationStepBuilders.cameraStep(presetParam)
-
-                    AutomationStepKind.WEATHER -> AutomationStepBuilders.weatherStep(presetParam)
-
-                    AutomationStepKind.GRAPHICS -> AutomationStepBuilders.graphicsStep(
-                        graphicsPreset = presetParam,
-                        drawDistanceMeters = drawDistanceParam,
-                        pocketModeEnabled = pocketModeParam,
-                        frameRateCap = frameRateCapParam,
-                        cellularDataSaverPreset = dataSaverPresetParam,
-                    )
-
-                    AutomationStepKind.STOP_MOVEMENT -> AutomationStepBuilders.stopMovementStep()
-
-                    AutomationStepKind.HUD_TAP -> {
-                        val macroName = textParam.trim()
-                        val macroId = selectedHudMacroId?.trim()?.takeIf { it.isNotEmpty() }
-                        if (macroName.isEmpty() && macroId == null) {
-                            null
-                        } else {
-                            AutomationStepBuilders.hudTapStep(
-                                macroName = macroName,
-                                macroId = macroId,
-                            )
-                        }
-                    }
-
-                    AutomationStepKind.AVATAR_POSE -> AutomationStepBuilders.stopMovementStep()
-
-                    AutomationStepKind.CINEMATIC_LOOK -> AutomationStepBuilders.stopMovementStep()
-                }
+                val builtStep = buildQuickRoutineStep(
+                    selectedStepKind = selectedStepKind,
+                    textParam = textParam,
+                    presetParam = presetParam,
+                    drawDistanceParam = drawDistanceParam,
+                    pocketModeParam = pocketModeParam,
+                    frameRateCapParam = frameRateCapParam,
+                    dataSaverPresetParam = dataSaverPresetParam,
+                    selectedOutfitFolderUuid = selectedOutfitFolderUuid,
+                    selectedHudMacroId = selectedHudMacroId,
+                    isHomeTeleportSelected = isHomeTeleportSelected,
+                )
                 if (builtStep != null) {
                     val editIdx = editingStepIndex
                     steps = if (editIdx != null && editIdx in steps.indices) {
@@ -829,106 +776,50 @@ fun RoutineBuilderSheet(
 
             // Current steps list with edit, reorder, and delete
             if (steps.isNotEmpty()) {
-                ThemedSectionTitle(stringResource(UiComponentsR.string.automation_steps_list_title))
-                steps.forEachIndexed { idx, step ->
-                    val isEditingThis = editingStepIndex == idx
-                    ThemedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("routine_step_card_$idx"),
-                    ) {
-                        AdaptiveContentActionRow(
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                            content = {
-                                Text(
-                                    text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isEditingThis) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isEditingThis) contentCs.primary else contentCs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            },
-                            actions = {
-                                ThemedIconButton(
-                                    onClick = { loadStepIntoComposer(idx, step) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("routine_step_edit_$idx"),
-                                ) {
-                                    Icon(
-                                        LinkpointIcons.Action.Edit,
-                                        contentDescription = stringResource(UiComponentsR.string.automation_edit_step_cd),
-                                    )
-                                }
-                                ThemedIconButton(
-                                    onClick = {
-                                        if (idx > 0) {
-                                            val mutable = steps.toMutableList()
-                                            val moved = mutable.removeAt(idx)
-                                            mutable.add(idx - 1, moved)
-                                            steps = mutable
-                                            editingStepIndex = when (editingStepIndex) {
-                                                idx -> idx - 1
-                                                idx - 1 -> idx
-                                                else -> editingStepIndex
-                                            }
-                                        }
-                                    },
-                                    enabled = idx > 0,
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                                ) {
-                                    Icon(
-                                        LinkpointIcons.Nav.ArrowUpward,
-                                        contentDescription = stringResource(UiComponentsR.string.automation_move_up_cd),
-                                    )
-                                }
-                                ThemedIconButton(
-                                    onClick = {
-                                        if (idx < steps.lastIndex) {
-                                            val mutable = steps.toMutableList()
-                                            val moved = mutable.removeAt(idx)
-                                            mutable.add(idx + 1, moved)
-                                            steps = mutable
-                                            editingStepIndex = when (editingStepIndex) {
-                                                idx -> idx + 1
-                                                idx + 1 -> idx
-                                                else -> editingStepIndex
-                                            }
-                                        }
-                                    },
-                                    enabled = idx < steps.lastIndex,
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                                ) {
-                                    Icon(
-                                        LinkpointIcons.Nav.ArrowDownward,
-                                        contentDescription = stringResource(UiComponentsR.string.automation_move_down_cd),
-                                    )
-                                }
-                                ThemedIconButton(
-                                    onClick = {
-                                        steps = steps.filterIndexed { i, _ -> i != idx }
-                                        val currentEdit = editingStepIndex
-                                        if (currentEdit == idx) {
-                                            editingStepIndex = null
-                                            resetComposerInputs(selectedStepKind)
-                                        } else if (currentEdit != null && currentEdit > idx) {
-                                            editingStepIndex = currentEdit - 1
-                                        }
-                                    },
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                                ) {
-                                    Icon(
-                                        LinkpointIcons.Action.Trash,
-                                        contentDescription = stringResource(UiComponentsR.string.automation_delete_button),
-                                        tint = contentCs.error,
-                                    )
-                                }
-                            },
-                        )
-                    }
+                val stepLabels = steps.mapIndexed { idx, step ->
+                    step.localizedLabel(initialRoutine?.id, idx)
                 }
+                RoutineBuilderStepsListSection(
+                    stepLabels = stepLabels,
+                    editingStepIndex = editingStepIndex,
+                    onEditStep = { idx -> loadStepIntoComposer(idx, steps[idx]) },
+                    onMoveUp = { idx ->
+                        if (idx > 0) {
+                            val mutable = steps.toMutableList()
+                            val moved = mutable.removeAt(idx)
+                            mutable.add(idx - 1, moved)
+                            steps = mutable
+                            editingStepIndex = when (editingStepIndex) {
+                                idx -> idx - 1
+                                idx - 1 -> idx
+                                else -> editingStepIndex
+                            }
+                        }
+                    },
+                    onMoveDown = { idx ->
+                        if (idx < steps.lastIndex) {
+                            val mutable = steps.toMutableList()
+                            val moved = mutable.removeAt(idx)
+                            mutable.add(idx + 1, moved)
+                            steps = mutable
+                            editingStepIndex = when (editingStepIndex) {
+                                idx -> idx + 1
+                                idx + 1 -> idx
+                                else -> editingStepIndex
+                            }
+                        }
+                    },
+                    onDelete = { idx ->
+                        steps = steps.filterIndexed { i, _ -> i != idx }
+                        val currentEdit = editingStepIndex
+                        if (currentEdit == idx) {
+                            editingStepIndex = null
+                            resetComposerInputs(selectedStepKind)
+                        } else if (currentEdit != null && currentEdit > idx) {
+                            editingStepIndex = currentEdit - 1
+                        }
+                    },
+                )
             }
 
             Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
@@ -981,6 +872,162 @@ fun RoutineBuilderSheet(
             }
         }
     }
+}
+
+@Composable
+private fun RoutineBuilderStepsListSection(
+    stepLabels: List<String>,
+    editingStepIndex: Int?,
+    onEditStep: (Int) -> Unit,
+    onMoveUp: (Int) -> Unit,
+    onMoveDown: (Int) -> Unit,
+    onDelete: (Int) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(UiComponentsR.string.automation_steps_list_title))
+    stepLabels.forEachIndexed { idx, stepLabel ->
+        val isEditingThis = editingStepIndex == idx
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("routine_step_card_$idx"),
+        ) {
+            AdaptiveContentActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                content = {
+                    Text(
+                        text = "${idx + 1}. $stepLabel",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (isEditingThis) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isEditingThis) contentCs.primary else contentCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                actions = {
+                    ThemedIconButton(
+                        onClick = { onEditStep(idx) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("routine_step_edit_$idx"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Edit,
+                            contentDescription = stringResource(UiComponentsR.string.automation_edit_step_cd),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onMoveUp(idx) },
+                        enabled = idx > 0,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Nav.ArrowUpward,
+                            contentDescription = stringResource(UiComponentsR.string.automation_move_up_cd),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onMoveDown(idx) },
+                        enabled = idx < stepLabels.lastIndex,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Nav.ArrowDownward,
+                            contentDescription = stringResource(UiComponentsR.string.automation_move_down_cd),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onDelete(idx) },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Trash,
+                            contentDescription = stringResource(UiComponentsR.string.automation_delete_button),
+                            tint = contentCs.error,
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+
+private fun buildQuickRoutineStep(
+    selectedStepKind: AutomationStepKind,
+    textParam: String,
+    presetParam: String,
+    drawDistanceParam: Int,
+    pocketModeParam: Boolean?,
+    frameRateCapParam: String?,
+    dataSaverPresetParam: String?,
+    selectedOutfitFolderUuid: String?,
+    selectedHudMacroId: String?,
+    isHomeTeleportSelected: Boolean,
+): QuickRoutineStep? = when (selectedStepKind) {
+    AutomationStepKind.OUTFIT -> {
+        val query = textParam.trim()
+        val folderUuid = selectedOutfitFolderUuid?.trim()?.takeIf { it.isNotEmpty() }
+        if (query.isEmpty() && folderUuid == null) {
+            null
+        } else {
+            AutomationStepBuilders.outfitStep(
+                outfitQuery = query,
+                folderUuid = folderUuid,
+            )
+        }
+    }
+
+    AutomationStepKind.AO_SET -> {
+        val setName = textParam.trim()
+        if (setName.isEmpty()) null else AutomationStepBuilders.aoSetStep(setName)
+    }
+
+    AutomationStepKind.EEP_ENVIRONMENT -> {
+        val mode = if (presetParam.equals("Region", ignoreCase = true)) "shared" else "preset"
+        AutomationStepBuilders.eepEnvironmentStep(mode = mode, preset = presetParam)
+    }
+
+    AutomationStepKind.LANDMARK -> {
+        when {
+            isHomeTeleportSelected -> AutomationStepBuilders.teleportHomeStep()
+            textParam.isNotBlank() -> AutomationStepBuilders.landmarkStep(textParam.trim())
+            else -> null
+        }
+    }
+
+    AutomationStepKind.PRESENCE -> AutomationStepBuilders.presenceStep(presetParam)
+
+    AutomationStepKind.CAMERA -> AutomationStepBuilders.cameraStep(presetParam)
+
+    AutomationStepKind.WEATHER -> AutomationStepBuilders.weatherStep(presetParam)
+
+    AutomationStepKind.GRAPHICS -> AutomationStepBuilders.graphicsStep(
+        graphicsPreset = presetParam,
+        drawDistanceMeters = drawDistanceParam,
+        pocketModeEnabled = pocketModeParam,
+        frameRateCap = frameRateCapParam,
+        cellularDataSaverPreset = dataSaverPresetParam,
+    )
+
+    AutomationStepKind.STOP_MOVEMENT -> AutomationStepBuilders.stopMovementStep()
+
+    AutomationStepKind.HUD_TAP -> {
+        val macroName = textParam.trim()
+        val macroId = selectedHudMacroId?.trim()?.takeIf { it.isNotEmpty() }
+        if (macroName.isEmpty() && macroId == null) {
+            null
+        } else {
+            AutomationStepBuilders.hudTapStep(
+                macroName = macroName,
+                macroId = macroId,
+            )
+        }
+    }
+
+    AutomationStepKind.AVATAR_POSE -> AutomationStepBuilders.stopMovementStep()
+
+    AutomationStepKind.CINEMATIC_LOOK -> AutomationStepBuilders.stopMovementStep()
 }
 
 @Composable

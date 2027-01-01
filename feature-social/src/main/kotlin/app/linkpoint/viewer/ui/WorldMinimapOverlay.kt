@@ -776,104 +776,18 @@ fun WorldMinimapOverlay(
                                 performUiAudio = { currentPerformUiAudio(it) },
                             ).invoke(this)
                         }
-                        .pointerInput(Unit) {
-                            val touchSlop = viewConfiguration.touchSlop
-                            awaitEachGesture {
-                                var activeSpan = currentSpanMeters
-                                var activePanX = currentPanOffsetX
-                                var activePanY = currentPanOffsetY
-                                var accumulatedZoom = 1f
-                                var accumulatedPan = Offset.Zero
-                                var pastTouchSlop = false
-                                var didPinch = false
-                                val _ = awaitFirstDown(requireUnconsumed = false)
-                                try {
-                                    do {
-                                        val event = awaitPointerEvent()
-                                        val canceled = event.changes.any { it.isConsumed }
-                                        if (!canceled) {
-                                            val zoomChange = event.calculateZoom()
-                                            val panChange = event.calculatePan()
-                                            val pressedCount = event.changes.count { it.pressed }
-                                            if (!pastTouchSlop) {
-                                                accumulatedZoom *= zoomChange
-                                                accumulatedPan += panChange
-                                                val centroidSize = event.calculateCentroidSize(useCurrent = false)
-                                                val zoomMotion = abs(1f - accumulatedZoom) * centroidSize
-                                                val panMotion = accumulatedPan.getDistance()
-                                                if (zoomMotion > touchSlop || panMotion > touchSlop) {
-                                                    pastTouchSlop = true
-                                                }
-                                            }
-                                            if (pastTouchSlop) {
-                                                val isPinchingStep = pressedCount >= 2 && zoomChange != 1f
-                                                if (isPinchingStep) {
-                                                    if (!didPinch) {
-                                                        didPinch = true
-                                                        isPinchZoomActive = true
-                                                    }
-                                                    val centroid = event.calculateCentroid(useCurrent = true)
-                                                    val result = MiniMapNavigation.applyPinchZoom(
-                                                        selfPos = currentSelfPosState.value,
-                                                        currentSpanMeters = activeSpan,
-                                                        currentPanOffsetX = activePanX,
-                                                        currentPanOffsetY = activePanY,
-                                                        zoomChange = zoomChange,
-                                                        centroidPxX = centroid.x,
-                                                        centroidPxY = centroid.y,
-                                                        canvasWidthPx = size.width.toFloat(),
-                                                        canvasHeightPx = size.height.toFloat(),
-                                                        rotateWithCamera = currentRotateWithCamera,
-                                                        cameraYawRad = currentCameraYawRadState.value,
-                                                        panDeltaPxX = panChange.x,
-                                                        panDeltaPxY = panChange.y,
-                                                    )
-                                                    activeSpan = result.spanMeters
-                                                    activePanX = result.panOffsetX
-                                                    activePanY = result.panOffsetY
-                                                    currentOnPinchZoom(
-                                                        result.spanMeters,
-                                                        result.panOffsetX,
-                                                        result.panOffsetY,
-                                                    )
-                                                    event.changes.forEach { change ->
-                                                        if (change.positionChanged()) {
-                                                            change.consume()
-                                                        }
-                                                    }
-                                                } else if (panChange != Offset.Zero) {
-                                                    val (nextX, nextY) = MiniMapNavigation.applyDragPan(
-                                                        selfPos = currentSelfPosState.value,
-                                                        currentPanOffsetX = activePanX,
-                                                        currentPanOffsetY = activePanY,
-                                                        dragDeltaPxX = panChange.x,
-                                                        dragDeltaPxY = panChange.y,
-                                                        canvasWidthPx = size.width.toFloat(),
-                                                        canvasHeightPx = size.height.toFloat(),
-                                                        spanMeters = activeSpan,
-                                                        rotateWithCamera = currentRotateWithCamera,
-                                                        cameraYawRad = currentCameraYawRadState.value,
-                                                    )
-                                                    activePanX = nextX
-                                                    activePanY = nextY
-                                                    currentOnPan(nextX, nextY)
-                                                    event.changes.forEach { change ->
-                                                        if (change.positionChanged()) {
-                                                            change.consume()
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    } while (!canceled && event.changes.any { it.pressed })
-                                } finally {
-                                    if (didPinch) {
-                                        isPinchZoomActive = false
-                                        currentOnCommitZoomSpan(activeSpan)
-                                    }
-                                }
-                            }
-                        }
+                        .worldMinimapPanZoomGesture(
+                            currentSelfPosState = currentSelfPosState,
+                            currentCameraYawRadState = currentCameraYawRadState,
+                            currentSpanMeters = { currentSpanMeters },
+                            currentPanOffsetX = { currentPanOffsetX },
+                            currentPanOffsetY = { currentPanOffsetY },
+                            currentRotateWithCamera = { currentRotateWithCamera },
+                            onPinchZoomActiveChange = { isPinchZoomActive = it },
+                            onPinchZoom = { span, panX, panY -> currentOnPinchZoom(span, panX, panY) },
+                            onPan = { panX, panY -> currentOnPan(panX, panY) },
+                            onCommitZoomSpan = { span -> currentOnCommitZoomSpan(span) },
+                        )
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = { offset ->
@@ -1008,59 +922,15 @@ fun WorldMinimapOverlay(
                         MapTileImage(backdropUrl, mapTileLoader, ContentScale.FillBounds, backdropModifier)
                     }
                     if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
-                        val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
-                        var trimEpoch by remember { mutableIntStateOf(0) }
-                        DisposableEffect(parcelOverlayCache) {
-                            onDispose {
-                                parcelOverlayCache.clear()
-                                perfProbe?.let { it.parcelOverlayClears++ }
-                            }
-                        }
-                        LaunchedEffect(trimSignalFlow, parcelOverlayCache) {
-                            trimSignalFlow?.drop(1)?.collect {
-                                parcelOverlayCache.clear()
-                                perfProbe?.let { it.parcelOverlayClears++ }
-                                trimEpoch++
-                            }
-                        }
-                        val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / state.effectiveSpanMeters
-                        Box(
-                            modifier = backdropModifier
-                                .testTag("minimap_parcel_overlay")
-                                .drawWithCache {
-                                    val widthPx = size.width.roundToInt()
-                                    val heightPx = size.height.roundToInt()
-                                    val cachedBitmap = if (trimEpoch >= 0) {
-                                        parcelOverlayCache.getOrRender(
-                                            snapshot = parcelOverlaySnapshot,
-                                            showLandOwners = showLandOwners,
-                                            showPropertyLines = showPropertyLines,
-                                            zoomScale = zoomScale,
-                                            widthPx = widthPx,
-                                            heightPx = heightPx,
-                                            density = this,
-                                            layoutDirection = layoutDirection,
-                                            deviceTier = deviceTier,
-                                            onGridRender = { perfProbe?.let { it.parcelGridRenders++ } },
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                    onDrawBehind {
-                                        perfProbe?.let { it.parcelOverlayDraws++ }
-                                        if (
-                                            cachedBitmap != null &&
-                                            !cachedBitmap.asAndroidBitmap().isRecycled &&
-                                            widthPx > 0 &&
-                                            heightPx > 0
-                                        ) {
-                                            drawImage(
-                                                image = cachedBitmap,
-                                                dstSize = IntSize(widthPx, heightPx),
-                                            )
-                                        }
-                                    }
-                                },
+                        WorldMinimapParcelOverlayLayer(
+                            parcelOverlaySnapshot = parcelOverlaySnapshot,
+                            showLandOwners = showLandOwners,
+                            showPropertyLines = showPropertyLines,
+                            effectiveSpanMeters = state.effectiveSpanMeters,
+                            deviceTier = deviceTier,
+                            trimSignalFlow = trimSignalFlow,
+                            perfProbe = perfProbe,
+                            modifier = backdropModifier,
                         )
                     }
                     PipBoyMapTerrainScrimOverlay(
@@ -1201,6 +1071,183 @@ fun WorldMinimapOverlay(
                         onDismiss = { selectedPipId = null },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldMinimapParcelOverlayLayer(
+    parcelOverlaySnapshot: ParcelOverlaySnapshot,
+    showLandOwners: Boolean,
+    showPropertyLines: Boolean,
+    effectiveSpanMeters: Float,
+    deviceTier: DeviceTier,
+    trimSignalFlow: StateFlow<Long>?,
+    perfProbe: MinimapPerfProbe?,
+    modifier: Modifier = Modifier,
+) {
+    val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
+    var trimEpoch by remember { mutableIntStateOf(0) }
+    DisposableEffect(parcelOverlayCache) {
+        onDispose {
+            parcelOverlayCache.clear()
+            perfProbe?.let { it.parcelOverlayClears++ }
+        }
+    }
+    LaunchedEffect(trimSignalFlow, parcelOverlayCache) {
+        trimSignalFlow?.drop(1)?.collect {
+            parcelOverlayCache.clear()
+            perfProbe?.let { it.parcelOverlayClears++ }
+            trimEpoch++
+        }
+    }
+    val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / effectiveSpanMeters
+    Box(
+        modifier = modifier
+            .testTag("minimap_parcel_overlay")
+            .drawWithCache {
+                val widthPx = size.width.roundToInt()
+                val heightPx = size.height.roundToInt()
+                val cachedBitmap = if (trimEpoch >= 0) {
+                    parcelOverlayCache.getOrRender(
+                        snapshot = parcelOverlaySnapshot,
+                        showLandOwners = showLandOwners,
+                        showPropertyLines = showPropertyLines,
+                        zoomScale = zoomScale,
+                        widthPx = widthPx,
+                        heightPx = heightPx,
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        deviceTier = deviceTier,
+                        onGridRender = { perfProbe?.let { it.parcelGridRenders++ } },
+                    )
+                } else {
+                    null
+                }
+                onDrawBehind {
+                    perfProbe?.let { it.parcelOverlayDraws++ }
+                    if (
+                        cachedBitmap != null &&
+                        !cachedBitmap.asAndroidBitmap().isRecycled &&
+                        widthPx > 0 &&
+                        heightPx > 0
+                    ) {
+                        drawImage(
+                            image = cachedBitmap,
+                            dstSize = IntSize(widthPx, heightPx),
+                        )
+                    }
+                }
+            },
+    )
+}
+
+private fun Modifier.worldMinimapPanZoomGesture(
+    currentSelfPosState: State<Vec3>,
+    currentCameraYawRadState: State<Float>,
+    currentSpanMeters: () -> Float,
+    currentPanOffsetX: () -> Float,
+    currentPanOffsetY: () -> Float,
+    currentRotateWithCamera: () -> Boolean,
+    onPinchZoomActiveChange: (Boolean) -> Unit,
+    onPinchZoom: (Float, Float, Float) -> Unit,
+    onPan: (Float, Float) -> Unit,
+    onCommitZoomSpan: (Float) -> Unit,
+): Modifier = pointerInput(Unit) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        var activeSpan = currentSpanMeters()
+        var activePanX = currentPanOffsetX()
+        var activePanY = currentPanOffsetY()
+        var accumulatedZoom = 1f
+        var accumulatedPan = Offset.Zero
+        var pastTouchSlop = false
+        var didPinch = false
+        val _ = awaitFirstDown(requireUnconsumed = false)
+        try {
+            do {
+                val event = awaitPointerEvent()
+                val canceled = event.changes.any { it.isConsumed }
+                if (!canceled) {
+                    val zoomChange = event.calculateZoom()
+                    val panChange = event.calculatePan()
+                    val pressedCount = event.changes.count { it.pressed }
+                    if (!pastTouchSlop) {
+                        accumulatedZoom *= zoomChange
+                        accumulatedPan += panChange
+                        val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                        val zoomMotion = abs(1f - accumulatedZoom) * centroidSize
+                        val panMotion = accumulatedPan.getDistance()
+                        if (zoomMotion > touchSlop || panMotion > touchSlop) {
+                            pastTouchSlop = true
+                        }
+                    }
+                    if (pastTouchSlop) {
+                        val isPinchingStep = pressedCount >= 2 && zoomChange != 1f
+                        if (isPinchingStep) {
+                            if (!didPinch) {
+                                didPinch = true
+                                onPinchZoomActiveChange(true)
+                            }
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            val result = MiniMapNavigation.applyPinchZoom(
+                                selfPos = currentSelfPosState.value,
+                                currentSpanMeters = activeSpan,
+                                currentPanOffsetX = activePanX,
+                                currentPanOffsetY = activePanY,
+                                zoomChange = zoomChange,
+                                centroidPxX = centroid.x,
+                                centroidPxY = centroid.y,
+                                canvasWidthPx = size.width.toFloat(),
+                                canvasHeightPx = size.height.toFloat(),
+                                rotateWithCamera = currentRotateWithCamera(),
+                                cameraYawRad = currentCameraYawRadState.value,
+                                panDeltaPxX = panChange.x,
+                                panDeltaPxY = panChange.y,
+                            )
+                            activeSpan = result.spanMeters
+                            activePanX = result.panOffsetX
+                            activePanY = result.panOffsetY
+                            onPinchZoom(
+                                result.spanMeters,
+                                result.panOffsetX,
+                                result.panOffsetY,
+                            )
+                            event.changes.forEach { change ->
+                                if (change.positionChanged()) {
+                                    change.consume()
+                                }
+                            }
+                        } else if (panChange != Offset.Zero) {
+                            val (nextX, nextY) = MiniMapNavigation.applyDragPan(
+                                selfPos = currentSelfPosState.value,
+                                currentPanOffsetX = activePanX,
+                                currentPanOffsetY = activePanY,
+                                dragDeltaPxX = panChange.x,
+                                dragDeltaPxY = panChange.y,
+                                canvasWidthPx = size.width.toFloat(),
+                                canvasHeightPx = size.height.toFloat(),
+                                spanMeters = activeSpan,
+                                rotateWithCamera = currentRotateWithCamera(),
+                                cameraYawRad = currentCameraYawRadState.value,
+                            )
+                            activePanX = nextX
+                            activePanY = nextY
+                            onPan(nextX, nextY)
+                            event.changes.forEach { change ->
+                                if (change.positionChanged()) {
+                                    change.consume()
+                                }
+                            }
+                        }
+                    }
+                }
+            } while (!canceled && event.changes.any { it.pressed })
+        } finally {
+            if (didPinch) {
+                onPinchZoomActiveChange(false)
+                onCommitZoomSpan(activeSpan)
             }
         }
     }

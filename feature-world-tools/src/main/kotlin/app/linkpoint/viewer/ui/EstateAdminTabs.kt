@@ -962,66 +962,18 @@ fun EstateAdminTabs(
         )
     }
 
-    pendingBanTarget?.let { (targetId, label) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_ban_title),
-            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_ban_message, label),
-            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_ban_action),
-            confirmTestTag = "estate_access_ban_confirm_btn",
-            dismissTestTag = "estate_access_ban_dismiss_btn",
-            onDismiss = { pendingBanTarget = null },
-            onConfirm = {
-                pendingBanTarget = null
-                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                        host.session.updateEstateAccess(EstateAccessDeltaFlags.BANNED_AGENT_ADD, targetId)
-                    }
-                ) {
-                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_banned, label))
-                    searchQuery = ""
-                }
-            },
-        )
-    }
-
-    pendingKickTarget?.let { (targetId, label) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_kick_title),
-            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_kick_message, label),
-            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_kick_action),
-            confirmTestTag = "estate_kick_confirm_btn",
-            dismissTestTag = "estate_kick_dismiss_btn",
-            onDismiss = { pendingKickTarget = null },
-            onConfirm = {
-                pendingKickTarget = null
-                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                        host.session.kickEstateUser(targetId)
-                    }
-                ) {
-                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_kicked, label))
-                }
-            },
-        )
-    }
-
-    if (confirmTpAllHome) {
-        ConfirmDestructiveDialog(
-            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_tp_all_title),
-            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_tp_all_message),
-            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_tp_all_action),
-            confirmTestTag = "estate_tp_home_all_confirm_btn",
-            dismissTestTag = "estate_tp_home_all_dismiss_btn",
-            onDismiss = { confirmTpAllHome = false },
-            onConfirm = {
-                confirmTpAllHome = false
-                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                        host.session.teleportHomeAllUsers()
-                    }
-                ) {
-                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_teleported_all_home))
-                }
-            },
-        )
-    }
+    EstateAdminDestructiveConfirmDialogs(
+        host = host,
+        disconnectedMsg = disconnectedMsg,
+        pendingBanTarget = pendingBanTarget,
+        pendingKickTarget = pendingKickTarget,
+        confirmTpAllHome = confirmTpAllHome,
+        onClearBanTarget = { pendingBanTarget = null },
+        onClearSearchQuery = { searchQuery = "" },
+        onClearKickTarget = { pendingKickTarget = null },
+        onDismissTpAllHome = { confirmTpAllHome = false },
+        onStatus = onStatus,
+    )
 
     pendingDebugApply?.let { (scripts, collisions, physics) ->
         ConfirmDestructiveDialog(
@@ -1104,6 +1056,82 @@ fun EstateAdminTabs(
         RegionDebugConsoleHostSheet(
             host = host,
             onDismiss = { showRegionDebugConsoleSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun EstateAdminDestructiveConfirmDialogs(
+    host: ViewerHost,
+    disconnectedMsg: String,
+    pendingBanTarget: Pair<UUID, String>?,
+    pendingKickTarget: Pair<UUID, String>?,
+    confirmTpAllHome: Boolean,
+    onClearBanTarget: () -> Unit,
+    onClearSearchQuery: () -> Unit,
+    onClearKickTarget: () -> Unit,
+    onDismissTpAllHome: () -> Unit,
+    onStatus: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    pendingBanTarget?.let { (targetId, label) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_ban_title),
+            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_ban_message, label),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_ban_action),
+            confirmTestTag = "estate_access_ban_confirm_btn",
+            dismissTestTag = "estate_access_ban_dismiss_btn",
+            onDismiss = onClearBanTarget,
+            onConfirm = {
+                onClearBanTarget()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.updateEstateAccess(EstateAccessDeltaFlags.BANNED_AGENT_ADD, targetId)
+                    }
+                ) {
+                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_banned, label))
+                    onClearSearchQuery()
+                }
+            },
+        )
+    }
+
+    pendingKickTarget?.let { (targetId, label) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_kick_title),
+            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_kick_message, label),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_kick_action),
+            confirmTestTag = "estate_kick_confirm_btn",
+            dismissTestTag = "estate_kick_dismiss_btn",
+            onDismiss = onClearKickTarget,
+            onConfirm = {
+                onClearKickTarget()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.kickEstateUser(targetId)
+                    }
+                ) {
+                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_kicked, label))
+                }
+            },
+        )
+    }
+
+    if (confirmTpAllHome) {
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_tp_all_title),
+            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_tp_all_message),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_tp_all_action),
+            confirmTestTag = "estate_tp_home_all_confirm_btn",
+            dismissTestTag = "estate_tp_home_all_dismiss_btn",
+            onDismiss = onDismissTpAllHome,
+            onConfirm = {
+                onDismissTpAllHome()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.teleportHomeAllUsers()
+                    }
+                ) {
+                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_teleported_all_home))
+                }
+            },
         )
     }
 }

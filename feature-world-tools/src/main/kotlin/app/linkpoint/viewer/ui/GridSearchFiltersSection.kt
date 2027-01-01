@@ -29,12 +29,10 @@ import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.viewer.calendar.EventReminderScheduler
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -49,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -517,139 +516,10 @@ fun GridSearchScreenState.FilterControlsSection(
         }
 
         if (tab == GridSearchTab.EVENTS) {
-            val eventDateSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("grid_search_event_date_controls"),
-                verticalArrangement = Arrangement.spacedBy(eventDateSpacing),
-            ) {
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(eventDateSpacing),
-                    verticalArrangement = Arrangement.spacedBy(eventDateSpacing, Alignment.CenterVertically),
-                ) {
-                    ThemedChip(
-                        label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_date_mode_upcoming),
-                        selected = eventDateMode == GridSearchEventDateMode.UPCOMING,
-                        role = Role.RadioButton,
-                        enabled = !searchState.searching,
-                        onClick = {
-                            val changed = eventDateMode != GridSearchEventDateMode.UPCOMING
-                            eventDateMode = GridSearchEventDateMode.UPCOMING
-                            if (changed && isConnected) {
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.UPCOMING,
-                                    targetEventDayOffset = eventDayOffset,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_event_date_mode_upcoming"),
-                    )
-                    ThemedChip(
-                        label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_date_mode_by_date),
-                        selected = eventDateMode == GridSearchEventDateMode.BY_DATE,
-                        role = Role.RadioButton,
-                        enabled = !searchState.searching,
-                        onClick = {
-                            val changed = eventDateMode != GridSearchEventDateMode.BY_DATE
-                            eventDateMode = GridSearchEventDateMode.BY_DATE
-                            if (changed && isConnected) {
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = eventDayOffset,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("grid_search_event_date_mode_by_date"),
-                    )
-                    if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
-                        val sltDateText = remember(eventDayOffset) {
-                            formatEventSearchDateSlt(eventDayOffset)
-                        }
-                        Text(
-                            text = stringResource(
-                                FeatureWorldToolsR.string.commerce_grid_search_event_date_slt,
-                                LocaleFormatters.isolateBidi(sltDateText),
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .testTag("grid_search_event_date_readout"),
-                        )
-                    }
-                }
-
-                if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
-                    val canStepDays = isConnected && !searchState.searching
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("grid_search_event_day_row"),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        ThemedActionChip(
-                            label = viewerStringResource("commerce_grid_search_event_day_previous", "Previous day"),
-                            enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, -1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_previous"),
-                        )
-                        ThemedChip(
-                            label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_day_today),
-                            selected = eventDayOffset == 0,
-                            enabled = canStepDays,
-                            onClick = {
-                                eventDayOffset = 0
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = 0,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_today"),
-                        )
-                        ThemedActionChip(
-                            label = viewerStringResource("commerce_grid_search_event_day_next", "Next day"),
-                            enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, 1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_next"),
-                        )
-                    }
-                }
-            }
+            EventDateFilterControls(
+                isConnected = isConnected,
+                searchState = searchState,
+            )
         }
     }
 
@@ -676,6 +546,146 @@ fun GridSearchScreenState.FilterControlsSection(
                 null
             },
         )
+    }
+}
+
+@Composable
+private fun GridSearchScreenState.EventDateFilterControls(
+    isConnected: Boolean,
+    searchState: GridSearchState,
+) {
+    val eventDateSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("grid_search_event_date_controls"),
+        verticalArrangement = Arrangement.spacedBy(eventDateSpacing),
+    ) {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(eventDateSpacing),
+            verticalArrangement = Arrangement.spacedBy(eventDateSpacing, Alignment.CenterVertically),
+        ) {
+            ThemedChip(
+                label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_date_mode_upcoming),
+                selected = eventDateMode == GridSearchEventDateMode.UPCOMING,
+                role = Role.RadioButton,
+                enabled = !searchState.searching,
+                onClick = {
+                    val changed = eventDateMode != GridSearchEventDateMode.UPCOMING
+                    eventDateMode = GridSearchEventDateMode.UPCOMING
+                    if (changed && isConnected) {
+                        submitSearch(
+                            targetQueryStart = 0,
+                            targetEventDateMode = GridSearchEventDateMode.UPCOMING,
+                            targetEventDayOffset = eventDayOffset,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_date_mode_upcoming"),
+            )
+            ThemedChip(
+                label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_date_mode_by_date),
+                selected = eventDateMode == GridSearchEventDateMode.BY_DATE,
+                role = Role.RadioButton,
+                enabled = !searchState.searching,
+                onClick = {
+                    val changed = eventDateMode != GridSearchEventDateMode.BY_DATE
+                    eventDateMode = GridSearchEventDateMode.BY_DATE
+                    if (changed && isConnected) {
+                        submitSearch(
+                            targetQueryStart = 0,
+                            targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                            targetEventDayOffset = eventDayOffset,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("grid_search_event_date_mode_by_date"),
+            )
+            if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
+                val sltDateText = remember(eventDayOffset) {
+                    formatEventSearchDateSlt(eventDayOffset)
+                }
+                Text(
+                    text = stringResource(
+                        FeatureWorldToolsR.string.commerce_grid_search_event_date_slt,
+                        LocaleFormatters.isolateBidi(sltDateText),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .testTag("grid_search_event_date_readout"),
+                )
+            }
+        }
+
+        if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
+            val canStepDays = isConnected && !searchState.searching
+            ThemedFlowActionRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("grid_search_event_day_row"),
+                horizontalSpacing = 6.dp,
+            ) {
+                ThemedActionChip(
+                    label = viewerStringResource("commerce_grid_search_event_day_previous", "Previous day"),
+                    enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+                    onClick = {
+                        val nextOffset = stepEventDayOffset(eventDayOffset, -1)
+                        eventDayOffset = nextOffset
+                        submitSearch(
+                            targetQueryStart = 0,
+                            targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                            targetEventDayOffset = nextOffset,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_event_day_previous"),
+                )
+                ThemedChip(
+                    label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_day_today),
+                    selected = eventDayOffset == 0,
+                    enabled = canStepDays,
+                    onClick = {
+                        eventDayOffset = 0
+                        submitSearch(
+                            targetQueryStart = 0,
+                            targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                            targetEventDayOffset = 0,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_event_day_today"),
+                )
+                ThemedActionChip(
+                    label = viewerStringResource("commerce_grid_search_event_day_next", "Next day"),
+                    enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+                    onClick = {
+                        val nextOffset = stepEventDayOffset(eventDayOffset, 1)
+                        eventDayOffset = nextOffset
+                        submitSearch(
+                            targetQueryStart = 0,
+                            targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                            targetEventDayOffset = nextOffset,
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_event_day_next"),
+                )
+            }
+        }
     }
 }
 

@@ -952,7 +952,13 @@ fun WorldChatBar(
                     val showHistoryRecallTrigger = composerAssist.hasHistory && !composerAssist.isRecalling
 
                     val historyToggleButton: @Composable () -> Unit = {
-                        ThemedIconButton(
+                        WorldChatHistoryToggleButton(
+                            showFeed = showFeed,
+                            unreadBadgeLabel = unreadBadgeLabel,
+                            historyToggleDescription = historyToggleDescription,
+                            resolvedTargetSize = resolvedTargetSize,
+                            activeIconColor = chatBarContentColors.activeIcon,
+                            inactiveIconColor = chatBarContentColors.inactiveIcon,
                             onClick = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 if (showFeed) {
@@ -961,48 +967,7 @@ fun WorldChatBar(
                                     openMiniFeed()
                                 }
                             },
-                            minSize = resolvedTargetSize,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                .testTag("world_chat_history_toggle"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Comms.ChatThread,
-                                    contentDescription = historyToggleDescription,
-                                    tint = if (showFeed) chatBarContentColors.activeIcon else chatBarContentColors.inactiveIcon,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                if (unreadBadgeLabel != null) {
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.BADGE,
-                                        shape = look.badgeShape,
-                                        containerColor = contentCs.primaryContainer,
-                                        contentColor = contentCs.onPrimaryContainer,
-                                        applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 8.dp, y = (-6).dp)
-                                            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-                                            .clearAndSetSemantics {}
-                                            .testTag("world_chat_history_unread_badge"),
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
-                                        ) {
-                                            Text(
-                                                text = unreadBadgeLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        )
                     }
 
                     val chatInputFocusController = remember { MovableFocusController(null) }
@@ -1700,6 +1665,64 @@ private fun WorldChatBarLayoutContent(
                     onSendClick = onSendClick,
                     onOverflowOpenHaptic = onOverflowOpenHaptic,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorldChatHistoryToggleButton(
+    showFeed: Boolean,
+    unreadBadgeLabel: String?,
+    historyToggleDescription: String,
+    resolvedTargetSize: Dp,
+    activeIconColor: Color,
+    inactiveIconColor: Color,
+    onClick: () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val contentCs = MaterialTheme.colorScheme
+    ThemedIconButton(
+        onClick = onClick,
+        minSize = resolvedTargetSize,
+        modifier = Modifier
+            .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+            .testTag("world_chat_history_toggle"),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = LinkpointIcons.Comms.ChatThread,
+                contentDescription = historyToggleDescription,
+                tint = if (showFeed) activeIconColor else inactiveIconColor,
+                modifier = Modifier.size(20.dp),
+            )
+            if (unreadBadgeLabel != null) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = contentCs.primaryContainer,
+                    contentColor = contentCs.onPrimaryContainer,
+                    applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 8.dp, y = (-6).dp)
+                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                        .clearAndSetSemantics {}
+                        .testTag("world_chat_history_unread_badge"),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp),
+                    ) {
+                        Text(
+                            text = unreadBadgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

@@ -421,66 +421,18 @@ internal fun ChatImInboxSection(
                 val hideSender = hideNames && !canShowName(it.fromId)
                 formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideSender, residentFallback)
             } ?: stringResource(R.string.chat_conference_tap_to_open)
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("conference_thread_row_${conf.sessionId}"),
+            ConferenceThreadRowCard(
+                sessionId = conf.sessionId.toString(),
+                title = conf.title,
+                unreadCount = unreadCount,
+                timestampText = timestampText,
+                participantLabel = participantLabel,
+                previewText = previewText,
                 onClick = {
                     host.session.markConferenceRead(conf.sessionId)
                     chatNavigationState.openConference(conf.sessionId)
                 },
-                contentPadding = PaddingValues(),
-            ) {
-                SafeListItem(
-                    containerColor = Color.Transparent,
-                    leadingContent = {
-                        Icon(
-                            imageVector = LinkpointIcons.Avatar.NearbyGroup,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    headlineContent = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                            ) {
-                                Text(
-                                    text = conf.title,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                LinkpointBadge(count = unreadCount)
-                            }
-                            if (timestampText != null) {
-                                Text(
-                                    text = timestampText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("conference_thread_timestamp_${conf.sessionId}"),
-                                )
-                            }
-                        }
-                    },
-                    supportingContent = {
-                        Text(
-                            text = "$participantLabel · $previewText",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
+            )
         }
         if (partitionedThreads.pinnedThreads.isNotEmpty()) {
             item(key = "im_inbox_section_pinned") {
@@ -596,6 +548,75 @@ internal fun ChatImInboxSection(
                 snoozePickerTarget = null
             },
             onDismiss = { snoozePickerTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun ConferenceThreadRowCard(
+    sessionId: String,
+    title: String,
+    unreadCount: Int,
+    timestampText: String?,
+    participantLabel: String,
+    previewText: String,
+    onClick: () -> Unit,
+) {
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("conference_thread_row_$sessionId"),
+        onClick = onClick,
+        contentPadding = PaddingValues(),
+    ) {
+        SafeListItem(
+            containerColor = Color.Transparent,
+            leadingContent = {
+                Icon(
+                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
+            headlineContent = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Text(
+                            text = title,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        LinkpointBadge(count = unreadCount)
+                    }
+                    if (timestampText != null) {
+                        Text(
+                            text = timestampText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("conference_thread_timestamp_$sessionId"),
+                        )
+                    }
+                }
+            },
+            supportingContent = {
+                Text(
+                    text = "$participantLabel · $previewText",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
         )
     }
 }

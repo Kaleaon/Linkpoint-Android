@@ -15,6 +15,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
@@ -22,6 +23,7 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.tools.PresenceStatus
@@ -745,197 +747,231 @@ internal fun WearOverviewScreen(
             }
         }
 
-        item(key = WearCompanionTestTags.SECTION_SAFETY_WATCH) {
-            ListHeader(
-                modifier = Modifier
-                    .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.SECTION_SAFETY_WATCH),
-                transformation = SurfaceTransformation(transformationSpec),
-            ) {
-                Text(
-                    text = stringResource(R.string.wear_section_safety_watch),
-                    color = palette.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        wearOverviewSafetyWatchSection(
+            connected = norm.connected,
+            uiSoundsEnabled = norm.uiSoundsEnabled,
+            inFlightCommand = inFlightCommand,
+            isSending = isSending,
+            localUiAudioMuted = localUiAudioMuted,
+            onToggleLocalUiAudioMuted = onToggleLocalUiAudioMuted,
+            offWristAwayEnabled = offWristAwayEnabled,
+            offWristSensorAvailable = offWristSensorAvailable,
+            onToggleOffWristAway = onToggleOffWristAway,
+            onCommand = onCommand,
+            onRequestTeleportHome = onRequestTeleportHome,
+            transformationSpec = transformationSpec,
+        )
+    }
+}
 
-        if (norm.connected) {
-            item {
-                val tpSecondary = if (inFlightCommand == WearCommand.TeleportHome) {
-                    stringResource(R.string.wear_command_sending)
-                } else {
-                    null
-                }
-                WearAudioButton(
-                    onClick = onRequestTeleportHome,
-                    enabled = !isSending,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.danger,
-                        contentColor = palette.onDanger,
-                        secondaryContentColor = palette.onDanger,
-                    ),
-                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_home, "teleport_home") },
-                    transformation = SurfaceTransformation(transformationSpec),
-                    audioCue = null,
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_action_teleport_home),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    secondaryLabel = tpSecondary?.let { hint ->
-                        {
-                            Text(
-                                text = hint,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.TELEPORT_HOME_CHIP),
-                )
-            }
-        } else {
-            item {
-                val syncSecondary = if (inFlightCommand == WearCommand.RequestSync) {
-                    stringResource(R.string.wear_command_sending)
-                } else {
-                    null
-                }
-                WearAudioButton(
-                    onClick = { onCommand(WearCommand.RequestSync) },
-                    enabled = !isSending,
-                    colors = ButtonDefaults.buttonColors(),
-                    icon = { WearChipLeadingIcon(R.drawable.ic_wear_sync, "sync_phone") },
-                    transformation = SurfaceTransformation(transformationSpec),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_action_sync),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    secondaryLabel = syncSecondary?.let { hint ->
-                        {
-                            Text(
-                                text = hint,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.SYNC_CHIP),
-                )
-            }
+private fun TransformingLazyColumnScope.wearOverviewSafetyWatchSection(
+    connected: Boolean,
+    uiSoundsEnabled: Boolean,
+    inFlightCommand: WearCommand?,
+    isSending: Boolean,
+    localUiAudioMuted: Boolean,
+    onToggleLocalUiAudioMuted: (Boolean) -> Unit,
+    offWristAwayEnabled: Boolean,
+    offWristSensorAvailable: Boolean,
+    onToggleOffWristAway: (Boolean) -> Unit,
+    onCommand: (WearCommand) -> Unit,
+    onRequestTeleportHome: () -> Unit,
+    transformationSpec: TransformationSpec,
+) {
+    item(key = WearCompanionTestTags.SECTION_SAFETY_WATCH) {
+        val palette = LocalWearStatusColors.current
+        ListHeader(
+            modifier = Modifier
+                .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
+                .transformedHeight(this, transformationSpec)
+                .testTag(WearCompanionTestTags.SECTION_SAFETY_WATCH),
+            transformation = SurfaceTransformation(transformationSpec),
+        ) {
+            Text(
+                text = stringResource(R.string.wear_section_safety_watch),
+                color = palette.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+    }
 
+    if (connected) {
         item {
-            val soundLabel = if (localUiAudioMuted) {
-                stringResource(R.string.wear_audio_sounds_muted)
+            val palette = LocalWearStatusColors.current
+            val tpSecondary = if (inFlightCommand == WearCommand.TeleportHome) {
+                stringResource(R.string.wear_command_sending)
             } else {
-                stringResource(R.string.wear_audio_sounds_on)
-            }
-            val soundSecondary = when {
-                localUiAudioMuted -> stringResource(R.string.wear_audio_tap_to_unmute)
-                !norm.uiSoundsEnabled -> stringResource(R.string.wear_audio_phone_muted)
-                else -> stringResource(R.string.wear_audio_tap_to_mute)
-            }
-            val soundColors = if (localUiAudioMuted) {
-                ButtonDefaults.buttonColors(
-                    containerColor = palette.voiceMuted,
-                    contentColor = palette.onVoiceMuted,
-                    secondaryContentColor = palette.onVoiceMuted,
-                )
-            } else {
-                ButtonDefaults.filledTonalButtonColors()
-            }
-            val soundIconRes = if (localUiAudioMuted) {
-                R.drawable.ic_wear_volume_off
-            } else {
-                R.drawable.ic_wear_volume_on
+                null
             }
             WearAudioButton(
-                onClick = { onToggleLocalUiAudioMuted(!localUiAudioMuted) },
-                colors = soundColors,
-                icon = { WearChipLeadingIcon(soundIconRes, "watch_audio") },
+                onClick = onRequestTeleportHome,
+                enabled = !isSending,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.danger,
+                    contentColor = palette.onDanger,
+                    secondaryContentColor = palette.onDanger,
+                ),
+                icon = { WearChipLeadingIcon(R.drawable.ic_wear_home, "teleport_home") },
                 transformation = SurfaceTransformation(transformationSpec),
                 audioCue = null,
                 label = {
                     Text(
-                        text = soundLabel,
+                        text = stringResource(R.string.wear_action_teleport_home),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                secondaryLabel = {
-                    Text(
-                        text = soundSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                secondaryLabel = tpSecondary?.let { hint ->
+                    {
+                        Text(
+                            text = hint,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.LOCAL_AUDIO_MUTE_CHIP),
+                    .testTag(WearCompanionTestTags.TELEPORT_HOME_CHIP),
             )
         }
-
+    } else {
         item {
-            val offWristLabel = when {
-                !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
-                offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
-                else -> stringResource(R.string.wear_off_wrist_away_off)
-            }
-            val offWristSecondary = when {
-                !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_no_sensor_hint)
-                offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_tap_to_disable)
-                else -> stringResource(R.string.wear_off_wrist_away_tap_to_enable)
-            }
-            val offWristColors = if (offWristSensorAvailable && offWristAwayEnabled) {
-                ButtonDefaults.buttonColors(
-                    containerColor = palette.away,
-                    contentColor = palette.onAway,
-                    secondaryContentColor = palette.onAway,
-                )
+            val syncSecondary = if (inFlightCommand == WearCommand.RequestSync) {
+                stringResource(R.string.wear_command_sending)
             } else {
-                ButtonDefaults.filledTonalButtonColors()
+                null
             }
             WearAudioButton(
-                onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
-                enabled = offWristSensorAvailable,
-                colors = offWristColors,
-                icon = { WearChipLeadingIcon(R.drawable.ic_wear_watch, "off_wrist_away") },
+                onClick = { onCommand(WearCommand.RequestSync) },
+                enabled = !isSending,
+                colors = ButtonDefaults.buttonColors(),
+                icon = { WearChipLeadingIcon(R.drawable.ic_wear_sync, "sync_phone") },
                 transformation = SurfaceTransformation(transformationSpec),
                 label = {
                     Text(
-                        text = offWristLabel,
+                        text = stringResource(R.string.wear_action_sync),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                secondaryLabel = {
-                    Text(
-                        text = offWristSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                secondaryLabel = syncSecondary?.let { hint ->
+                    {
+                        Text(
+                            text = hint,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP),
+                    .testTag(WearCompanionTestTags.SYNC_CHIP),
             )
         }
+    }
+
+    item {
+        val palette = LocalWearStatusColors.current
+        val soundLabel = if (localUiAudioMuted) {
+            stringResource(R.string.wear_audio_sounds_muted)
+        } else {
+            stringResource(R.string.wear_audio_sounds_on)
+        }
+        val soundSecondary = when {
+            localUiAudioMuted -> stringResource(R.string.wear_audio_tap_to_unmute)
+            !uiSoundsEnabled -> stringResource(R.string.wear_audio_phone_muted)
+            else -> stringResource(R.string.wear_audio_tap_to_mute)
+        }
+        val soundColors = if (localUiAudioMuted) {
+            ButtonDefaults.buttonColors(
+                containerColor = palette.voiceMuted,
+                contentColor = palette.onVoiceMuted,
+                secondaryContentColor = palette.onVoiceMuted,
+            )
+        } else {
+            ButtonDefaults.filledTonalButtonColors()
+        }
+        val soundIconRes = if (localUiAudioMuted) {
+            R.drawable.ic_wear_volume_off
+        } else {
+            R.drawable.ic_wear_volume_on
+        }
+        WearAudioButton(
+            onClick = { onToggleLocalUiAudioMuted(!localUiAudioMuted) },
+            colors = soundColors,
+            icon = { WearChipLeadingIcon(soundIconRes, "watch_audio") },
+            transformation = SurfaceTransformation(transformationSpec),
+            audioCue = null,
+            label = {
+                Text(
+                    text = soundLabel,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            secondaryLabel = {
+                Text(
+                    text = soundSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .transformedHeight(this, transformationSpec)
+                .testTag(WearCompanionTestTags.LOCAL_AUDIO_MUTE_CHIP),
+        )
+    }
+
+    item {
+        val palette = LocalWearStatusColors.current
+        val offWristLabel = when {
+            !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
+            offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
+            else -> stringResource(R.string.wear_off_wrist_away_off)
+        }
+        val offWristSecondary = when {
+            !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_no_sensor_hint)
+            offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_tap_to_disable)
+            else -> stringResource(R.string.wear_off_wrist_away_tap_to_enable)
+        }
+        val offWristColors = if (offWristSensorAvailable && offWristAwayEnabled) {
+            ButtonDefaults.buttonColors(
+                containerColor = palette.away,
+                contentColor = palette.onAway,
+                secondaryContentColor = palette.onAway,
+            )
+        } else {
+            ButtonDefaults.filledTonalButtonColors()
+        }
+        WearAudioButton(
+            onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
+            enabled = offWristSensorAvailable,
+            colors = offWristColors,
+            icon = { WearChipLeadingIcon(R.drawable.ic_wear_watch, "off_wrist_away") },
+            transformation = SurfaceTransformation(transformationSpec),
+            label = {
+                Text(
+                    text = offWristLabel,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            secondaryLabel = {
+                Text(
+                    text = offWristSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .transformedHeight(this, transformationSpec)
+                .testTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP),
+        )
     }
 }

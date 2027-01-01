@@ -676,6 +676,36 @@ internal fun PhototoolsLookTabContent(
             )
         }
     }
+    PhototoolsQualityOverridesAccordion(
+        host = host,
+        controlCap = controlCap,
+        governorBudget = governorBudget,
+        drawDistanceMeters = drawDistanceMeters,
+        lodFactor = lodFactor,
+        antiAliasingMode = antiAliasingMode,
+        ssaoQuality = ssaoQuality,
+        ssrEnabled = ssrEnabled,
+        dynamicSkyIbl = dynamicSkyIbl,
+        expanded = "look_quality" in expandedAccordions,
+        onToggle = { onToggleAccordion("look_quality") },
+    )
+}
+
+@Composable
+private fun PhototoolsQualityOverridesAccordion(
+    host: ViewerHost,
+    controlCap: GraphicsControlCapabilities,
+    governorBudget: AdaptiveFrameGovernor.BudgetSnapshot,
+    drawDistanceMeters: Float,
+    lodFactor: Float,
+    antiAliasingMode: AntiAliasingMode,
+    ssaoQuality: SsaoQuality,
+    ssrEnabled: Boolean,
+    dynamicSkyIbl: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
     val clampedDrawDistance = drawDistanceMeters.coerceIn(
         RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
         RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -688,8 +718,8 @@ internal fun PhototoolsLookTabContent(
     val lodFactorOverridden = abs(clampedLodFactor - RenderSettingBounds.DEFAULT_LOD_FACTOR) > 0.01f
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_quality_overrides),
-        expanded = "look_quality" in expandedAccordions,
-        onToggle = { onToggleAccordion("look_quality") },
+        expanded = expanded,
+        onToggle = onToggle,
         hasActiveOverride =
         drawDistanceOverridden ||
             lodFactorOverridden ||

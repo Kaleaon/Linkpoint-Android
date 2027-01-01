@@ -727,53 +727,10 @@ fun LiveDesignPreviewCard(
                                     }
                                 }
                                 if (activeLayout.look.chips) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("appearance_preview_chips"),
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        val previewChips = listOf(
-                                            viewerStringResource("settings_appearance_preview_chip_nearby", "Nearby"),
-                                            viewerStringResource("settings_appearance_preview_chip_friends", "Friends"),
-                                            viewerStringResource("settings_appearance_preview_chip_groups", "Groups"),
-                                        )
-                                        previewChips.forEachIndexed { idx, chipLabel ->
-                                            val isSelectedChip = idx == 0
-                                            ThemedSurface(
-                                                role = ThemedSurfaceRole.BADGE,
-                                                shape = previewLook.chipShape,
-                                                containerColor = if (isSelectedChip) {
-                                                    previewLook.chipActiveContainer
-                                                } else {
-                                                    previewLook.chipInactiveContainer
-                                                },
-                                                border = previewLook.borderStroke(
-                                                    color = if (isSelectedChip) {
-                                                        previewLook.chipActiveContainer
-                                                    } else {
-                                                        previewLook.chipBorderColor
-                                                    },
-                                                ),
-                                            ) {
-                                                Text(
-                                                    text = SettingsThemeStyle.formatTitle(chipLabel, activeLayout),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (isSelectedChip) FontWeight.SemiBold else FontWeight.Medium,
-                                                    color = if (isSelectedChip) {
-                                                        previewLook.chipActiveContent
-                                                    } else {
-                                                        previewLook.chipInactiveContent
-                                                    },
-                                                    modifier = Modifier.padding(
-                                                        horizontal = LocalLinkpointDensity.current.listSpacing,
-                                                        vertical = LocalLinkpointDensity.current.microSpacing,
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                    }
+                                    LiveDesignPreviewChipsRow(
+                                        activeLayout = activeLayout,
+                                        previewLook = previewLook,
+                                    )
                                 }
                             }
                             if (isPipBoy && effectiveCrtEnabled) {
@@ -818,6 +775,60 @@ fun LiveDesignPreviewCard(
                         color = cs.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveDesignPreviewChipsRow(
+    activeLayout: LayoutPack,
+    previewLook: ResolvedLook,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("appearance_preview_chips"),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val previewChips = listOf(
+            viewerStringResource("settings_appearance_preview_chip_nearby", "Nearby"),
+            viewerStringResource("settings_appearance_preview_chip_friends", "Friends"),
+            viewerStringResource("settings_appearance_preview_chip_groups", "Groups"),
+        )
+        previewChips.forEachIndexed { idx, chipLabel ->
+            val isSelectedChip = idx == 0
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = previewLook.chipShape,
+                containerColor = if (isSelectedChip) {
+                    previewLook.chipActiveContainer
+                } else {
+                    previewLook.chipInactiveContainer
+                },
+                border = previewLook.borderStroke(
+                    color = if (isSelectedChip) {
+                        previewLook.chipActiveContainer
+                    } else {
+                        previewLook.chipBorderColor
+                    },
+                ),
+            ) {
+                Text(
+                    text = SettingsThemeStyle.formatTitle(chipLabel, activeLayout),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelectedChip) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelectedChip) {
+                        previewLook.chipActiveContent
+                    } else {
+                        previewLook.chipInactiveContent
+                    },
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
+                )
             }
         }
     }

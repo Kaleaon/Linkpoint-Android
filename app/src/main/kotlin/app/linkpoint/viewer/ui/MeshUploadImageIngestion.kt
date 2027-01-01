@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.R
@@ -489,25 +490,12 @@ fun AssetUploadScreen(
                             },
                             companionLslBanner = uiState.pendingSoundLslScript?.let { lslState ->
                                 {
-                                    CompanionSoundLslBanner(
-                                        state = lslState,
+                                    AssetUploadCompanionLslBannerHost(
+                                        lslState = lslState,
                                         connected = connState == ConnectionState.CONNECTED,
-                                        onCopyScript = { source ->
-                                            val cm = ctx.getSystemService(ClipboardManager::class.java)
-                                            cm?.setPrimaryClip(
-                                                ClipData.newPlainText(lslState.scriptName, source),
-                                            )
-                                            uiState.statusNotice = ctx.getString(
-                                                R.string.upload_sound_studio_lsl_copied_notice,
-                                                lslState.scriptName,
-                                            )
-                                        },
-                                        onSaveToInventory = {
-                                            uiState.saveCompanionLslScriptToInventory(
-                                                inventory = inventory,
-                                                targetFolderId = targetFolderId,
-                                            )
-                                        },
+                                        uiState = uiState,
+                                        inventory = inventory,
+                                        targetFolderId = targetFolderId,
                                     )
                                 }
                             },
@@ -599,6 +587,45 @@ fun AssetUploadScreen(
         }
     }
 
+    AssetUploadDialogHosts(host = host, uiState = uiState)
+}
+
+@Composable
+private fun AssetUploadCompanionLslBannerHost(
+    lslState: CompanionSoundLslState,
+    connected: Boolean,
+    uiState: AssetUploadUiState,
+    inventory: InventoryState,
+    targetFolderId: UUID?,
+) {
+    val ctx = LocalContext.current
+    CompanionSoundLslBanner(
+        state = lslState,
+        connected = connected,
+        onCopyScript = { source ->
+            val cm = ctx.getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(
+                ClipData.newPlainText(lslState.scriptName, source),
+            )
+            uiState.statusNotice = ctx.getString(
+                R.string.upload_sound_studio_lsl_copied_notice,
+                lslState.scriptName,
+            )
+        },
+        onSaveToInventory = {
+            uiState.saveCompanionLslScriptToInventory(
+                inventory = inventory,
+                targetFolderId = targetFolderId,
+            )
+        },
+    )
+}
+
+@Composable
+private fun AssetUploadDialogHosts(
+    host: ViewerHost,
+    uiState: AssetUploadUiState,
+) {
     AssetUploadCaptureDialogs(
         host = host,
         showCameraCaptureDialog = uiState.showCameraCaptureDialog,

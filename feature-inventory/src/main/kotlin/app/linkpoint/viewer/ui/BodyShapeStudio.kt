@@ -932,55 +932,15 @@ fun BodyShapeStudioContent(
         }
     }
     Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
-        MovableTwoPaneLayout(
-            primaryContent = { controlsModifier ->
-                LazyColumn(
-                    modifier = controlsModifier.testTag("shape_studio_controls_column"),
-                    contentPadding = listContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
-                ) {
-                    controlsItems()
-                }
-            },
-            secondaryContent = { slidersModifier ->
-                LazyColumn(
-                    state = shapeListState,
-                    modifier = slidersModifier.testTag("shape_studio_list"),
-                    contentPadding = listContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
-                ) {
-                    if (!useTwoColumnLayout) {
-                        controlsItems()
-                    }
-                    sliderItems()
-                }
-            },
-            layoutKey = useTwoColumnLayout,
-        ) { controlsPane, slidersPane ->
-            if (useTwoColumnLayout) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("body_shape_two_column"),
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                ) {
-                    controlsPane(
-                        Modifier
-                            .weight(0.42f)
-                            .fillMaxHeight(),
-                    )
-                    slidersPane(
-                        Modifier
-                            .weight(0.58f)
-                            .fillMaxHeight(),
-                    )
-                }
-            } else {
-                slidersPane(
-                    if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize(),
-                )
-            }
-        }
+        BodyShapeStudioPaneLayout(
+            useTwoColumnLayout = useTwoColumnLayout,
+            unifiedScroll = unifiedScroll,
+            shapeListState = shapeListState,
+            listContentPadding = listContentPadding,
+            listSpacing = listSpacing,
+            controlsItems = controlsItems,
+            sliderItems = sliderItems,
+        )
         if (hostSnack == null) {
             LinkpointSnackbarHost(
                 hostState = fallbackSnack,
@@ -1003,6 +963,67 @@ fun BodyShapeStudioContent(
                 preview = preview,
                 onDismiss = xmlTransfer.onDismissPreview,
                 onApply = xmlTransfer.onApplyPreview,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BodyShapeStudioPaneLayout(
+    useTwoColumnLayout: Boolean,
+    unifiedScroll: Boolean,
+    shapeListState: androidx.compose.foundation.lazy.LazyListState,
+    listContentPadding: PaddingValues,
+    listSpacing: androidx.compose.ui.unit.Dp,
+    controlsItems: LazyListScope.() -> Unit,
+    sliderItems: LazyListScope.() -> Unit,
+) {
+    MovableTwoPaneLayout(
+        primaryContent = { controlsModifier ->
+            LazyColumn(
+                modifier = controlsModifier.testTag("shape_studio_controls_column"),
+                contentPadding = listContentPadding,
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                controlsItems()
+            }
+        },
+        secondaryContent = { slidersModifier ->
+            LazyColumn(
+                state = shapeListState,
+                modifier = slidersModifier.testTag("shape_studio_list"),
+                contentPadding = listContentPadding,
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                if (!useTwoColumnLayout) {
+                    controlsItems()
+                }
+                sliderItems()
+            }
+        },
+        layoutKey = useTwoColumnLayout,
+    ) { controlsPane, slidersPane ->
+        if (useTwoColumnLayout) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("body_shape_two_column"),
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                controlsPane(
+                    Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight(),
+                )
+                slidersPane(
+                    Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight(),
+                )
+            }
+        } else {
+            slidersPane(
+                if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize(),
             )
         }
     }
