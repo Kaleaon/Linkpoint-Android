@@ -492,7 +492,30 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     gpuTimerRing.releaseQueries(contextValid = false)
 }
 
+internal fun GlesWorldRenderer.reconcileEs2WindowMsaaIfNeeded(
+    recoverySurface: Surface? = null,
+    forceCheck: Boolean = false,
+): Boolean {
+    if (!forceCheck && !es2WindowMsaaReconcileDirty) return false
+    es2WindowMsaaReconcileDirty = false
+    if (destroyed) return false
+    return GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+        isInitialized = glContext.isInitialized,
+        isEs3 = glContext.isEs3,
+        requestedMode = antiAliasingMode,
+        deviceTier = deviceTier,
+        batterySaverEnabled = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+            batterySaverEnabled = batterySaverEnabled,
+            telemetry = displayPowerMonitor.telemetry.value,
+        ),
+        eglConfigSamples = glContext.eglConfigSamples,
+        es2WindowMsaaHardwareFallback = glContext.es2WindowMsaaHardwareFallback,
+        onRebuild = { handleContextLost(recoverySurface) },
+    )
+}
+
 internal fun GlesWorldRenderer.handleContextLost(recoverySurface: Surface?) {
+    es2WindowMsaaReconcileDirty = false
     releaseGlBackedStateWithoutContext()
 
     glContext.destroy()
@@ -589,6 +612,9 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
 
     drainPendingDeviceTier()
     syncVSyncAndDisplayInfo()
+    if (reconcileEs2WindowMsaaIfNeeded() && (!glInitialized || !glContext.hasWindowSurface)) {
+        return
+    }
     applySurfaceScaleIfNeeded(attachedSurface?.holder)
     val decision = currentVSyncDecision
     val capturingCubemap = cubemapPoseOverride != null
@@ -1005,6 +1031,7 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
     val force = vsyncDirty
     vsyncDirty = false
     val previousEffectiveArc = effectiveMaxAvatarComplexity()
+    val previousEffectiveBatterySaver = effectiveBatterySaver
     val syncResult = framePacing.syncDisplayTelemetry(
         telemetry = telemetry,
         vsyncMode = vsyncMode,
@@ -1012,6 +1039,9 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
         batterySaverEnabled = batterySaverEnabled,
         forceSync = force,
     )
+    if (effectiveBatterySaver != previousEffectiveBatterySaver) {
+        es2WindowMsaaReconcileDirty = true
+    }
     if (syncResult.renderScaleDirty) {
         renderScaleDirty = true
     }
