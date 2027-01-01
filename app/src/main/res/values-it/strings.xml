@@ -2864,6 +2864,7 @@
         <item quantity="many">%1$d elementi in coda pronti per la revisione</item>
         <item quantity="other">%1$d elementi in coda pronti per la revisione</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Consenti l\'aggiornamento sul posto dei prim esistenti</string>
     <string name="offline_outbox_build_quoted_fee_hint">Ultima tariffa di caricamento stimata: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Carica texture e materiali PBR inclusi</string>
     <string name="offline_outbox_empty">Nessuna azione in coda per questo account. Scrivi una nota, accoda una risposta IM dai registri chat o scegli un completo per il prossimo accesso.</string>

@@ -2864,6 +2864,7 @@
         <item quantity="many">%1$d éléments en file prêts à être vérifiés</item>
         <item quantity="other">%1$d éléments en file prêts à être vérifiés</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Autoriser la mise à jour sur place des prims existants</string>
     <string name="offline_outbox_build_quoted_fee_hint">Dernier tarif d\'envoi estimé : L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Envoyer les textures et matériaux PBR inclus</string>
     <string name="offline_outbox_empty">Aucune action en attente pour ce compte. Rédigez une note, mettez une réponse MI en file depuis l\'historique ou choisissez une tenue pour la prochaine connexion.</string>

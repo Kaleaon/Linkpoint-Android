@@ -2975,6 +2975,7 @@
         <item quantity="many">%1$d элементов в очереди готовы к проверке</item>
         <item quantity="other">%1$d элементов в очереди готовы к проверке</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Разрешить обновление существующих примов на месте</string>
     <string name="offline_outbox_build_quoted_fee_hint">Последняя расчётная стоимость загрузки: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_empty">Нет отложенных действий для этого аккаунта. Создайте заметку, поставьте ответ ЛС в очередь из журнала чата или выберите наряд для следующего входа.</string>
