@@ -5,10 +5,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -70,6 +72,7 @@ import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.world.ViewportTouchController
@@ -103,6 +106,7 @@ internal fun CameraTrackpadPane(
     driveCallbacks: TouchCockpitDriveCallbacks,
     driveInteractions: TouchCockpitDriveInteractions,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -150,6 +154,44 @@ internal fun CameraTrackpadPane(
             latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
             latestDriveCallbacks.onCancelVerticalStep()
             latestDriveCallbacks.onTouchFirePressedChange(false)
+        }
+    }
+
+    val controlsSlot = rememberMovableSlot<Boolean> { asRow ->
+        TouchCockpitPostureRow(
+            driveState = driveState,
+            driveCallbacks = driveCallbacks,
+            driveInteractions = driveInteractions,
+            borderWidth = look.controlBorderWidth,
+            asRow = asRow,
+        )
+        val presets: @Composable () -> Unit = {
+            CameraTrackpadPresetButtons(
+                inputEnabled = driveState.inputEnabled,
+                performHaptic = performHaptic,
+                orbitLeft = orbitLeft,
+                orbitRight = orbitRight,
+                orbitUp = orbitUp,
+                orbitDown = orbitDown,
+                zoomIn = zoomIn,
+                zoomOut = zoomOut,
+                resetCamera = resetCamera,
+                onSnapPreset = { preset ->
+                    cameraRig.snapToPreset(preset, bodyYawRadiansProvider())
+                },
+                orbitLeftLabel = orbitLeftLabel,
+                orbitRightLabel = orbitRightLabel,
+                orbitUpLabel = orbitUpLabel,
+                orbitDownLabel = orbitDownLabel,
+                zoomInLabel = zoomInLabel,
+                zoomOutLabel = zoomOutLabel,
+                resetCameraLabel = resetCameraLabel,
+            )
+        }
+        if (asRow) {
+            presets()
+        } else {
+            ThemedFlowActionRow { presets() }
         }
     }
 
@@ -446,53 +488,38 @@ internal fun CameraTrackpadPane(
             }
         }
     }
-    val drivePadContent: @Composable (Modifier) -> Unit = { slotModifier ->
-        TouchCockpitDrivePadColumn(
-            driveState = driveState,
-            driveCallbacks = driveCallbacks,
-            driveInteractions = driveInteractions,
-            modifier = slotModifier,
-        )
-    }
 
-    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val outerPadding = LocalLinkpointDensity.current.listSpacing
     val scrollState = rememberScrollState()
 
     BoxWithConstraints(modifier = modifier) {
+        val density = LocalLinkpointDensity.current
+        val useCompactHeight = compactHeight
+        val panePadding = if (useCompactHeight) density.microSpacing else density.listSpacing
+        val paneSpacing = if (useCompactHeight) density.microSpacing else LocalLinkpointLook.current.densityTokens.listSpacing
         val useRow = shouldUseRowForCameraTrackpadPane(
-            maxWidth = (maxWidth - outerPadding * 2).coerceAtLeast(0.dp),
+            maxWidth = (maxWidth - panePadding * 2).coerceAtLeast(0.dp),
             vehicleCockpitActive = vehicleCaps.cockpitActive,
             effectiveFontScale = currentEffectiveFontScale(),
         )
+        val useSideControlsStrip = useRow && useCompactHeight && maxWidth >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
         val isRightPlacement = driveState.thumbstickPlacement == ThumbstickPlacement.RIGHT
-        val columnModifier = if (useRow) {
-            Modifier
-                .fillMaxSize()
-                .padding(outerPadding)
-        } else {
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(outerPadding)
+        val drivePadContent: @Composable (Modifier) -> Unit = { slotModifier ->
+            TouchCockpitDrivePadColumn(
+                driveState = driveState,
+                driveCallbacks = driveCallbacks,
+                driveInteractions = driveInteractions,
+                modifier = slotModifier,
+                compactHeight = useCompactHeight,
+                enableVerticalScroll = useCompactHeight && useRow,
+            )
         }
-        Column(
-            modifier = columnModifier,
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            val reflowModifier = if (useRow) {
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            } else {
-                Modifier.fillMaxWidth()
-            }
+        val reflowContent: @Composable (Modifier) -> Unit = { reflowModifier ->
             if (isRightPlacement) {
                 MovableReflowRowOrColumn(
                     useRow = useRow,
                     modifier = reflowModifier,
-                    horizontalSpacing = spacing,
-                    verticalSpacing = spacing,
+                    horizontalSpacing = paneSpacing,
+                    verticalSpacing = paneSpacing,
                     rowVerticalAlignment = Alignment.CenterVertically,
                     columnHorizontalAlignment = Alignment.CenterHorizontally,
                     primaryRowModifier = { Modifier.weight(1f).fillMaxHeight() },
@@ -506,8 +533,8 @@ internal fun CameraTrackpadPane(
                 MovableReflowRowOrColumn(
                     useRow = useRow,
                     modifier = reflowModifier,
-                    horizontalSpacing = spacing,
-                    verticalSpacing = spacing,
+                    horizontalSpacing = paneSpacing,
+                    verticalSpacing = paneSpacing,
                     rowVerticalAlignment = Alignment.CenterVertically,
                     columnHorizontalAlignment = Alignment.CenterHorizontally,
                     primaryRowModifier = { Modifier },
@@ -518,169 +545,246 @@ internal fun CameraTrackpadPane(
                     secondaryContent = trackpadSurface,
                 )
             }
+        }
+        val columnModifier = if (useRow) {
+            Modifier
+                .fillMaxSize()
+                .padding(panePadding)
+        } else {
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(panePadding)
+        }
+        Column(
+            modifier = columnModifier,
+            verticalArrangement = Arrangement.spacedBy(paneSpacing),
+        ) {
+            if (useSideControlsStrip) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(paneSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    reflowContent(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(0.38f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .testTag("world_touch_cockpit_compact_side_controls"),
+                        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    ) {
+                        controlsSlot(false)
+                    }
+                }
+            } else {
+                val reflowModifier = if (useRow) {
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+                reflowContent(reflowModifier)
 
-            // Integrated locomotion & posture action strip (Jump/Crouch or Up/Down while flying, Fly, Always Run, Ground Sit)
-            TouchCockpitPostureRow(
-                driveState = driveState,
-                driveCallbacks = driveCallbacks,
-                driveInteractions = driveInteractions,
-                borderWidth = look.controlBorderWidth,
-            )
-
-            ThemedFlowActionRow {
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        orbitLeft()
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_orbit_left"),
-                ) {
-                    Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-                    Text(orbitLeftLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        orbitRight()
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_orbit_right"),
-                ) {
-                    Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-                    Text(orbitRightLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        orbitUp()
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_orbit_up"),
-                ) {
-                    Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-                    Text(orbitUpLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        orbitDown()
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_orbit_down"),
-                ) {
-                    Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-                    Text(orbitDownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        zoomIn()
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_zoom_in"),
-                ) {
-                    Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-                    Text(zoomInLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        zoomOut()
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_zoom_out"),
-                ) {
-                    Icon(LinkpointIcons.Action.Decrease, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-                    Text(zoomOutLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider())
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_preset_behind"),
-                ) {
-                    Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider())
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_preset_front"),
-                ) {
-                    Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider())
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_preset_overhead"),
-                ) {
-                    Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ThemedButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        resetCamera()
-                    },
-                    enabled = driveState.inputEnabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    shape = look.chipShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_touch_cockpit_preset_reset"),
-                ) {
-                    Text(resetCameraLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (useCompactHeight) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("world_touch_cockpit_compact_bottom_controls"),
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        controlsSlot(true)
+                    }
+                } else {
+                    // Integrated locomotion & posture action strip (Jump/Crouch or Up/Down while flying, Fly, Always Run, Ground Sit)
+                    controlsSlot(false)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CameraTrackpadPresetButtons(
+    inputEnabled: Boolean,
+    performHaptic: (HapticEffect) -> Unit,
+    orbitLeft: () -> Unit,
+    orbitRight: () -> Unit,
+    orbitUp: () -> Unit,
+    orbitDown: () -> Unit,
+    zoomIn: () -> Unit,
+    zoomOut: () -> Unit,
+    resetCamera: () -> Unit,
+    onSnapPreset: (CameraSnapPreset) -> Unit,
+    orbitLeftLabel: String,
+    orbitRightLabel: String,
+    orbitUpLabel: String,
+    orbitDownLabel: String,
+    zoomInLabel: String,
+    zoomOutLabel: String,
+    resetCameraLabel: String,
+) {
+    val look = LocalLinkpointLook.current
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            orbitLeft()
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.TONAL,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("world_touch_cockpit_orbit_left"),
+    ) {
+        Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+        Text(orbitLeftLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            orbitRight()
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.TONAL,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("world_touch_cockpit_orbit_right"),
+    ) {
+        Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+        Text(orbitRightLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            orbitUp()
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.TONAL,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("world_touch_cockpit_orbit_up"),
+    ) {
+        Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+        Text(orbitUpLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            orbitDown()
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.TONAL,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("world_touch_cockpit_orbit_down"),
+    ) {
+        Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+        Text(orbitDownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            zoomIn()
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.TONAL,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_touch_cockpit_zoom_in"),
+    ) {
+        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+        Text(zoomInLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            zoomOut()
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.TONAL,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_touch_cockpit_zoom_out"),
+    ) {
+        Icon(LinkpointIcons.Action.Decrease, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+        Text(zoomOutLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            onSnapPreset(CameraSnapPreset.BEHIND)
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.OUTLINED,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_touch_cockpit_preset_behind"),
+    ) {
+        Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            onSnapPreset(CameraSnapPreset.FRONT)
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.OUTLINED,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_touch_cockpit_preset_front"),
+    ) {
+        Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            onSnapPreset(CameraSnapPreset.OVERHEAD)
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.OUTLINED,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_touch_cockpit_preset_overhead"),
+    ) {
+        Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    ThemedButton(
+        onClick = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            resetCamera()
+        },
+        enabled = inputEnabled,
+        variant = ThemedButtonVariant.OUTLINED,
+        shape = look.chipShape,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_touch_cockpit_preset_reset"),
+    ) {
+        Text(resetCameraLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

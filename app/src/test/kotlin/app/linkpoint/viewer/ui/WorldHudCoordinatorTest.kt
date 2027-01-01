@@ -2516,6 +2516,68 @@ class WorldHudCoordinatorTest {
             assertTrue("Expected COMPACT ($compactH) <= EXPANDED ($expandedH) at $viewportHeight", compactH <= expandedH)
             assertTrue("Expected EXPANDED ($expandedH) <= viewport ($viewportHeight)", expandedH <= viewportHeight)
         }
+
+        // Compact landscape heights (280dp, 296dp, 360dp) keep PEEK < COMPACT < EXPANDED <= viewportHeight
+        // with at least 32dp separation between adjacent detents and usable body height below the 48dp handle.
+        for (viewportHeight in listOf(280.dp, 296.dp, 360.dp)) {
+            val peekH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.PEEK, viewportHeight)
+            val compactH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.COMPACT, viewportHeight)
+            val expandedH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, viewportHeight)
+            assertTrue("Expected PEEK ($peekH) < COMPACT ($compactH) at $viewportHeight", peekH < compactH)
+            assertTrue("Expected COMPACT ($compactH) < EXPANDED ($expandedH) at $viewportHeight", compactH < expandedH)
+            assertTrue("Expected EXPANDED ($expandedH) <= viewport ($viewportHeight)", expandedH <= viewportHeight)
+            assertTrue(
+                "Expected COMPACT - PEEK >= 32dp at $viewportHeight, got ${compactH - peekH}",
+                compactH - peekH >= 32.dp,
+            )
+            assertTrue(
+                "Expected EXPANDED - COMPACT >= 32dp at $viewportHeight, got ${expandedH - compactH}",
+                expandedH - compactH >= 32.dp,
+            )
+            assertTrue(
+                "Expected COMPACT ($compactH) to leave >= 60dp body height below 48dp handle at $viewportHeight",
+                compactH - 48.dp >= 60.dp,
+            )
+
+            // Upward fling from PEEK snaps to COMPACT; upward fling from COMPACT snaps to EXPANDED.
+            assertEquals(
+                DockedViewportDragOutcome.Snap(DockedViewportDetent.COMPACT),
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.PEEK,
+                    dragDeltaDp = (-12).dp,
+                    velocityPxPerSec = -900f,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+            assertEquals(
+                DockedViewportDragOutcome.Snap(DockedViewportDetent.EXPANDED),
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.COMPACT,
+                    dragDeltaDp = (-12).dp,
+                    velocityPxPerSec = -900f,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+            // Downward fling from EXPANDED snaps to COMPACT; downward fling from COMPACT snaps to PEEK.
+            assertEquals(
+                DockedViewportDragOutcome.Snap(DockedViewportDetent.COMPACT),
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.EXPANDED,
+                    dragDeltaDp = 12.dp,
+                    velocityPxPerSec = 900f,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+            assertEquals(
+                DockedViewportDragOutcome.Snap(DockedViewportDetent.PEEK),
+                DockedViewportDetentMath.resolveDragOutcome(
+                    startDetent = DockedViewportDetent.COMPACT,
+                    dragDeltaDp = 12.dp,
+                    velocityPxPerSec = 900f,
+                    viewportHeight = viewportHeight,
+                ),
+            )
+        }
     }
 
     @Test

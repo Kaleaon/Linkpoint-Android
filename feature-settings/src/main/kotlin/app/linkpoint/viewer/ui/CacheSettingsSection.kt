@@ -1047,8 +1047,30 @@ private fun CacheCachedGridsPanel(
     isCacheBusy: Boolean,
     onRequestClearGrid: (GridCacheSummary) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val gridLabels = remember(overview.gridEntries, customGrids) {
+        overview.gridEntries.associate { entry ->
+            entry.gridKey to host.resolveGridDisplayLabel(entry.gridKey)
+        }
+    }
+    CacheCachedGridsPanelContent(
+        overview = overview,
+        storageAccent = storageAccent,
+        isCacheBusy = isCacheBusy,
+        resolveGridDisplayLabel = { gridKey -> gridLabels[gridKey] ?: gridKey },
+        onRequestClearGrid = onRequestClearGrid,
+    )
+}
+
+@Composable
+internal fun CacheCachedGridsPanelContent(
+    overview: CacheOverview,
+    storageAccent: Color,
+    isCacheBusy: Boolean,
+    resolveGridDisplayLabel: (String) -> String,
+    onRequestClearGrid: (GridCacheSummary) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
     val gridCount = overview.gridEntries.size
     val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val totalReclaimableGridBytes = overview.gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
@@ -1069,9 +1091,7 @@ private fun CacheCachedGridsPanel(
             if (idx > 0) {
                 ThemedHorizontalDivider()
             }
-            val gridLabel = remember(entry.gridKey, customGrids) {
-                host.resolveGridDisplayLabel(entry.gridKey)
-            }
+            val gridLabel = resolveGridDisplayLabel(entry.gridKey)
             val shareRatio = computeCachedGridShareRatio(
                 reclaimableBytes = entry.reclaimableBytes,
                 totalReclaimableBytes = totalReclaimableGridBytes,
@@ -1086,7 +1106,7 @@ private fun CacheCachedGridsPanel(
                 gridLabel = gridLabel,
                 shareRatio = shareRatio,
                 barColor = barColor,
-                clearEnabled = !isCacheBusy,
+                clearEnabled = !isCacheBusy && entry.reclaimableBytes > 0L,
                 onRequestClearGrid = { onRequestClearGrid(entry) },
                 rowTestTag = "settings_cache_grid_row_${entry.gridKey}",
                 activeBadgeTestTag = "settings_cache_grid_active_badge_${entry.gridKey}",

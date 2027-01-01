@@ -8,6 +8,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -1041,6 +1043,82 @@ class CacheStorageBreakdownComposeRobolectricTest {
             val _ = composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER}")
                 .assertTextContains(AssetCacheManager.formatBytes(composerBytes))
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
+
+    @Test
+    fun cachedGridsPanelDisablesClearWhenReclaimableBytesAreZeroAndKeepsPreservedOnlyRowVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val testOverview = originalOverview.copy(
+            totalBytesUsed = 0L,
+            activeGridKey = Grid.AGNI.key,
+            allGridsBytesUsed = 7L * mib,
+            cachedGridCount = 2,
+            gridEntries = listOf(
+                GridCacheSummary(
+                    gridKey = Grid.AGNI.key,
+                    bytesUsed = 0L,
+                    isActive = true,
+                    reclaimableBytes = 0L,
+                    preservedBytes = 0L,
+                ),
+                GridCacheSummary(
+                    gridKey = Grid.OSGRID.key,
+                    bytesUsed = 3L * mib,
+                    isActive = false,
+                    reclaimableBytes = 0L,
+                    preservedBytes = 3L * mib,
+                ),
+                GridCacheSummary(
+                    gridKey = Grid.ADITI.key,
+                    bytesUsed = 4L * mib,
+                    isActive = false,
+                    reclaimableBytes = 4L * mib,
+                    preservedBytes = 0L,
+                ),
+            ),
+            activeGridBytesUsed = 0L,
+            activeGridReclaimableBytes = 0L,
+            allGridsReclaimableBytes = 4L * mib,
+            allGridsPreservedBytes = 3L * mib,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("settings_cache_cached_grids_panel").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_grid_${Grid.AGNI.key}")
+                .performScrollTo()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("settings_cache_grid_preserved_${Grid.OSGRID.key}")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains("3.0 MB preserved", substring = true)
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_grid_${Grid.OSGRID.key}")
+                .performScrollTo()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("settings_cache_clear_grid_${Grid.ADITI.key}")
+                .performScrollTo()
+                .assertIsEnabled()
         } finally {
             host.cacheOverview.value = originalOverview
         }

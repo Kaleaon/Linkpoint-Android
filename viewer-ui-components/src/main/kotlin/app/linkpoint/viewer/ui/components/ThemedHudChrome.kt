@@ -198,9 +198,13 @@ fun ThemedHudSurface(
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = !allowFrostedBackdropInHost && LocalFrostedBackdropHost.current
+    val inAeroGlossHost = !allowFrostedBackdropInHost && LocalAeroGlossHost.current
     val nestedInFrostedHost = inFrostedHost &&
         glassEnabled &&
         resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
+    val nestedInAeroGlossHost = inAeroGlossHost &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS
+    val nestedInHost = nestedInFrostedHost || nestedInAeroGlossHost
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -221,18 +225,18 @@ fun ThemedHudSurface(
         resolvedLook = resolvedLook,
         glassEnabled = glassEnabled,
     )
-    val nestedFrostedInsetColor = if (nestedInFrostedHost) {
+    val nestedInsetColor = if (nestedInHost) {
         resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
     } else {
         null
     }
-    val contentColor = if (nestedInFrostedHost && containerColorOverride == null && nestedFrostedInsetColor != null) {
+    val contentColor = if (nestedInFrostedHost && containerColorOverride == null && nestedInsetColor != null) {
         calibrateNestedFrostedForeground(
             rawForeground = rawContentColor,
             look = resolvedLook,
             colorScheme = cs,
             isLight = lp.isLight,
-            insetColor = nestedFrostedInsetColor,
+            insetColor = nestedInsetColor,
             minRatio = resolvedLook.textFloor,
         )
     } else {
@@ -240,11 +244,12 @@ fun ThemedHudSurface(
     }
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: nestedFrostedInsetColor ?: style.containerColor,
+        fallbackContainerColor = containerColorOverride ?: nestedInsetColor ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val isLcarsHud = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val lcarsFallbackBorder = if (isLcarsHud) {
@@ -265,20 +270,28 @@ fun ThemedHudSurface(
     } else {
         null
     }
-    val nestedFrostedFallbackBorder = if (nestedInFrostedHost && nestedFrostedInsetColor != null) {
-        resolveNestedFrostedChromeInsetBorder(
+    val nestedInsetFallbackBorder = when {
+        nestedInFrostedHost && nestedInsetColor != null -> resolveNestedFrostedChromeInsetBorder(
             look = resolvedLook,
             colorScheme = cs,
             isLight = lp.isLight,
-            insetColor = containerColorOverride ?: nestedFrostedInsetColor,
+            insetColor = containerColorOverride ?: nestedInsetColor,
         )
-    } else {
-        null
+
+        nestedInAeroGlossHost && nestedInsetColor != null -> resolveNestedAeroGlossChromeInsetBorder(
+            look = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+            baseSurface = containerColorOverride ?: style.containerColor,
+            insetColor = containerColorOverride ?: nestedInsetColor,
+        )
+
+        else -> null
     }
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = nestedFrostedFallbackBorder
+        fallbackBorder = nestedInsetFallbackBorder
             ?: resolvedLook.viewportOverlayBorder
             ?: resolvedLook.panelBorder
             ?: lcarsFallbackBorder
@@ -288,6 +301,7 @@ fun ThemedHudSurface(
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val performUiAudio = rememberUiAudioPerformer()
@@ -331,7 +345,7 @@ fun ThemedHudSurface(
         )
     val resolvedShape = shapeOverride ?: style.shape
     val overrideCornerRadii = resolveHudSurfaceOverrideCornerRadii(shapeOverride)
-    val elevation = if (nestedInFrostedHost) {
+    val elevation = if (nestedInHost) {
         ChromeElevation(tonal = 0.dp, shadow = 0.dp)
     } else {
         chromeElevationFor(
@@ -350,6 +364,7 @@ fun ThemedHudSurface(
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
     val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
@@ -397,7 +412,7 @@ fun ThemedHudSurface(
         allowSurfaceTreatment = false,
         backdropColor = if (porcelainOwnsFill) effectiveContainerColor else null,
     ) {
-        CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+        CompositionLocalProvider(LocalAeroGlossHost provides ((nestedInAeroGlossHost || isAeroGlossHost) && glassEnabled)) {
             FrostedBackdropScope(
                 active = isFrostedHost,
                 containerTint = containerColorOverride ?: cs.surfaceContainerHigh,

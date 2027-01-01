@@ -108,15 +108,20 @@ val LocalWorldSnackbarBottomClearanceState =
 
 /**
  * Resolves the effective bottom clearance (in [Dp]) applied by [LinkpointSnackbarHost] above
- * `WorldChatBar`. Returns `0.dp` whenever the IME is open (`imeBottomInsetPx > 0`) or the host is
- * constrained to the upper tabletop pane so bottom clearance is never double-counted.
+ * `WorldChatBar`. Returns `0.dp` only when the host is constrained to the upper tabletop pane.
+ * When the IME is open (`imeBottomInsetPx > 0`), preserves the measured `WorldChatBar` clearance
+ * while subtracting any [appliedNavigationBarBottomPaddingDp] already accounted for by IME insets.
  */
 fun resolveLinkpointSnackbarWorldBottomClearanceDp(
     reportedWorldBottomClearanceDp: Dp,
     imeBottomInsetPx: Int,
     isTabletopConstrained: Boolean = false,
-): Dp = if (imeBottomInsetPx > 0 || isTabletopConstrained) {
+    appliedNavigationBarBottomPaddingDp: Dp = 0.dp,
+): Dp = if (isTabletopConstrained) {
     0.dp
+} else if (imeBottomInsetPx > 0) {
+    (reportedWorldBottomClearanceDp - appliedNavigationBarBottomPaddingDp.coerceAtLeast(0.dp))
+        .coerceAtLeast(0.dp)
 } else {
     reportedWorldBottomClearanceDp.coerceAtLeast(0.dp)
 }
