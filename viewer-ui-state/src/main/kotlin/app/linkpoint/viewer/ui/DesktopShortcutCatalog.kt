@@ -155,6 +155,13 @@ object DesktopShortcutCatalog {
             floaterId = "parcel",
         ),
         DesktopShortcutEntry(
+            action = DesktopMenuAction.ForceAppearanceRebake,
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_FORCE_REBAKE),
+            chord = KeyChord(KeyEvent.KEYCODE_R, ctrl = true, alt = true),
+            sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
+            sheetLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_FORCE_REBAKE),
+        ),
+        DesktopShortcutEntry(
             action = DesktopMenuAction.ToggleShowFriendsOnly,
             labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.AVATAR_RENDER_SETTINGS_SHOW_FRIENDS_ONLY_TITLE),
             chord = KeyChord(KeyEvent.KEYCODE_F, shift = true, ctrl = true, alt = true),

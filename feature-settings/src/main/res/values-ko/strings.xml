@@ -840,6 +840,7 @@
     <string name="settings_gamepad_rumble_title">게임패드 진동</string>
     <string name="settings_graphics_adaptive_exposure_title">적응형 노출</string>
     <string name="settings_graphics_atmospheric_sky">대기 / 동적 하늘 조명</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">아바타 설정이 %1$s 프리셋과 다릅니다.</string>
     <string name="settings_graphics_avatar_differs_from_tier">아바타 설정이 %1$s 단계와 다릅니다.</string>
     <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
     <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
