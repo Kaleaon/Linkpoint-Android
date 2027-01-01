@@ -2,9 +2,11 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -12,6 +14,9 @@ import org.junit.Test
  * canonical palettes, both [DesktopAccentBand] values, and custom low-contrast badge palettes.
  */
 class LcarsInactiveElbowHighContrastTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private companion object {
         const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
