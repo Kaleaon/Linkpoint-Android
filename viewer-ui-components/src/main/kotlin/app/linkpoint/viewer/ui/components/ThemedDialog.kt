@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,6 +30,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -57,7 +59,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -78,7 +79,6 @@ import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
@@ -428,7 +428,14 @@ fun modalChromeTokens(
     } else {
         headerBgRef
     }
+    val headerGradientEnd = style.headerGradientEnd?.takeIf { headerBackground != Color.Transparent }
     val headerForeground = when {
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.titleColor,
+            backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+            minRatio = textFloor,
+        )
+
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
             backgrounds = frostedHeaderEnvelope,
@@ -484,6 +491,13 @@ fun modalChromeTokens(
                 minRatio = textFloor,
             )
 
+        headerGradientEnd != null && style.subtitlePlacement != PanelSubtitlePlacement.BELOW_HEADER ->
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+                minRatio = textFloor,
+            )
+
         else -> ColorContrast.ensureMinContrast(
             fg = style.subtitleColor,
             bg = subtitleBgRef,
@@ -529,6 +543,12 @@ fun modalChromeTokens(
         headerBackground != Color.Transparent && headerBackground != headerSubtitleBgRef -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
             backgrounds = listOf(headerBackground, headerSubtitleBgRef),
+            minRatio = textFloor,
+        )
+
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(headerSubtitleBgRef, headerGradientEnd).distinct(),
             minRatio = textFloor,
         )
 
@@ -675,6 +695,7 @@ fun modalChromeTokens(
     return ModalChromeTokens(
         panelStyle = style.copy(
             headerBackground = headerBackground,
+            headerGradientEnd = headerGradientEnd,
             titleColor = headerForeground,
             subtitleColor = subtitleColor,
             headerSubtitleColor = headerSubtitleColor,
@@ -1088,6 +1109,91 @@ fun resolveThemedDialogMaxWidth(
 }
 
 /**
+ * Pure, JVM-testable resolver computing the effective maximum height for [ThemedDialog].
+ *
+ * Computes `availableHeightDp * heightFraction` (using [safePaneHeightDp] when constrained on a
+ * separating foldable or [windowHeightDp] otherwise) and caps it at [dialogMaxHeight] when
+ * specified. Applying `Modifier.heightIn(max = resolvedMaxHeight)` preserves vertical scrim
+ * margin on landscape tablets, split-screen windows, and foldable panes while letting tall
+ * viewports use the full [dialogMaxHeight] budget.
+ */
+fun resolveThemedDialogMaxHeight(
+    windowHeightDp: Dp,
+    dialogMaxHeight: Dp,
+    heightFraction: Float = 0.85f,
+    safePaneHeightDp: Dp = Dp.Unspecified,
+): Dp {
+    val availableHeightDp = if (safePaneHeightDp != Dp.Unspecified && safePaneHeightDp > 0.dp) {
+        safePaneHeightDp
+    } else {
+        windowHeightDp
+    }
+    val clampedFraction = heightFraction.coerceIn(0f, 1f)
+    val fractionalHeight = if (availableHeightDp != Dp.Unspecified && availableHeightDp > 0.dp) {
+        availableHeightDp * clampedFraction
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        fractionalHeight == Dp.Unspecified -> dialogMaxHeight
+        dialogMaxHeight == Dp.Unspecified -> fractionalHeight
+        else -> fractionalHeight.coerceAtMost(dialogMaxHeight)
+    }
+}
+
+private fun resolveThemedDialogViewportBounds(
+    adaptiveDialogSpec: AdaptiveDialogSpec,
+    windowWidthDp: Dp,
+    windowHeightDp: Dp,
+    maxWidth: Dp?,
+    maxHeight: Dp?,
+    widthFraction: Float,
+    heightFraction: Float,
+    applyReadingMeasure: Boolean?,
+    lookMeasure: Dp?,
+    safePane: HingeSafeModalPaneMetrics,
+): Pair<Dp, Dp> {
+    val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
+    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+        adaptiveDialogSpec = adaptiveDialogSpec,
+        maxWidth = maxWidth,
+        applyReadingMeasure = applyReadingMeasure,
+        lookMeasure = lookMeasure,
+    )
+    val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
+        if (baseMaxWidth != Dp.Unspecified) {
+            baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
+        } else {
+            safePane.paneWidthDp
+        }
+    } else {
+        baseMaxWidth
+    }
+    val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
+        if (effectiveMaxHeight != Dp.Unspecified) {
+            effectiveMaxHeight.coerceAtMost(safePane.paneHeightDp)
+        } else {
+            safePane.paneHeightDp
+        }
+    } else {
+        effectiveMaxHeight
+    }
+    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
+        windowWidthDp = windowWidthDp,
+        dialogMaxWidth = dialogMaxWidth,
+        widthFraction = widthFraction,
+        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+    )
+    val resolvedMaxHeight = resolveThemedDialogMaxHeight(
+        windowHeightDp = windowHeightDp,
+        dialogMaxHeight = dialogMaxHeight,
+        heightFraction = heightFraction,
+        safePaneHeightDp = if (safePane.isConstrained) safePane.paneHeightDp else Dp.Unspecified,
+    )
+    return resolvedMaxWidth to resolvedMaxHeight
+}
+
+/**
  * Shared layout-pack-native modal dialog replacing raw Material 3 `AlertDialog` across Linkpoint.
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
@@ -1120,6 +1226,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
+    heightFraction: Float = 0.85f,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -1190,6 +1297,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        heightFraction = heightFraction,
         applyReadingMeasure = applyReadingMeasure,
         bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
@@ -1248,6 +1356,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
+    heightFraction: Float = 0.85f,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -1373,36 +1482,19 @@ fun ThemedDialog(
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
                     )
-                    val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-                    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+                    // Clamp both width and height against the active viewport or foldable safe pane
+                    // so tall modals preserve scrim margin unless fillMaxHeight = true.
+                    val (resolvedMaxWidth, resolvedMaxHeight) = resolveThemedDialogViewportBounds(
                         adaptiveDialogSpec = adaptiveDialogSpec,
+                        windowWidthDp = windowWidthDp,
+                        windowHeightDp = windowHeightDp,
                         maxWidth = maxWidth,
+                        maxHeight = maxHeight,
+                        widthFraction = widthFraction,
+                        heightFraction = heightFraction,
                         applyReadingMeasure = applyReadingMeasure,
                         lookMeasure = resolvedLook.measure,
-                    )
-                    val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
-                        if (baseMaxWidth != Dp.Unspecified) {
-                            baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
-                        } else {
-                            safePane.paneWidthDp
-                        }
-                    } else {
-                        baseMaxWidth
-                    }
-                    val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-                        if (effectiveMaxHeight != Dp.Unspecified) {
-                            effectiveMaxHeight.coerceAtMost(safePane.paneHeightDp)
-                        } else {
-                            safePane.paneHeightDp
-                        }
-                    } else {
-                        effectiveMaxHeight
-                    }
-                    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
-                        windowWidthDp = windowWidthDp,
-                        dialogMaxWidth = dialogMaxWidth,
-                        widthFraction = widthFraction,
-                        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                        safePane = safePane,
                     )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
@@ -1415,7 +1507,7 @@ fun ThemedDialog(
                         .then(
                             when {
                                 fillMaxHeight -> Modifier.fillMaxHeight()
-                                dialogMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = dialogMaxHeight)
+                                resolvedMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = resolvedMaxHeight)
                                 else -> Modifier
                             },
                         )
@@ -1677,7 +1769,7 @@ fun ThemedDialog(
                         fallback = LocalTonalContainerTier.current,
                     )
                     Surface(
-                        modifier = decoratedModifier,
+                        modifier = decoratedModifier.applyDialogOverlayEntryMotion(rememberThemedDialogOverlayEntryMotion()),
                         shape = resolvedShape,
                         color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
                         contentColor = resolvedContentColor,
@@ -1719,120 +1811,44 @@ fun ThemedDialog(
     }
 }
 
+private data class DialogOverlayEntryMotion(
+    val alpha: Float,
+    val scale: Float,
+)
+
+private fun Modifier.applyDialogOverlayEntryMotion(motion: DialogOverlayEntryMotion): Modifier = graphicsLayer {
+    alpha = motion.alpha
+    scaleX = motion.scale
+    scaleY = motion.scale
+}
+
 @Composable
-private fun ThemedDialogFooter(
-    resolvedLook: ResolvedLook,
-    colorScheme: ColorScheme,
-    accentColor: Color,
-    opaqueSurfaceRef: Color,
-    equalWidthButtons: Boolean,
-    dialogPad: Dp,
-    onFooterHeightChanged: (Int) -> Unit,
-    dismissButton: (@Composable RowScope.() -> Unit)?,
-    confirmButton: (@Composable RowScope.() -> Unit)?,
-) {
-    val lp = LocalLinkpoint.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onSizeChanged { onFooterHeightChanged(it.height) },
-    ) {
-        val footerChrome = resolveThemedDialogFooterChrome(
-            tokens = resolvedLook.dialogFooterChrome,
-            colorScheme = colorScheme,
-            chromeProfile = resolvedLook.chromeProfile,
-        )
-        if (footerChrome.showDivider) {
-            when (resolvedLook.dialogFooterChrome.dividerKind) {
-                DialogFooterDividerKind.EDITORIAL -> {
-                    val footerRule = resolveThemedDividerStyle(
-                        look = resolvedLook,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                        surfaceColor = opaqueSurfaceRef,
-                        highContrast = resolvedLook.highContrast,
-                    )
-                    ThemedHorizontalDivider(
-                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                        thickness = footerRule.thickness,
-                        color = footerRule.color,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                        surfaceColor = opaqueSurfaceRef,
-                    )
-                }
-
-                DialogFooterDividerKind.ART_DECO_RULE -> {
-                    ArtDecoRuleHeaderDivider(
-                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                        metallic = lp.metallic,
-                        fallbackAccent = accentColor,
-                        showSteppedTicks = true,
-                        surfaceBackground = opaqueSurfaceRef,
-                    )
-                }
-
-                DialogFooterDividerKind.CYBERPUNK_RULE -> {
-                    CyberpunkTelemetryHeaderRule(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
-                        accentColor = accentColor,
-                        surfaceBackground = opaqueSurfaceRef,
-                    )
-                }
-
-                DialogFooterDividerKind.STARGATE_RULE -> {
-                    StargateTacticalFooterRule(
-                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                        accentColor = accentColor,
-                        surfaceBackground = opaqueSurfaceRef,
-                        highContrast = resolvedLook.highContrast,
-                    )
-                }
-
-                else -> {
-                    val footerRule = resolveThemedDividerStyle(
-                        look = resolvedLook,
-                        style = ThemedDividerStyle.SINGLE,
-                        surfaceColor = opaqueSurfaceRef,
-                        highContrast = resolvedLook.highContrast,
-                    )
-                    ThemedHorizontalDivider(
-                        modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                        thickness = footerRule.thickness,
-                        color = footerRule.color,
-                    )
-                }
-            }
-        }
-        val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
-                .then(
-                    if (footerChrome.backgroundColor != Color.Transparent) {
-                        Modifier.background(footerChrome.backgroundColor)
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(
-                    PaddingValues(
-                        start = dialogPad + footerChrome.horizontalInsetOffset,
-                        end = dialogPad + footerChrome.horizontalInsetOffset,
-                        top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
-                        bottom = dialogPad,
-                    ),
-                ),
-            horizontalSpacing = footerSpacing,
-            verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
-        ) {
-            dismissButton?.invoke(this)
-            confirmButton?.invoke(this)
+private fun rememberThemedDialogOverlayEntryMotion(): DialogOverlayEntryMotion {
+    val motion = rememberEffectiveLinkpointMotion()
+    val overlayEntryProgress = remember {
+        Animatable(if (motion.isMotionCollapsed) 1f else 0f)
+    }
+    LaunchedEffect(motion.isMotionCollapsed) {
+        if (motion.isMotionCollapsed) {
+            overlayEntryProgress.snapTo(1f)
+        } else {
+            val _ = overlayEntryProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = motion.overlaySpec(),
+            )
         }
     }
+    val effectiveEntryProgress = if (motion.isMotionCollapsed) 1f else overlayEntryProgress.value
+    val entryStartScale = if (motion.isExpressiveActive) 0.94f else 0.97f
+    val entryScale = if (motion.isMotionCollapsed) {
+        1f
+    } else {
+        entryStartScale + (1f - entryStartScale) * effectiveEntryProgress
+    }
+    return DialogOverlayEntryMotion(
+        alpha = effectiveEntryProgress.coerceIn(0f, 1f),
+        scale = entryScale,
+    )
 }
 
 /**

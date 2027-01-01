@@ -269,6 +269,7 @@ string:vehicle_cockpit_trim_right_value
 string:world_object_export_tab_collada
 string:inventory_landmark_area_value
 [values-es]
+string:shell_desktop_menu_avatar
 string:shell_login_proxy
 string:texture_console_priority_avatar
 string:world_sound_radar_unknown_speaker
@@ -436,6 +437,7 @@ string:vehicle_cockpit_standard_pad
 string:world_perf_overlay_mobile_health_preset_ultra
 string:commerce_inv_texture_aspect_original
 [values-pt-rBR]
+string:shell_desktop_menu_avatar
 string:shell_login_proxy
 string:texture_console_priority_avatar
 string:world_sound_radar_unknown_speaker
@@ -644,6 +646,7 @@ string:world_perf_overlay_mobile_health_preset_ultra
 string:commerce_inv_texture_aspect_original
 string:world_build_studio_particles_blend_zero
 [values-fr]
+string:shell_desktop_menu_avatar
 string:world_combat_log_detail_collision
 string:settings_proxy_other_direct
 string:settings_proxy_port_label
@@ -985,6 +988,7 @@ string:social_rlva_flag_restriction_active
 string:social_rlva_guard_cam_av_dist
 string:world_build_studio_particles_pattern_angle
 [values-de]
+string:shell_desktop_menu_avatar
 string:settings_proxy_host_label
 string:settings_proxy_port_label
 string:shell_login_proxy
@@ -1433,6 +1437,7 @@ string:commerce_inv_texture_aspect_original
 string:group_titles_region_label
 string:settings_outfits_appearance_proportion_label
 [values-it]
+string:shell_desktop_menu_avatar
 string:settings_proxy_host_label
 string:settings_proxy_password_label
 string:shell_login_proxy
