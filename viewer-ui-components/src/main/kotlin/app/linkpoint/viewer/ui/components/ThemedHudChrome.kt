@@ -1334,8 +1334,6 @@ fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): SurfaceCornerRa
     return null
 }
 
-private val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
-
 /**
  * Shared stateless one-shot HUD action chip omitting `selected` and `checked` state.
  *
@@ -1600,18 +1598,14 @@ fun ThemedHudChip(
             width = border.width,
         )
     }
-    val separatorColor = chipBorderColors.separatorColor
-    val effectiveSeparatorBorder = if (
-        enabled &&
-        recessedColors == null &&
-        (!showStatefulActiveCue || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
-        effectiveBorder != null &&
-        separatorColor != null
-    ) {
-        resolvedLook.borderStroke(
-            color = separatorColor,
-            width = effectiveBorder.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH,
-            enforceContrast = false,
+    val effectiveSeparatorBorder = if (recessedColors == null) {
+        hudChipDualRingSeparatorBorder(
+            enabled = enabled,
+            showStatefulActiveCue = showStatefulActiveCue,
+            navChrome = pack.navChrome,
+            resolvedLook = resolvedLook,
+            effectiveBorder = effectiveBorder,
+            separatorColor = chipBorderColors.separatorColor,
         )
     } else {
         null

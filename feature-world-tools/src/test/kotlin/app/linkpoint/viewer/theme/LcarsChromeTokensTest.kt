@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.ui.components.HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
@@ -15,6 +16,8 @@ import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColors
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipDualRingSeparatorBorder
+import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
@@ -826,20 +829,88 @@ class LcarsChromeTokensTest {
                     extra = extra,
                     highContrast = highContrast,
                 )
+                val pttActiveContainer = hudChipSolidBackgroundColor(
+                    isActive = true,
+                    activeBaseBg = pttActiveBg,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                )
                 val pttActiveTextRatio = ColorContrast.contrastRatio(pttActiveFg, pttActiveBg)
                 if (pttActiveTextRatio < textFloor) {
                     failures += "${palette.key}($mode) voice PTT active text ${"%.2f".format(pttActiveTextRatio)}:1 < $textFloor"
                 }
-                val pttActiveBorder = hudChipActiveBorderColor(
+                val pttActiveBorderColors = hudChipBorderColors(
+                    active = true,
                     accent = cs.primary,
                     navChrome = lcarsLayout.navChrome,
                     colorScheme = cs,
                     extra = extra,
                     highContrast = highContrast,
                 )
-                val pttActiveBorderRatio = ColorContrast.contrastRatio(pttActiveBorder, pttActiveBg)
-                if (pttActiveBorderRatio < chromeFloor) {
-                    failures += "${palette.key}($mode) voice PTT active border ${"%.2f".format(pttActiveBorderRatio)}:1 < $chromeFloor"
+                val pttActiveCueColor = hudChipActiveBorderColor(
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val pttActiveStroke = hudChipBorder(
+                    showStatefulActiveCue = true,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    chipBorderColor = pttActiveBorderColors.borderColor,
+                    activeCueColor = pttActiveCueColor,
+                )
+                val pttActiveSeparatorStroke = hudChipDualRingSeparatorBorder(
+                    enabled = true,
+                    showStatefulActiveCue = true,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    effectiveBorder = pttActiveStroke,
+                    separatorColor = pttActiveBorderColors.separatorColor,
+                )
+                if (pttActiveStroke == null) {
+                    failures += "${palette.key}($mode) voice PTT active border stroke must not be null"
+                } else {
+                    if (pttActiveStroke.width != look.hudChipActiveBorderWidth) {
+                        failures += "${palette.key}($mode) voice PTT active border width ${pttActiveStroke.width} != ${look.hudChipActiveBorderWidth}"
+                    }
+                    val outerColor = (pttActiveStroke.brush as SolidColor).value
+                    val outerVsVoid = ColorContrast.contrastRatio(outerColor, OledVoidTokens.BG)
+                    val outerVsWhite = ColorContrast.contrastRatio(outerColor, Color.White)
+                    if (outerVsVoid < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT active outer border vs OledVoidTokens.BG ${"%.2f".format(outerVsVoid)}:1 < $chromeFloor"
+                    }
+                    if (outerVsWhite < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT active outer border vs white ${"%.2f".format(outerVsWhite)}:1 < $chromeFloor"
+                    }
+                    if (pttActiveBorderColors.separatorColor != null) {
+                        if (pttActiveSeparatorStroke == null) {
+                            failures += "${palette.key}($mode) voice PTT active separator stroke must not be null"
+                        } else {
+                            val expectedSeparatorWidth = pttActiveStroke.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH
+                            if (pttActiveSeparatorStroke.width != expectedSeparatorWidth) {
+                                failures += "${palette.key}($mode) voice PTT active separator width ${pttActiveSeparatorStroke.width} != $expectedSeparatorWidth"
+                            }
+                            val separatorColor = (pttActiveSeparatorStroke.brush as SolidColor).value
+                            val sepVsFill = ColorContrast.contrastRatio(separatorColor, pttActiveContainer)
+                            val outerVsSep = ColorContrast.contrastRatio(outerColor, separatorColor)
+                            if (sepVsFill < chromeFloor) {
+                                failures += "${palette.key}($mode) voice PTT active fill vs separator ${"%.2f".format(sepVsFill)}:1 < $chromeFloor"
+                            }
+                            if (outerVsSep < chromeFloor) {
+                                failures += "${palette.key}($mode) voice PTT active separator vs outer border ${"%.2f".format(outerVsSep)}:1 < $chromeFloor"
+                            }
+                        }
+                    } else {
+                        if (pttActiveSeparatorStroke != null) {
+                            failures += "${palette.key}($mode) voice PTT single-band active pill must not build separator stroke"
+                        }
+                        val outerVsFill = ColorContrast.contrastRatio(outerColor, pttActiveContainer)
+                        if (outerVsFill < chromeFloor) {
+                            failures += "${palette.key}($mode) voice PTT single-band active border vs fill ${"%.2f".format(outerVsFill)}:1 < $chromeFloor"
+                        }
+                    }
                 }
                 val (pttIdleFg, pttIdleBg) = hudChipColors(
                     active = false,
@@ -849,11 +920,17 @@ class LcarsChromeTokensTest {
                     extra = extra,
                     highContrast = highContrast,
                 )
+                val pttIdleContainer = hudChipSolidBackgroundColor(
+                    isActive = false,
+                    activeBaseBg = pttIdleBg,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                )
                 val pttIdleTextRatio = ColorContrast.contrastRatio(pttIdleFg, pttIdleBg)
                 if (pttIdleTextRatio < textFloor) {
                     failures += "${palette.key}($mode) voice PTT idle text ${"%.2f".format(pttIdleTextRatio)}:1 < $textFloor"
                 }
-                val pttIdleBorder = hudChipBorderColor(
+                val pttIdleBorderColors = hudChipBorderColors(
                     active = false,
                     accent = cs.primary,
                     navChrome = lcarsLayout.navChrome,
@@ -861,9 +938,40 @@ class LcarsChromeTokensTest {
                     extra = extra,
                     highContrast = highContrast,
                 )
-                val pttIdleBorderRatio = ColorContrast.contrastRatio(pttIdleBorder, pttIdleBg)
-                if (pttIdleBorderRatio < chromeFloor) {
-                    failures += "${palette.key}($mode) voice PTT idle border ${"%.2f".format(pttIdleBorderRatio)}:1 < $chromeFloor"
+                val pttIdleStroke = hudChipBorder(
+                    showStatefulActiveCue = false,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    chipBorderColor = pttIdleBorderColors.borderColor,
+                    activeCueColor = pttActiveCueColor,
+                )
+                val pttIdleSeparatorStroke = hudChipDualRingSeparatorBorder(
+                    enabled = true,
+                    showStatefulActiveCue = false,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    effectiveBorder = pttIdleStroke,
+                    separatorColor = pttIdleBorderColors.separatorColor,
+                )
+                if (pttIdleBorderColors.separatorColor != null || pttIdleSeparatorStroke != null) {
+                    failures += "${palette.key}($mode) voice PTT idle LCARS pill must keep single-ring border"
+                }
+                if (pttIdleStroke == null) {
+                    failures += "${palette.key}($mode) voice PTT idle border stroke must not be null"
+                } else {
+                    val expectedIdleWidth = look.lcars.hudSurfaceBorderWidth.coerceAtLeast(look.controlBorderWidth)
+                    if (pttIdleStroke.width != expectedIdleWidth) {
+                        failures += "${palette.key}($mode) voice PTT idle border width ${pttIdleStroke.width} != $expectedIdleWidth"
+                    }
+                    val pttIdleBorderColor = (pttIdleStroke.brush as SolidColor).value
+                    val pttIdleBorderVsFill = ColorContrast.contrastRatio(pttIdleBorderColor, pttIdleContainer)
+                    val pttIdleBorderVsVoid = ColorContrast.contrastRatio(pttIdleBorderColor, OledVoidTokens.BG)
+                    if (pttIdleBorderVsFill < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT idle border vs fill ${"%.2f".format(pttIdleBorderVsFill)}:1 < $chromeFloor"
+                    }
+                    if (pttIdleBorderVsVoid < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT idle border vs OledVoidTokens.BG ${"%.2f".format(pttIdleBorderVsVoid)}:1 < $chromeFloor"
+                    }
                 }
             }
         }
