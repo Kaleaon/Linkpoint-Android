@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.Quat
@@ -192,11 +194,35 @@ enum class DressingRoomLightingPreset(
 
 private fun normalizeStudioVec(x: Float, y: Float, z: Float): FloatArray = normalizeStudioLightVec(x, y, z)
 
-/** Composite GPU cache key separating sRGB color uploads from linear PBR data uploads. */
+fun defaultStudioTextureUsage(colorSpace: TextureColorSpace): TextureUsage = when (colorSpace) {
+    TextureColorSpace.SRGB -> TextureUsage.SRGB_COLOR
+    TextureColorSpace.LINEAR -> TextureUsage.LINEAR_DATA
+}
+
+fun studioTextureColorSpace(usage: TextureUsage): TextureColorSpace = when (usage) {
+    TextureUsage.SRGB_COLOR -> TextureColorSpace.SRGB
+
+    TextureUsage.LINEAR_DATA,
+    TextureUsage.TANGENT_NORMAL,
+    TextureUsage.LUMINANCE_BUMP_BRIGHTNESS,
+    TextureUsage.LUMINANCE_BUMP_DARKNESS,
+    -> TextureColorSpace.LINEAR
+}
+
+/** Composite GPU cache key separating sRGB color, linear PBR data, and tangent-space normal uploads. */
 data class DressingRoomTextureKey(
     val id: UUID,
     val colorSpace: TextureColorSpace,
-)
+    val usage: TextureUsage = defaultStudioTextureUsage(colorSpace),
+) {
+    companion object {
+        fun forUsage(id: UUID, usage: TextureUsage): DressingRoomTextureKey = DressingRoomTextureKey(
+            id = id,
+            colorSpace = studioTextureColorSpace(usage),
+            usage = usage,
+        )
+    }
+}
 
 fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (slot) {
     TextureSlot.BASE_COLOR,
@@ -218,6 +244,30 @@ fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (
     TextureSlot.IRIDESCENCE_THICKNESS,
     TextureSlot.DIFFUSE_TRANSMISSION,
     -> TextureColorSpace.LINEAR
+}
+
+fun dressingRoomTextureUsage(slot: TextureSlot): TextureUsage = when (slot) {
+    TextureSlot.BASE_COLOR,
+    TextureSlot.EMISSIVE,
+    TextureSlot.SPECULAR,
+    TextureSlot.SHEEN_COLOR,
+    TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
+    -> TextureUsage.SRGB_COLOR
+
+    TextureSlot.NORMAL,
+    TextureSlot.CLEARCOAT_NORMAL,
+    -> TextureUsage.TANGENT_NORMAL
+
+    TextureSlot.METALLIC_ROUGHNESS,
+    TextureSlot.OCCLUSION,
+    TextureSlot.CLEARCOAT,
+    TextureSlot.CLEARCOAT_ROUGHNESS,
+    TextureSlot.SHEEN_ROUGHNESS,
+    TextureSlot.ANISOTROPY,
+    TextureSlot.IRIDESCENCE,
+    TextureSlot.IRIDESCENCE_THICKNESS,
+    TextureSlot.DIFFUSE_TRANSMISSION,
+    -> TextureUsage.LINEAR_DATA
 }
 
 fun dressingRoomTextureInternalFormat(
@@ -247,13 +297,19 @@ fun collectDressingRoomTextureKeys(
     val keys = LinkedHashSet<DressingRoomTextureKey>()
     for (id in refs.textureIds) {
         if (id !in refs.auxiliaryPbrTextureIds) {
-            val _ = keys.add(DressingRoomTextureKey(id, TextureColorSpace.SRGB))
+            val _ = keys.add(DressingRoomTextureKey(id, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR))
         }
     }
     for (mat in materials.values) {
         for ((slot, id) in mat.textures) {
             val resolved = textureResolver.resolve(id) ?: continue
-            val _ = keys.add(DressingRoomTextureKey(resolved, dressingRoomTextureColorSpace(slot)))
+            val _ = keys.add(
+                DressingRoomTextureKey(
+                    id = resolved,
+                    colorSpace = dressingRoomTextureColorSpace(slot),
+                    usage = dressingRoomTextureUsage(slot),
+                ),
+            )
         }
     }
     for (att in snapshot.attachments) {
@@ -261,31 +317,53 @@ fun collectDressingRoomTextureKeys(
             override.textures.forEachIndexed { wireIdx, rawTexId ->
                 val slot = wireOverrideSlot(wireIdx) ?: return@forEachIndexed
                 val resolved = textureResolver.resolve(rawTexId) ?: continue
-                val _ = keys.add(DressingRoomTextureKey(resolved, dressingRoomTextureColorSpace(slot)))
+                val _ = keys.add(
+                    DressingRoomTextureKey(
+                        id = resolved,
+                        colorSpace = dressingRoomTextureColorSpace(slot),
+                        usage = dressingRoomTextureUsage(slot),
+                    ),
+                )
             }
         }
     }
     for (legacyMat in snapshot.legacyMaterials.values) {
         textureResolver.resolve(legacyMat.normMap)?.let { resolved ->
-            val _ = keys.add(DressingRoomTextureKey(resolved, TextureColorSpace.LINEAR))
+            val _ = keys.add(DressingRoomTextureKey(resolved, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL))
         }
         textureResolver.resolve(legacyMat.specMap)?.let { resolved ->
-            val _ = keys.add(DressingRoomTextureKey(resolved, TextureColorSpace.LINEAR))
+            val _ = keys.add(DressingRoomTextureKey(resolved, TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA))
         }
     }
     return keys
 }
 
 /**
- * Color-space-aware texture cache for [OfflineDressingRoomRenderer].
+ * Result bundle for a studio GPU texture upload, carrying its storage [pixelFormat]
+ * (`RG8`, `RGBA8`, `ASTC_*`, `ETC2_*`), exact uploaded [gpuBytes] across all mip levels,
+ * and whether shaders must decode sRGB manually.
+ */
+data class StudioUploadedTexture<T : Any>(
+    val texture: T,
+    val pixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    val gpuBytes: Long = 0L,
+    val requiresShaderSrgbDecode: Boolean = false,
+)
+
+/**
+ * Usage- and color-space-aware texture cache for [OfflineDressingRoomRenderer],
+ * [OfflineBuildStudioRenderer], and [ArSpatialInspectorRenderer].
  *
- * Allows the same asset [UUID] to coexist as both a hardware/shader-decoded sRGB color texture
- * and a linear `RGBA8` PBR data texture without format collisions.
+ * Allows the same asset [UUID] to coexist across `SRGB_COLOR`, `LINEAR_DATA`, and
+ * `TANGENT_NORMAL` usages without format or mip-filtering collisions while tracking
+ * per-entry `RG8` normal encoding and shader sRGB decode requirements.
  */
 class DressingRoomTextureCache<T : Any>(
     val supportsSrgbTextureUpload: Boolean,
 ) {
     private val entries = LinkedHashMap<DressingRoomTextureKey, T>()
+    private val entryPixelFormats = LinkedHashMap<DressingRoomTextureKey, TexturePixelFormat>()
+    private val entryRequiresShaderSrgbDecode = LinkedHashMap<DressingRoomTextureKey, Boolean>()
 
     val size: Int
         get() = entries.size
@@ -295,9 +373,22 @@ class DressingRoomTextureCache<T : Any>(
 
     fun contains(key: DressingRoomTextureKey): Boolean = key in entries
 
-    fun colorTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.SRGB)]
+    fun hasAny(id: UUID): Boolean = entries.keys.any { it.id == id }
 
-    fun linearTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.LINEAR)]
+    fun texture(id: UUID, usage: TextureUsage): T? = entries[DressingRoomTextureKey.forUsage(id, usage)]
+
+    fun colorTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR)]
+
+    fun linearTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA)]
+
+    fun normalTexture(id: UUID): T? = entries[DressingRoomTextureKey(id, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL)]
+
+    fun normalTextureIsRg8(id: UUID): Boolean = entryPixelFormats[DressingRoomTextureKey(id, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL)] == TexturePixelFormat.RG8
+
+    fun pixelFormatFor(key: DressingRoomTextureKey): TexturePixelFormat? = entryPixelFormats[key]
+
+    fun colorTextureRequiresShaderSrgbDecode(id: UUID): Boolean = entryRequiresShaderSrgbDecode[DressingRoomTextureKey(id, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR)]
+        ?: colorRequiresShaderSrgbDecode
 
     fun uploadMissing(
         keys: Collection<DressingRoomTextureKey>,
@@ -313,12 +404,40 @@ class DressingRoomTextureCache<T : Any>(
             val internalFormat = dressingRoomTextureInternalFormat(key.colorSpace, supportsSrgbTextureUpload)
             val uploaded = createTexture(texData, internalFormat) ?: continue
             entries[key] = uploaded
+            entryPixelFormats[key] = texData.pixelFormat
+            entryRequiresShaderSrgbDecode[key] = dressingRoomRequiresShaderSrgbDecode(key.colorSpace, supportsSrgbTextureUpload)
         }
     }
 
-    /** Removes every color-space entry for [id] (sRGB and linear), returning the evicted textures. */
-    fun remove(id: UUID): List<T> = TextureColorSpace.entries.mapNotNull { colorSpace ->
-        entries.remove(DressingRoomTextureKey(id, colorSpace))
+    /**
+     * Uploads a single usage-aware [key] using pre-prepared [texData] and stores its GPU handle,
+     * [StudioUploadedTexture.pixelFormat], and [StudioUploadedTexture.requiresShaderSrgbDecode].
+     */
+    fun uploadPreparedEntry(
+        key: DressingRoomTextureKey,
+        texData: TextureData,
+        createTexture: (DressingRoomTextureKey, TextureData) -> StudioUploadedTexture<T>?,
+    ): StudioUploadedTexture<T>? {
+        if (key in entries) return null
+        val firstLevel = texData.levels.firstOrNull() ?: return null
+        if (texData.width <= 0 || texData.height <= 0 || firstLevel.isEmpty()) return null
+        val uploaded = createTexture(key, texData) ?: return null
+        entries[key] = uploaded.texture
+        entryPixelFormats[key] = uploaded.pixelFormat
+        entryRequiresShaderSrgbDecode[key] = uploaded.requiresShaderSrgbDecode
+        return uploaded
+    }
+
+    /** Removes every cached entry for [id] across all color spaces and usages, returning the evicted textures. */
+    fun remove(id: UUID): List<T> {
+        val matchingKeys = entries.keys.filter { it.id == id }
+        val removed = ArrayList<T>(matchingKeys.size)
+        for (key in matchingKeys) {
+            entries.remove(key)?.let { val _ = removed.add(it) }
+            val _ = entryPixelFormats.remove(key)
+            val _ = entryRequiresShaderSrgbDecode.remove(key)
+        }
+        return removed
     }
 
     fun destroyAll(destroyTexture: (T) -> Unit) {
@@ -326,11 +445,15 @@ class DressingRoomTextureCache<T : Any>(
             destroyTexture(tex)
         }
         entries.clear()
+        entryPixelFormats.clear()
+        entryRequiresShaderSrgbDecode.clear()
     }
 
     /** Drops entries without destroying GPU textures (CPU-only abandon). */
     fun clear() {
         entries.clear()
+        entryPixelFormats.clear()
+        entryRequiresShaderSrgbDecode.clear()
     }
 }
 
@@ -343,7 +466,19 @@ fun resolveDressingRoomMipPlan(
     internalFormat: Texture.InternalFormat,
     allowGpuMipmapGeneration: Boolean,
     formatMipmappable: Boolean,
-): DressingRoomMipPlan = resolveStudioMipPlan(width, height, internalFormat, allowGpuMipmapGeneration, formatMipmappable)
+    usage: TextureUsage = TextureUsage.LINEAR_DATA,
+    colorSpace: TextureColorSpace = studioTextureColorSpace(usage),
+    preparedLevelCount: Int = 1,
+): DressingRoomMipPlan = resolveStudioMipPlan(
+    width = width,
+    height = height,
+    internalFormat = internalFormat,
+    allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+    formatMipmappable = formatMipmappable,
+    usage = usage,
+    colorSpace = colorSpace,
+    preparedLevelCount = preparedLevelCount,
+)
 
 /**
  * Bounded, thread-safe pool of native-order direct [ByteBuffer] staging slabs for asynchronous
