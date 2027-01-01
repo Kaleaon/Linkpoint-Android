@@ -65,7 +65,7 @@ internal fun ViewerSession.checkObjectMedia(killed: Set<UUID> = emptySet()) {
     }
 }
 
-/** One ObjectMedia cap fetch: POST `{object_id, media_version}`, apply the per-face entries. */
+/** One ObjectMedia cap fetch: POST `{verb: "GET", object_id, media_version}`, apply the per-face entries. */
 private suspend fun ViewerSession.fetchObjectMedia(capUrl: String, obj: SimObject) {
     val versionRaw = obj.mediaVersion ?: return
     val fullId = obj.fullId ?: return
