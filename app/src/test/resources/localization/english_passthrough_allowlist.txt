@@ -432,6 +432,7 @@ string:texture_console_vram_tier_normal
 string:vehicle_cockpit_altitude_label
 string:vehicle_cockpit_standard_pad
 string:world_perf_overlay_mobile_health_preset_ultra
+string:commerce_inv_texture_aspect_original
 [values-pt-rBR]
 plurals:inventory_marketplace_check_version_ready_items[one]
 string:shell_login_proxy
@@ -639,6 +640,8 @@ string:texture_console_vram_tier_normal
 string:vehicle_cockpit_altitude_label
 string:vehicle_cockpit_standard_pad
 string:world_perf_overlay_mobile_health_preset_ultra
+string:commerce_inv_texture_aspect_original
+string:world_build_studio_particles_blend_zero
 [values-fr]
 string:world_combat_log_detail_collision
 string:settings_proxy_other_direct
@@ -974,6 +977,11 @@ string:vehicle_cockpit_standard_pad
 string:vehicle_cockpit_throttle_stop
 string:world_perf_overlay_mobile_health_preset_strict
 string:world_perf_overlay_mobile_health_preset_ultra
+string:commerce_inv_texture_aspect_original
+string:settings_outfits_appearance_proportion_label
+string:social_rlva_flag_restriction_active
+string:social_rlva_guard_cam_av_dist
+string:world_build_studio_particles_pattern_angle
 [values-de]
 string:settings_proxy_host_label
 string:settings_proxy_port_label
@@ -1419,6 +1427,9 @@ string:vehicle_cockpit_return_to_cockpit
 string:vehicle_cockpit_standard_pad
 string:world_perf_overlay_mobile_health_preset_ultra
 string:world_perf_overlay_mobile_health_thermal_warm
+string:commerce_inv_texture_aspect_original
+string:group_titles_region_label
+string:settings_outfits_appearance_proportion_label
 [values-it]
 string:settings_proxy_host_label
 string:settings_proxy_password_label
@@ -1510,6 +1521,7 @@ string:vehicle_cockpit_altitude_label
 string:vehicle_cockpit_standard_pad
 string:vehicle_cockpit_throttle_stop
 string:world_perf_overlay_mobile_health_preset_ultra
+string:world_build_studio_particles_blend_zero
 [values-it]
 string:outfits_slot_region_torso
 string:settings_estate_admin_terrain_corner_ne
