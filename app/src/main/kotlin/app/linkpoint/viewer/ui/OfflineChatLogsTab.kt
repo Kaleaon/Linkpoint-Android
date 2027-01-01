@@ -561,7 +561,7 @@ internal fun OfflineChatLogsTab(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.offline_hub_chat_queue_im_reply))
                                 }
                             }
@@ -590,7 +590,7 @@ internal fun OfflineChatLogsTab(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 18.dp,
                                     label = stringResource(R.string.offline_hub_chat_loading_more),
-                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside load-more button
+                                    contentPadding = PaddingValues(),
                                     modifier = Modifier.testTag("offline_hub_chat_load_more_loading"),
                                 )
                             } else {

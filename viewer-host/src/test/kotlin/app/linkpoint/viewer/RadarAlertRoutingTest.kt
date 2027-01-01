@@ -322,4 +322,48 @@ class RadarAlertRoutingTest {
             ),
         )
     }
+
+    @Test
+    fun formatterSuppressesAllZonesAndTransitionsWhenCanShowNearbyIsFalse() {
+        val avatarId = UUID.randomUUID()
+        for (zone in RadarPresenceZone.entries) {
+            for (transition in RadarPresenceTransition.entries) {
+                val event = RadarPresenceEvent(
+                    avatarId = avatarId,
+                    displayName = "Alice",
+                    zone = zone,
+                    transition = transition,
+                    distanceMeters = 14.0,
+                    timestampMs = 2_000L,
+                    ageDays = 2,
+                )
+                assertTrue(
+                    "Expected $zone/$transition suppressed when canShowNearby=false",
+                    RadarAlertFormatter.shouldSuppress(
+                        event = event,
+                        mutedIds = emptySet(),
+                        chatRangeEnabled = true,
+                        drawDistanceEnabled = true,
+                        regionEnabled = true,
+                        youngAvatarEnabled = true,
+                        canShowNames = true,
+                        canShowNearby = false,
+                    ),
+                )
+                assertFalse(
+                    "Expected $zone/$transition allowed when canShowNearby=true",
+                    RadarAlertFormatter.shouldSuppress(
+                        event = event,
+                        mutedIds = emptySet(),
+                        chatRangeEnabled = true,
+                        drawDistanceEnabled = true,
+                        regionEnabled = true,
+                        youngAvatarEnabled = true,
+                        canShowNames = true,
+                        canShowNearby = true,
+                    ),
+                )
+            }
+        }
+    }
 }

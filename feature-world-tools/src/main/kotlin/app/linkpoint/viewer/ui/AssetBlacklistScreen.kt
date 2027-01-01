@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -203,7 +204,7 @@ fun AssetBlacklistScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("asset_blacklist_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
+        contentPadding = PaddingValues(),
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -415,7 +416,7 @@ fun AssetBlacklistScreen(
                                             },
                                             contentDescription = null,
                                         )
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(
                                             stringResource(
                                                 if (isPreviewing) {

@@ -1,6 +1,7 @@
 name: PR Conflict & Merge Queue Audit
 
-# Audits open non-draft pull requests every 30 minutes against `main` and
+# Audits open non-draft pull requests hourly at :25 against `main` (with an
+# in-job single-flight guard to prevent cron starvation under queue spikes) and
 # promptly on `pull_request_review` submission (scheduled sweeps cover delayed
 # status checks):
 # - Detects merge conflicts and branch drift without rewriting Git history
@@ -45,7 +46,7 @@ name: PR Conflict & Merge Queue Audit
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '25 * * * *'
   pull_request_review:
     types: [submitted]
   workflow_dispatch:
@@ -69,7 +70,8 @@ permissions:
 concurrency:
   group: >-
     ${{
-      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.pr_number == '')) && 'pr-audit-sweep' ||
+      (github.event_name == 'schedule') && format('pr-audit-schedule-{0}', github.run_id) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.pr_number == '') && 'pr-audit-sweep' ||
       (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.pr_number != '') && format('pr-audit-pr-{0}', inputs.pr_number) ||
       (github.event_name == 'pull_request_review' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-audit-pr-{0}', github.event.pull_request.number) ||
       format('pr-audit-noop-{0}', github.run_id)
@@ -103,8 +105,25 @@ jobs:
           filter: blob:none
           persist-credentials: false
 
+      - name: Guard scheduled run single-flight
+        id: scheduled-guard
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: pr-audit.yml
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/guard_scheduled_run.py \
+            --repo "${GITHUB_REPOSITORY}" \
+            --workflow-file "${WORKFLOW_FILE}" \
+            --current-run-id "${CURRENT_RUN_ID}" \
+            --event-name "${GITHUB_EVENT_NAME}"
+
       - name: Mint and verify PR automation token
         id: pr-token
+        if: steps.scheduled-guard.outputs.should_run != 'false'
         uses: ./.github/actions/mint-pr-automation-token
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
@@ -117,6 +136,7 @@ jobs:
           context-label: PR audit
 
       - name: Audit open pull requests
+        if: steps.scheduled-guard.outputs.should_run != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH_UPDATE_TOKEN: ${{ steps.pr-token.outputs.token }}
