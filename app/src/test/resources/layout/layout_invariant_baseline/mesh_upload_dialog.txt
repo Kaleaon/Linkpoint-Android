@@ -1,1 +1,0 @@
-mesh_upload_dialog|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Choose Mesh File…'

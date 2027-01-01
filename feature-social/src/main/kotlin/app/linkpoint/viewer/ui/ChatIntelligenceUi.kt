@@ -281,6 +281,7 @@ private fun DigestInteractiveBadgesSection(
                 containerColor = cs.secondaryContainer,
                 contentColor = cs.onSecondaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${testTagPrefix}_mentions_panel"),
@@ -316,6 +317,7 @@ private fun DigestInteractiveBadgesSection(
                 containerColor = cs.tertiaryContainer,
                 contentColor = cs.onTertiaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${testTagPrefix}_slurls_panel"),

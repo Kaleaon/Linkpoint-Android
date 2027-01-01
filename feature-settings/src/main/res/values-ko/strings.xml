@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">강조 색상</string>
+    <string name="account_identity_customize_cd">%1$s 식별 설정 사용자 지정</string>
+    <string name="account_identity_distinct_group_summary">이 계정용 별도 Android 알림 그룹 만들기</string>
+    <string name="account_identity_distinct_group_title">별도 알림 그룹</string>
+    <string name="account_identity_role_tag_label">역할 태그</string>
+    <string name="account_identity_role_tag_placeholder">예: 메인, 상점, RP</string>
+    <string name="account_identity_tone_choose">알림음 선택</string>
+    <string name="account_identity_tone_default">시스템 기본값</string>
+    <string name="account_identity_tone_label">알림음</string>
+    <string name="account_identity_tone_picker_title">%1$s 알림음</string>
+    <string name="account_identity_tone_silent">무음</string>
     <string name="avatar_render_settings_add_resident">+ 거주자 추가</string>
     <string name="avatar_render_settings_add_resident_dialog_title">아바타 렌더링 예외 추가</string>
     <string name="avatar_render_settings_clear_all">모두 지우기</string>
@@ -844,6 +855,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">아바타 설정이 %1$s 단계와 다릅니다.</string>
     <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
     <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">메모리와 프레임 속도를 보호하기 위해 제한된 기기에서는 비활성화됨 (0%)입니다.</string>
     <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">활성 — 배터리 절약 또는 발열 제한 시 자동으로 축소됩니다.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">로딩 완료 시 발끝부터 부드럽게 나타나는 발광 3D 외곽선</string>

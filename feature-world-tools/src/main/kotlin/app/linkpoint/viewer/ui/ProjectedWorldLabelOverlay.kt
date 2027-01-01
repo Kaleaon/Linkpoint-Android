@@ -477,8 +477,7 @@ private fun DrawScope.drawProjectedWorldLabels(
     val pinSelectedStemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = true)
     val pinUnselectedStemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = false)
     val pinStemCap = resolveProjectedSpatialPinStemCap(look)
-    val pinAnchorShadowAlpha = resolveProjectedSpatialPinAnchorShadowAlpha(look)
-    val renderMetadataBorderAlpha = resolveProjectedOverlayBorderAlpha(look)
+    val showPinShadowRing = shouldDrawProjectedSpatialPinShadowRing(look)
     val chamferCutPx = frameStyle.chamferCutDp.toPx()
     val edgeInset = 8.dp.toPx()
     val minLeftBound = safeLeftPx + edgeInset
@@ -646,9 +645,9 @@ private fun DrawScope.drawProjectedWorldLabels(
                 strokeWidth = if (isSelected) 2.dp.toPx() else 1.5.dp.toPx(),
                 cap = pinStemCap,
             )
-            if (pinAnchorShadowAlpha > 0f) {
+            if (showPinShadowRing) {
                 drawCircle(
-                    color = ColorContrast.BLACK.copy(alpha = pinAnchorShadowAlpha),
+                    color = ColorContrast.BLACK.copy(alpha = 0.55f),
                     radius = dotRadiusPx + 1.5.dp.toPx(),
                     center = Offset(anchorX, anchorY),
                 )
@@ -737,9 +736,9 @@ private fun DrawScope.drawProjectedWorldLabels(
             } else {
                 voiceBubbleRecentBorderColor
             }
-            val borderColor = baseBorder.copy(alpha = fadeAlpha)
-            val textColor = voiceBubbleTextColor.copy(alpha = fadeAlpha)
-            val micColor = voiceBubbleLiveBorderColor.copy(alpha = fadeAlpha)
+            val borderColor = baseBorder.copy(alpha = baseBorder.alpha * fadeAlpha)
+            val textColor = voiceBubbleTextColor.copy(alpha = voiceBubbleTextColor.alpha * fadeAlpha)
+            val micColor = voiceBubbleLiveBorderColor.copy(alpha = voiceBubbleLiveBorderColor.alpha * fadeAlpha)
             val bubbleBorderWidth = if (label.isLiveVoice) voiceBorderWidthPx else borderWidth
 
             drawProjectedLabelFrame(
@@ -1192,7 +1191,7 @@ private fun DrawScope.drawProjectedWorldLabels(
                 chamferCutPx = chamferCutPx,
                 cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
                 fillColor = nameplateFill,
-                borderColor = metaAccentColor.copy(alpha = renderMetadataBorderAlpha),
+                borderColor = resolveProjectedMetadataBorderColor(metaAccentColor, look),
                 borderWidthPx = maxOf(borderWidth, labelBorderWidth),
                 useAeroGloss = frameStyle.useAeroGloss,
                 useFrostedGlass = frameStyle.useFrostedGlass,

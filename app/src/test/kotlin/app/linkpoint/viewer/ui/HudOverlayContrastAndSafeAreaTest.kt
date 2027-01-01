@@ -2165,26 +2165,33 @@ class HudOverlayContrastAndSafeAreaTest {
             for (selected in listOf(false, true)) {
                 val pinWidth = resolveProjectedSpatialPinBorderWidth(look, isSelected = selected)
                 val pinAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = selected)
-                val stemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = selected)
+                val pinStemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = selected)
                 if (pinWidth != 1.dp) {
                     failures += "$tag/spatialPin(selected=$selected): borderWidth $pinWidth != 1.dp"
                 }
                 if (pinAlpha != 1f) {
                     failures += "$tag/spatialPin(selected=$selected): borderAlpha $pinAlpha != 1f"
                 }
-                if (stemAlpha != 1f) {
-                    failures += "$tag/spatialPin(selected=$selected): stemAlpha $stemAlpha != 1f"
+                if (pinStemAlpha != 1f) {
+                    failures += "$tag/spatialPin(selected=$selected): stemAlpha $pinStemAlpha != 1f"
                 }
             }
             val stemCap = resolveProjectedSpatialPinStemCap(look)
             if (stemCap != StrokeCap.Butt) {
                 failures += "$tag/spatialPin: stemCap $stemCap != StrokeCap.Butt"
             }
+            if (shouldDrawProjectedSpatialPinShadowRing(look)) {
+                failures += "$tag/spatialPin: shadowRing should be disabled in Brutalist mode"
+            }
             val anchorShadowAlpha = resolveProjectedSpatialPinAnchorShadowAlpha(look)
             if (anchorShadowAlpha != 0f) {
                 failures += "$tag/spatialPin: anchorShadowAlpha $anchorShadowAlpha != 0f"
             }
-            val metadataBorderAlpha = resolveProjectedOverlayBorderAlpha(look)
+            val overlayBorderAlpha = resolveProjectedOverlayBorderAlpha(look)
+            if (overlayBorderAlpha != 1f) {
+                failures += "$tag/renderMetadata: overlayBorderAlpha $overlayBorderAlpha != 1f"
+            }
+            val metadataBorderAlpha = resolveProjectedMetadataBorderAlpha(look)
             if (metadataBorderAlpha != 1f) {
                 failures += "$tag/renderMetadata: borderAlpha $metadataBorderAlpha != 1f"
             }
@@ -2194,7 +2201,7 @@ class HudOverlayContrastAndSafeAreaTest {
                 alphaScale = 1f,
             )
             if (clampedSharpBorder.alpha != 1f) {
-                failures += "$tag/sharpBorderClamp(alphaScale=1f): alpha ${clampedSharpBorder.alpha} != 1f"
+                failures += "$tag/sharpBorderClamp: alpha ${clampedSharpBorder.alpha} != 1f"
             }
             val fadedSharpBorder = resolveSharpProjectedLabelBorderColor(
                 frameStyle = frameStyle,
@@ -2202,7 +2209,7 @@ class HudOverlayContrastAndSafeAreaTest {
                 alphaScale = 0.4f,
             )
             if (kotlin.math.abs(fadedSharpBorder.alpha - 0.4f) > 0.005f) {
-                failures += "$tag/sharpBorderClamp(alphaScale=0.4f): alpha ${fadedSharpBorder.alpha} != 0.4f"
+                failures += "$tag/sharpBorderFade: alpha ${fadedSharpBorder.alpha} != 0.4f"
             }
             val emphasisWidth = resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp)
             if (emphasisWidth != 1.dp) {
@@ -2303,6 +2310,12 @@ class HudOverlayContrastAndSafeAreaTest {
                 0.0001f,
             )
             assertEquals(
+                "${pack.key}: metadata border alpha should remain 0.85f",
+                0.85f,
+                resolveProjectedMetadataBorderAlpha(look),
+                0.0001f,
+            )
+            assertEquals(
                 "${pack.key}: selected spatial pin stem alpha should remain 0.95f",
                 0.95f,
                 resolveProjectedSpatialPinStemAlpha(look, isSelected = true),
@@ -2324,6 +2337,10 @@ class HudOverlayContrastAndSafeAreaTest {
                 0.55f,
                 resolveProjectedSpatialPinAnchorShadowAlpha(look),
                 0.0001f,
+            )
+            assertTrue(
+                "${pack.key}: spatial pin shadow ring should remain enabled",
+                shouldDrawProjectedSpatialPinShadowRing(look),
             )
             assertEquals(
                 "${pack.key}: emphasis border width should remain 1.5.dp",
@@ -2355,6 +2372,89 @@ class HudOverlayContrastAndSafeAreaTest {
                 0.28f,
                 budgetContainer.alpha,
                 0.0001f,
+            )
+        }
+    }
+
+    @Test
+    fun projectedMetadataAndSpatialPinTokensRespectBrutalistAndNonBrutalistContracts() {
+        val palette = Palettes.ALL.first()
+        val brutalistPack = LayoutPacks.BRUTALIST
+        val brutalistCs = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette, brutalistPack, brutalistCs)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+        val brutalistFrameStyle = resolveProjectedWorldLabelFrameStyle(
+            layout = brutalistPack,
+            look = brutalistLook,
+            colorScheme = brutalistCs,
+            extraColors = brutalistExtra,
+            glassEnabled = true,
+        )
+
+        assertEquals(1f, resolveProjectedMetadataBorderAlpha(brutalistLook), 0.0001f)
+        assertEquals(1f, resolveProjectedSpatialPinStemAlpha(brutalistLook, isSelected = true), 0.0001f)
+        assertEquals(1f, resolveProjectedSpatialPinStemAlpha(brutalistLook, isSelected = false), 0.0001f)
+        assertEquals(StrokeCap.Butt, resolveProjectedSpatialPinStemCap(brutalistLook))
+        assertFalse(shouldDrawProjectedSpatialPinShadowRing(brutalistLook))
+
+        val clampedFull = resolveSharpProjectedLabelBorderColor(
+            frameStyle = brutalistFrameStyle,
+            borderColor = brutalistCs.primary.copy(alpha = 0.85f),
+            alphaScale = 1f,
+        )
+        assertEquals(1f, clampedFull.alpha, 0.0001f)
+
+        val fadedPreserved = resolveSharpProjectedLabelBorderColor(
+            frameStyle = brutalistFrameStyle,
+            borderColor = brutalistCs.primary.copy(alpha = 0.4f),
+            alphaScale = 0.4f,
+        )
+        assertEquals(0.4f, fadedPreserved.alpha, 0.005f)
+
+        val fadedSubOpaqueClamped = resolveSharpProjectedLabelBorderColor(
+            frameStyle = brutalistFrameStyle,
+            borderColor = brutalistCs.primary.copy(alpha = 0.2f),
+            alphaScale = 0.4f,
+        )
+        assertEquals(0.4f, fadedSubOpaqueClamped.alpha, 0.005f)
+
+        for (pack in listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.CYBERPUNK,
+        )) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            assertEquals(
+                "${pack.key}: metadata border alpha should remain 0.85f",
+                0.85f,
+                resolveProjectedMetadataBorderAlpha(look),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: selected spatial pin stem alpha should remain 0.95f",
+                0.95f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = true),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin stem alpha should remain 0.72f",
+                0.72f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = false),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: spatial pin stem cap should remain StrokeCap.Round",
+                StrokeCap.Round,
+                resolveProjectedSpatialPinStemCap(look),
+            )
+            assertTrue(
+                "${pack.key}: spatial pin shadow ring should remain enabled",
+                shouldDrawProjectedSpatialPinShadowRing(look),
             )
         }
     }

@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">Cor de destaque</string>
+    <string name="account_identity_customize_cd">Personalizar identidade de %1$s</string>
+    <string name="account_identity_distinct_group_summary">Criar um grupo de notificações do Android separado para esta conta</string>
+    <string name="account_identity_distinct_group_title">Grupo de notificações separado</string>
+    <string name="account_identity_role_tag_label">Etiqueta de função</string>
+    <string name="account_identity_role_tag_placeholder">ex.: Principal, Loja, RP</string>
+    <string name="account_identity_tone_choose">Escolher som</string>
+    <string name="account_identity_tone_default">Padrão do sistema</string>
+    <string name="account_identity_tone_label">Som de notificação</string>
+    <string name="account_identity_tone_picker_title">Som de notificação para %1$s</string>
+    <string name="account_identity_tone_silent">Silencioso</string>
     <string name="avatar_render_settings_add_resident">+ Adicionar residente</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Adicionar exceção de renderização de avatar</string>
     <string name="avatar_render_settings_clear_all">Limpar tudo</string>
@@ -844,6 +855,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">As configurações de avatar diferem do nível %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Física do avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulação em tempo real de elasticidade e balanço para vestíveis físicos do avatar (seios, barriga, glúteos).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Desativado (0%) em dispositivos com recursos limitados para proteger a memória e a taxa de quadros.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Desativado (0%) — volumes de colisão estáticos.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Ativo — reduzido automaticamente sob economia de bateria ou limites térmicos.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D brilhante com revelação suave dos pés à cabeça após o carregamento</string>

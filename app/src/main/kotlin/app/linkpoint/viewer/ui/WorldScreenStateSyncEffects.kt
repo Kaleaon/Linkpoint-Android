@@ -184,7 +184,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
         host.consumeAvatarSkeletonReset(reqId)
     }
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
+    val effectiveVramBudgetMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, vramBudgetMb, effectiveVramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val safeArrivalOverride by host.safeArrivalOverrideState.collectAsStateWithLifecycle()
@@ -333,7 +334,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.deviceTier = deviceTier
     this.safeArrivalOverride = safeArrivalOverride
     this.cinematicLook = cinematicLook
-    this.vramBudgetMb = vramBudgetMb
+    this.effectiveVramBudgetMb = effectiveVramBudgetMb
     this.stereoEnabled = stereoEnabled
     this.batterySaver = batterySaver
     this.isInPip = isInPip

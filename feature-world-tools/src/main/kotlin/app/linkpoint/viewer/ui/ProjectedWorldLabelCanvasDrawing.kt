@@ -115,22 +115,27 @@ fun DrawScope.drawSpatialPinCategoryGlyph(
 }
 
 /**
- * Enforces opaque sharp border alpha for [HudOverlayCornerStyle.SHARP] frames when
- * [frameStyle] defines an opaque border (`frameStyle.borderColor.alpha >= 1f`), scaled by
- * [alphaScale] to preserve smooth fade-out transitions on fading bubbles and nameplates.
+ * Resolves the effective border color for [HudOverlayCornerStyle.SHARP] frames.
+ *
+ * When [frameStyle] requires an opaque border (`frameStyle.borderColor.alpha >= 1f`, such as
+ * Brutalist or High Contrast profiles), clamps [borderColor] alpha to at least
+ * `frameStyle.borderColor.alpha * alphaScale.coerceIn(0f, 1f)` so sub-opaque caller colors cannot
+ * bypass the opaque border contract while preserving smooth fade-out scaling via [alphaScale].
  */
 fun resolveSharpProjectedLabelBorderColor(
     frameStyle: ProjectedWorldLabelFrameStyle,
     borderColor: Color,
     alphaScale: Float = 1f,
 ): Color {
-    if (frameStyle.borderColor.alpha < 1f) return borderColor
-    val minAlpha = (frameStyle.borderColor.alpha * alphaScale.coerceIn(0f, 1f)).coerceIn(0f, 1f)
-    return if (borderColor.alpha < minAlpha) {
-        borderColor.copy(alpha = minAlpha)
-    } else {
-        borderColor
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    val useOpaqueHudBorders = frameStyle.borderColor.alpha >= 1f
+    if (useOpaqueHudBorders) {
+        val minAlpha = (frameStyle.borderColor.alpha * clampedScale).coerceIn(0f, 1f)
+        if (borderColor.alpha < minAlpha) {
+            return borderColor.copy(alpha = minAlpha)
+        }
     }
+    return borderColor
 }
 
 /**
@@ -162,14 +167,14 @@ fun DrawScope.drawProjectedLabelFrame(
         HudOverlayCornerStyle.SHARP -> {
             val topLeft = Offset(left, top)
             val frameSize = Size(width, height)
-            val resolvedBorderColor = resolveSharpProjectedLabelBorderColor(
+            val sharpBorderColor = resolveSharpProjectedLabelBorderColor(
                 frameStyle = frameStyle,
                 borderColor = borderColor,
                 alphaScale = alphaScale,
             )
             drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
             drawRect(
-                color = resolvedBorderColor,
+                color = sharpBorderColor,
                 topLeft = topLeft,
                 size = frameSize,
                 style = Stroke(width = borderWidthPx),

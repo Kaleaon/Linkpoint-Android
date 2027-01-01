@@ -302,6 +302,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     frustumCuller = frustumCuller,
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
+                    degradationPriority = currentBudget.degradationPriority,
                     maxSkinDistanceMeters = maxOf(
                         worldSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                         avatarSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),

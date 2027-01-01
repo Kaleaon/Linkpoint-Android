@@ -2061,10 +2061,19 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
             area_search,
         )
-        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search)
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        area_search_dialogs_host = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search_dialogs_host)
+        self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search_dialogs_host)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
         self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
@@ -5533,6 +5542,42 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_unguarded_brutalist_ui_wash_flags_camel_case_alpha_variables(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable\n"
+            "fun SkeletonSample(cs: ColorScheme, shimmerAlpha: Float) {\n"
+            "    Box(Modifier.background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)))\n"
+            "    Box(Modifier.background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha * 0.85f)))\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/SkeletonSample.kt"
+        )
+        self.assertEqual(len(violations), 2, msg=f"Expected 2 violations, got: {violations}")
+        self.assertIn("SkeletonSample.kt:4:", violations[0])
+        self.assertIn("shimmerAlpha", violations[0])
+        self.assertIn("SkeletonSample.kt:5:", violations[1])
+        self.assertIn("shimmerAlpha", violations[1])
+
+        guarded = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable\n"
+            "fun GuardedSkeletonSample(cs: ColorScheme, look: ResolvedLook, shimmerAlpha: Float) {\n"
+            "    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST\n"
+            "    val fillColor = if (isBrutalist) cs.surfaceContainerHighest else cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)\n"
+            "    Box(Modifier.background(fillColor))\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                guarded, "app/src/main/kotlin/app/linkpoint/viewer/ui/GuardedSkeletonSample.kt"
+            ),
+            [],
+        )
+
     def test_unguarded_brutalist_ui_wash_flags_hatch_stroke_drag_handle_and_pill_divider_washes(self) -> None:
         from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
 
@@ -5592,23 +5637,27 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
-        offending_projected_label_frame = (
+        offending_label_frame = (
             "package app.linkpoint.viewer.ui\n"
-            "fun UnsafeProjectedLabelOverlay(cs: ColorScheme) {\n"
+            "fun OffendingLabelFrame(cs: ColorScheme) {\n"
             "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
-            "        drawCircle(color = cs.primary)\n"
+            "        drawCircle(color = cs.primary.copy(alpha = 0.78f))\n"
             "        drawProjectedLabelFrame(\n"
             "            borderColor = cs.primary.copy(alpha = 0.85f),\n"
             "        )\n"
             "    }\n"
             "}\n"
         )
-        plf_violations = find_unguarded_brutalist_ui_wash_violations(
-            offending_projected_label_frame,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/UnsafeProjectedLabelOverlay.kt",
+        label_frame_violations = find_unguarded_brutalist_ui_wash_violations(
+            offending_label_frame,
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OffendingLabelFrame.kt",
         )
-        self.assertEqual(len(plf_violations), 1, msg=f"Expected 1 violation, got: {plf_violations}")
-        self.assertIn("UnsafeProjectedLabelOverlay.kt:6:", plf_violations[0])
+        self.assertEqual(
+            len(label_frame_violations),
+            1,
+            msg=f"Expected 1 violation for drawProjectedLabelFrame, got: {label_frame_violations}",
+        )
+        self.assertIn("OffendingLabelFrame.kt:6:", label_frame_violations[0])
 
     def test_unguarded_brutalist_ui_wash_allows_helpers_opaque_scrims_and_exempt_overlays(self) -> None:
         from ui_semantic_token_invariants import (

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,12 +44,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.brutalistAwareBorderColor
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -85,7 +89,36 @@ object StatePrimitivesDefaults {
     val SKELETON_TREE_LABEL_WIDTH_FRACTIONS: List<Float> = listOf(0.56f, 0.68f, 0.44f, 0.62f, 0.50f, 0.72f, 0.38f)
     const val SHIMMER_MIN_ALPHA: Float = 0.32f
     const val SHIMMER_MAX_ALPHA: Float = 0.78f
+    internal const val SHIMMER_MID_ALPHA: Float = (SHIMMER_MIN_ALPHA + SHIMMER_MAX_ALPHA) / 2f
     const val SHIMMER_DURATION_MS: Int = 1_050
+
+    /**
+     * Resolves the fill color for a skeleton placeholder box.
+     *
+     * In Brutalist mode (`ChromeProfile.BRUTALIST`), always returns an opaque surface fill
+     * (`alpha == 1.0f`), stepping discretely between [ColorScheme.surfaceContainerHigh] and
+     * [ColorScheme.surfaceContainerHighest] when decorative animation is active and rendering
+     * static [ColorScheme.surfaceContainerHighest] when motion is collapsed. In non-Brutalist
+     * modes, preserves the translucent shimmer alpha directly without per-frame contrast searches.
+     */
+    internal fun resolveSkeletonPlaceholderFillColor(
+        colorScheme: ColorScheme,
+        shimmerAlpha: Float,
+        brutalist: Boolean,
+        alphaScale: Float = 1f,
+        animated: Boolean = true,
+    ): Color = if (brutalist) {
+        val opaqueTone = if (animated && shimmerAlpha < SHIMMER_MID_ALPHA) {
+            colorScheme.surfaceContainerHigh
+        } else {
+            colorScheme.surfaceContainerHighest
+        }
+        opaqueTone.copy(alpha = 1f)
+    } else {
+        colorScheme.surfaceContainerHighest.copy(
+            alpha = (shimmerAlpha * alphaScale).coerceIn(0f, 1f),
+        )
+    }
 
     fun usesCardFrame(surface: StateBlockSurface): Boolean = surface == StateBlockSurface.CARD
 
@@ -436,8 +469,13 @@ fun LinkpointStateBlock(
     }
 }
 
+private data class SkeletonShimmerState(
+    val alpha: Float,
+    val animated: Boolean,
+)
+
 @Composable
-private fun rememberSkeletonShimmerAlpha(): Float {
+private fun rememberSkeletonShimmerState(): SkeletonShimmerState {
     val motion = rememberEffectiveLinkpointMotion()
     val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
         requested = true,
@@ -445,7 +483,10 @@ private fun rememberSkeletonShimmerAlpha(): Float {
         decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
     )
     if (!shouldAnimate) {
-        return (StatePrimitivesDefaults.SHIMMER_MIN_ALPHA + StatePrimitivesDefaults.SHIMMER_MAX_ALPHA) / 2f
+        return SkeletonShimmerState(
+            alpha = StatePrimitivesDefaults.SHIMMER_MID_ALPHA,
+            animated = false,
+        )
     }
     val transition = rememberInfiniteTransition(label = "linkpoint_skeleton_shimmer")
     val alpha by transition.animateFloat(
@@ -460,24 +501,65 @@ private fun rememberSkeletonShimmerAlpha(): Float {
         ),
         label = "linkpoint_skeleton_alpha",
     )
-    return alpha
+    return SkeletonShimmerState(alpha = alpha, animated = true)
+}
+
+@Composable
+private fun SkeletonPlaceholderBox(
+    shape: Shape,
+    shimmer: SkeletonShimmerState,
+    modifier: Modifier = Modifier,
+    alphaScale: Float = 1f,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val fillColor = StatePrimitivesDefaults.resolveSkeletonPlaceholderFillColor(
+        colorScheme = cs,
+        shimmerAlpha = shimmer.alpha,
+        brutalist = isBrutalist,
+        alphaScale = alphaScale,
+        animated = shimmer.animated,
+    )
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(fillColor)
+            .then(
+                if (isBrutalist) {
+                    Modifier.themedBorder(
+                        color = look.brutalistAwareBorderColor(
+                            color = look.controlBorder,
+                            alpha = 1f,
+                            opaqueFallback = cs.outlineVariant,
+                        ),
+                        width = 1.dp,
+                        shape = shape,
+                        containerColor = fillColor,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+    )
 }
 
 @Composable
 private fun SkeletonBar(
     widthFraction: Float,
     height: Dp,
-    shimmerAlpha: Float,
+    shimmer: SkeletonShimmerState,
     modifier: Modifier = Modifier,
+    alphaScale: Float = 1f,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Box(
+    SkeletonPlaceholderBox(
+        shape = look.progressTrackShape,
+        shimmer = shimmer,
+        alphaScale = alphaScale,
         modifier = modifier
             .fillMaxWidth(widthFraction.coerceIn(0.05f, 1f))
-            .height(height)
-            .clip(look.progressTrackShape)
-            .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
+            .height(height),
     )
 }
 
@@ -491,7 +573,6 @@ fun SkeletonCardList(
     contentDescription: String? = null,
     minHeight: Dp = StatePrimitivesDefaults.MIN_SKELETON_HEIGHT,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val fallback = viewerStringResource("loading_state_default", "Loading…")
     val resolved = LinkpointLoadingStateDefaults.resolveContentDescription(
@@ -499,7 +580,7 @@ fun SkeletonCardList(
         label = null,
         fallbackDescription = fallback,
     )
-    val shimmerAlpha = rememberSkeletonShimmerAlpha()
+    val shimmer = rememberSkeletonShimmerState()
 
     Column(
         modifier = modifier
@@ -518,11 +599,10 @@ fun SkeletonCardList(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.cardPadding),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(look.badgeShape)
-                            .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
+                    SkeletonPlaceholderBox(
+                        shape = look.badgeShape,
+                        shimmer = shimmer,
+                        modifier = Modifier.size(36.dp),
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -531,12 +611,13 @@ fun SkeletonCardList(
                         SkeletonBar(
                             widthFraction = if (index % 2 == 0) 0.62f else 0.74f,
                             height = 14.dp,
-                            shimmerAlpha = shimmerAlpha,
+                            shimmer = shimmer,
                         )
                         SkeletonBar(
                             widthFraction = if (index % 2 == 0) 0.42f else 0.52f,
                             height = 10.dp,
-                            shimmerAlpha = shimmerAlpha * 0.85f,
+                            shimmer = shimmer,
+                            alphaScale = 0.85f,
                         )
                     }
                 }
@@ -557,7 +638,6 @@ fun SkeletonTree(
     contentDescription: String? = null,
     minHeight: Dp = StatePrimitivesDefaults.MIN_SKELETON_HEIGHT,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val fallback = viewerStringResource("loading_state_default", "Loading…")
     val resolved = LinkpointLoadingStateDefaults.resolveContentDescription(
@@ -565,7 +645,7 @@ fun SkeletonTree(
         label = null,
         fallbackDescription = fallback,
     )
-    val shimmerAlpha = rememberSkeletonShimmerAlpha()
+    val shimmer = rememberSkeletonShimmerState()
     val depthPattern = StatePrimitivesDefaults.SKELETON_TREE_DEPTH_PATTERN
     val labelWidths = StatePrimitivesDefaults.SKELETON_TREE_LABEL_WIDTH_FRACTIONS
     val rowCount = rows.coerceAtLeast(1)
@@ -590,22 +670,21 @@ fun SkeletonTree(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(look.badgeShape)
-                        .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha * 0.85f)),
+                SkeletonPlaceholderBox(
+                    shape = look.badgeShape,
+                    shimmer = shimmer,
+                    alphaScale = 0.85f,
+                    modifier = Modifier.size(16.dp),
                 )
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(look.badgeShape)
-                        .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
+                SkeletonPlaceholderBox(
+                    shape = look.badgeShape,
+                    shimmer = shimmer,
+                    modifier = Modifier.size(20.dp),
                 )
                 SkeletonBar(
                     widthFraction = widthFraction,
                     height = 14.dp,
-                    shimmerAlpha = shimmerAlpha,
+                    shimmer = shimmer,
                 )
             }
             if (index < rowCount - 1) {
@@ -625,7 +704,6 @@ fun SkeletonDetail(
     contentDescription: String? = null,
     minHeight: Dp = StatePrimitivesDefaults.MIN_SKELETON_HEIGHT,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val fallback = viewerStringResource("loading_state_default", "Loading…")
     val resolved = LinkpointLoadingStateDefaults.resolveContentDescription(
@@ -633,7 +711,7 @@ fun SkeletonDetail(
         label = null,
         fallbackDescription = fallback,
     )
-    val shimmerAlpha = rememberSkeletonShimmerAlpha()
+    val shimmer = rememberSkeletonShimmerState()
 
     ThemedCard(
         modifier = modifier
@@ -646,28 +724,29 @@ fun SkeletonDetail(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            SkeletonBar(widthFraction = 0.52f, height = 16.dp, shimmerAlpha = shimmerAlpha)
-            SkeletonBar(widthFraction = 0.92f, height = 11.dp, shimmerAlpha = shimmerAlpha * 0.9f)
-            SkeletonBar(widthFraction = 0.78f, height = 11.dp, shimmerAlpha = shimmerAlpha * 0.85f)
+            SkeletonBar(widthFraction = 0.52f, height = 16.dp, shimmer = shimmer)
+            SkeletonBar(widthFraction = 0.92f, height = 11.dp, shimmer = shimmer, alphaScale = 0.9f)
+            SkeletonBar(widthFraction = 0.78f, height = 11.dp, shimmer = shimmer, alphaScale = 0.85f)
             Spacer(Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Box(
+                SkeletonPlaceholderBox(
+                    shape = look.tileShape,
+                    shimmer = shimmer,
                     modifier = Modifier
                         .weight(1f)
-                        .height(28.dp)
-                        .clip(look.tileShape)
-                        .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
+                        .height(28.dp),
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Box(
+                SkeletonPlaceholderBox(
+                    shape = look.tileShape,
+                    shimmer = shimmer,
+                    alphaScale = 0.85f,
                     modifier = Modifier
                         .weight(1f)
-                        .height(28.dp)
-                        .clip(look.tileShape)
-                        .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha * 0.85f)),
+                        .height(28.dp),
                 )
             }
         }
