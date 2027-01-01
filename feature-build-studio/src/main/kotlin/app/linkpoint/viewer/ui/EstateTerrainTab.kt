@@ -764,7 +764,7 @@ private fun TerrainGroundSurfacesCard(
 
             if (surfaceMode == TerrainSurfaceMode.PBR && !hasModifyRegionCap) {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.TILE,
                     containerColor = contentCs.surfaceContainerHigh,
                     contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     modifier = Modifier
