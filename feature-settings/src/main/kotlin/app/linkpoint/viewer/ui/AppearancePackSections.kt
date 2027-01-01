@@ -227,6 +227,7 @@ fun AppearanceLayoutPackSection(
     onToggleGlassEffects: ((Boolean) -> Unit)? = null,
     crtPausedByPowerPolicy: Boolean = false,
     glassPausedByPowerPolicy: Boolean = false,
+    crtPausedByReducedMotion: Boolean = false,
 ) {
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
@@ -235,10 +236,17 @@ fun AppearanceLayoutPackSection(
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
-    val crtPausedNoteRes = when {
-        crtPausedByPowerPolicy -> FeatureSettingsR.string.settings_appearance_effects_paused_note
-        crtEffectsEnabled && (highContrast || reducedMotion) -> ViewerResourceBridge.stringResByName("settings_appearance_crt_accessibility_paused_note", "Paused while High Contrast or reduced motion is active")
-        else -> null
+    val crtStatus = resolveCrtStatus(
+        crtEffectsEnabled = crtEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        highContrast = highContrast,
+        reducedMotion = reducedMotion,
+        crtPausedByReducedMotion = crtPausedByReducedMotion,
+    )
+    val crtPausedNoteRes = when (crtStatus) {
+        CrtStatus.PAUSED_POWER -> FeatureSettingsR.string.settings_appearance_effects_paused_note
+        CrtStatus.PAUSED_A11Y -> ViewerResourceBridge.stringResByName("settings_appearance_crt_accessibility_paused_note", "Paused while High Contrast or reduced motion is active")
+        CrtStatus.ON, CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> null
     }
     val glassPausedNoteRes = when {
         glassPausedByPowerPolicy -> FeatureSettingsR.string.settings_appearance_effects_paused_note

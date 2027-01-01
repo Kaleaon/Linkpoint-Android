@@ -782,6 +782,11 @@
     <string name="shell_classic_start">Comienzo</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
     <string name="shell_classic_winamp_status_online">Second Life · En línea</string>
+    <string name="shell_crt_status_off_cd">Líneas de barrido CRT desactivadas</string>
+    <string name="shell_crt_status_on_cd">Líneas de barrido CRT activadas</string>
+    <string name="shell_crt_status_paused_a11y_cd">Líneas de barrido CRT pausadas por alto contraste o movimiento reducido</string>
+    <string name="shell_crt_status_paused_power_cd">Líneas de barrido CRT pausadas por política de batería o temperatura</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">Líneas de barrido CRT desactivadas sobre la vista 3D</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">ENLACE</string>
@@ -976,6 +981,7 @@
     <string name="shell_login_connecting">Conectando…</string>
     <string name="shell_login_crt_off">CRT:NO</string>
     <string name="shell_login_crt_on">CRT:SÍ</string>
+    <string name="shell_login_crt_paused">CRT:PAUSA</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">Desconecta o cancela la reconexión antes de eliminar una cuadrícula personalizada activa.</string>
     <string name="shell_login_destination">Destino: %1$s</string>
@@ -1189,8 +1195,10 @@
     <string name="shell_stargate_sector_cartography">Cartografía</string>
     <string name="shell_stargate_sector_command">Mando</string>
     <string name="shell_stargate_sector_operations">Operaciones</string>
+    <string name="shell_state_3d_off">3D NO</string>
     <string name="shell_state_off">APAGADO</string>
     <string name="shell_state_on">ENCENDIDO</string>
+    <string name="shell_state_paused">PAUSADO</string>
     <string name="shell_subview_cache">Caché</string>
     <string name="shell_subview_destinations_categories">Categorías</string>
     <string name="shell_subview_destinations_featured">Destacados</string>
