@@ -1266,6 +1266,7 @@
         <item quantity="other">%1$d Presets</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Gut lesbare Papier-, Aero-, Civic- und Gletscher-Hellthemen</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Moderne dunkle Glas-, Metro- und ausdrucksstarke Themen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_parcel_media">Parzellen-Medien (Audio &amp; Video)</string>

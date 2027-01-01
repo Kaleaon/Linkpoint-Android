@@ -115,6 +115,30 @@ fun DrawScope.drawSpatialPinCategoryGlyph(
 }
 
 /**
+ * Resolves the effective border color for [HudOverlayCornerStyle.SHARP] frames.
+ *
+ * When [frameStyle] requires an opaque border (`frameStyle.borderColor.alpha >= 1f`, such as
+ * Brutalist or High Contrast profiles), clamps [borderColor] alpha to at least
+ * `frameStyle.borderColor.alpha * alphaScale.coerceIn(0f, 1f)` so sub-opaque caller colors cannot
+ * bypass the opaque border contract while preserving smooth fade-out scaling via [alphaScale].
+ */
+fun resolveSharpProjectedLabelBorderColor(
+    frameStyle: ProjectedWorldLabelFrameStyle,
+    borderColor: Color,
+    alphaScale: Float = 1f,
+): Color {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    val useOpaqueHudBorders = frameStyle.borderColor.alpha >= 1f
+    if (useOpaqueHudBorders) {
+        val minAlpha = (frameStyle.borderColor.alpha * clampedScale).coerceIn(0f, 1f)
+        if (borderColor.alpha < minAlpha) {
+            return borderColor.copy(alpha = minAlpha)
+        }
+    }
+    return borderColor
+}
+
+/**
  * Draws a projected world label frame matching [frameStyle]'s corner style (`CHAMFER`, `SHARP`,
  * or `ROUNDED` with optional Frutiger Aero gloss), reusing [framePath] in place with zero
  * per-frame path allocations.
@@ -143,9 +167,14 @@ fun DrawScope.drawProjectedLabelFrame(
         HudOverlayCornerStyle.SHARP -> {
             val topLeft = Offset(left, top)
             val frameSize = Size(width, height)
+            val sharpBorderColor = resolveSharpProjectedLabelBorderColor(
+                frameStyle = frameStyle,
+                borderColor = borderColor,
+                alphaScale = alphaScale,
+            )
             drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
             drawRect(
-                color = borderColor,
+                color = sharpBorderColor,
                 topLeft = topLeft,
                 size = frameSize,
                 style = Stroke(width = borderWidthPx),

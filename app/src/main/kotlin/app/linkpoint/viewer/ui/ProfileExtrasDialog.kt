@@ -544,7 +544,6 @@ fun ProfileExtrasDialog(
             val imeVisible = rememberImeVisible()
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
-            val foldQuickActionsIntoBody = unifiedScroll || imeVisible || isBookPosture || currentEffectiveFontScale() >= 1.5f
             val quickActionsBarContent: @Composable () -> Unit = {
                 QuickActionsBar(
                     host = host,
@@ -565,82 +564,97 @@ fun ProfileExtrasDialog(
             val movableQuickActionsBar = remember {
                 movableContentOf { latestQuickActionsBar() }
             }
-            // Scrollable body
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (unifiedScroll) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState())
-                        },
-                    ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             ) {
-                when (tab) {
-                    ProfileTab.ABOUT -> {
-                        AboutTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            resolvedTitle = resolvedTitle,
-                            knownNames = knownNames,
-                            loadingLabel = loadingLabel,
-                            profileLoadFailedMsg = profileLoadFailedMsg,
-                        )
+                val foldQuickActionsIntoBody = shouldFoldProfileQuickActionsIntoBody(
+                    containerWidth = maxWidth,
+                    imeVisible = imeVisible,
+                    unifiedScroll = unifiedScroll,
+                    effectiveFontScale = currentEffectiveFontScale(),
+                    isBookPosture = isBookPosture,
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Scrollable body
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (unifiedScroll) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .weight(1f, fill = false)
+                                        .verticalScroll(rememberScrollState())
+                                },
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        when (tab) {
+                            ProfileTab.ABOUT -> {
+                                AboutTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    resolvedTitle = resolvedTitle,
+                                    knownNames = knownNames,
+                                    loadingLabel = loadingLabel,
+                                    profileLoadFailedMsg = profileLoadFailedMsg,
+                                )
+                            }
+
+                            ProfileTab.GROUPS -> {
+                                GroupsTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    isConnected = isConnected,
+                                    publicGroups = publicGroups,
+                                    loadingLabel = loadingLabel,
+                                )
+                            }
+
+                            ProfileTab.PICKS -> {
+                                PicksTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    currentRegion = currentRegion,
+                                    picksLoadFailedMsg = picksLoadFailedMsg,
+                                    onDismiss = dismissDialog,
+                                )
+                            }
+
+                            ProfileTab.CLASSIFIEDS -> {
+                                ClassifiedsTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    currentRegion = currentRegion,
+                                    classifiedsLoadFailedMsg = classifiedsLoadFailedMsg,
+                                    onDismiss = dismissDialog,
+                                )
+                            }
+
+                            ProfileTab.NOTES -> {
+                                NotesTabContent(
+                                    host = host,
+                                    id = id,
+                                    notesLoadFailedMsg = notesLoadFailedMsg,
+                                )
+                            }
+                        }
+                        if (foldQuickActionsIntoBody) {
+                            movableQuickActionsBar()
+                        }
                     }
 
-                    ProfileTab.GROUPS -> {
-                        GroupsTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            isConnected = isConnected,
-                            publicGroups = publicGroups,
-                            loadingLabel = loadingLabel,
-                        )
-                    }
-
-                    ProfileTab.PICKS -> {
-                        PicksTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            currentRegion = currentRegion,
-                            picksLoadFailedMsg = picksLoadFailedMsg,
-                            onDismiss = dismissDialog,
-                        )
-                    }
-
-                    ProfileTab.CLASSIFIEDS -> {
-                        ClassifiedsTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            currentRegion = currentRegion,
-                            classifiedsLoadFailedMsg = classifiedsLoadFailedMsg,
-                            onDismiss = dismissDialog,
-                        )
-                    }
-
-                    ProfileTab.NOTES -> {
-                        NotesTabContent(
-                            host = host,
-                            id = id,
-                            notesLoadFailedMsg = notesLoadFailedMsg,
-                        )
+                    if (!foldQuickActionsIntoBody) {
+                        movableQuickActionsBar()
                     }
                 }
-                if (foldQuickActionsIntoBody) {
-                    movableQuickActionsBar()
-                }
-            }
-
-            if (!foldQuickActionsIntoBody) {
-                movableQuickActionsBar()
             }
         }
 

@@ -32,6 +32,9 @@ BUNDLE_DESTINATIONS: dict[str, Path] = {
     "navigation-taxonomy.v1.json": (
         REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
     ),
+    "declutter-contracts.v1.json": (
+        REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
+    ),
     "screen-catalog.json": REPO_ROOT / "app" / "src" / "test" / "resources" / "screen-catalog.json",
 }
 
@@ -98,6 +101,9 @@ def verify_and_apply(bundle_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
         "skin-contracts.v2.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v2.json",
         "navigation-taxonomy.v1.json": (
             repo_root / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
+        ),
+        "declutter-contracts.v1.json": (
+            repo_root / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
         ),
         "screen-catalog.json": repo_root / "app" / "src" / "test" / "resources" / "screen-catalog.json",
     }

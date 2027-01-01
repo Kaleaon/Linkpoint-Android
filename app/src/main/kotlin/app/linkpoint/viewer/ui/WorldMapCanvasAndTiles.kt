@@ -709,19 +709,28 @@ internal fun WorldMapCanvasPanel(
                         .align(Alignment.BottomStart)
                         .padding(LocalLinkpointDensity.current.listSpacing),
                 )
-            } else if (isCompactPortrait && showFloatingSearch) {
+            } else {
+                val showCompactFloatingSearch = isCompactPortrait && showFloatingSearch
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .padding(
-                            top = floatingSearchTopInset,
-                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            end = floatingSearchEndInset,
+                        .then(
+                            if (showCompactFloatingSearch) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        top = floatingSearchTopInset,
+                                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        end = floatingSearchEndInset,
+                                    )
+                            } else {
+                                Modifier.padding(LocalLinkpointDensity.current.listSpacing)
+                            },
                         ),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    horizontalAlignment = Alignment.Start,
                 ) {
-                    if (placeFloatingSearchAndHudSideBySide) {
+                    if (showCompactFloatingSearch && placeFloatingSearchAndHudSideBySide) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -731,7 +740,9 @@ internal fun WorldMapCanvasPanel(
                             gridHudChip(Modifier)
                         }
                     } else {
-                        floatingSearchBarSlot(Modifier.fillMaxWidth())
+                        if (showCompactFloatingSearch) {
+                            floatingSearchBarSlot(Modifier.fillMaxWidth())
+                        }
                         gridHudChip(Modifier)
                     }
                     WorldMapTileStatusPill(
@@ -745,43 +756,22 @@ internal fun WorldMapCanvasPanel(
                             guidance = routeGuidance,
                             passportBadgePercent = passportPct,
                             onOpenPassport = { showPassportSheet = true },
+                            modifier = if (showCompactFloatingSearch) Modifier else Modifier.widthIn(max = 360.dp),
                         )
                     }
-                    val sel = selectedTarget
-                    WorldMapFloatingSearchResultsOverlay(
-                        isSearching = isSearching,
-                        searchError = searchError,
-                        searchResults = searchResults,
-                        lastSearchQuery = lastSearchQuery,
-                        selectedTarget = sel,
-                        onSelectResult = onSelectSearchResult,
-                        parsedLocalCoordinates = parsedLocalCoordinates,
-                        coordinateJumpRegionName = sel?.regionName ?: r.name,
-                        isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
-                        onJumpToCoordinates = onJumpToCoordinates,
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(LocalLinkpointDensity.current.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    gridHudChip(Modifier)
-                    WorldMapTileStatusPill(
-                        status = tileStatus,
-                        zoomLevel = worldZoomLevel,
-                    )
-                    if (!suppressExplorationOverlays && routeGuidance != null) {
-                        val currentContinent = ExplorationContinents.continentFor(r.gridX, r.gridY)
-                        val passportPct = currentContinent?.let { explorationSummary.progressFor(it)?.percent }
-                        WorldMapRouteGuidancePill(
-                            guidance = routeGuidance,
-                            passportBadgePercent = passportPct,
-                            onOpenPassport = { showPassportSheet = true },
-                            modifier = Modifier.widthIn(max = 360.dp),
+                    if (showCompactFloatingSearch) {
+                        val sel = selectedTarget
+                        WorldMapFloatingSearchResultsOverlay(
+                            isSearching = isSearching,
+                            searchError = searchError,
+                            searchResults = searchResults,
+                            lastSearchQuery = lastSearchQuery,
+                            selectedTarget = sel,
+                            onSelectResult = onSelectSearchResult,
+                            parsedLocalCoordinates = parsedLocalCoordinates,
+                            coordinateJumpRegionName = sel?.regionName ?: r.name,
+                            isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
+                            onJumpToCoordinates = onJumpToCoordinates,
                         )
                     }
                 }

@@ -82,6 +82,8 @@ string:frame_rate_cap_45
 string:frame_rate_cap_60
 string:group_meta_summary
 string:inventory_bulk_progress
+string:inventory_search_match_uuid
+string:inventory_search_scope_uuid
 string:mcp_bridge_mode_lan
 string:notif_direct_reply_queued_message
 string:offline_grid_asset_uuid_label
@@ -646,6 +648,7 @@ string:world_perf_overlay_mobile_health_preset_ultra
 string:commerce_inv_texture_aspect_original
 string:world_build_studio_particles_blend_zero
 [values-fr]
+string:inventory_search_scope_description
 string:shell_desktop_menu_avatar
 string:world_combat_log_detail_collision
 string:settings_proxy_other_direct
@@ -988,6 +991,7 @@ string:social_rlva_flag_restriction_active
 string:social_rlva_guard_cam_av_dist
 string:world_build_studio_particles_pattern_angle
 [values-de]
+string:inventory_search_scope_name
 string:shell_desktop_menu_avatar
 string:settings_proxy_host_label
 string:settings_proxy_port_label
