@@ -246,7 +246,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelAdminAccessAndPassComposeRobol
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelAdminDraftAndFeedbackRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelAdminTrafficComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelAdminVisitorCardsComposeRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelAudioBarComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelectorUiTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelBudgetInspectorComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelDropdownAndErrorScaffoldsA11yComposeRobolectricTest.kt
