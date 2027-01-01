@@ -215,6 +215,7 @@
     <string name="core_notice_rlva_touch_restricted">Toucher cet objet est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">L\'affichage ou la modification des notes est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_viewscript_restricted">L\'affichage ou la modification des scripts est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_viewtexture_restricted">L\'affichage ou l\'exportation des textures est bloqué par les restrictions RLVa.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Impossible d\'enregistrer la tenue %1$s : le %2$d lien a échoué.</item>
         <item quantity="many">Impossible d\'enregistrer la tenue %1$s : les %2$d liens ont échoué.</item>

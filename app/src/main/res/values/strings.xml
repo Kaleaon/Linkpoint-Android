@@ -207,6 +207,7 @@
     <string name="core_notice_rlva_touch_restricted">Touching this object is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_viewnote_restricted">Viewing or editing notecards is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_viewscript_restricted">Viewing or editing scripts is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_viewtexture_restricted">Viewing or exporting textures is blocked by RLVa restrictions.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Could not save outfit %1$s: all %2$d link failed.</item>
         <item quantity="other">Could not save outfit %1$s: all %2$d links failed.</item>
