@@ -257,7 +257,7 @@ fun AttachmentConflictCoordinatorHost(
         host.session.attachmentOccupancySnapshot()
     }
 
-    OutfitsWornAttachPickerAndConflictHost(
+    AttachmentConflictHostBridge.renderer.OutfitsWornAttachPickerAndConflictHost(
         host = host,
         ctx = ctx,
         isConnected = isConnected,
@@ -277,4 +277,68 @@ fun AttachmentConflictCoordinatorHost(
         onStatus = onStatus,
         onAttachResult = onAttachResult,
     )
+}
+
+enum class AttachmentPointFilter {
+    ALL,
+    FREE_ONLY,
+    OCCUPIED,
+    HUD,
+}
+
+interface AttachmentConflictHostRenderer {
+    @Composable
+    fun OutfitsWornAttachPickerAndConflictHost(
+        host: ViewerHost,
+        ctx: Context,
+        isConnected: Boolean,
+        isOutfitMutationBusy: Boolean,
+        rlvaEnabled: Boolean,
+        rlvaRestrictions: Any?,
+        wornAttachmentIds: Set<java.util.UUID>,
+        selfAttachmentRevision: Long,
+        activeLocaleTags: String,
+        occupancySnapshot: app.linkpoint.core.model.AttachmentOccupancySnapshot,
+        attachPickerItem: InventoryItem?,
+        attachPickerInitialFilter: AttachmentPointFilter,
+        pendingAttachConflict: AttachConflictPreview?,
+        onDismissAttachPicker: () -> Unit,
+        onShowAttachPickerForFreeSlot: (InventoryItem) -> Unit,
+        onSetPendingAttachConflict: (AttachConflictPreview?) -> Unit,
+        onStatus: (OutfitStatusMessage) -> Unit,
+        onAttachResult: (InventoryItem, OutfitActionResult) -> Unit,
+    )
+}
+
+object AttachmentConflictHostBridge {
+    @Volatile
+    var renderer: AttachmentConflictHostRenderer = NoOpAttachmentConflictHostRenderer
+
+    fun install(renderer: AttachmentConflictHostRenderer) {
+        this.renderer = renderer
+    }
+}
+
+private object NoOpAttachmentConflictHostRenderer : AttachmentConflictHostRenderer {
+    @Composable
+    override fun OutfitsWornAttachPickerAndConflictHost(
+        host: ViewerHost,
+        ctx: Context,
+        isConnected: Boolean,
+        isOutfitMutationBusy: Boolean,
+        rlvaEnabled: Boolean,
+        rlvaRestrictions: Any?,
+        wornAttachmentIds: Set<java.util.UUID>,
+        selfAttachmentRevision: Long,
+        activeLocaleTags: String,
+        occupancySnapshot: app.linkpoint.core.model.AttachmentOccupancySnapshot,
+        attachPickerItem: InventoryItem?,
+        attachPickerInitialFilter: AttachmentPointFilter,
+        pendingAttachConflict: AttachConflictPreview?,
+        onDismissAttachPicker: () -> Unit,
+        onShowAttachPickerForFreeSlot: (InventoryItem) -> Unit,
+        onSetPendingAttachConflict: (AttachConflictPreview?) -> Unit,
+        onStatus: (OutfitStatusMessage) -> Unit,
+        onAttachResult: (InventoryItem, OutfitActionResult) -> Unit,
+    ) = Unit
 }

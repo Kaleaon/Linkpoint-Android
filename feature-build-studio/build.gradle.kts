@@ -34,7 +34,6 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":world"))
     implementation(project(":viewer-data"))
-    implementation(project(":media-audio"))
     implementation(project(":viewer-host"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

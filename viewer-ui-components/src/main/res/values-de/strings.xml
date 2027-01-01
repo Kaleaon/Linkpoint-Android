@@ -2444,6 +2444,16 @@
     <string name="settings_auto_replace_import_malformed_generic">Die Auto-Ersetzen-Datei enthält kein gültiges XML.</string>
     <string name="settings_auto_replace_import_no_lists">In der ausgewählten Datei wurden keine gültigen Ersetzungslisten gefunden.</string>
     <string name="settings_automation_default_rule_name">Automatische Regel</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">Materialien</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">Meshes</string>
+    <string name="settings_cellular_data_saver_breakdown_other">Sonstiges</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">Parzellen-Audio</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">Sculpts</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">Texturen</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">UDP-Verkehr</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">Sprache</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/Std.</string>
+    <string name="settings_cellular_data_saver_usage_label">Getakteter Sitzungsverbrauch: %1$s MB</string>
     <string name="settings_graphics_aa_summary">Glatte gezackte Kanten mit FXAA, temporaler TAA oder 4x MSAA auf Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_constrained">TAA und 4x MSAA sind auf leistungsschwachen Geräten deaktiviert; Aus und FXAA bleiben verfügbar</string>

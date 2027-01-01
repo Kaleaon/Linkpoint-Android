@@ -19,7 +19,9 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceSnapshot
@@ -36,12 +38,17 @@ internal fun WearOverviewScreen(
     routines: WearRoutinesSnapshot,
     pendingOffers: WearOffersSnapshot,
     savedOutfits: WearOutfitsSnapshot,
+    localChat: WearLocalChatSnapshot,
+    activeGestures: WearGesturesSnapshot,
     listState: TransformingLazyColumnState,
     commandFeedback: WearCommandFeedback?,
     inFlightCommand: WearCommand?,
     isSending: Boolean,
     localUiAudioMuted: Boolean,
     onToggleLocalUiAudioMuted: (Boolean) -> Unit,
+    offWristAwayEnabled: Boolean,
+    offWristSensorAvailable: Boolean,
+    onToggleOffWristAway: (Boolean) -> Unit,
     onCommand: (WearCommand) -> Unit,
     onNavigate: (WearDestination) -> Unit,
     onRequestTeleportHome: () -> Unit,
@@ -52,6 +59,8 @@ internal fun WearOverviewScreen(
     val normRoutines = routines.normalized()
     val normOffers = pendingOffers.normalized()
     val normOutfits = savedOutfits.normalized()
+    val normLocalChat = localChat.normalized()
+    val normGestures = activeGestures.normalized()
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
 
@@ -306,6 +315,84 @@ internal fun WearOverviewScreen(
                         .fillMaxWidth()
                         .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.BUSY_CHIP),
+                )
+            }
+
+            item {
+                val localChatCount = normLocalChat.messages.size
+                val localChatSummary = if (localChatCount > 0) {
+                    pluralStringResource(
+                        R.plurals.wear_nav_local_chat_count_summary,
+                        localChatCount,
+                        localChatCount,
+                    )
+                } else {
+                    null
+                }
+                WearAudioButton(
+                    onClick = { onNavigate(WearDestination.LOCAL_CHAT) },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_local_chat),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = localChatSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP),
+                )
+            }
+
+            item {
+                val gesturesCount = normGestures.gestures.size
+                val emotesSummary = if (gesturesCount > 0) {
+                    pluralStringResource(
+                        R.plurals.wear_nav_emotes_count_summary,
+                        gesturesCount,
+                        gesturesCount,
+                    )
+                } else {
+                    null
+                }
+                WearAudioButton(
+                    onClick = { onNavigate(WearDestination.EMOTES) },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_nav_emotes),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = emotesSummary?.let { summary ->
+                        {
+                            Text(
+                                text = summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.NAV_EMOTES_CHIP),
                 )
             }
 
@@ -651,6 +738,52 @@ internal fun WearOverviewScreen(
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.LOCAL_AUDIO_MUTE_CHIP),
+            )
+        }
+
+        item {
+            val offWristLabel = when {
+                !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
+                offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
+                else -> stringResource(R.string.wear_off_wrist_away_off)
+            }
+            val offWristSecondary = when {
+                !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_no_sensor_hint)
+                offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_tap_to_disable)
+                else -> stringResource(R.string.wear_off_wrist_away_tap_to_enable)
+            }
+            val offWristColors = if (offWristSensorAvailable && offWristAwayEnabled) {
+                ButtonDefaults.buttonColors(
+                    containerColor = palette.away,
+                    contentColor = palette.onAway,
+                    secondaryContentColor = palette.onAway,
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors()
+            }
+            WearAudioButton(
+                onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
+                enabled = offWristSensorAvailable,
+                colors = offWristColors,
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = offWristLabel,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                secondaryLabel = {
+                    Text(
+                        text = offWristSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP),
             )
         }
     }

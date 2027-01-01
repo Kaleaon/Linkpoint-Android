@@ -11,20 +11,11 @@ import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.TurnaroundAnglePose
 import app.linkpoint.core.scene.TurnaroundPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
-
-/** One captured angle tile in a turnaround contact sheet. */
-data class ContactSheetTile(
-    val index: Int,
-    val label: String,
-    val pose: TurnaroundAnglePose,
-    val bitmap: Bitmap,
-)
 
 /** Composition and styling options for [ContactSheetComposer]. */
 data class ContactSheetOptions(
