@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -35,7 +34,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -1537,14 +1538,18 @@ fun ThemedCard(
             val insetWidth = (size.width - strokePx).coerceAtLeast(0f)
             val insetHeight = (size.height - strokePx).coerceAtLeast(0f)
             if (insetWidth > 0f && insetHeight > 0f) {
-                val radiusPx = (layout.cornerMedium.toPx() - halfStroke).coerceAtLeast(0f)
-                drawRoundRect(
-                    color = resolvedAccentOutlineColor,
-                    topLeft = Offset(halfStroke, halfStroke),
+                val outline = resolvedShape.createOutline(
                     size = Size(insetWidth, insetHeight),
-                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                    style = Stroke(width = strokePx),
+                    layoutDirection = layoutDirection,
+                    density = this,
                 )
+                translate(left = halfStroke, top = halfStroke) {
+                    drawOutline(
+                        outline = outline,
+                        color = resolvedAccentOutlineColor,
+                        style = Stroke(width = strokePx),
+                    )
+                }
             }
         }
         if (topRuleWidth > 0.dp) {
