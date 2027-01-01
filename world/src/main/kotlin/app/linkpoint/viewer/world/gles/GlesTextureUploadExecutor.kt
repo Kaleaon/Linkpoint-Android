@@ -515,7 +515,7 @@ internal fun GlesTextureCache.uploadUncompressedTextureLevels(
         return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
     }
     if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
+        sharedPool?.consumeAfterGpuUpload(id, d.usage)
     }
     return GlesTexture(
         glId = texId,
@@ -732,7 +732,7 @@ internal fun GlesTextureCache.uploadNormalMipChainTexture(
         val _ = topDownGlIds.add(texId)
     }
     if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
+        sharedPool?.consumeAfterGpuUpload(id, d.usage)
     }
     return GlesTexture(
         glId = texId,
@@ -756,11 +756,12 @@ internal fun GlesTextureCache.uploadCompressedTexture(
     if (!GlesTextureCache.supportsFormat(compressionProfile, d.pixelFormat, isEs3 = isEs3)) {
         return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
     }
-    val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+    val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && isCompressedSrgbSupported(d.pixelFormat)
     val glFormat = GlesTextureCompressionPolicy.glCompressedInternalFormat(
         format = d.pixelFormat,
-        colorSpace = colorSpace,
+        colorSpace = if (useHardwareSrgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR,
         isEs3 = isEs3,
+        isSrgbSupported = ::isCompressedSrgbSupported,
     )
         ?: return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
     val plan = GlesTextureCache.planCompressedUpload(d.width, d.height, d.levels.size, isEs3, maxTextureSize)
@@ -835,11 +836,14 @@ internal fun GlesTextureCache.uploadCompressedTexture(
     }
     if (uploadError != GLES20.GL_NO_ERROR) {
         deleteGlTexture(texId)
+        if (useHardwareSrgb) {
+            return uploadCompressedTexture(id = id, d = d, colorSpace = TextureColorSpace.LINEAR)
+        }
         return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
     }
     val _ = topDownGlIds.add(texId)
     if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
+        sharedPool?.consumeAfterGpuUpload(id, d.usage)
     }
     return GlesTexture(
         glId = texId,

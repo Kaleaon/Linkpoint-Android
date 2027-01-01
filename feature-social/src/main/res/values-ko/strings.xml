@@ -501,6 +501,7 @@
     <string name="social_chat_emoji_recent_empty">최근 사용한 이모지가 아직 없습니다</string>
     <string name="social_chat_emoji_search_clear_cd">이모지 검색 지우기</string>
     <string name="social_chat_emoji_search_placeholder">이모지 검색…</string>
+    <string name="social_chat_focus_camera">카메라 초점 맞추기</string>
     <string name="social_chat_gesture_chip_cd">제스처 트리거 %1$s (%2$s) 삽입</string>
     <string name="social_chat_gesture_play_cd">제스처 %1$s 지금 재생</string>
     <string name="social_chat_group_roster_block_personally">개인 차단</string>
@@ -536,12 +537,15 @@
     <string name="social_chat_history_next_cd">다음 보낸 메시지</string>
     <string name="social_chat_history_recalling">보낸 메시지 불러오는 중</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
+    <string name="social_chat_look_at_last_chatter">마지막 발화자 보기</string>
     <string name="social_chat_mention_chip_cd">%1$s 멘션</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">%1$s 멘션, %2$d미터 거리</item>
     </plurals>
     <string name="social_chat_open_profile">공지사항</string>
     <string name="social_chat_send_im">IM 보내기</string>
+    <string name="social_chat_slash_command_chip_cd">명령어 %1$s(%2$s) 삽입</string>
+    <string name="social_chat_slash_command_hint_cd">명령어 구문 %1$s(%2$s)</string>
     <string name="social_chat_unblock_resident">자주 묻는 질문</string>
     <string name="social_contact_set_color_swatch_cd">색상 견본 %1$d</string>
     <string name="social_contact_sets_alerts_muted">알림 음소거됨</string>
@@ -681,6 +685,15 @@
     <string name="social_presence_vip_skip_auto_reply_summary">즐겨찾기 VIP 친구에게는 바쁨 자동 응답을 보내지 않습니다</string>
     <string name="social_presence_vip_skip_auto_reply_title">VIP 친구에게 바쁨 자동 응답 건너뛰기</string>
     <string name="social_profile_add_pick_here">현재 위치에 추천 장소 추가</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="other">%1$d일</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="other">%1$d개월</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="other">%1$d년</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">분류 광고</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 자동 갱신"</string>
     <string name="social_profile_classified_details">분류 광고 세부 정보</string>
@@ -706,6 +719,7 @@
     <string name="social_profile_error_save_pick">픽을 저장할 수 없습니다.</string>
     <string name="social_profile_extras_auto_renew_weekly">매주 자동 갱신</string>
     <string name="social_profile_extras_born">출생 : %1$s</string>
+    <string name="social_profile_extras_born_with_age">출생 : %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">광고</string>
     <string name="social_profile_extras_copy_uuid">UUID를 복사</string>
     <string name="social_profile_extras_delete_classified_cd">광고 삭제</string>
@@ -732,6 +746,9 @@
     <string name="social_profile_loading_pick_details">추천 장소 세부정보 불러오는 중…</string>
     <string name="social_profile_new_classified_listing">새 분류 광고</string>
     <string name="social_profile_new_pick">새 추천 장소</string>
+    <string name="social_profile_payment_info_none">결제 정보 미등록</string>
+    <string name="social_profile_payment_info_on_file">결제 정보 등록됨</string>
+    <string name="social_profile_payment_info_used">결제 정보 사용됨</string>
     <string name="social_profile_pick_default_name">내 픽</string>
     <string name="social_profile_pick_details">추천 장소 세부 정보</string>
     <string name="social_profile_pick_fallback_name">픽</string>

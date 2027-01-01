@@ -277,37 +277,100 @@ class WaterFogMaterialTest {
             )
         }
 
-        // Blended lit (single-pass and two-pass): postLightingBlending : add preserves
-        // translucent alpha; compute postAdd (projector + amblit + box-probe) BEFORE the
-        // underwater fog branch, then attenuate baseColor/emissive/reflectance/postAdd by
-        // D once inside the underwater branch and add premultiplied fog in-scatter.
+        // Blended lit (core and extended, single-pass and two-pass): postLightingBlending : add
+        // preserves translucent alpha; compute postAdd (projector + amblit + optional box-probe)
+        // BEFORE the fog branches, then attenuate baseColor/emissive/reflectance/clearCoat/
+        // sheenColor/diffuseTransmissionColor/postAdd inside both above-water and underwater
+        // branches and add premultiplied fog in-scatter.
+        val litBlendShaders = listOf(
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_blend_2pass.mat",
+            "prim_lit_ext_fl2_blend.mat",
+            "prim_lit_ext_fl2_blend_2pass.mat",
+            "prim_lit_ext_fl3_blend.mat",
+            "prim_lit_ext_fl3_blend_2pass.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+            "prim_lit_ext_proj_blend.mat",
+            "prim_lit_ext_proj_blend_2pass.mat",
+        )
+        val discoveredAddBlendShaders = materialsDir()
+            .listFiles { f -> f.isFile && f.extension == "mat" }
+            .orEmpty()
+            .filter { it.readText().contains("postLightingBlending : add,") }
+            .map { it.name }
+            .sorted()
+        assertEquals(
+            "All postLightingBlending : add shaders must be covered by translucent lit fog checks",
+            litBlendShaders.sorted(),
+            discoveredAddBlendShaders,
+        )
+
+        val probeEnabledBlendShaders = setOf(
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_ext_fl2_blend.mat",
+            "prim_lit_ext_fl2_blend_2pass.mat",
+            "prim_lit_ext_fl3_blend.mat",
+            "prim_lit_ext_fl3_blend_2pass.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_probe_blend_2pass.mat",
+        )
         val blendRequiredStatements = listOf(
             "postLightingBlending : add," to "postLightingBlending : add",
+            "material.baseColor.rgb *= aerialTrans;" to "scales baseColor.rgb by aerialTrans",
+            "material.emissive.rgb *= aerialTrans;" to "scales emissive.rgb by aerialTrans",
+            "material.reflectance *= sqrt(aerialTrans);" to "scales reflectance by sqrt(aerialTrans)",
+            "material.clearCoat *= aerialTrans;" to "scales clearCoat by aerialTrans",
+            "material.sheenColor *= aerialTrans;" to "scales sheenColor by aerialTrans",
+            "material.diffuseTransmissionColor *= aerialTrans;" to "scales diffuseTransmissionColor by aerialTrans",
+            "postAdd *= aerialTrans;" to "scales postAdd by aerialTrans above water",
             "material.baseColor.rgb *= D;" to "scales baseColor.rgb by D",
             "material.emissive.rgb *= D;" to "scales emissive.rgb by D",
             "material.reflectance *= sqrt(D);" to "scales reflectance by sqrt(D)",
+            "material.clearCoat *= D;" to "scales clearCoat by D",
+            "material.sheenColor *= beerTrans;" to "scales sheenColor by beerTrans",
+            "material.diffuseTransmissionColor *= beerTrans;" to "scales diffuseTransmissionColor by beerTrans",
             "postAdd *= D;" to "scales postAdd by D once underwater",
             "waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;" to "premultiplied underwater fog in-scatter",
             "material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);" to "adds exposed postAdd + waterFogAdd with alpha 0.0",
         )
-        val blendOrderedMilestones = listOf(
-            "material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);",
-            "if (fragPos.z > materialParams.uWaterHeight)",
-            "material.baseColor.rgb *= D;",
-            "material.reflectance *= sqrt(D);",
-            "postAdd *= D;",
-            "material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);",
-        )
-        for ((name, src) in listOf("prim_lit_blend.mat" to litBlend, "prim_lit_blend_2pass.mat" to litBlend2Pass)) {
+        for (name in litBlendShaders) {
+            val src = mat(name)
             for ((snippet, desc) in blendRequiredStatements) {
                 assertTrue("$name: $desc", snippet in src)
             }
             assertEquals("$name: postAdd *= D must appear exactly once", 1, src.split("postAdd *= D;").size - 1)
             assertFalse("$name: must not double-attenuate postAdd by D", "postAdd * D" in src)
+            assertFalse(
+                "$name: must scale diffuseTransmissionColor rather than diffuseTransmission",
+                "material.diffuseTransmission *=" in src,
+            )
+
+            val blendOrderedMilestones = buildList {
+                add("postAdd += amblitTerm;")
+                if (name in probeEnabledBlendShaders) {
+                    add("material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);")
+                }
+                add("if (fragPos.z > materialParams.uWaterHeight)")
+                add("material.clearCoat *= aerialTrans;")
+                add("material.sheenColor *= aerialTrans;")
+                add("material.diffuseTransmissionColor *= aerialTrans;")
+                add("} else {")
+                add("material.baseColor.rgb *= D;")
+                add("material.reflectance *= sqrt(D);")
+                add("material.clearCoat *= D;")
+                add("material.sheenColor *= beerTrans;")
+                add("material.diffuseTransmissionColor *= beerTrans;")
+                add("postAdd *= D;")
+                add("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);")
+            }
 
             var prevIdx = -1
             for (milestone in blendOrderedMilestones) {
-                val idx = src.indexOf(milestone)
+                val idx = src.indexOf(milestone, startIndex = (prevIdx + 1).coerceAtLeast(0))
                 assertTrue("$name: expected '$milestone' after index $prevIdx (found $idx)", idx > prevIdx)
                 prevIdx = idx
             }

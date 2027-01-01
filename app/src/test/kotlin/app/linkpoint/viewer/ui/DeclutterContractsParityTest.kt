@@ -765,4 +765,89 @@ class DeclutterContractsParityTest {
             )
         }
     }
+
+    @Test
+    fun appearanceEditorsParityMatchesContract() {
+        val cfg = loadContract().getValue("appearanceEditors").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val hoverHeightWhenZero = cfg.getValue("hoverHeightExpandedByDefaultWhenZero").jsonPrimitive.boolean
+        val autoExpandOnSearch = cfg.getValue("autoExpandOnSearchQuery").jsonPrimitive.boolean
+        val manualOverridesSearch = cfg.getValue("manualToggleOverridesSearchAutoExpand").jsonPrimitive.boolean
+        val bodyShapePrimary = cfg.getValue("bodyShapePrimaryHeaderActions").jsonArray.map { it.jsonPrimitive.content }
+        val bodyShapeOverflow = cfg.getValue("bodyShapeOverflowActions").jsonArray.map { it.jsonPrimitive.content }
+        val outfitsPrimary = cfg.getValue("outfitsInspectorPrimaryActions").jsonArray.map { it.jsonPrimitive.content }
+        val outfitsOverflow = cfg.getValue("outfitsInspectorOverflowActions").jsonArray.map { it.jsonPrimitive.content }
+        val showCountBadges = cfg.getValue("showCountBadges").jsonPrimitive.boolean
+        val showModifiedBadges = cfg.getValue("showModifiedBadges").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, AppearanceEditorsDeclutterLogic.DEFAULT_EXPANDED_SECTIONS)
+        assertEquals(defaultCollapsed, AppearanceEditorsDeclutterLogic.DEFAULT_COLLAPSED_SECTIONS)
+        assertEquals(
+            "hoverHeightWhenZero default expansion must match contract",
+            hoverHeightWhenZero,
+            AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                sectionId = AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT,
+                hoverHeightMeters = 0f,
+            ),
+        )
+        assertTrue(
+            "Non-zero hover height must default expanded",
+            AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                sectionId = AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT,
+                hoverHeightMeters = 0.05f,
+            ),
+        )
+
+        assertTrue(
+            "wornBody must default expanded per contract",
+            AppearanceEditorsDeclutterLogic.isOutfitsWornGroupDefaultExpanded(
+                AppearanceEditorsDeclutterLogic.SECTION_WORN_BODY,
+            ),
+        )
+        assertTrue(
+            "wornClothing must default expanded per contract",
+            AppearanceEditorsDeclutterLogic.isOutfitsWornGroupDefaultExpanded(
+                AppearanceEditorsDeclutterLogic.SECTION_WORN_CLOTHING,
+            ),
+        )
+        assertFalse(
+            "wornAttachments must default collapsed per contract",
+            AppearanceEditorsDeclutterLogic.isOutfitsWornGroupDefaultExpanded(
+                AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS,
+            ),
+        )
+
+        assertEquals(
+            "Search query with matching results must match autoExpandOnSearchQuery",
+            autoExpandOnSearch,
+            AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS,
+                hasMatchingSearchResults = true,
+                searchQuery = "hud",
+            ),
+        )
+        if (manualOverridesSearch) {
+            assertFalse(
+                "Manual collapse must override search auto-expand",
+                AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS,
+                    hasMatchingSearchResults = true,
+                    searchQuery = "hud",
+                    manualOverrides = mapOf(AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS to false),
+                ),
+            )
+        }
+
+        val bodyShapeActions = AppearanceEditorsDeclutterLogic.bodyShapeHeaderActions()
+        assertEquals(bodyShapePrimary, bodyShapeActions.primary)
+        assertEquals(bodyShapeOverflow, bodyShapeActions.overflow)
+
+        val outfitsActions = AppearanceEditorsDeclutterLogic.outfitsInspectorActions()
+        assertEquals(outfitsPrimary, outfitsActions.primary)
+        assertEquals(outfitsOverflow, outfitsActions.overflow)
+
+        assertTrue("Contract expects showCountBadges == true", showCountBadges)
+        assertTrue("Contract expects showModifiedBadges == true", showModifiedBadges)
+    }
 }

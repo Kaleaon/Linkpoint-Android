@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.image.TextureBlockCompressor
+import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import com.google.android.filament.Engine
@@ -54,17 +56,21 @@ internal data class TerrainPbrArrayFormatProfile(
 /**
  * Select the highest-priority hardware format profile for the four 4-layer terrain PBR texture
  * arrays:
- * 1. `SRGB8_ALPHA8_ASTC_4x4` / `RGBA_ASTC_4x4` (1.0 B/px, ~75% VRAM reduction across all 4 arrays).
+ * 1. `SRGB8_ALPHA8_ASTC_4x4` / `RGBA_ASTC_4x4` (1.0 B/px, ~75% VRAM reduction for detail,
+ *    metallic-roughness, and emissive arrays).
  * 2. `ETC2_EAC_SRGBA8` / `ETC2_EAC_RGBA8` (1.0 B/px, preserving 4-channel `.a` occlusion in
- *    `uMrArray`; optionally falling back to `RGBA8` for `uNormalArray` when
- *    [allowEtc2NormalCompression] is `false`).
+ *    `uMrArray`).
  * 3. `SRGB8_A8` / `RGBA8` uncompressed fallback when block compression or [NativeTextureCompressor]
  *    is unavailable.
+ *
+ * `uNormalArray` is always kept in uncompressed `RGBA8` with pre-renormalized tangent-space
+ * mipmaps to prevent lossy RGB block compression artifacts on normal maps.
  */
 internal fun selectTerrainPbrArrayFormatProfile(
     compressorAvailable: Boolean,
     isSupported: (Texture.InternalFormat) -> Boolean,
-    allowEtc2NormalCompression: Boolean = true,
+    @Suppress("UNUSED_PARAMETER")
+    allowEtc2NormalCompression: Boolean = false,
 ): TerrainPbrArrayFormatProfile {
     val supportsSrgb8A8 = isSupported(Texture.InternalFormat.SRGB8_A8)
     if (!compressorAvailable) {
@@ -87,11 +93,7 @@ internal fun selectTerrainPbrArrayFormatProfile(
         hasLinearEtc2 -> TexturePixelFormat.ETC2_EAC_RGBA8
         else -> TexturePixelFormat.RGBA8
     }
-    val normalFormat = when {
-        hasLinearAstc -> TexturePixelFormat.ASTC_4X4
-        hasLinearEtc2 && allowEtc2NormalCompression -> TexturePixelFormat.ETC2_EAC_RGBA8
-        else -> TexturePixelFormat.RGBA8
-    }
+    val normalFormat = TexturePixelFormat.RGBA8
     return TerrainPbrArrayFormatProfile(
         srgbFormat = srgbFormat,
         srgbHardwareDecode = srgbHardwareDecode,
@@ -104,7 +106,7 @@ internal fun selectTerrainPbrArrayFormatProfile(
 internal fun probeTerrainPbrArrayFormatProfile(
     engine: Engine,
     compressorAvailable: Boolean = NativeTextureCompressor.isAvailable,
-    allowEtc2NormalCompression: Boolean = true,
+    allowEtc2NormalCompression: Boolean = false,
 ): TerrainPbrArrayFormatProfile = selectTerrainPbrArrayFormatProfile(
     compressorAvailable = compressorAvailable,
     isSupported = { format -> GpuTextures.probeFormatSupport(engine, format) },
@@ -240,6 +242,35 @@ internal class CompressedTerrainSlice(
     }
 }
 
+/**
+ * Build a full `RGBA8` pre-renormalized tangent-space normal mip chain for a `dim x dim` terrain
+ * slice, preferring the native C++ compressor when available and falling back to pure-Kotlin
+ * [TextureOps.buildNormalMipChain] (`hasAlpha = true`).
+ */
+internal fun buildTerrainNormalMipChain(
+    rgbaTopDown: ByteArray,
+    dim: Int,
+    blockCompressor: TextureBlockCompressor? = null,
+): List<ByteArray> {
+    val expectedLevels = resolveTerrainPbrArrayMipLevels(dim)
+    val nativeLevels = blockCompressor?.compressMipChain(
+        rgbaTopDown = rgbaTopDown,
+        width = dim,
+        height = dim,
+        format = TexturePixelFormat.RGBA8,
+        usage = TextureUsage.TANGENT_NORMAL,
+    )
+    if (nativeLevels != null && nativeLevels.size == expectedLevels) {
+        return nativeLevels
+    }
+    return TextureOps.buildNormalMipChain(
+        rgbaTopDown = rgbaTopDown,
+        w = dim,
+        h = dim,
+        hasAlpha = true,
+    )
+}
+
 /** Prepared terrain slice payload ready for render-thread upload into a 2D-array layer. */
 internal sealed interface TerrainPreparedSlice {
     val dim: Int
@@ -248,7 +279,15 @@ internal sealed interface TerrainPreparedSlice {
     class Uncompressed(
         override val dim: Int,
         val rgba: ByteArray,
+        val mipLevels: List<ByteArray>? = null,
     ) : TerrainPreparedSlice {
+        override val format: TexturePixelFormat get() = TexturePixelFormat.RGBA8
+    }
+
+    class UncompressedMipChain(
+        val slice: CompressedTerrainSlice,
+    ) : TerrainPreparedSlice {
+        override val dim: Int get() = slice.dim
         override val format: TexturePixelFormat get() = TexturePixelFormat.RGBA8
     }
 

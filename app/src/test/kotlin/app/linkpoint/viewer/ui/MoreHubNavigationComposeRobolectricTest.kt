@@ -2,12 +2,18 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +35,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -37,9 +45,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.drawStartAccentBar
+import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarDrawColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1346,5 +1357,233 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
         composeRule.waitForIdle()
         assertTrue("Expected tapping Pip-Boy MoreProfileCard to invoke onClick", clicked)
+    }
+
+    @Test
+    fun metroMoreProfileCardRenders4dpStartAccentBarAndTileStylingAcrossPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountLabel = "Alice Resident"
+        val expectedSubtitle = app.getString(R.string.shell_more_my_profile_bio_picks_classifieds)
+        val expectedOnline = PresenceStatus.ONLINE.localizedLabel(app)
+        val palettesAndContrast = listOf(
+            Palettes.ALL.first { !it.light } to false,
+            Palettes.ALL.first { it.light } to false,
+            Palettes.byKey("metro") to true,
+            Palettes.ALL.first { it.light } to true,
+        )
+
+        palettesAndContrast.forEach { (palette, highContrast) ->
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.METRO, highContrast = highContrast)
+            val extraColors = buildLinkpointExtraColors(palette, LayoutPacks.METRO, colorScheme, highContrast = highContrast)
+            val look = LookResolver.resolve(LayoutPacks.METRO, colorScheme, extraColors, highContrast = highContrast)
+            val hubChrome = resolveMoreHubChromeConfig(
+                layout = LayoutPacks.METRO,
+                look = look,
+                glassEnabled = false,
+            )
+
+            assertEquals(PreviewCardChrome.METRO_FLAT, look.previewCardChrome)
+            assertEquals(4.dp, look.cardAccentBarWidth)
+            assertEquals(RectangleShape, look.cardShape)
+            assertNull("Expected Metro profileAndTileBorder to remain null", hubChrome.profileAndTileBorder)
+            assertEquals(0.dp, hubChrome.topRuleWidth)
+            assertEquals(0.dp, hubChrome.bottomRuleWidth)
+
+            val drawnAccent = resolveThemedCardAccentBarDrawColor(
+                accentColor = look.cardAccentBarColor,
+                look = look,
+                containerColor = hubChrome.profileSurfaceColor,
+                colorScheme = colorScheme,
+            )
+            assertNotEquals(Color.Transparent, drawnAccent)
+            assertNotEquals(Color.Unspecified, drawnAccent)
+            assertTrue(
+                "Expected Metro accent bar color to meet chromeFloor (${look.chromeFloor}) for ${palette.key} hc=$highContrast",
+                ColorContrast.contrastRatio(drawnAccent, hubChrome.profileSurfaceColor) >= look.chromeFloor,
+            )
+        }
+
+        var activePalette by mutableStateOf(Palettes.ALL.first { !it.light })
+        var activeHighContrast by mutableStateOf(false)
+        var clickCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.METRO,
+                highContrastOverride = activeHighContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = LayoutPacks.METRO,
+                    look = look,
+                    glassEnabled = false,
+                )
+                MoreProfileCard(
+                    accountLabel = accountLabel,
+                    presenceStatus = PresenceStatus.ONLINE,
+                    layout = LayoutPacks.METRO,
+                    look = look,
+                    hubChrome = hubChrome,
+                    glassEnabled = false,
+                    onClick = { clickCount++ },
+                )
+            }
+        }
+
+        palettesAndContrast.forEachIndexed { index, (palette, highContrast) ->
+            composeRule.runOnIdle {
+                activePalette = palette
+                activeHighContrast = highContrast
+            }
+            composeRule.waitForIdle()
+
+            val cardInteraction = composeRule
+                .onNodeWithTag("more_item_my_profile")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            val cardNode = cardInteraction.fetchSemanticsNode()
+            assertTrue(
+                "Expected Metro MoreProfileCard to attach DrawWithContentElement for start accent bar (${palette.key}, hc=$highContrast)",
+                hasDrawWithContentModifier(cardNode.layoutInfo),
+            )
+            val mergedTexts = cardNode.config[SemanticsProperties.Text].map { it.text }
+            assertTrue(
+                "Expected Metro MoreProfileCard to preserve resident accountLabel '$accountLabel', got $mergedTexts",
+                accountLabel in mergedTexts,
+            )
+            assertTrue(
+                "Expected Metro MoreProfileCard to lowercase presence metadata '${expectedOnline.lowercase()}', got $mergedTexts",
+                expectedOnline.lowercase() in mergedTexts,
+            )
+            assertTrue(
+                "Expected Metro MoreProfileCard to lowercase subtitle '${expectedSubtitle.lowercase()}', got $mergedTexts",
+                expectedSubtitle.lowercase() in mergedTexts,
+            )
+
+            val _ = cardInteraction.performClick()
+            composeRule.waitForIdle()
+            assertEquals("Expected click callback to fire for ${palette.key} hc=$highContrast", index + 1, clickCount)
+        }
+    }
+
+    @Test
+    fun drawStartAccentBarHandlesRtlNoOpEdgesAndKeepsNonMetroProfileCardUnchanged() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val accountLabel = "Alice Resident"
+        val expectedSubtitle = app.getString(R.string.shell_more_my_profile_bio_picks_classifieds)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var activeLayout by mutableStateOf(LayoutPacks.METRO)
+        var clicked = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("metro"),
+                    layout = activeLayout,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val hubChrome = resolveMoreHubChromeConfig(
+                        layout = activeLayout,
+                        look = look,
+                        glassEnabled = false,
+                    )
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .drawStartAccentBar(width = 0.dp, color = Color.Red)
+                                .testTag("accent_bar_zero_width"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .drawStartAccentBar(width = 4.dp, color = Color.Transparent)
+                                .testTag("accent_bar_transparent"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .drawStartAccentBar(width = 4.dp, color = Color.Red)
+                                .testTag("accent_bar_visible"),
+                        )
+                        MoreProfileCard(
+                            accountLabel = accountLabel,
+                            presenceStatus = PresenceStatus.ONLINE,
+                            layout = activeLayout,
+                            look = look,
+                            hubChrome = hubChrome,
+                            glassEnabled = false,
+                            onClick = { clicked++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(
+            "Expected drawStartAccentBar with 0.dp width to be a no-op",
+            hasDrawWithContentModifier(composeRule.onNodeWithTag("accent_bar_zero_width").fetchSemanticsNode().layoutInfo),
+        )
+        assertFalse(
+            "Expected drawStartAccentBar with Transparent color to be a no-op",
+            hasDrawWithContentModifier(composeRule.onNodeWithTag("accent_bar_transparent").fetchSemanticsNode().layoutInfo),
+        )
+        assertTrue(
+            "Expected drawStartAccentBar with 4.dp opaque color to attach DrawWithContentElement in LTR",
+            hasDrawWithContentModifier(composeRule.onNodeWithTag("accent_bar_visible").fetchSemanticsNode().layoutInfo),
+        )
+
+        val ltrCardBounds = composeRule.onNodeWithTag("more_item_my_profile").getUnclippedBoundsInRoot()
+        val ltrTitleBounds = composeRule.onNodeWithText(accountLabel, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val ltrLeftInset = ltrTitleBounds.left - ltrCardBounds.left
+
+        // Switch to RTL and verify accent bar modifier stays active, content mirrors, and click still works.
+        composeRule.runOnIdle { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected drawStartAccentBar with 4.dp opaque color to attach DrawWithContentElement in RTL",
+            hasDrawWithContentModifier(composeRule.onNodeWithTag("accent_bar_visible").fetchSemanticsNode().layoutInfo),
+        )
+        val rtlCardNode = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .fetchSemanticsNode()
+        assertTrue(
+            "Expected Metro MoreProfileCard to keep DrawWithContentElement in RTL",
+            hasDrawWithContentModifier(rtlCardNode.layoutInfo),
+        )
+        val rtlCardBounds = composeRule.onNodeWithTag("more_item_my_profile").getUnclippedBoundsInRoot()
+        val rtlTitleBounds = composeRule.onNodeWithText(accountLabel, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val rtlRightInset = rtlCardBounds.right - rtlTitleBounds.right
+        assertTrue(
+            "Expected RTL title inset from right edge ($rtlRightInset) to mirror LTR inset from left edge ($ltrLeftInset)",
+            kotlin.math.abs(rtlRightInset.value - ltrLeftInset.value) <= 2f,
+        )
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clicked)
+
+        // Verify non-Metro pack (DEFAULT) keeps its original casing and does not draw a Metro start accent bar.
+        composeRule.runOnIdle {
+            direction = LayoutDirection.Ltr
+            activeLayout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+
+        val defaultCardNode = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed().fetchSemanticsNode()
+        assertFalse(
+            "Expected DEFAULT MoreProfileCard not to attach Metro start accent bar",
+            hasDrawWithContentModifier(defaultCardNode.layoutInfo),
+        )
+        val defaultTexts = defaultCardNode.config[SemanticsProperties.Text].map { it.text }
+        assertTrue(
+            "Expected DEFAULT MoreProfileCard to keep original subtitle casing '$expectedSubtitle', got $defaultTexts",
+            expectedSubtitle in defaultTexts,
+        )
     }
 }

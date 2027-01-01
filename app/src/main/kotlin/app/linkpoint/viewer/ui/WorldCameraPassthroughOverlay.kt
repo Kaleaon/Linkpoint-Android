@@ -44,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -141,7 +140,7 @@ internal fun WorldCameraPassthroughOverlay(
     val scrimColors = rememberViewportOverlayScrimColors()
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val usesWireframeScrim = look.usesWireframeChromePolicy
     val performUiAudio = LocalUiAudioFeedback.current
     val modalTransitionCloseAudio = LocalModalTransitionCloseAudio.current
     val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
@@ -175,7 +174,7 @@ internal fun WorldCameraPassthroughOverlay(
         look,
     )
 
-    val topBarGradientModifier = if (isBrutalist) {
+    val topBarGradientModifier = if (usesWireframeScrim) {
         Modifier
     } else {
         Modifier.background(
@@ -185,7 +184,7 @@ internal fun WorldCameraPassthroughOverlay(
         )
     }
 
-    val bottomBarGradientModifier = if (isBrutalist) {
+    val bottomBarGradientModifier = if (usesWireframeScrim) {
         Modifier
     } else {
         Modifier.background(
@@ -238,8 +237,8 @@ internal fun WorldCameraPassthroughOverlay(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = look.cardShape,
-                    containerColor = if (isBrutalist) scrimColors.topScrimStrong else Color.Transparent,
-                    border = if (isBrutalist) {
+                    containerColor = if (usesWireframeScrim) scrimColors.topScrimStrong else Color.Transparent,
+                    border = if (usesWireframeScrim) {
                         look.borderStroke(scrimColors.glassPillBorder, look.hudOverlayBorderWidth)
                     } else {
                         null
@@ -256,7 +255,7 @@ internal fun WorldCameraPassthroughOverlay(
                             .then(topBarGradientModifier),
                     )
                 }
-                if (!isBrutalist) {
+                if (!usesWireframeScrim) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -281,7 +280,7 @@ internal fun WorldCameraPassthroughOverlay(
                     .testTag("ar_passthrough_bottom_scrim"),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (!isBrutalist) {
+                if (!usesWireframeScrim) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -296,8 +295,8 @@ internal fun WorldCameraPassthroughOverlay(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = look.cardShape,
-                    containerColor = if (isBrutalist) scrimColors.bottomScrimStrong else Color.Transparent,
-                    border = if (isBrutalist) {
+                    containerColor = if (usesWireframeScrim) scrimColors.bottomScrimStrong else Color.Transparent,
+                    border = if (usesWireframeScrim) {
                         look.borderStroke(scrimColors.glassPillBorder, look.hudOverlayBorderWidth)
                     } else {
                         null

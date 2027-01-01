@@ -2,6 +2,7 @@ package app.linkpoint.core.model
 
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.core.util.LocaleCollation
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -189,11 +190,12 @@ object HypergridPassportReducer {
             val victimIdx = findLruEvictionIndex(mutable)
             val _ = mutable.removeAt(victimIdx)
         }
+        val collator = LocaleCollation.stringComparator()
         mutable.sortWith(
             compareByDescending<HypergridPassportEntry> { it.pinned }
                 .thenByDescending { it.lastVisitedAtMs }
-                .thenBy { it.gridHost.lowercase(Locale.US) }
-                .thenBy { it.regionName.lowercase(Locale.US) },
+                .thenBy(collator) { it.gridHost }
+                .thenBy(collator) { it.regionName },
         )
         return mutable
     }
