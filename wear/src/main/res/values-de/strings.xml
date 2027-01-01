@@ -135,6 +135,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Zum Ausschalten tippen</string>
     <string name="wear_off_wrist_away_tap_to_enable">Abwesend beim Ablegen</string>
     <string name="wear_off_wrist_away_unavailable">Auto-Abwesend nicht verfügbar</string>
+    <string name="wear_off_wrist_notification_action_stop">Ausschalten</string>
+    <string name="wear_off_wrist_notification_channel_description">Hält Auto-Abwesend beim Ablegen aktiv, solange dein Telefon verbunden ist</string>
+    <string name="wear_off_wrist_notification_channel_name">Auto-Abwesend</string>
+    <string name="wear_off_wrist_notification_text">Setzt dich beim Ablegen auf Abwesend</string>
+    <string name="wear_off_wrist_notification_title">Auto-Abwesend aktiv</string>
     <string name="wear_offer_accept_cd">%1$s von %2$s annehmen</string>
     <string name="wear_offer_confirm_group_fee_body">%1$s für L$%2$d beitreten?</string>
     <string name="wear_offer_confirm_group_fee_title">Kostenpflichtiger Gruppe beitreten?</string>

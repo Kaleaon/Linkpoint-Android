@@ -59,6 +59,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
     onFallbackAssetsRestored: (Map<UUID, GltfMaterial>, Map<UUID, PfsBundledAsset>) -> Unit,
     resolvedOfflineBaseMaterialLookup: suspend (UUID) -> GltfMaterial?,
     onStatusBannerChange: (BuildStudioStatus?) -> Unit,
+    onExternalPfsImported: () -> Unit = {},
 ): OfflineBuildStudioFileLaunchers {
     val ctx = LocalContext.current
     val resources = ctx.resources
@@ -132,6 +133,7 @@ fun rememberOfflineBuildStudioFileLaunchers(
                 }
                 result.fold(
                     onSuccess = { (fileName, imported) ->
+                        onExternalPfsImported()
                         val label = fileName ?: imported.project.manifest.projectName
                         onStatusBannerChange(
                             BuildStudioStatus(

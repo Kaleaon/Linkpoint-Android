@@ -122,6 +122,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">轻按关闭</string>
     <string name="wear_off_wrist_away_tap_to_enable">摘表时自动设为离开</string>
     <string name="wear_off_wrist_away_unavailable">自动离开不可用</string>
+    <string name="wear_off_wrist_notification_action_stop">关闭</string>
+    <string name="wear_off_wrist_notification_channel_description">在连接手机时保持离腕自动离开功能运行</string>
+    <string name="wear_off_wrist_notification_channel_name">自动离开</string>
+    <string name="wear_off_wrist_notification_text">摘下手表时自动设为离开</string>
+    <string name="wear_off_wrist_notification_title">自动离开已开启</string>
     <string name="wear_offer_accept_cd">接受来自 %2$s 的%1$s</string>
     <string name="wear_offer_confirm_group_fee_body">支付 L$%2$d 加入 %1$s？</string>
     <string name="wear_offer_confirm_group_fee_title">加入付费群组？</string>

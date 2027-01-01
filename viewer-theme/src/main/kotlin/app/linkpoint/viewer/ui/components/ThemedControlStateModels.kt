@@ -159,7 +159,18 @@ data class ThemedControlStateTokens(
             } else {
                 emptyList()
             }
-            val cardAndSurfaceBackgrounds = listOf(cardSurfaceOpaque, surfaceOpaque) + frostedBackdropEnvelope
+            val cardBackdrops = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                look.contrastBackdropsFor(
+                    baseSurface = cardSurfaceOpaque,
+                    colorScheme = colorScheme,
+                    highContrast = highContrast,
+                    specularHighlight = specularHighlight,
+                    extraAquaPorcelainBackdrops = look.aquaPorcelainCardEnvelope,
+                )
+            } else {
+                listOf(cardSurfaceOpaque)
+            }
+            val cardAndSurfaceBackgrounds = (cardBackdrops + surfaceOpaque + frostedBackdropEnvelope).distinct()
 
             // Text field error tokens: keep the themed inputContainer fill and ensure contrast.
             val errorContainerColor = if (look.inputContainer.alpha < 1f) {
@@ -373,14 +384,35 @@ data class ThemedControlStateTokens(
             val surfaceContainerOpaque = opaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque)
             val surfaceContainerHighOpaque = opaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque)
             val iconButtonDisabledContainerColor = Color.Transparent
-            val iconButtonDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
-                backgrounds = listOf(
+            val iconButtonBackdrops = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                (
+                    cardBackdrops +
+                        surfaceOpaque +
+                        look.contrastBackdropsFor(
+                            baseSurface = surfaceContainerOpaque,
+                            colorScheme = colorScheme,
+                            highContrast = highContrast,
+                            specularHighlight = specularHighlight,
+                        ) +
+                        look.contrastBackdropsFor(
+                            baseSurface = surfaceContainerHighOpaque,
+                            colorScheme = colorScheme,
+                            highContrast = highContrast,
+                            specularHighlight = specularHighlight,
+                        ) +
+                        frostedBackdropEnvelope
+                    ).distinct()
+            } else {
+                listOf(
                     cardSurfaceOpaque,
                     surfaceOpaque,
                     surfaceContainerOpaque,
                     surfaceContainerHighOpaque,
-                ) + frostedBackdropEnvelope,
+                ) + frostedBackdropEnvelope
+            }
+            val iconButtonDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
+                backgrounds = iconButtonBackdrops,
                 minRatio = disabledContentFloor,
             )
             val filledTonalIconButtonBaseContainer = opaqueOverSurface(

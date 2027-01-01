@@ -245,6 +245,7 @@ interface ViewerHostSocialPresenceDomain {
         conflictResolution: StudioBuildConflictResolution,
         targetRegionName: String? = null,
         updateTargetRegion: Boolean = false,
+        allowInPlaceUpdates: Boolean? = null,
     ): OfflineOutboxResult<OfflineOutboxItem>
     fun syncApprovedOutboxItems(
         approvedIds: Set<String>,
@@ -444,6 +445,7 @@ internal class ViewerHostSocialPresenceDomainImpl(
         isHideLocationActive = { with(host) { privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation()) } },
         stringsProvider = { with(host) { CommuteBriefingStrings.fromContext(app) } },
         sessionEpochProvider = { with(host) { chatIntelligenceController.sessionEpoch.value } },
+        isHideNamesActive = { with(host) { rlvaEnabled.value && !session.rlva.canShowNames() } },
     )
 
     override val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
@@ -1379,8 +1381,17 @@ internal class ViewerHostSocialPresenceDomainImpl(
         conflictResolution: StudioBuildConflictResolution,
         targetRegionName: String?,
         updateTargetRegion: Boolean,
+        allowInPlaceUpdates: Boolean?,
     ): OfflineOutboxResult<OfflineOutboxItem> = with(host) {
-        updatePendingOutboxStudioBuildImpl(itemId, uploadBundledAssets, approvedUploadFeeLinden, conflictResolution, targetRegionName, updateTargetRegion)
+        updatePendingOutboxStudioBuildImpl(
+            itemId = itemId,
+            uploadBundledAssets = uploadBundledAssets,
+            approvedUploadFeeLinden = approvedUploadFeeLinden,
+            conflictResolution = conflictResolution,
+            targetRegionName = targetRegionName,
+            updateTargetRegion = updateTargetRegion,
+            allowInPlaceUpdates = allowInPlaceUpdates,
+        )
     }
 
     override fun syncApprovedOutboxItems(

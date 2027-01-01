@@ -122,6 +122,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">탭하여 끄기</string>
     <string name="wear_off_wrist_away_tap_to_enable">워치를 벗으면 자동 자리 비움</string>
     <string name="wear_off_wrist_away_unavailable">자동 자리 비움 사용 불가</string>
+    <string name="wear_off_wrist_notification_action_stop">끄기</string>
+    <string name="wear_off_wrist_notification_channel_description">휴대전화에 연결된 동안 워치 탈착 시 자동 자리 비움을 유지합니다</string>
+    <string name="wear_off_wrist_notification_channel_name">자동 자리 비움</string>
+    <string name="wear_off_wrist_notification_text">워치를 벗으면 자리 비움으로 전환합니다</string>
+    <string name="wear_off_wrist_notification_title">자동 자리 비움 활성</string>
     <string name="wear_offer_accept_cd">%2$s의 %1$s 수락</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$d로 %1$s에 가입하시겠습니까?</string>
     <string name="wear_offer_confirm_group_fee_title">유료 그룹에 가입할까요?</string>

@@ -791,6 +791,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Стоимость загрузки (L$%1$d) превышает одобренный лимит L$. Отредактируйте элемент очереди для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">Обновление существующих примов на месте требует подтверждения. Откройте «Изменить», разрешите обновление на месте и повторите попытку.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Синхронизация прервана. Повторите для продолжения без дублирования примов.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>

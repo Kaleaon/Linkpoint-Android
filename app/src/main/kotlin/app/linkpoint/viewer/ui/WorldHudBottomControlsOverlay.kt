@@ -417,7 +417,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
 
-            if (!zenMode) {
+            if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                 sharedMediaTarget?.let { target ->
                     SharedMediaSheet(
                         host = host,
