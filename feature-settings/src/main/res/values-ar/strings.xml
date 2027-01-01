@@ -843,6 +843,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">تختلف إعدادات الأفاتار عن مستوى %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
     <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">معطل (0%) على الأجهزة محدودة الموارد لحماية الذاكرة ومعدل الإطارات.</string>
     <string name="settings_graphics_avatar_physics_summary_off">معطل (0%) — أحجام تصادم ثابتة.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">نشط — يتم تقليله تلقائياً في وضع توفير البطارية أو الحدود الحرارية.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">مخطط حافة ثلاثي الأبعاد متوهج مع كشف تدريجي سلس من الأسفل للأعلى عند اكتمال التحميل</string>

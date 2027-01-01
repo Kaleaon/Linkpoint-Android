@@ -847,6 +847,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">Avatar settings differ from %1$s tier.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
     <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Disabled (0%) on constrained devices to protect memory and frame rate.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Active — automatically scaled down under battery saver or thermal limits.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Glowing 3D rim outline with a smooth feet-up reveal sweep once loaded</string>

@@ -589,6 +589,7 @@ class SharedAvatarPoseCoordinator(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
@@ -687,6 +688,7 @@ class SharedAvatarPoseCoordinator(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
+                degradationPriority = degradationPriority,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
@@ -759,6 +761,7 @@ class SharedAvatarPoseCoordinator(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
@@ -838,6 +841,7 @@ class SharedAvatarPoseCoordinator(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
+                degradationPriority = degradationPriority,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
@@ -1363,6 +1367,7 @@ class SharedAvatarPoseCoordinator(
             camDistSq: Float,
             hasCamera: Boolean,
             deviceTier: DeviceTier = DeviceTier.STANDARD,
+            degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         ): Float = resolveEffectiveAvatarPhysicsDetailImpl(
             baseDetail = baseDetail,
             isSelf = isSelf,
@@ -1371,6 +1376,7 @@ class SharedAvatarPoseCoordinator(
             camDistSq = camDistSq,
             hasCamera = hasCamera,
             deviceTier = deviceTier,
+            degradationPriority = degradationPriority,
         )
 
         /** Distance hysteresis (meters) preventing boundary oscillation for crowd-capped avatars & world Animesh. */

@@ -843,6 +843,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">アバター設定が %1$s ティアと異なります。</string>
     <string name="settings_graphics_avatar_physics_label">アバター物理</string>
     <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">メモリとフレームレートを保護するため、制限付きデバイスでは無効 (0%) です。</string>
     <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">有効 — 省電力または温度制限時に自動的にスケールダウンされます。</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">読み込み完了時に足元から滑らかに現れる発光3Dリム輪郭</string>

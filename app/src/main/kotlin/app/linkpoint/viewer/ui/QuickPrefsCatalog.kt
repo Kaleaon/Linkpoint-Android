@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.FlycamState
 import app.linkpoint.core.scene.GovernorDegradationPriority
@@ -48,10 +49,12 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Live state snapshot for a pinned toggle control, including runtime policy overrides. */
@@ -772,6 +775,47 @@ object QuickPrefsCatalog {
                 rangeFormatter = { min, max, locale ->
                     "${LocaleFormatters.formatInteger((min * 100f).roundToInt(), locale)}–" +
                         "${LocaleFormatters.formatInteger((max * 100f).roundToInt(), locale)}%"
+                },
+                readPolicyState = { host, _, controlCap, budget, locale ->
+                    val target by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
+                    val clampedTarget = RenderSettingBounds.clampAvatarPhysicsDetail(target)
+                    val deviceTier = controlCap.tierPolicy.tier
+                    val effective = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+                        baseDetail = clampedTarget,
+                        isSelf = true,
+                        batterySaverEnabled = controlCap.batterySaverEnabled,
+                        governorTier = budget.tier,
+                        camDistSq = 0f,
+                        hasCamera = false,
+                        deviceTier = deviceTier,
+                        degradationPriority = budget.degradationPriority,
+                    )
+                    val targetPercent = (clampedTarget * 100f).roundToInt()
+                    val effectivePercent = (effective * 100f).roundToInt()
+                    val scaledDown = clampedTarget > 0f && effectivePercent < targetPercent
+                    val badgeKey = if (deviceTier == DeviceTier.CONSTRAINED && clampedTarget > 0f) {
+                        GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+                    } else {
+                        controlCap.sliderGovernorBadgeKey(scaledDown)
+                    }
+                    val badgeLabel = badgeKey?.localizedLabel()
+                    val targetLabel = "${LocaleFormatters.formatInteger(targetPercent, locale)}%"
+                    val effectiveLabel = "${LocaleFormatters.formatInteger(effectivePercent, locale)}%"
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = badgeLabel?.let {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                targetLabel,
+                                effectiveLabel,
+                            )
+                        },
+                        summary = if (deviceTier == DeviceTier.CONSTRAINED && clampedTarget > 0f) {
+                            stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary_constrained)
+                        } else {
+                            null
+                        },
+                        badgeLabel = badgeLabel,
+                    )
                 },
             ),
         ),
