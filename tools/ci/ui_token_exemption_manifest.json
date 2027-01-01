@@ -14,7 +14,8 @@
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
-    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui"
+    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+    "wear/src/main/kotlin/app/linkpoint/wear/ui"
   ],
   "non_ui_root_composable_allowlist": [
     "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
@@ -95,6 +96,7 @@
     "components/ThemedDialogsAndMenus.kt"
   ],
   "raw_material3_control_exempt_files": [
+    "WearUiAudio.kt",
     "components/SkinSliderControl.kt",
     "components/ThemedBottomSheet.kt",
     "components/ThemedControls.kt",
@@ -102,6 +104,9 @@
     "components/ThemedSelectionControls.kt",
     "components/ThemedTextFields.kt",
     "components/UndoSnackbar.kt"
+  ],
+  "unshaped_modal_exempt_files": [
+    "WearUiAudio.kt"
   ],
   "raw_snackbar_host_exempt_files": [
     "components/UndoSnackbar.kt"
@@ -124,6 +129,7 @@
   ],
   "raw_font_scale_allowed_files": [
     "VoiceUi.kt",
+    "WearAccessibilityPrimitives.kt",
     "components/AccessibleToggleAndMenuControls.kt",
     "components/ConfirmDestructiveDialog.kt"
   ],

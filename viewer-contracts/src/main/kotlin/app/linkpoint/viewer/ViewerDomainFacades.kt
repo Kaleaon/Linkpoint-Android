@@ -195,7 +195,7 @@ interface AuroraWeatherFacade {
         activeAssetId: UUID? = null,
     )
     suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings?
-    fun useSharedEnvironment()
+    fun useSharedEnvironment(): Boolean
     fun updateCinematicLook(next: CinematicLookSettings)
     fun resetCinematicLook()
     fun saveCurrentLookPreset(name: String)

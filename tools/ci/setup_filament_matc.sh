@@ -81,7 +81,7 @@ fi
 FILAMENT_DIR="${FILAMENT_INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/filament-${FILAMENT_VERSION}}"
 GLIBC_VERSION="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}' || true)"
 GLIBC_VERSION="${GLIBC_VERSION:-unknown}"
-CACHE_KEY="filament-matc-linux-${FILAMENT_VERSION}-${EXPECTED_SHA256:0:8}-glibc-${GLIBC_VERSION}"
+CACHE_KEY="filament-matc-linux-v2-${FILAMENT_VERSION}-${EXPECTED_SHA256:0:8}-glibc-${GLIBC_VERSION}"
 MATC_BIN="${FILAMENT_DIR}/filament/bin/matc"
 STAMP_FILE="${FILAMENT_DIR}/.filament-version"
 
@@ -122,7 +122,7 @@ echo "Downloading Filament v${FILAMENT_VERSION} (${ARCHIVE_NAME})..."
 curl -fsSL -o "${FILAMENT_TGZ}" "${FILAMENT_URL}"
 echo "${EXPECTED_SHA256}  ${FILAMENT_TGZ}" | sha256sum -c -
 rm -rf "${FILAMENT_DIR}/filament" "${FILAMENT_DIR}/compat" "${STAMP_FILE}"
-tar -xzf "${FILAMENT_TGZ}" -C "${FILAMENT_DIR}"
+tar -xzf "${FILAMENT_TGZ}" -C "${FILAMENT_DIR}" -- filament/bin/matc
 rm -f "${FILAMENT_TGZ}"
 
 if [[ ! -x "${MATC_BIN}" ]]; then

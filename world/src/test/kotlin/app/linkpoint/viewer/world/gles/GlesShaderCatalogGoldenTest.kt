@@ -95,9 +95,9 @@ class GlesShaderCatalogGoldenTest {
                 Triple(GlesShaderProgramId.TERRAIN, false, GlesShaderProfile.CONSTRAINED) to
                     "0968f8d0bf40c62820adc343493cc2169b18f8fba8666c35182c9dc8822092b6",
                 Triple(GlesShaderProgramId.TERRAIN, true, GlesShaderProfile.STANDARD) to
-                    "3bca6f6b4106b51bc63aa335def07e94cb045fc470794442ff9f880bca48ec73",
+                    "b443864a2f4bbbfdf67d6b9615e15d0d50d0e39d36b3ac4681bf7089c5fb7425",
                 Triple(GlesShaderProgramId.TERRAIN, true, GlesShaderProfile.CONSTRAINED) to
-                    "3bca6f6b4106b51bc63aa335def07e94cb045fc470794442ff9f880bca48ec73",
+                    "b443864a2f4bbbfdf67d6b9615e15d0d50d0e39d36b3ac4681bf7089c5fb7425",
                 Triple(GlesShaderProgramId.PRIM_LIT, false, GlesShaderProfile.STANDARD) to
                     "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT, false, GlesShaderProfile.CONSTRAINED) to

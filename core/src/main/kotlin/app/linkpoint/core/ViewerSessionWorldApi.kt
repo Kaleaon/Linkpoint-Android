@@ -301,7 +301,7 @@ interface ViewerSessionWorldApi {
     fun clearRegionDebugConsole()
     fun trimNavigationCaches(tier: MemoryTrimTier)
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null)
-    fun clearFixedEnvironment()
+    fun clearFixedEnvironment(): Boolean
     suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult
 
     /** Switch back to the active/recent multiagent call if one exists. */
@@ -536,7 +536,7 @@ interface ViewerSessionWorldApi {
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
         trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
-    )
+    ): Boolean
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings?
     suspend fun applySettingsAssetToGrid(
         assetId: UUID,
