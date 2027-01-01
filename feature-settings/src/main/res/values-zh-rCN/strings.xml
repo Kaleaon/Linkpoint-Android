@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">强调色</string>
+    <string name="account_identity_customize_cd">自定义 %1$s 的身份标识</string>
+    <string name="account_identity_distinct_group_summary">为此账号创建独立的 Android 通知分组</string>
+    <string name="account_identity_distinct_group_title">独立通知分组</string>
+    <string name="account_identity_role_tag_label">角色标签</string>
+    <string name="account_identity_role_tag_placeholder">例如：主号、商店、RP</string>
+    <string name="account_identity_tone_choose">选择提示音</string>
+    <string name="account_identity_tone_default">系统默认</string>
+    <string name="account_identity_tone_label">通知提示音</string>
+    <string name="account_identity_tone_picker_title">%1$s 的通知提示音</string>
+    <string name="account_identity_tone_silent">静音</string>
     <string name="avatar_render_settings_add_resident">+ 添加居民</string>
     <string name="avatar_render_settings_add_resident_dialog_title">添加化身渲染例外</string>
     <string name="avatar_render_settings_clear_all">全部清除</string>

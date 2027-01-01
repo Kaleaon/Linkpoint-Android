@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">Акцентный цвет</string>
+    <string name="account_identity_customize_cd">Настроить профиль для %1$s</string>
+    <string name="account_identity_distinct_group_summary">Создать отдельную группу уведомлений Android для этого аккаунта</string>
+    <string name="account_identity_distinct_group_title">Отдельная группа уведомлений</string>
+    <string name="account_identity_role_tag_label">Тег роли</string>
+    <string name="account_identity_role_tag_placeholder">напр., Основной, Магазин, RP</string>
+    <string name="account_identity_tone_choose">Выбрать звук</string>
+    <string name="account_identity_tone_default">По умолчанию</string>
+    <string name="account_identity_tone_label">Звук уведомлений</string>
+    <string name="account_identity_tone_picker_title">Звук уведомлений для %1$s</string>
+    <string name="account_identity_tone_silent">Без звука</string>
     <string name="avatar_render_settings_add_resident">+ Добавить резидента</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Добавить исключение отрисовки аватара</string>
     <string name="avatar_render_settings_clear_all">Очистить все</string>

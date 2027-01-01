@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">Akzentfarbe</string>
+    <string name="account_identity_customize_cd">Identität für %1$s anpassen</string>
+    <string name="account_identity_distinct_group_summary">Eigene Android-Benachrichtigungsgruppe für dieses Konto erstellen</string>
+    <string name="account_identity_distinct_group_title">Eigene Benachrichtigungsgruppe</string>
+    <string name="account_identity_role_tag_label">Rollen-Tag</string>
+    <string name="account_identity_role_tag_placeholder">z. B. Haupt, Shop, RP</string>
+    <string name="account_identity_tone_choose">Ton wählen</string>
+    <string name="account_identity_tone_default">Systemstandard</string>
+    <string name="account_identity_tone_label">Benachrichtigungston</string>
+    <string name="account_identity_tone_picker_title">Benachrichtigungston für %1$s</string>
+    <string name="account_identity_tone_silent">Stumm</string>
     <string name="avatar_render_settings_add_resident">+ Bewohner hinzufügen</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Avatar-Render-Ausnahme hinzufügen</string>
     <string name="avatar_render_settings_clear_all">Alle löschen</string>

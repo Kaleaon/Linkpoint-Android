@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.Manifest
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -66,12 +67,32 @@ class AndroidBackgroundNotificationPoster(
 ) : BackgroundNotificationPoster {
 
     private val channelLock = Any()
+    private val activeAccountGroups = LinkedHashMap<String, AccountNotificationGroupSpec>()
 
     @Volatile
     var registeredLocaleTag: String? = null
         private set
 
     private fun activeChannelId(channel: BackgroundNotificationChannel): String = channel.versionedChannelId(channelConfigProvider(channel).normalizedRevision)
+
+    private fun resolveDeliveryChannelId(
+        channel: BackgroundNotificationChannel,
+        accountScope: String?,
+    ): String {
+        val cleanScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanScope != null && channel.isAccountScopedHighSignal) {
+            val spec = synchronized(channelLock) { activeAccountGroups[cleanScope] }
+            if (spec != null && spec.useDistinctGroup) {
+                val revision = (
+                    spec.channelRevisions[channel]
+                        ?: runCatching { Prefs(context).accountNotificationChannelRevision(cleanScope, channel.channelId) }
+                            .getOrDefault(1)
+                    ).coerceAtLeast(1)
+                return channel.accountScopedChannelId(cleanScope, revision)
+            }
+        }
+        return activeChannelId(channel)
+    }
 
     private fun notificationAudioAttributes(): AudioAttributes = Companion.notificationAudioAttributes()
 
@@ -85,6 +106,7 @@ class AndroidBackgroundNotificationPoster(
         toneUri: String?,
         priorChannel: NotificationChannel? = null,
         importanceOverride: Int? = null,
+        groupId: String? = null,
     ) {
         val existingChannel = if (priorChannel == null) {
             runCatching { nm.getNotificationChannel(versionedId) }.getOrNull()
@@ -98,6 +120,9 @@ class AndroidBackgroundNotificationPoster(
             importanceOverride ?: sourceChannel?.importance ?: channel.importance,
         ).apply {
             description = localized.getString(channel.descriptionRes)
+            if (!groupId.isNullOrBlank()) {
+                group = groupId
+            }
             if (sourceChannel != null) {
                 val shouldVibrate = sourceChannel.shouldVibrate()
                 enableVibration(shouldVibrate)
@@ -212,9 +237,42 @@ class AndroidBackgroundNotificationPoster(
             },
             configProvider = channelConfigProvider,
         )
+        val activeGroupIds = LinkedHashSet<String>()
+        for (spec in activeAccountGroups.values) {
+            if (!spec.useDistinctGroup || spec.accountScope.isBlank()) continue
+            val groupId = BackgroundNotificationChannel.accountGroupId(spec.accountScope)
+            val _ = activeGroupIds.add(groupId)
+            val _ = runCatching {
+                nm.createNotificationChannelGroup(
+                    NotificationChannelGroup(groupId, spec.displayName.ifBlank { spec.accountScope }),
+                )
+            }
+            for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                val revision = (
+                    spec.channelRevisions[ch]
+                        ?: runCatching { Prefs(effectiveContext).accountNotificationChannelRevision(spec.accountScope, ch.channelId) }
+                            .getOrDefault(1)
+                    ).coerceAtLeast(1)
+                val scopedId = ch.accountScopedChannelId(spec.accountScope, revision)
+                val _ = activeChannelIds.add(scopedId)
+                val effectiveTone = spec.toneUri ?: channelConfigProvider(ch).toneUri
+                createVersionedChannel(
+                    nm = nm,
+                    localized = localized,
+                    channel = ch,
+                    versionedId = scopedId,
+                    toneUri = effectiveTone,
+                    groupId = groupId,
+                )
+            }
+        }
         val _ = RetiredNotificationChannelCleanupQueue.drain(
             context = effectiveContext,
             protectedChannelIds = activeChannelIds,
+        )
+        val _ = RetiredNotificationChannelCleanupQueue.drainGroups(
+            context = effectiveContext,
+            protectedGroupIds = activeGroupIds,
         )
         registeredLocaleTag = currentLocaleTag
     }
@@ -272,6 +330,183 @@ class AndroidBackgroundNotificationPoster(
             previousRevision = previousRevision,
             newRevision = newRevision,
             toneUri = toneUri,
+        )
+    }
+
+    override fun syncAccountNotificationGroups(specs: List<AccountNotificationGroupSpec>) {
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val prefs = runCatching { Prefs(context) }.getOrNull()
+        synchronized(channelLock) {
+            val nextActive = LinkedHashMap<String, AccountNotificationGroupSpec>()
+            val activeChannelIds = LinkedHashSet<String>()
+            val activeGroupIds = LinkedHashSet<String>()
+            for (ch in BackgroundNotificationChannel.entries) {
+                val _ = activeChannelIds.add(activeChannelId(ch))
+            }
+            for (spec in specs) {
+                val cleanScope = spec.accountScope.trim()
+                if (cleanScope.isEmpty() || !spec.useDistinctGroup) continue
+                val resolvedRevisions = LinkedHashMap<BackgroundNotificationChannel, Int>()
+                for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                    val rev = (
+                        spec.channelRevisions[ch]
+                            ?: prefs?.accountNotificationChannelRevision(cleanScope, ch.channelId)
+                            ?: 1
+                        ).coerceAtLeast(1)
+                    resolvedRevisions[ch] = rev
+                }
+                val normalizedSpec = spec.copy(
+                    accountScope = cleanScope,
+                    displayName = spec.displayName.trim().ifBlank { cleanScope },
+                    channelRevisions = resolvedRevisions,
+                )
+                nextActive[cleanScope] = normalizedSpec
+                val groupId = BackgroundNotificationChannel.accountGroupId(cleanScope)
+                val _ = activeGroupIds.add(groupId)
+                val _ = runCatching {
+                    nm.createNotificationChannelGroup(NotificationChannelGroup(groupId, normalizedSpec.displayName))
+                }
+                for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                    val rev = resolvedRevisions[ch] ?: 1
+                    val scopedId = ch.accountScopedChannelId(cleanScope, rev)
+                    val _ = activeChannelIds.add(scopedId)
+                    val effectiveTone = normalizedSpec.toneUri ?: channelConfigProvider(ch).toneUri
+                    createVersionedChannel(
+                        nm = nm,
+                        localized = localized,
+                        channel = ch,
+                        versionedId = scopedId,
+                        toneUri = effectiveTone,
+                        groupId = groupId,
+                    )
+                }
+            }
+            val removedScopes = activeAccountGroups.keys.filter { it !in nextActive }
+            activeAccountGroups.clear()
+            activeAccountGroups.putAll(nextActive)
+            for (removedScope in removedScopes) {
+                retireAccountChannelsLocked(
+                    nm = nm,
+                    accountScope = removedScope,
+                    protectedGroupIds = activeGroupIds,
+                    prefs = prefs,
+                )
+            }
+            val _ = RetiredNotificationChannelCleanupQueue.drain(
+                context = context,
+                protectedChannelIds = activeChannelIds,
+                prefs = prefs,
+            )
+            val _ = RetiredNotificationChannelCleanupQueue.drainGroups(
+                context = context,
+                protectedGroupIds = activeGroupIds,
+                prefs = prefs,
+            )
+        }
+    }
+
+    override fun rotateAccountChannel(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+        displayName: String,
+    ) {
+        val cleanScope = accountScope.trim()
+        if (cleanScope.isEmpty() || !channel.isAccountScopedHighSignal) return
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        synchronized(channelLock) {
+            val groupId = BackgroundNotificationChannel.accountGroupId(cleanScope)
+            val label = displayName.trim().ifBlank {
+                activeAccountGroups[cleanScope]?.displayName ?: cleanScope
+            }
+            val _ = runCatching {
+                nm.createNotificationChannelGroup(NotificationChannelGroup(groupId, label))
+            }
+            val priorId = channel.accountScopedChannelId(cleanScope, previousRevision)
+            val nextId = channel.accountScopedChannelId(cleanScope, newRevision)
+            val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
+            val effectiveTone = toneUri ?: channelConfigProvider(channel).toneUri
+            createVersionedChannel(
+                nm = nm,
+                localized = localized,
+                channel = channel,
+                versionedId = nextId,
+                toneUri = effectiveTone,
+                priorChannel = priorChannel,
+                groupId = groupId,
+            )
+            if (priorId != nextId) {
+                RetiredNotificationChannelCleanupQueue.retireChannel(
+                    context = context,
+                    channelId = priorId,
+                    protectedChannelId = nextId,
+                )
+            }
+            val existingSpec = activeAccountGroups[cleanScope]
+            if (existingSpec != null) {
+                activeAccountGroups[cleanScope] = existingSpec.copy(
+                    displayName = label,
+                    toneUri = toneUri,
+                    channelRevisions = existingSpec.channelRevisions + (channel to newRevision.coerceAtLeast(1)),
+                )
+            }
+        }
+    }
+
+    override fun retireAccountChannels(accountScope: String) {
+        val cleanScope = accountScope.trim()
+        if (cleanScope.isEmpty()) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val prefs = runCatching { Prefs(context) }.getOrNull()
+        synchronized(channelLock) {
+            val _ = activeAccountGroups.remove(cleanScope)
+            val protectedGroupIds = activeAccountGroups.keys
+                .map { BackgroundNotificationChannel.accountGroupId(it) }
+                .toSet()
+            retireAccountChannelsLocked(
+                nm = nm,
+                accountScope = cleanScope,
+                protectedGroupIds = protectedGroupIds,
+                prefs = prefs,
+            )
+        }
+    }
+
+    private fun retireAccountChannelsLocked(
+        nm: NotificationManager,
+        accountScope: String,
+        protectedGroupIds: Set<String>,
+        prefs: Prefs?,
+    ) {
+        val groupId = BackgroundNotificationChannel.accountGroupId(accountScope)
+        if (groupId in protectedGroupIds) return
+        val channelsInGroup = runCatching { nm.notificationChannels.orEmpty() }
+            .getOrDefault(emptyList())
+            .filter { it.group == groupId }
+            .map { it.id }
+            .toMutableSet()
+        for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+            val currentRev = prefs?.accountNotificationChannelRevision(accountScope, ch.channelId) ?: 1
+            for (rev in 1..currentRev.coerceAtLeast(1)) {
+                val _ = channelsInGroup.add(ch.accountScopedChannelId(accountScope, rev))
+            }
+        }
+        for (channelId in channelsInGroup) {
+            RetiredNotificationChannelCleanupQueue.retireChannel(
+                context = context,
+                channelId = channelId,
+                prefs = prefs,
+            )
+        }
+        RetiredNotificationChannelCleanupQueue.retireChannelGroup(
+            context = context,
+            groupId = groupId,
+            protectedGroupIds = protectedGroupIds,
+            prefs = prefs,
         )
     }
 
@@ -441,7 +676,10 @@ class AndroidBackgroundNotificationPoster(
             else -> NotificationCompat.CATEGORY_MESSAGE
         }
 
-        val activeChannelId = activeChannelId(effectiveSnapshot.deliveryChannel)
+        val activeChannelId = resolveDeliveryChannelId(
+            channel = effectiveSnapshot.deliveryChannel,
+            accountScope = effectiveSnapshot.accountScope,
+        )
         val hasQueuedOutgoing = effectiveSnapshot.messages.any { it.queued }
         val latestMessage = effectiveSnapshot.messages.lastOrNull()
         val queuedStatus = if (hasQueuedOutgoing) {

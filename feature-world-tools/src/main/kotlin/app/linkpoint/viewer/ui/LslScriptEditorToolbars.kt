@@ -791,6 +791,7 @@ private fun SymbolAccessoryKey(
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(LocalLinkpointLook.current.tileShape)

@@ -6,8 +6,7 @@ import org.junit.Test
 
 class ChatTranslationUiContractTest {
 
-    private fun loadFiles(vararg files: String): String =
-        files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
+    private fun loadFiles(vararg files: String): String = files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
 
     @Test
     fun chatMessageActionSheetExposesTranslateAndShowOriginalAction() {

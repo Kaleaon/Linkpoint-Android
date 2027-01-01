@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import java.util.UUID
 
 internal enum class PostDisconnectChatTab {
@@ -531,34 +533,10 @@ internal fun PostDisconnectChatSheet(
             }
 
             val retainedFriendIds = rememberFriendIds(host)
-            if (isUnifiedChromeScroll) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                ) {
-                    headerChrome()
-                    TranscriptList(
-                        messages = displayedMessages,
-                        emptyMessage = emptyMessage,
-                        clipboardLabel = clipboardLabel,
-                        rowTestTagPrefix = rowPrefix,
-                        readOnly = true,
-                        onCopiedMessage = {
-                            copiedConfirmation = true
-                            copiedAnnouncement = copiedText
-                        },
-                        selfId = selfId,
-                        chatFontSize = chatDisplayPrefs.chatFontSize,
-                        showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
-                        showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
-                        clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
-                        chatTextColors = chatDisplayPrefs.chatTextColors,
-                        friendIds = retainedFriendIds,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    footerChrome()
-                }
-            } else if (useUnifiedCompactList) {
+            val transcriptListState = rememberLazyListState()
+            val movableHeaderChrome = rememberMovableSlot { headerChrome() }
+            val movableFooterChrome = rememberMovableSlot { footerChrome() }
+            val movableTranscript = rememberMovableSlot<Triple<Modifier, (@Composable () -> Unit)?, (@Composable () -> Unit)?>> { (listModifier, slotHeader, slotFooter) ->
                 TranscriptList(
                     messages = displayedMessages,
                     emptyMessage = emptyMessage,
@@ -570,50 +548,45 @@ internal fun PostDisconnectChatSheet(
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
-                    headerContent = headerChrome,
-                    footerContent = footerChrome,
+                    listState = transcriptListState,
+                    headerContent = slotHeader,
+                    footerContent = slotFooter,
                     chatFontSize = chatDisplayPrefs.chatFontSize,
                     showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
                     clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
                     chatTextColors = chatDisplayPrefs.chatTextColors,
                     friendIds = retainedFriendIds,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = listModifier,
                 )
+            }
+            if (isUnifiedChromeScroll) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    movableHeaderChrome()
+                    movableTranscript(Triple(Modifier.fillMaxWidth(), null, null))
+                    movableFooterChrome()
+                }
+            } else if (useUnifiedCompactList) {
+                movableTranscript(Triple(Modifier.fillMaxSize(), movableHeaderChrome, movableFooterChrome))
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    headerChrome()
+                    movableHeaderChrome()
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        TranscriptList(
-                            messages = displayedMessages,
-                            emptyMessage = emptyMessage,
-                            clipboardLabel = clipboardLabel,
-                            rowTestTagPrefix = rowPrefix,
-                            readOnly = true,
-                            onCopiedMessage = {
-                                copiedConfirmation = true
-                                copiedAnnouncement = copiedText
-                            },
-                            selfId = selfId,
-                            chatFontSize = chatDisplayPrefs.chatFontSize,
-                            showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
-                            showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
-                            clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
-                            chatTextColors = chatDisplayPrefs.chatTextColors,
-                            friendIds = retainedFriendIds,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        movableTranscript(Triple(Modifier.fillMaxSize(), null, null))
                     }
 
-                    footerChrome()
+                    movableFooterChrome()
                 }
             }
         }
