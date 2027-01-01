@@ -56,6 +56,7 @@ internal fun extractImReplyText(resultData: Intent?): String? {
 
 @Composable
 internal fun WearImReplyScreen(
+    isConnected: Boolean,
     unreadIms: WearImUnreadSnapshot,
     listState: TransformingLazyColumnState,
     isSending: Boolean,
@@ -99,6 +100,18 @@ internal fun WearImReplyScreen(
             }
         }
 
+        if (!isConnected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.IM_OFFLINE_BANNER),
+                )
+            }
+        }
+
         if (threads.isEmpty()) {
             item {
                 Text(
@@ -125,7 +138,7 @@ internal fun WearImReplyScreen(
                     audioCue = null,
                     title = {
                         Text(
-                            text = thread.peerName,
+                            text = isolateWearDynamicName(thread.peerName),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -179,6 +192,7 @@ internal fun WearImReplyScreen(
 
 @Composable
 internal fun WearImThreadScreen(
+    isConnected: Boolean,
     peerId: String,
     unreadIms: WearImUnreadSnapshot,
     listState: TransformingLazyColumnState,
@@ -188,6 +202,7 @@ internal fun WearImThreadScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val canMutate = isConnected && !isSending
     var dictateUnavailable by remember { mutableStateOf(false) }
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
@@ -230,7 +245,8 @@ internal fun WearImThreadScreen(
                 transformation = SurfaceTransformation(transformationSpec),
             ) {
                 Text(
-                    text = selectedThread?.peerName ?: stringResource(R.string.wear_im_title),
+                    text = selectedThread?.peerName?.let { isolateWearDynamicName(it) }
+                        ?: stringResource(R.string.wear_im_title),
                     color = palette.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -247,6 +263,17 @@ internal fun WearImThreadScreen(
             }
         }
 
+        if (!isConnected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.IM_THREAD_OFFLINE_BANNER),
+                )
+            }
+        }
+
         if (selectedThread != null) {
             item {
                 WearInfoCard(
@@ -256,7 +283,7 @@ internal fun WearImThreadScreen(
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
-                            text = selectedThread.peerName,
+                            text = isolateWearDynamicName(selectedThread.peerName),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -275,7 +302,10 @@ internal fun WearImThreadScreen(
             }
 
             item {
-                val prompt = stringResource(R.string.wear_im_reply_prompt, selectedThread.peerName)
+                val prompt = stringResource(
+                    R.string.wear_im_reply_prompt,
+                    isolateWearDynamicName(selectedThread.peerName),
+                )
                 WearAudioButton(
                     onClick = {
                         dictateUnavailable = false
@@ -286,7 +316,7 @@ internal fun WearImThreadScreen(
                             dictateUnavailable = true
                         }
                     },
-                    enabled = !isSending,
+                    enabled = canMutate,
                     colors = ButtonDefaults.buttonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
@@ -328,7 +358,7 @@ internal fun WearImThreadScreen(
                             ),
                         )
                     },
-                    enabled = !isSending,
+                    enabled = canMutate,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {

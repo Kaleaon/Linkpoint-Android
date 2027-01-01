@@ -23,6 +23,7 @@ class SharedWorldPickingSupport(
     private val requestMeshForLod: (UUID, String) -> Unit = { id, _ -> requestMesh(id) },
     private val editableMeshProvider: (Long) -> EditableStudioMesh? = { null },
     private val fovDegreesProvider: () -> Float = { CameraRig.DEFAULT_FOV_DEGREES },
+    private val maxFovZoomMultiplierProvider: () -> Float = { MeshLod.MAX_FOV_ZOOM_MULTIPLIER },
 ) {
     constructor(
         scene: SceneStore,
@@ -34,6 +35,7 @@ class SharedWorldPickingSupport(
         avatarPoseProvider: (Long) -> AvatarPose? = { null },
         heightmapProvider: () -> Heightmap? = { null },
         fovDegreesProvider: () -> Float = { CameraRig.DEFAULT_FOV_DEGREES },
+        maxFovZoomMultiplierProvider: () -> Float = { MeshLod.MAX_FOV_ZOOM_MULTIPLIER },
     ) : this(
         scene,
         sharedPool,
@@ -46,6 +48,7 @@ class SharedWorldPickingSupport(
         avatarPoseProvider = avatarPoseProvider,
         heightmapProvider = heightmapProvider,
         fovDegreesProvider = fovDegreesProvider,
+        maxFovZoomMultiplierProvider = maxFovZoomMultiplierProvider,
         peekMeshCached = { id, lod -> meshes.peekCached(id, lod) },
         requestMeshForLod = { id, lod -> val _ = meshes.request(id, preferredLod = lod) },
     )
@@ -228,7 +231,13 @@ class SharedWorldPickingSupport(
     fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
         if (o.isAvatar) return null
         if (PCode.isFoliage(o.pcode)) {
-            val detailTier = MeshLod.selectDetail(distance, meshRadius(o), lodFactorProvider(), fovDegrees = fovDegreesProvider())
+            val detailTier = MeshLod.selectDetail(
+                distance = distance,
+                radius = meshRadius(o),
+                lodFactor = lodFactorProvider(),
+                fovDegrees = fovDegreesProvider(),
+                maxFovZoomMultiplier = maxFovZoomMultiplierProvider(),
+            )
             val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
             val heightmap = heightmapProvider()
             val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, heightmap)
@@ -266,7 +275,13 @@ class SharedWorldPickingSupport(
             synchronized(sculptFaceCache) { sculptFaceCache[key] = built }
             return built
         }
-        val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactorProvider(), fovDegrees = fovDegreesProvider())
+        val lod = MeshLod.selectLodName(
+            distance = distance,
+            radius = meshRadius(o),
+            lodFactor = lodFactorProvider(),
+            fovDegrees = fovDegreesProvider(),
+            maxFovZoomMultiplier = maxFovZoomMultiplierProvider(),
+        )
         val decoded = peekMesh(s.assetId, lod)
         requestMeshForLod(s.assetId, lod)
         if (decoded == null) return null

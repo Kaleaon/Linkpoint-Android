@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -13,6 +14,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -362,30 +364,56 @@ class ThemedTelemetryCardRuleHairlineTest {
         assertFalse(cyberChrome.allowRuleBorderRouting)
 
         // Stargate Command preserves tactical corner brackets and contrast-verified border without rule routing
-        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = false)
-        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, highContrast = false)
-        val stargateLook = LookResolver.resolve(LayoutPacks.STARGATE, stargateCs, stargateExtra, highContrast = false)
-        for (showBorder in listOf(true, false)) {
-            val stargateChrome = resolveThemedTelemetryCardChromeSpec(
-                pack = LayoutPacks.STARGATE,
-                look = stargateLook,
-                colorScheme = stargateCs,
-                useBadgeShape = !showBorder,
-                containerColor = stargateCs.surfaceContainerLow,
-                accentColor = stargateCs.primary,
-                borderColor = null,
-                showBorder = showBorder,
-                backdropColor = stargateLook.cardContrastSurface,
-                highContrast = false,
+        for (highContrast in listOf(false, true)) {
+            val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = highContrast)
+            val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, highContrast = highContrast)
+            val stargateLook = LookResolver.resolve(
+                LayoutPacks.STARGATE,
+                stargateCs,
+                stargateExtra,
+                highContrast = highContrast,
             )
-            assertNull(stargateChrome.pipBoyBorderColor)
-            assertNull(stargateChrome.cyberpunkCardColors)
-            assertNotNull(stargateChrome.stargateCardColors)
-            assertNotNull(stargateChrome.border)
-            assertEquals(LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp), stargateChrome.stargateChamferSize)
-            assertEquals(LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp), stargateChrome.stargateStrokeWidth)
-            assertFalse(stargateChrome.useDefaultBorder)
-            assertFalse(stargateChrome.allowRuleBorderRouting)
+            for (showBorder in listOf(true, false)) {
+                val useBadgeShape = !showBorder
+                val expectedChamferRole = if (useBadgeShape) ChamferSurfaceRole.BADGE else ChamferSurfaceRole.CARD
+                val expectedChamferSize = if (useBadgeShape) 4.dp else 6.dp
+                val stargateChrome = resolveThemedTelemetryCardChromeSpec(
+                    pack = LayoutPacks.STARGATE,
+                    look = stargateLook,
+                    colorScheme = stargateCs,
+                    useBadgeShape = useBadgeShape,
+                    containerColor = stargateCs.surfaceContainerLow,
+                    accentColor = stargateCs.primary,
+                    borderColor = null,
+                    showBorder = showBorder,
+                    backdropColor = stargateLook.cardContrastSurface,
+                    highContrast = highContrast,
+                )
+                assertNull(stargateChrome.pipBoyBorderColor)
+                assertNull(stargateChrome.cyberpunkCardColors)
+                assertNotNull(stargateChrome.stargateCardColors)
+                assertNotNull(stargateChrome.border)
+                assertEquals(
+                    expectedChamferSize,
+                    resolveChamferCutSize(LayoutPacks.STARGATE, expectedChamferRole),
+                )
+                assertEquals(expectedChamferSize, stargateChrome.stargateChamferSize)
+                if (highContrast) {
+                    assertTrue(
+                        "Expected Stargate high-contrast stroke >= 2.dp, got ${stargateChrome.stargateStrokeWidth}",
+                        stargateChrome.stargateStrokeWidth >= 2.dp,
+                    )
+                }
+                assertEquals(
+                    stargateLook.cornerTickStrokeWidth(
+                        baseWidth = LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp),
+                        highContrast = highContrast,
+                    ),
+                    stargateChrome.stargateStrokeWidth,
+                )
+                assertFalse(stargateChrome.useDefaultBorder)
+                assertFalse(stargateChrome.allowRuleBorderRouting)
+            }
         }
 
         // showBorder = false suppresses both 4-sided border and hairline rules in Art Deco

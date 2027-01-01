@@ -1344,6 +1344,12 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_lit_mask_low",
                 -> SKINNED_SCENE_VARIANT_MASK
 
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+                -> SKINNED_SCENE_VARIANT_MASK or vsmBit
+
                 "terrain",
                 "prim_mirror",
                 "water_lit",
@@ -1355,8 +1361,6 @@ internal class MaterialVariantWarmupCoordinator {
                 Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
-                MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
-                MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
                 MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
                 MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
                 -> SCENE_VARIANT_MASK or ssrBit or vsmBit
@@ -1365,6 +1369,10 @@ internal class MaterialVariantWarmupCoordinator {
                 Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
                 -> SCENE_VARIANT_MASK
+
+                MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
+                -> SCENE_VARIANT_MASK or vsmBit
 
                 "prim",
                 "prim_mask",
@@ -1439,6 +1447,14 @@ internal fun Materials.warmCoreVariantsImpl(
     )
     val effectiveSsrEnabled = ssrEnabled && !usesLowTierLitMaterials
     val effectiveVsmEnabled = vsmEnabled && !usesLowTierLitMaterials
+    activeWarmupSettings = Materials.WarmupSettings(
+        handler = handler,
+        ssrEnabled = effectiveSsrEnabled,
+        vsmEnabled = effectiveVsmEnabled,
+        allowShadows = allowShadows,
+        allowSkinning = allowSkinning,
+        onVariantWarmed = onVariantWarmed,
+    )
     var scheduled = 0
     for (name in targetNames) {
         val material = coreWarmupMaterialForName(name) ?: continue

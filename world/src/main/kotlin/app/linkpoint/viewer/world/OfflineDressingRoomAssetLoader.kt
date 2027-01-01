@@ -8,9 +8,12 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -91,13 +94,18 @@ data class OfflineDecodedOutfitAssets(
     val textures: Map<UUID, TextureData>,
     val nonEssentialPbrTextureIds: Set<UUID> = emptySet(),
     val sculpts: Map<UUID, J2kImage> = emptyMap(),
+    val preparedTextures: Map<DressingRoomTextureKey, TextureData> = emptyMap(),
 ) {
     /**
-     * Returns a copy with all decoded CPU-side RGBA8 [TextureData] buffers cleared once they have
+     * Returns a copy with all decoded CPU-side [TextureData] buffers cleared once they have
      * been uploaded to Filament GPU textures, keeping meshes, sculpt maps, materials, audit, and
      * PBR metadata intact.
      */
-    fun withoutTextureBuffers(): OfflineDecodedOutfitAssets = if (textures.isEmpty()) this else copy(textures = emptyMap())
+    fun withoutTextureBuffers(): OfflineDecodedOutfitAssets = if (textures.isEmpty() && preparedTextures.isEmpty()) {
+        this
+    } else {
+        copy(textures = emptyMap(), preparedTextures = emptyMap())
+    }
 
     /** Alias for [withoutTextureBuffers] retained for callers referencing CPU texture release. */
     fun withoutCpuTextures(): OfflineDecodedOutfitAssets = withoutTextureBuffers()
@@ -318,6 +326,8 @@ object OfflineDressingRoomAssetLoader {
         maxDecodedBytes: Long = TextureMemoryTier.STANDARD.maxDecodedCacheBytes,
         gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        uploadCapabilities: StudioTextureUploadCapabilities? = null,
+        blockCompressor: TextureBlockCompressor? = NativeTextureCompressor,
     ): OfflineDecodedOutfitAssets {
         val effectiveGrid = resolveGridCacheKey(
             snapshotGridKey = snapshot.gridKey,
@@ -410,6 +420,17 @@ object OfflineDressingRoomAssetLoader {
         }
 
         val textures = LinkedHashMap<UUID, TextureData>()
+        val preparedTextures = LinkedHashMap<DressingRoomTextureKey, TextureData>()
+        val usagesById = if (uploadCapabilities != null) {
+            LinkedHashMap<UUID, LinkedHashSet<TextureUsage>>().apply {
+                for (key in collectDressingRoomTextureKeys(snapshot, materials)) {
+                    val usages = getOrPut(key.id) { LinkedHashSet() }
+                    val _ = usages.add(key.usage)
+                }
+            }
+        } else {
+            emptyMap()
+        }
         val targetMax = maxTextureDim.coerceAtLeast(64)
         val safeMaxDecodedBytes = maxDecodedBytes.coerceAtLeast(0L)
         var decodedBytes = 0L
@@ -417,30 +438,88 @@ object OfflineDressingRoomAssetLoader {
             if (decodedBytes >= safeMaxDecodedBytes) break
             val bytes = assetCacheManager.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$id")
                 ?: continue
-            val decoded = runCatching {
-                val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
-                val img = J2kDecoder.decode(
-                    bytes = bytes,
-                    discardLevels = discardLevels,
-                    maxSourcePixels = safeMaxSourcePixels,
-                )
-                val sized = TextureOps.downsampleToMaxDimension(img, targetMax)
-                val topDown = TextureOps.toTopDownRgba(sized)
-                TextureData(
-                    width = sized.width,
-                    height = sized.height,
-                    hasAlpha = topDown.hasAlpha,
-                    levels = listOf(topDown.rgba),
-                    isFullyTransparent = topDown.isFullyTransparent,
-                    isTopDown = true,
-                )
-            }.getOrNull() ?: continue
-            val texBytes = decoded.levels.sumOf { it.size.toLong() }
-            if (decodedBytes + texBytes > safeMaxDecodedBytes) {
-                break
+            if (uploadCapabilities != null) {
+                val img = runCatching {
+                    val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
+                    J2kDecoder.decode(
+                        bytes = bytes,
+                        discardLevels = discardLevels,
+                        maxSourcePixels = safeMaxSourcePixels,
+                    )
+                }.getOrNull() ?: continue
+                val usages = usagesById[id]?.takeIf { it.isNotEmpty() } ?: setOf(TextureUsage.SRGB_COLOR)
+                val preparedEntries = ArrayList<Pair<DressingRoomTextureKey, TextureData>>(usages.size)
+                var idBytes = 0L
+                var metadataSource: TextureData? = null
+                for (usage in usages) {
+                    val sized = TextureOps.downsampleToMaxDimension(img, targetMax, usage)
+                    val topDown = TextureOps.toTopDownRgba(sized)
+                    val base = TextureData(
+                        width = sized.width,
+                        height = sized.height,
+                        hasAlpha = topDown.hasAlpha,
+                        levels = listOf(topDown.rgba),
+                        isFullyTransparent = topDown.isFullyTransparent,
+                        isTopDown = true,
+                    )
+                    val prepared = prepareStudioTextureMipChain(
+                        base = base,
+                        usage = usage,
+                        capabilities = uploadCapabilities,
+                        blockCompressor = blockCompressor,
+                    )
+                    val entryBytes = TextureEviction.gpuBytes(prepared).coerceAtLeast(
+                        prepared.levels.sumOf { it.size.toLong() },
+                    )
+                    idBytes += entryBytes
+                    val _ = preparedEntries.add(DressingRoomTextureKey.forUsage(id, usage) to prepared)
+                    if (usage == TextureUsage.SRGB_COLOR || metadataSource == null) {
+                        metadataSource = base
+                    }
+                }
+                if (idBytes <= 0L || decodedBytes + idBytes > safeMaxDecodedBytes) {
+                    break
+                }
+                for ((key, prepared) in preparedEntries) {
+                    preparedTextures[key] = prepared
+                }
+                metadataSource?.let { meta ->
+                    textures[id] = TextureData(
+                        width = meta.width,
+                        height = meta.height,
+                        hasAlpha = meta.hasAlpha,
+                        levels = emptyList(),
+                        isFullyTransparent = meta.isFullyTransparent,
+                        isTopDown = meta.isTopDown,
+                    )
+                }
+                decodedBytes += idBytes
+            } else {
+                val decoded = runCatching {
+                    val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
+                    val img = J2kDecoder.decode(
+                        bytes = bytes,
+                        discardLevels = discardLevels,
+                        maxSourcePixels = safeMaxSourcePixels,
+                    )
+                    val sized = TextureOps.downsampleToMaxDimension(img, targetMax)
+                    val topDown = TextureOps.toTopDownRgba(sized)
+                    TextureData(
+                        width = sized.width,
+                        height = sized.height,
+                        hasAlpha = topDown.hasAlpha,
+                        levels = listOf(topDown.rgba),
+                        isFullyTransparent = topDown.isFullyTransparent,
+                        isTopDown = true,
+                    )
+                }.getOrNull() ?: continue
+                val texBytes = decoded.levels.sumOf { it.size.toLong() }
+                if (decodedBytes + texBytes > safeMaxDecodedBytes) {
+                    break
+                }
+                textures[id] = decoded
+                decodedBytes += texBytes
             }
-            textures[id] = decoded
-            decodedBytes += texBytes
         }
 
         val audit = DressingRoomAssetAudit(
@@ -460,6 +539,7 @@ object OfflineDressingRoomAssetLoader {
             textures = textures,
             nonEssentialPbrTextureIds = nonEssentialPbrTextureIds,
             sculpts = sculpts,
+            preparedTextures = preparedTextures,
         )
     }
 

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -22,10 +25,17 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.media.ParcelVideoPlaybackState
+import app.linkpoint.viewer.media.ParcelVideoStatus
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -283,5 +293,86 @@ class SoundScreenAudioGuardsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("mixer", app.host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
         val _ = composeRule.onNodeWithTag("sound_mixer_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun parcelVideoMuteButtonEmitsDirectionalToggleAudioWithoutButtonTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousParcelMedia = host.session.parcelMedia.value
+        val previousParcelVideoState = host.parcelVideo.state.value
+        val mediaId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val videoUrl = "https://example.invalid/stream.mp4"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "mixer")
+        host.openSoundTargetKey.value = null
+        setSessionParcelMediaForTest(
+            host.session,
+            ParcelMedia(
+                url = videoUrl,
+                mediaId = mediaId,
+                autoScale = true,
+                type = "video/mp4",
+                description = "Parcel Cinema",
+                width = 640,
+                height = 360,
+                loop = true,
+            ),
+        )
+        host.parcelVideo.updateState(
+            ParcelVideoPlaybackState(
+                mediaId = mediaId,
+                url = videoUrl,
+                title = "Parcel Cinema",
+                status = ParcelVideoStatus.PLAYING,
+                isMuted = false,
+            ),
+        )
+
+        val captured = mutableListOf<UiInteractionSound>()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                        SoundScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val list = composeRule.onNodeWithTag("sound_mixer_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_panel_toggle_parcel_media"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_panel_toggle_parcel_media").performClick()
+            composeRule.waitForIdle()
+            val _ = list.performScrollToNode(hasTestTag("sound_media_mute_in_world"))
+            composeRule.waitForIdle()
+
+            // Muting emits TOGGLE_OFF without BUTTON_TAP.
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("sound_media_mute_in_world").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.parcelVideo.state.value.isMuted)
+            assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+            // Unmuting emits TOGGLE_ON without BUTTON_TAP.
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("sound_media_mute_in_world").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.parcelVideo.state.value.isMuted)
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+        } finally {
+            setSessionParcelMediaForTest(host.session, previousParcelMedia)
+            host.parcelVideo.updateState(previousParcelVideoState)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionParcelMediaForTest(
+        session: ViewerSession,
+        media: ParcelMedia?,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField("_parcelMedia")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<ParcelMedia?>).value = media
     }
 }

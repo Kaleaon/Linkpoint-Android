@@ -244,27 +244,14 @@ internal fun SharedAvatarPoseCoordinator.attachmentWorldTransformIntoImpl(
 internal fun SharedAvatarPoseCoordinator.resolveSeatedMotion(
     avatar: SimObject,
     raw: AvatarMotionPose,
-    activeAnimIds: List<UUID>,
 ): AvatarMotionPose {
     if (avatar.parentId == 0L) return raw
     return when (raw) {
-        AvatarMotionPose.SIT -> {
-            if (AvatarAnimations.classifyBuiltInOrNull(activeAnimIds, 0f) == AvatarMotionPose.SIT) {
-                AvatarMotionPose.SIT
-            } else {
-                val hasCustomAnim = activeAnimIds.any {
-                    (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L) && !BundledAnims.contains(it)
-                }
-                if (hasCustomAnim) AvatarMotionPose.STAND else AvatarMotionPose.SIT
-            }
-        }
-
-        AvatarMotionPose.STAND, AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
-            val hasCustomAnim = activeAnimIds.any {
-                (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L) && !BundledAnims.contains(it)
-            }
-            if (hasCustomAnim) AvatarMotionPose.STAND else AvatarMotionPose.SIT
-        }
+        AvatarMotionPose.SIT,
+        AvatarMotionPose.STAND,
+        AvatarMotionPose.WALK,
+        AvatarMotionPose.RUN,
+        -> AvatarMotionPose.SIT
 
         else -> raw
     }

@@ -29,8 +29,10 @@ internal fun GraphicsQualityPresetSection(
     worldPreset: GraphicsPreset?,
     sliderLevel: Int,
     presetApplyScope: GraphicsPresetApplyScope,
+    maxAllowedTextureDimension: Int,
 ) {
     val cs = MaterialTheme.colorScheme
+    val activeMatchedPreset = if (state.preserveAvatarSettings) worldPreset else exactPreset
 
     ThemedSectionTitle(viewerStringResource("settings_graphics_section_quality_speed", "Quality and Speed (Low to Ultra)"))
     Text(
@@ -46,7 +48,7 @@ internal fun GraphicsQualityPresetSection(
     )
 
     GraphicsQualityMasterSlider(
-        exactPreset = if (state.preserveAvatarSettings) worldPreset else exactPreset,
+        exactPreset = activeMatchedPreset,
         sliderLevel = sliderLevel,
         onApplyPreset = { preset -> host.applyGraphicsPreset(preset, scope = presetApplyScope) },
     )
@@ -59,7 +61,7 @@ internal fun GraphicsQualityPresetSection(
                 testTag = "settings_graphics_preset_${preset.key}",
             )
         },
-        selectedValue = if (state.preserveAvatarSettings) worldPreset else exactPreset,
+        selectedValue = activeMatchedPreset,
         onSelect = { preset ->
             if (preset != null) {
                 host.applyGraphicsPreset(preset, scope = presetApplyScope)
@@ -69,6 +71,18 @@ internal fun GraphicsQualityPresetSection(
         wrapContentRows = true,
         compact = true,
     )
+
+    if (activeMatchedPreset != null && activeMatchedPreset.maxTextureDimension > maxAllowedTextureDimension) {
+        Text(
+            text = stringResource(
+                FeatureSettingsR.string.settings_graphics_preset_texture_cap_notice,
+                maxAllowedTextureDimension,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_graphics_texture_cap_notice"),
+        )
+    }
 
     if (worldPreset != null && exactPreset == null) {
         Text(

@@ -597,11 +597,12 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             )
             val touchStrafe = touchHorizontal.strafe
             val currentFly = host.session.isFlying.value
-            val touchUp = when {
-                upPressed && !downPressed -> 1
-                downPressed && !upPressed -> -1
-                else -> stepUp
-            }
+            val sustainedTouchUp = resolveAutomaticFlyVerticalInput(
+                hwUp = 0,
+                upPressed = upPressed,
+                downPressed = downPressed,
+            )
+            val touchUp = if (sustainedTouchUp != 0) sustainedTouchUp else stepUp
 
             val currentMode = activeCamMode
             val isMouselook = currentMode == CameraMode.MOUSELOOK
@@ -640,7 +641,11 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 isSeated = host.session.isSeated.value,
                 isFlying = currentFly,
                 hasVerticalScriptCapture = currentScriptControls.hasVerticalCapture,
-                hwUp = hwUp,
+                verticalInput = resolveAutomaticFlyVerticalInput(
+                    hwUp = hwUp,
+                    upPressed = upPressed,
+                    downPressed = downPressed,
+                ),
                 elapsedMs = tickStep.elapsedMs,
             )
             if (autoFlyTransition != null) {
@@ -755,12 +760,33 @@ internal enum class AutomaticFlyTransition {
 }
 
 /**
+ * Resolves sustained vertical input for Automatic Fly and sustained touch vertical state:
+ * - Hardware vertical input ([hwUp]) takes precedence when non-zero.
+ * - Otherwise, sustained touchscreen Jump ([upPressed]) and Crouch ([downPressed]) holds map to
+ *   `1` and `-1`, while simultaneous opposite presses cancel to `0`.
+ * - Short tap pulses (`stepUp`) are intentionally excluded so tapping Jump/Crouch never advances
+ *   the automatic-fly hold timer.
+ */
+internal fun resolveAutomaticFlyVerticalInput(
+    hwUp: Int,
+    upPressed: Boolean,
+    downPressed: Boolean,
+): Int = when {
+    hwUp != 0 -> hwUp
+    upPressed && !downPressed -> 1
+    downPressed && !upPressed -> -1
+    else -> 0
+}
+
+/**
  * Pure hold-duration state tracker for Second Life "Automatic Fly" behavior:
- * - Holding Jump (`hwUp > 0`) for [thresholdMs] while grounded emits [AutomaticFlyTransition.START_FLYING].
- * - Holding Crouch (`hwUp < 0`) for [thresholdMs] while flying emits [AutomaticFlyTransition.STOP_FLYING].
+ * - Holding Jump (`verticalInput > 0`) for [thresholdMs] while grounded emits
+ *   [AutomaticFlyTransition.START_FLYING].
+ * - Holding Crouch (`verticalInput < 0`) for [thresholdMs] while flying emits
+ *   [AutomaticFlyTransition.STOP_FLYING].
  *
- * Each transition latches until `hwUp` returns to `0`, preventing repeated triggers while the key or
- * controller button remains held.
+ * Each transition latches until `verticalInput` returns to `0`, preventing repeated triggers while
+ * the key, controller button, or on-screen touch control remains held.
  */
 internal class AutomaticFlyHoldTracker(
     private val thresholdMs: Long = AUTOMATIC_FLY_HOLD_THRESHOLD_MS,
@@ -781,10 +807,10 @@ internal class AutomaticFlyHoldTracker(
         isSeated: Boolean,
         isFlying: Boolean,
         hasVerticalScriptCapture: Boolean,
-        hwUp: Int,
+        verticalInput: Int,
         elapsedMs: Long,
     ): AutomaticFlyTransition? {
-        val dir = hwUp.coerceIn(-1, 1)
+        val dir = verticalInput.coerceIn(-1, 1)
         if (dir == 0) {
             reset()
             return null

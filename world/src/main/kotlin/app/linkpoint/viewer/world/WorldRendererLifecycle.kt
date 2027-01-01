@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.gles.DeferredSharedBufferRetirement
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -69,7 +70,9 @@ internal fun WorldRenderer.createSwapChainCoordinator(): SwapChainLifecycleCoord
 
 internal fun WorldRenderer.createSplitSpecularGpuCache(): FilamentSplitSpecularCache = FilamentSplitSpecularCache(
     engine = engine,
-    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    supportsSrgb8A8 = syntheticPbrFormatProfile.supportsSrgb8A8,
+    supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
+    supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
     maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
     maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
@@ -155,7 +158,9 @@ internal fun WorldRenderer.createSplitClearcoatGpuCache(): FilamentSplitClearcoa
 
 internal fun WorldRenderer.createSplitSheenGpuCache(): FilamentSplitSheenCache = FilamentSplitSheenCache(
     engine = engine,
-    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    supportsSrgb8A8 = syntheticPbrFormatProfile.supportsSrgb8A8,
+    supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
+    supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
     maxEntries = lastResolvedBudget.gpuSplitSheenCacheEntries,
     maxBytes = lastResolvedBudget.gpuSplitSheenCacheBytes,
@@ -205,7 +210,9 @@ internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearco
 
 internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseTransmissionCache = FilamentDiffuseTransmissionCache(
     engine = engine,
-    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    supportsSrgb8A8 = syntheticPbrFormatProfile.supportsSrgb8A8,
+    supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
+    supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
     maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
     maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
@@ -223,6 +230,11 @@ internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseT
 }
 
 internal fun WorldRenderer.initializeWorldRenderer() {
+    sharedPool.configureSyntheticPbrCompression(
+        syntheticPbrFormatProfile.toPackCompressionConfig(
+            blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+        ),
+    )
     view.scene = scene
     view.camera = camera
     // A View shows only layer 0 by default — water entities live on layer 1,
@@ -289,6 +301,22 @@ internal fun WorldRenderer.initializeWorldRenderer() {
                 val _ = diffuseTransmissionGpuCache.evictBySourceTextureId(textureId)
             }
             val _ = diffuseTransmissionPackCache.evictBySourceTextureId(textureId)
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                val _ = splitSpecularGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitSpecularPackCache.evictBySourceTextureId(textureId)
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                val _ = splitTransmissionThicknessGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitTransmissionThicknessPackCache.evictBySourceTextureId(textureId)
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                val _ = splitClearcoatGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitClearcoatPackCache.evictBySourceTextureId(textureId)
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                val _ = splitSheenGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitSheenPackCache.evictBySourceTextureId(textureId)
             if (activeBoundProjectors.any { it.texture == textureId }) {
                 lightSyncGate.invalidate()
             }
@@ -546,6 +574,14 @@ internal fun WorldRenderer.bindFaceGeometry(
     builder.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
 }
 
+internal fun WorldRenderer.sweepRetiredJellyDollSilhouetteFaces(
+    activeFaces: Set<GpuFace>,
+): Int = DeferredSharedBufferRetirement.sweepPending(
+    current = jellyDollSilhouetteFaces,
+    pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+    activeFaces = activeFaces,
+) { it.destroy(engine) }
+
 /**
  * Evicts cached geometry entries lacking retained [GpuFace.wireframeTriangleIndices] when
  * wireframe mode turns on so visible objects re-upload with triangle indices available.
@@ -559,18 +595,20 @@ internal fun WorldRenderer.invalidateGeometryCachesMissingWireframeIndices() {
     val _ = sculptCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = DeferredSharedBufferRetirement.retireIfMatching(
+        current = jellyDollSilhouetteFaces,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+        predicate = lacksWireframeIndices,
+        setCurrent = { jellyDollSilhouetteFaces = it },
+    )
     val activeFaces = diagnosticsDelegate.collectActiveGpuFaces()
-    val currentJellyFaces = jellyDollSilhouetteFaces
-    if (currentJellyFaces != null && lacksWireframeIndices(currentJellyFaces) && currentJellyFaces.none { it in activeFaces }) {
-        currentJellyFaces.forEach { it.destroy(engine) }
-        jellyDollSilhouetteFaces = null
-    }
     val activeMorphBuffers = diagnosticsDelegate.collectActiveMorphTargetBuffers()
     val _ = primCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = meshCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+    val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
     val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
 }
 
@@ -580,13 +618,20 @@ internal fun WorldRenderer.evictWireframeIndexBuffers() {
     for (d in drawn.values) {
         allFaces.addAll(d.faces)
     }
+    for (d in neighborDrawn.values) {
+        allFaces.addAll(d.faces)
+    }
     staticInstancePool.collectActiveFaces(allFaces)
     primCache.collectAllFaces(allFaces)
     foliageCache.collectAllFaces(allFaces)
     sculptCache.collectAllFaces(allFaces)
     meshCache.collectAllFaces(allFaces)
     riggedMeshCache.collectAllFaces(allFaces)
-    jellyDollSilhouetteFaces?.let { allFaces.addAll(it) }
+    DeferredSharedBufferRetirement.collectAll(
+        current = jellyDollSilhouetteFaces,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+        out = allFaces,
+    )
     for (face in allFaces) {
         face.destroyWireframeIndexBuffer(engine)
     }

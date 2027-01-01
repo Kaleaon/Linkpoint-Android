@@ -70,6 +70,9 @@ internal class WorldRendererEnvironmentDelegate(
                 batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
                 hasSceneDepthTexture = candidate != null,
+                gpuOverloaded = powerPolicy.gpuOverloaded,
+                thermalThrottling = powerPolicy.thermalThrottling,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
             )
             return if (allowDepthFade) candidate else null
         }

@@ -369,7 +369,14 @@ private fun SkinSwitchIndicatorContent(
                 label = "skin_switch_winamp_bg",
             )
             val winampBg = if (motion.isMotionCollapsed) targetBg else animatedBg
-            val targetLed = if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor
+            val targetLed = if (checked) {
+                resolveWinampLedSwitchCheckedIndicatorColor(
+                    colorScheme = cs,
+                    chromeFloor = resolved.chromeFloor,
+                )
+            } else {
+                stateTokens.switchUncheckedLedIndicatorColor
+            }
             val animatedLed by animateColorAsState(
                 targetValue = targetLed,
                 animationSpec = toggleColorSpec,

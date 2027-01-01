@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.app.Application
 import app.linkpoint.core.TestResetRegistry
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -12,12 +11,12 @@ import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.RenderBackendProbe
 
 /**
- * Robolectric test [Application] for `:viewer-host` unit tests.
+ * Robolectric test [android.app.Application] for `:viewer-host` unit tests.
  *
  * Resets module-owned and transitive process-global singletons and drains [TestResetRegistry]
  * during teardown so shared JVM workers stay clean under `forkEvery = 300`.
  */
-class TestViewerHostApp : Application() {
+class TestViewerHostApp : BaseTestViewerHostApp() {
     override fun onTerminate() {
         runBestEffortTeardown { RenderBackendProbe.resetGpuRendererCacheForTests() }
         runBestEffortTeardown { UpdateNotifications.activeRelease = null }
