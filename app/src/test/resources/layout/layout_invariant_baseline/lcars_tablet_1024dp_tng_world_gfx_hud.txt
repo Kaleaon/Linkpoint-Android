@@ -1,0 +1,1 @@
+lcars_tablet_1024dp_tng_world_gfx_hud|lcars_tablet_1024dp_tng_world_gfx_hud|text_visual_overflow|text='3D WORLD'

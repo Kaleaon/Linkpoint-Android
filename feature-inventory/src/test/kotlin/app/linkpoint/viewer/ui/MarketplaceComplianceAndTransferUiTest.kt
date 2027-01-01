@@ -20,7 +20,6 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.DirectDeliveryHttpResponse
 import app.linkpoint.core.inventory.DirectDeliveryTransport
-import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.ConnectionState

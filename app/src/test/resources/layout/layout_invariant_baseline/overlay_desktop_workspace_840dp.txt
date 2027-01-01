@@ -1,0 +1,4 @@
+overlay_desktop_workspace_840dp|overlay_desktop_workspace_840dp|sibling_overlap|tag='desktop_dock_btn_ao' <-> tag='desktop_taskbar_dock_overflow_end'
+overlay_desktop_workspace_840dp|overlay_desktop_workspace_840dp|sibling_overlap|tag='desktop_dock_btn_home' <-> tag='desktop_taskbar_dock_overflow_end'
+overlay_desktop_workspace_840dp|overlay_desktop_workspace_840dp|sibling_overlap|tag='desktop_floater_pill_chat_unfocused' <-> tag='desktop_taskbar_floater_pills_overflow_end'
+overlay_desktop_workspace_840dp|overlay_desktop_workspace_840dp|sibling_overlap|tag='desktop_floater_pill_friends_unfocused' <-> tag='desktop_taskbar_floater_pills_overflow_end'
