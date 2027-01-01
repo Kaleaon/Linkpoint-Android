@@ -896,7 +896,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Les ombres des projecteurs ponctuels sont en pause pendant l’économie d’énergie</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Les ombres des projecteurs ponctuels sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Les ombres des projecteurs ponctuels sont en pause lorsque la protection thermique est active</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">Plafond %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Échelle de résolution des ombres</string>
+    <string name="settings_graphics_shadow_scale_summary_active">Carte d\'ombres active de %1$dpx (jusqu\'à %2$dpx max)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">Carte d\'ombres active de %1$dpx (plafonnée à %2$dpx par l\'économiseur de batterie)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">Carte d\'ombres active de %1$dpx (plafonnée à %2$dpx sur les appareils limités)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">Carte d\'ombres active de %1$dpx (plafonnée à %2$dpx pour ce niveau de détail)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">Carte d\'ombres active de %1$dpx (plafonnée à %2$dpx par limite thermique ou GPU)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">Plafond de la carte d\'ombres : %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (plafond %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Les ombres Soleil/Lune sont suspendues lorsque l\'économiseur de batterie est actif</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Les ombres Soleil/Lune OpenGL ES sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Les ombres Soleil/Lune sont limitées à 1 cascade sur les appareils contraints pour préserver la fluidité</string>

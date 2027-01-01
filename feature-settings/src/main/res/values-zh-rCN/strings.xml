@@ -896,7 +896,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">省电模式开启时已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">为保护帧率，受限设备上已禁用聚光投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">温控保护生效期间已暂停聚光投影阴影</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx 上限</string>
     <string name="settings_graphics_shadow_scale_label">阴影贴图分辨率缩放</string>
+    <string name="settings_graphics_shadow_scale_summary_active">当前 %1$dpx 阴影贴图（最高 %2$dpx 上限）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">当前 %1$dpx 阴影贴图（因省电模式限制为 %2$dpx）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">当前 %1$dpx 阴影贴图（在受限设备上限制为 %2$dpx）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">当前 %1$dpx 阴影贴图（受当前阴影细节级别限制为 %2$dpx）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">当前 %1$dpx 阴影贴图（因温控或 GPU 限制为 %2$dpx）</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">阴影贴图上限：%1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s（最高 %2$dpx）</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">省电模式开启时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">为保护帧率，受限设备上已禁用 OpenGL ES 太阳/月亮阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">在受限设备上日月阴影限制为 1 级级联以保护帧率</string>

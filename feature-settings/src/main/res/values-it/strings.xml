@@ -896,7 +896,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Le ombre dei proiettori spot sono in pausa mentre il risparmio energetico è attivo</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Le ombre dei proiettori spot sono disattivate sui dispositivi con risorse limitate per preservare il framerate</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Le ombre dei proiettori spot sono in pausa mentre la protezione termica è attiva</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">Limite %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Scala risoluzione mappa ombre</string>
+    <string name="settings_graphics_shadow_scale_summary_active">Mappa ombre attiva da %1$dpx (fino a %2$dpx di limite)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">Mappa ombre attiva da %1$dpx (limitata a %2$dpx dal Risparmio energetico)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">Mappa ombre attiva da %1$dpx (limitata a %2$dpx su dispositivi con risorse limitate)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">Mappa ombre attiva da %1$dpx (limitata a %2$dpx per questo livello di dettaglio)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">Mappa ombre attiva da %1$dpx (limitata a %2$dpx dal limite termico o GPU)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">Limite mappa ombre: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (limite %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Le ombre di Sole/Luna sono in pausa mentre il Risparmio energetico è attivo</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Le ombre Sole/Luna OpenGL ES sono disattivate sui dispositivi con risorse limitate per preservare il framerate</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Le ombre di Sole/Luna sono limitate a 1 cascata sui dispositivi con risorse limitate per proteggere il framerate</string>

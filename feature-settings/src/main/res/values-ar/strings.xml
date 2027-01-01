@@ -896,7 +896,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">ظلال الكشافات معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل الحماية الحرارية</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">حد %1$d بكسل</string>
     <string name="settings_graphics_shadow_scale_label">مقياس دقة خريطة الظلال</string>
+    <string name="settings_graphics_shadow_scale_summary_active">خريطة ظلال نشطة %1$d بكسل (الحد الأقصى %2$d بكسل)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">خريطة ظلال نشطة %1$d بكسل (محدودة عند %2$d بكسل بواسطة موفر البطارية)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">خريطة ظلال نشطة %1$d بكسل (محدودة عند %2$d بكسل على الأجهزة محدودة الموارد)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">خريطة ظلال نشطة %1$d بكسل (محدودة عند %2$d بكسل لمستوى تفاصيل الظلال هذا)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">خريطة ظلال نشطة %1$d بكسل (محدودة عند %2$d بكسل بسبب الحد الحراري أو معالج الرسوميات)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">الحد الأقصى لخريطة الظلال: %1$d بكسل</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (الحد %2$d بكسل)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">تتوقف ظلال الشمس والقمر مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">ظلال الشمس والقمر في OpenGL ES معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">تُقيد ظلال الشمس والقمر بسلسلة واحدة على الأجهزة المحدودة لحماية معدل الإطارات</string>
