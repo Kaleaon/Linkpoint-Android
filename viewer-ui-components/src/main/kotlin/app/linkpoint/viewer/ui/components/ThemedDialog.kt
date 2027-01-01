@@ -428,6 +428,19 @@ fun modalChromeTokens(
     } else {
         headerBgRef
     }
+    val win95HeaderGradient = if (
+        pack.navChrome == NavChrome.WIN95_CLASSIC &&
+        headerBackground != Color.Transparent
+    ) {
+        resolveWin95TitlebarGradientColors(
+            colorScheme = colorScheme,
+            highContrast = resolved.highContrast,
+            startColor = headerBackground,
+            preferredContent = headerFg,
+        )
+    } else {
+        null
+    }
     val headerForeground = when {
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
@@ -442,6 +455,8 @@ fun modalChromeTokens(
             alternate = colorScheme.onSurface,
             minRatio = textFloor,
         )
+
+        win95HeaderGradient != null -> win95HeaderGradient.content
 
         else -> ColorContrast.ensureMinContrast(
             fg = headerFg,
@@ -484,6 +499,13 @@ fun modalChromeTokens(
                 minRatio = textFloor,
             )
 
+        win95HeaderGradient != null && style.subtitlePlacement != PanelSubtitlePlacement.BELOW_HEADER ->
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = listOf(win95HeaderGradient.start, win95HeaderGradient.end),
+                minRatio = textFloor,
+            )
+
         else -> ColorContrast.ensureMinContrast(
             fg = style.subtitleColor,
             bg = subtitleBgRef,
@@ -517,6 +539,12 @@ fun modalChromeTokens(
         isAquaPorcelain && headerBackground == Color.Transparent -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
             backgrounds = aquaPorcelainBodyEnvelope,
+            minRatio = textFloor,
+        )
+
+        win95HeaderGradient != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(win95HeaderGradient.start, win95HeaderGradient.end),
             minRatio = textFloor,
         )
 
@@ -674,7 +702,8 @@ fun modalChromeTokens(
 
     return ModalChromeTokens(
         panelStyle = style.copy(
-            headerBackground = headerBackground,
+            headerBackground = win95HeaderGradient?.start ?: headerBackground,
+            headerGradientEnd = win95HeaderGradient?.end ?: style.headerGradientEnd,
             titleColor = headerForeground,
             subtitleColor = subtitleColor,
             headerSubtitleColor = headerSubtitleColor,

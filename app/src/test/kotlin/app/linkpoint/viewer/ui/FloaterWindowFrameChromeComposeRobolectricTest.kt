@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -4470,6 +4471,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedColorScheme: androidx.compose.material3.ColorScheme? = null
+        var capturedHighContrast = false
         lateinit var rootView: View
 
         composeRule.setContent {
@@ -4479,6 +4482,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     palette = Palettes.byKey(activePaletteKey),
                     layout = activeLayout,
                 ) {
+                    capturedColorScheme = MaterialTheme.colorScheme
+                    capturedHighContrast = LocalLinkpointLook.current.highContrast
                     capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
                         isActive = isFocused,
                         isShaded = isShaded,
@@ -4569,7 +4574,15 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     val sampleX = (bitmap.width * 0.35f).roundToInt()
                     val titlebarHeightPx = (titlebarBounds.height.value * densityScale).roundToInt()
                     val titlebarMidY = insetPx + titlebarHeightPx / 2
-                    val expectedFlatTitlebarArgb = chrome.titleBarBackground.toArgb()
+                    val expectedGradient = app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors(
+                        colorScheme = requireNotNull(capturedColorScheme),
+                        highContrast = capturedHighContrast,
+                        startColor = chrome.titleBarBackground,
+                        preferredContent = chrome.titleBarForeground,
+                    )
+                    val titlebarWidthPx = (bitmap.width - insetPx * 2).coerceAtLeast(2)
+                    val sampleT = ((sampleX - insetPx).toFloat() / (titlebarWidthPx - 1).toFloat()).coerceIn(0f, 1f)
+                    val expectedAtSample = lerp(expectedGradient.start, expectedGradient.end, sampleT)
 
                     // Outer 3D bevel must remain raised: top edge brighter than bottom edge.
                     val outerTopLum = pixelLuminance(bitmap.getPixel(midX, 1))
@@ -4579,25 +4592,36 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                         outerTopLum > outerBottomLum,
                     )
 
-                    // Titlebar interior edges immediately inside the outer bevel band must render flat
-                    // (no inner 1.25dp titlebar bevel stroke along top, left, or bottom edges).
-                    val titlebarTopEdgePx = bitmap.getPixel(sampleX, insetPx + 1)
-                    val titlebarBottomEdgePx = bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2)
-                    val titlebarLeftEdgePx = bitmap.getPixel(insetPx + 1, titlebarMidY)
-                    assertEquals(
-                        "$label titlebar top edge inside outer bevel must be flat titleBarBackground",
-                        expectedFlatTitlebarArgb,
-                        titlebarTopEdgePx,
+                    // Titlebar interior edges immediately inside the outer bevel band must paint
+                    // the Win95 horizontal gradient cleanly with no stacked inner bevel ridge.
+                    val titlebarTopEdgeColor = Color(bitmap.getPixel(sampleX, insetPx + 1))
+                    val titlebarBottomEdgeColor = Color(bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2))
+                    val titlebarLeftEdgeColor = Color(bitmap.getPixel(insetPx + 1, titlebarMidY))
+                    val titlebarRightTopColor = Color(bitmap.getPixel(bitmap.width - insetPx - 2, insetPx + 1))
+                    fun assertChannelClose(msg: String, expected: Color, actual: Color) {
+                        assertEquals("$msg (red)", expected.red, actual.red, 0.03f)
+                        assertEquals("$msg (green)", expected.green, actual.green, 0.03f)
+                        assertEquals("$msg (blue)", expected.blue, actual.blue, 0.03f)
+                    }
+                    assertChannelClose(
+                        "$label titlebar top edge inside outer bevel must match Win95 horizontal gradient stop",
+                        expectedAtSample,
+                        titlebarTopEdgeColor,
                     )
-                    assertEquals(
-                        "$label titlebar bottom edge must have no embossed inner bevel ridge",
-                        expectedFlatTitlebarArgb,
-                        titlebarBottomEdgePx,
+                    assertChannelClose(
+                        "$label titlebar bottom edge must match Win95 horizontal gradient stop without embossed ridge",
+                        expectedAtSample,
+                        titlebarBottomEdgeColor,
                     )
-                    assertEquals(
-                        "$label titlebar left edge inside outer bevel must be flat titleBarBackground",
-                        expectedFlatTitlebarArgb,
-                        titlebarLeftEdgePx,
+                    assertChannelClose(
+                        "$label titlebar left edge inside outer bevel must match Win95 gradient start",
+                        expectedGradient.start,
+                        titlebarLeftEdgeColor,
+                    )
+                    assertChannelClose(
+                        "$label titlebar right edge inside outer bevel must match Win95 gradient end",
+                        expectedGradient.end,
+                        titlebarRightTopColor,
                     )
                 }
             }

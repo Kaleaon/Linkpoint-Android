@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
@@ -142,7 +143,13 @@ fun ThemedAlertDialog(
             if (icon != null || title != null) {
                 val headerBgModifier = when {
                     style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
+
+                    style.headerBackground != Color.Transparent && style.headerGradientEnd != null -> Modifier.background(
+                        Brush.horizontalGradient(listOf(style.headerBackground, style.headerGradientEnd)),
+                    )
+
                     style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
+
                     else -> Modifier
                 }
                 val resolvedTitleColor = if (titleContentColor != Color.Unspecified) {
