@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
-  "sourceCommit": "a38cd4d073a87de4a88b343e044216b9b90a38c5",
-  "contentHash": "sha256:264b4be2cca775221b9c1e66f64bab263bb0721d6b9ee7e9eda2a82f2907431c",
-  "sourceContentHash": "sha256:264b4be2cca775221b9c1e66f64bab263bb0721d6b9ee7e9eda2a82f2907431c",
+  "sourceCommit": "f7f019c71444fe15ca91740792a5754237d95b08",
+  "contentHash": "sha256:0fa61ff24750cab21f12f422d4ffa13e9737131247e5a8fc472c67a4354a1e0c",
+  "sourceContentHash": "sha256:0fa61ff24750cab21f12f422d4ffa13e9737131247e5a8fc472c67a4354a1e0c",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
     "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
@@ -942,7 +942,7 @@
       },
       {
         "name": "CHAMFERED_HUD",
-        "description": "45-degree chamfered Cyberpunk / Stargate HUD progress bar."
+        "description": "45-degree chamfered Cyberpunk HUD progress bar."
       },
       {
         "name": "STARGATE_CHEVRONS",

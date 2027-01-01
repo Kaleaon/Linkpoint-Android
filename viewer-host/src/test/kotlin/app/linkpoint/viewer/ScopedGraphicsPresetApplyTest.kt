@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -161,6 +162,75 @@ class ScopedGraphicsPresetApplyTest {
             host.setAvatarPhysicsDetail(0.65f)
             assertEquals(0.65f, host.graphicsQualitySnapshot.value.avatarPhysicsDetail, 1e-4f)
             assertNull(WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun `applyGraphicsSnapshot on saved preset respects WORLD_ONLY and ALL scopes across all 8 avatar settings`() {
+        val host = createHost("saved_preset_scope")
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setDrawDistanceMeters(220f)
+            host.setGpuSkinningEnabled(true)
+            host.setMaxAvatarComplexity(180_000)
+            host.setMaxNonImpostorAvatars(24)
+            host.setAvatarLodFactor(2.5f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+            host.setAvatarDrawDistanceMeters(160f)
+            host.setMaxAttachmentsPerAvatar(32)
+            host.setAvatarPhysicsDetail(0.85f)
+            assertTrue(host.saveGraphicsPreset("Photography"))
+            val photography = host.savedGraphicsPresets.value.single { it.name == "Photography" }
+
+            // Switch to different world settings and distinct custom values for all 8 avatar settings.
+            host.applyGraphicsPreset(GraphicsPreset.LOW)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(95_000)
+            host.setMaxNonImpostorAvatars(7)
+            host.setAvatarLodFactor(1.25f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
+            host.setAvatarDrawDistanceMeters(48f)
+            host.setMaxAttachmentsPerAvatar(12)
+            host.setAvatarPhysicsDetail(0.35f)
+
+            // Apply saved preset with WORLD_ONLY scope: world updates, all 8 avatar settings remain untouched.
+            host.applyGraphicsSnapshot(photography.snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            val worldOnlySnap = host.graphicsQualitySnapshot.value
+            assertTrue(
+                "World fields should match Photography saved preset",
+                photography.snapshot.approxEquals(worldOnlySnap, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+            )
+            assertFalse(
+                "ALL scope should not match while custom avatar settings differ",
+                photography.snapshot.approxEquals(worldOnlySnap, scope = GraphicsPresetApplyScope.ALL),
+            )
+            assertEquals(220f, worldOnlySnap.drawDistanceMeters, 1e-4f)
+            assertFalse("gpuSkinningEnabled must be preserved", worldOnlySnap.gpuSkinningEnabled)
+            assertEquals(95_000, worldOnlySnap.maxAvatarComplexity)
+            assertEquals(7, worldOnlySnap.maxNonImpostorAvatars)
+            assertEquals(1.25f, worldOnlySnap.avatarLodFactor, 1e-4f)
+            assertEquals(AvatarPbrMaterialsMode.BASE_COLOR_ONLY, worldOnlySnap.avatarPbrMaterialsMode)
+            assertEquals(48f, worldOnlySnap.avatarDrawDistanceMeters, 1e-4f)
+            assertEquals(12, worldOnlySnap.maxAttachmentsPerAvatar)
+            assertEquals(0.35f, worldOnlySnap.avatarPhysicsDetail, 1e-4f)
+
+            // Apply saved preset with ALL scope: both world and all 8 avatar settings match Photography.
+            host.applyGraphicsSnapshot(photography.snapshot, scope = GraphicsPresetApplyScope.ALL)
+            val fullSnap = host.graphicsQualitySnapshot.value
+            assertTrue(
+                "ALL scope should match Photography saved preset after full apply",
+                photography.snapshot.approxEquals(fullSnap, scope = GraphicsPresetApplyScope.ALL),
+            )
+            assertTrue(fullSnap.gpuSkinningEnabled)
+            assertEquals(180_000, fullSnap.maxAvatarComplexity)
+            assertEquals(24, fullSnap.maxNonImpostorAvatars)
+            assertEquals(2.5f, fullSnap.avatarLodFactor, 1e-4f)
+            assertEquals(AvatarPbrMaterialsMode.FULL, fullSnap.avatarPbrMaterialsMode)
+            assertEquals(160f, fullSnap.avatarDrawDistanceMeters, 1e-4f)
+            assertEquals(32, fullSnap.maxAttachmentsPerAvatar)
+            assertEquals(0.85f, fullSnap.avatarPhysicsDetail, 1e-4f)
         } finally {
             host.close()
         }
