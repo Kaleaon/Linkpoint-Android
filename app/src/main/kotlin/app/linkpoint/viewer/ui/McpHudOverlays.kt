@@ -79,6 +79,7 @@ data class McpHudAnnouncementLabels(
     val formatApprovalExtended: ((toolTitle: String, remainingSec: Long) -> String)? = null,
     val formatPendingCount: ((pendingCount: Int) -> String)? = null,
     val resolveCategoryLabel: (McpToolCategory) -> String = { it.label },
+    val resolveToolTitle: (toolName: String, fallbackTitle: String) -> String = { _, fallbackTitle -> fallbackTitle },
 )
 
 private fun String.mcpHudFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
@@ -92,15 +93,16 @@ object McpHudAnnouncementDefaults {
         labels: McpHudAnnouncementLabels = McpHudAnnouncementLabels(),
     ): String {
         val sec = initialRemainingSec.coerceAtLeast(0L)
+        val toolTitle = labels.resolveToolTitle(pending.toolName, pending.toolTitle)
         val categoryLabel = labels.resolveCategoryLabel(pending.category)
         return labels.formatApprovalRequest?.invoke(
             pending.clientName,
-            pending.toolTitle,
+            toolTitle,
             categoryLabel,
             sec,
         ) ?: labels.approvalRequest.mcpHudFormat(
             pending.clientName,
-            pending.toolTitle,
+            toolTitle,
             categoryLabel,
             sec,
         )
@@ -143,10 +145,11 @@ object McpHudAnnouncementDefaults {
 
 @Composable
 private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels {
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val killSwitchAlert = stringResource(R.string.settings_mcp_hud_announce_kill_switch)
     val pendingNone = stringResource(R.string.settings_mcp_hud_announce_pending_none)
-    return remember(resources, killSwitchAlert, pendingNone) {
+    return remember(context, resources, killSwitchAlert, pendingNone) {
         McpHudAnnouncementLabels(
             killSwitchAlert = killSwitchAlert,
             pendingNone = pendingNone,
@@ -185,6 +188,13 @@ private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels {
             },
             resolveCategoryLabel = { category ->
                 resources.getString(category.labelRes())
+            },
+            resolveToolTitle = { toolName, fallbackTitle ->
+                LocalizedCommandPalette.localizedToolTitle(
+                    context = context,
+                    toolName = toolName,
+                    fallbackTitle = fallbackTitle,
+                )
             },
         )
     }
@@ -338,6 +348,9 @@ fun McpApprovalOverlayCard(
         mutableLongStateOf(initialRemainingSec)
     }
     val labels = rememberMcpHudAnnouncementLabels()
+    val localizedToolTitle = remember(pending.toolName, pending.toolTitle, labels) {
+        labels.resolveToolTitle(pending.toolName, pending.toolTitle)
+    }
     val requestAnnouncement = remember(pending.id, labels) {
         McpHudAnnouncementDefaults.formatApprovalRequestAnnouncement(pending, initialRemainingSec, labels)
     }
@@ -359,16 +372,16 @@ fun McpApprovalOverlayCard(
         if (expiryTracker.onDeadlineChanged(pending.expiresAtMs)) {
             expiryWarning = ""
             extensionStatus = McpHudAnnouncementDefaults.formatApprovalExtendedAnnouncement(
-                toolTitle = pending.toolTitle,
+                toolTitle = localizedToolTitle,
                 newRemainingSec = updatedRemaining,
                 labels = labels,
             )
         }
-        expiryTracker.onTick(remainingSec, pending.toolTitle, labels)?.let { expiryWarning = it }
+        expiryTracker.onTick(remainingSec, localizedToolTitle, labels)?.let { expiryWarning = it }
         while (remainingSec > 0L) {
             delay(500L)
             remainingSec = ((pending.expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
-            expiryTracker.onTick(remainingSec, pending.toolTitle, labels)?.let { expiryWarning = it }
+            expiryTracker.onTick(remainingSec, localizedToolTitle, labels)?.let { expiryWarning = it }
         }
     }
 
@@ -445,7 +458,7 @@ fun McpApprovalOverlayCard(
                 text = stringResource(
                     R.string.settings_mcp_hud_wants_to_run,
                     pending.clientName,
-                    pending.toolTitle,
+                    localizedToolTitle,
                     stringResource(pending.category.labelRes()),
                 ),
                 style = MaterialTheme.typography.bodySmall,
