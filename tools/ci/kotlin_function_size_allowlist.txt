@@ -28,7 +28,7 @@ viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationC
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 762
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 636
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt::resolve 550
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt::toSpec 649
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt::toSpec 663
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedSystemChatMessages.kt::formatLocalized 1015
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt::doFrame 602
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncBuild.kt::prepareStaticInstanceCandidate 562

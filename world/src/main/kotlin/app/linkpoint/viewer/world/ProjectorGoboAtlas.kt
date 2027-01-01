@@ -311,7 +311,10 @@ object ProjectorGoboAtlas {
  *
  * Lazily allocates a `1024x512` mipmapped `RGBA8` atlas texture and fullscreen-triangle offscreen
  * view backed by `materials/projector_gobo_blit.mat`. Must run strictly on the Filament render
- * thread inside `Renderer.beginFrame`..`Renderer.endFrame`, and [destroy] must run after
+ * thread inside `Renderer.beginFrame`..`Renderer.endFrame`, and [destroy] must run before
+ * [Materials.destroy] so its private [MaterialInstance] and quad entity are destroyed while the
+ * parent `projector_gobo_blit` [Material] is still alive. [releaseTargets] enqueues
+ * [atlasTexture] on `textureDestroyer` so `textureDestroyer.flushAll()` destroys the texture after
  * [Materials.destroy].
  */
 class ProjectorGoboAtlasPass(

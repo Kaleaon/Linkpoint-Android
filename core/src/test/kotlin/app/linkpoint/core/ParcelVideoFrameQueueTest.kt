@@ -48,7 +48,7 @@ class ParcelVideoFrameQueueTest {
     ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = noHttp,
                 scope = scope,
                 maxMediaFrameQueueBytes = maxMediaFrameQueueBytes,
