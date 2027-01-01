@@ -232,65 +232,31 @@
     <string name="inventory_marketplace_check_empty_stock_title">Le dossier Stock est vide</string>
     <string name="inventory_marketplace_check_empty_version_detail">Ajoutez au moins un objet livrable dans le dossier de version.</string>
     <string name="inventory_marketplace_check_empty_version_title">Le dossier de version est vide</string>
-    <plurals name="inventory_marketplace_check_fetch_failed_detail">
-        <item quantity="one">%1$d dossier n\'a pas pu être chargé ; réessayez une fois connecté.</item>
-        <item quantity="many">%1$d dossiers n\'ont pas pu être chargés ; réessayez une fois connecté.</item>
-        <item quantity="other">%1$d dossiers n\'ont pas pu être chargés ; réessayez une fois connecté.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_fetch_failed_detail">Dossiers impossibles à charger : %1$d ; réessayez Vérifier l\'annonce une fois connecté.</string>
     <string name="inventory_marketplace_check_fetch_failed_title">Certains dossiers n\'ont pas pu être chargés</string>
     <string name="inventory_marketplace_check_folder_missing_detail">Actualisez l\'inventaire pour charger ce dossier d\'annonce.</string>
     <string name="inventory_marketplace_check_folder_missing_title">Dossier d\'annonce introuvable</string>
-    <plurals name="inventory_marketplace_check_forbidden_links_detail">
-        <item quantity="one">%1$d lien d\'inventaire trouvé (%2$s) ; remplacez-le par de vrais objets.</item>
-        <item quantity="many">%1$d liens d\'inventaire trouvés (%2$s) ; remplacez-les par de vrais objets.</item>
-        <item quantity="other">%1$d liens d\'inventaire trouvés (%2$s) ; remplacez-les par de vrais objets.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_forbidden_links_detail">Liens d\'inventaire trouvés : %1$d (%2$s) ; remplacez-les par des objets réels.</string>
     <string name="inventory_marketplace_check_forbidden_links_title">Liens d\'inventaire interdits</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">Placez un seul dossier Stock directement dans le dossier de version sans sous-dossiers.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Emplacement du dossier Stock invalide</string>
     <string name="inventory_marketplace_check_loading">Vérification du dossier d\'annonce…</string>
     <string name="inventory_marketplace_check_max_depth_detail">Analyse arrêtée après %1$d niveaux de dossiers ; aplatissez les sous-dossiers.</string>
     <string name="inventory_marketplace_check_max_depth_title">Limite de profondeur atteinte</string>
-    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
-        <item quantity="one">%1$d objet non copiable hors du dossier Stock (%2$s) ; placez-le dans Stock.</item>
-        <item quantity="many">%1$d objets non copiables hors du dossier Stock (%2$s) ; placez-les dans Stock.</item>
-        <item quantity="other">%1$d objets non copiables hors du dossier Stock (%2$s) ; placez-les dans Stock.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_misplaced_nocopy_detail">Objets non copiables hors du dossier Stock : %1$d (%2$s) ; placez-les dans le dossier Stock pour un stock limité.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Vérification stock non copiable</string>
     <string name="inventory_marketplace_check_missing_version_detail">Ajoutez au moins un sous-dossier de version dans ce dossier d\'annonce.</string>
     <string name="inventory_marketplace_check_missing_version_title">Dossier de version manquant</string>
-    <plurals name="inventory_marketplace_check_multiple_versions_detail">
-        <item quantity="one">%1$d dossier de version trouvé ; seule la version active sera livrée.</item>
-        <item quantity="many">%1$d dossiers de version trouvés ; seule la version active sera livrée.</item>
-        <item quantity="other">%1$d dossiers de version trouvés ; seule la version active sera livrée.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_multiple_versions_detail">Dossiers de version trouvés : %1$d ; seul le dossier de version actif sera livré.</string>
     <string name="inventory_marketplace_check_multiple_versions_title">Plusieurs dossiers de version</string>
-    <plurals name="inventory_marketplace_check_non_transfer_detail">
-        <item quantity="one">%1$d objet sans permission de transfert (%2$s).</item>
-        <item quantity="many">%1$d objets sans permission de transfert (%2$s).</item>
-        <item quantity="other">%1$d objets sans permission de transfert (%2$s).</item>
-    </plurals>
+    <string name="inventory_marketplace_check_non_transfer_detail">Objets sans permission de transfert : %1$d (%2$s).</string>
     <string name="inventory_marketplace_check_non_transfer_title">Objets non transférables trouvés</string>
     <string name="inventory_marketplace_check_sheet_title">Vérifier l\'annonce : %1$s</string>
-    <plurals name="inventory_marketplace_check_stock_ready_detail">
-        <item quantity="one">%1$d objet de stock limité prêt pour la livraison.</item>
-        <item quantity="many">%1$d objets de stock limité prêts pour la livraison.</item>
-        <item quantity="other">%1$d objets de stock limité prêts pour la livraison.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_stock_ready_detail">Objets en stock limité prêts à la livraison : %1$d.</string>
     <string name="inventory_marketplace_check_stock_ready_title">Dossier Stock prêt</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">Tous les objets sont transférables pour la livraison</string>
     <string name="inventory_marketplace_check_transfer_valid_title">Permissions de transfert valides</string>
-    <plurals name="inventory_marketplace_check_version_folders_count">
-        <item quantity="one">%1$d dossier de version</item>
-        <item quantity="many">%1$d dossiers de version</item>
-        <item quantity="other">%1$d dossiers de version</item>
-    </plurals>
-    <plurals name="inventory_marketplace_check_version_items_count">
-        <item quantity="one">%1$d objet</item>
-        <item quantity="many">%1$d objets</item>
-        <item quantity="other">%1$d objets</item>
-    </plurals>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$s avec %2$s</string>
+    <string name="inventory_marketplace_check_version_ready_detail">Dossiers de version : %1$d ; objets : %2$d</string>
     <string name="inventory_marketplace_check_version_ready_title">Dossier de version prêt</string>
     <string name="inventory_marketplace_created_notice">Annonce Marketplace \"%1$s\" créée (ID #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">Dissocier \"%1$s\" (ID #%2$d) de Second Life Marketplace ? Vos dossiers et objets locaux ne seront pas supprimés.</string>

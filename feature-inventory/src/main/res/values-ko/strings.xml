@@ -222,49 +222,31 @@
     <string name="inventory_marketplace_check_empty_stock_title">Stock 폴더가 비어 있음</string>
     <string name="inventory_marketplace_check_empty_version_detail">버전 폴더 안에 배송 가능한 아이템을 하나 이상 추가하세요.</string>
     <string name="inventory_marketplace_check_empty_version_title">버전 폴더가 비어 있음</string>
-    <plurals name="inventory_marketplace_check_fetch_failed_detail">
-        <item quantity="other">%1$d개 폴더를 불러오지 못했습니다. 연결 후 다시 확인하세요.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_fetch_failed_detail">불러오지 못한 폴더: %1$d; 연결 후 목록 확인을 다시 시도하세요.</string>
     <string name="inventory_marketplace_check_fetch_failed_title">일부 폴더를 불러올 수 없음</string>
     <string name="inventory_marketplace_check_folder_missing_detail">인벤토리를 새로고침하여 이 리스팅 폴더를 불러오세요.</string>
     <string name="inventory_marketplace_check_folder_missing_title">리스팅 폴더를 찾을 수 없음</string>
-    <plurals name="inventory_marketplace_check_forbidden_links_detail">
-        <item quantity="other">인벤토리 링크 %1$d개가 발견되었습니다(%2$s). 실제 아이템으로 교체하세요.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_forbidden_links_detail">발견된 인벤토리 링크: %1$d (%2$s); 실제 아이템으로 교체하세요.</string>
     <string name="inventory_marketplace_check_forbidden_links_title">인벤토리 링크 허용 안 됨</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">하위 폴더가 없는 단일 Stock 폴더를 버전 폴더 바로 아래에 배치하세요.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">잘못된 Stock 폴더 위치</string>
     <string name="inventory_marketplace_check_loading">리스팅 폴더 확인 중…</string>
     <string name="inventory_marketplace_check_max_depth_detail">%1$d단계 폴더 이후 검사를 중지했습니다. 깊은 폴더 구조를 단순화하세요.</string>
     <string name="inventory_marketplace_check_max_depth_title">폴더 깊이 제한 도달</string>
-    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
-        <item quantity="other">Stock 폴더 외부에 복사 불가 아이템 %1$d개가 있습니다(%2$s). Stock 폴더에 넣으세요.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_misplaced_nocopy_detail">Stock 폴더 외부의 복사 불가 아이템: %1$d (%2$s); 한정 재고용으로 Stock 폴더 안에 넣으세요.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">복사 불가 재고 확인</string>
     <string name="inventory_marketplace_check_missing_version_detail">이 리스팅 폴더 안에 버전 하위 폴더를 하나 이상 추가하세요.</string>
     <string name="inventory_marketplace_check_missing_version_title">버전 폴더 없음</string>
-    <plurals name="inventory_marketplace_check_multiple_versions_detail">
-        <item quantity="other">버전 폴더 %1$d개가 발견되었습니다. 활성 버전 폴더만 배송됩니다.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_multiple_versions_detail">발견된 버전 폴더: %1$d; 활성 버전 폴더만 전달됩니다.</string>
     <string name="inventory_marketplace_check_multiple_versions_title">여러 버전 폴더</string>
-    <plurals name="inventory_marketplace_check_non_transfer_detail">
-        <item quantity="other">%1$d개 아이템에 양도 권한이 없습니다(%2$s).</item>
-    </plurals>
+    <string name="inventory_marketplace_check_non_transfer_detail">양도 권한이 없는 아이템: %1$d (%2$s).</string>
     <string name="inventory_marketplace_check_non_transfer_title">양도 불가 아이템 발견</string>
     <string name="inventory_marketplace_check_sheet_title">리스팅 확인: %1$s</string>
-    <plurals name="inventory_marketplace_check_stock_ready_detail">
-        <item quantity="other">유한 재고 아이템 %1$d개가 배송 준비되었습니다.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_stock_ready_detail">전달 준비된 한정 재고 아이템: %1$d.</string>
     <string name="inventory_marketplace_check_stock_ready_title">Stock 폴더 준비됨</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">모든 아이템이 배송을 위해 양도 가능합니다</string>
     <string name="inventory_marketplace_check_transfer_valid_title">양도 권한 유효</string>
-    <plurals name="inventory_marketplace_check_version_folders_count">
-        <item quantity="other">버전 폴더 %1$d개</item>
-    </plurals>
-    <plurals name="inventory_marketplace_check_version_items_count">
-        <item quantity="other">아이템 %1$d개</item>
-    </plurals>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$s 및 %2$s</string>
+    <string name="inventory_marketplace_check_version_ready_detail">버전 폴더: %1$d; 아이템: %2$d</string>
     <string name="inventory_marketplace_check_version_ready_title">버전 폴더 준비됨</string>
     <string name="inventory_marketplace_created_notice">마켓플레이스 리스팅 \"%1$s\"을(를) 만들었습니다(ID #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">Second Life 마켓플레이스에서 \"%1$s\"(ID #%2$d)의 연결을 해제할까요? 로컬 인벤토리 폴더와 아이템은 삭제되지 않습니다.</string>
