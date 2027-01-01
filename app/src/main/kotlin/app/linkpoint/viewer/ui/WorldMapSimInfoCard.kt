@@ -550,6 +550,7 @@ private fun SimInfoBadge(
         containerColor = containerColor,
         contentColor = contentColor,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
     ) {
         Text(
             text = label,
