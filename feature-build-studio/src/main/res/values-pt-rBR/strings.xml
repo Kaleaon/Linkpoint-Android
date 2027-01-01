@@ -449,6 +449,8 @@
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_discard_body">Você tem alterações não salvas no objeto. Descartá-las e fechar o estúdio?</string>
     <string name="world_build_studio_display_overlays_section_title">Sobreposições de exibição</string>
+    <string name="world_build_studio_edit_axis_at_root_label">Editar eixo na raiz</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">Ancorar gizmos de mover e girar no prim raiz</string>
     <string name="world_build_studio_edit_linked">Editar partes vinculadas</string>
     <string name="world_build_studio_environment">Ambiente</string>
     <string name="world_build_studio_eyedropper_apply_color">Aplicar cor</string>
