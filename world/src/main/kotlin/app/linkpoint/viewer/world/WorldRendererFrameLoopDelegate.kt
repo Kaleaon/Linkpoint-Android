@@ -117,6 +117,7 @@ internal class WorldRendererFrameLoopDelegate(
                 val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
                 externalDisplayMirrorPacer.reset()
                 frameTelemetry.resetWindow()
+                skipFrameStats.reset()
                 vsyncDirty = true
                 displayPowerMonitor.start(attachedSurface?.display)
                 frameMetricsBridge.attach(attachedSurface)

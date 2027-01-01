@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.AvatarPrefetchHooks
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationConditionType
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.ui.applyShapePreviewToSceneStore
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
+import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -631,6 +633,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
                 val _ = assetBlacklistStore.clearTemporary()
                 griefGuard.onSessionOrRegionReset()
+                J2kDecoder.resetTelemetry()
+                NativeJ2kDecoder.resetTelemetry()
                 if (progressiveDrawDistanceEnabled.value) {
                     progressiveDrawDistanceController.start(
                         targetDrawDistanceMeters = drawDistanceMeters.value,
@@ -993,6 +997,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                         clearSession = true,
                     )
                     griefGuard.onSessionOrRegionReset()
+                    J2kDecoder.resetTelemetry()
+                    NativeJ2kDecoder.resetTelemetry()
                     griefPanicShieldController.reset()
                     safeArrivalOverrideController.reset()
                     if (progressiveDrawDistanceEnabled.value) {

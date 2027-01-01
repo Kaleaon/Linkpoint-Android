@@ -322,7 +322,12 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         }
         val regionHandleForFrame = session.region.value?.handle ?: 0L
         val _ = regionFirstFrameGate.onRegionHandleObserved(regionHandleForFrame)
+        val previousLightRegionHandle = lastLightRegionHandle
         val _ = onRegionChangedBeforeSync(regionHandleForFrame)
+        if (regionHandleForFrame != previousLightRegionHandle && previousLightRegionHandle != 0L) {
+            frameTelemetry.resetWindow()
+            skipFrameStats.reset()
+        }
         val effectiveLodFov = effectiveLodFovDegrees()
         if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, now)) {
             forceSync = true
@@ -1291,4 +1296,14 @@ internal fun WorldRenderer.applyAuroraAndGodRaysForAspect(
         sampleCount = godRaysSampleCount,
     )
     return auroraFrame
+}
+
+internal fun WorldRenderer.handleRegionChangeForFrame(regionHandleForFrame: Long) {
+    if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
+        terrain.onRegionChanged()
+        neighborTrimCooldown.clear()
+        frameTelemetry.resetWindow()
+        skipFrameStats.reset()
+        forceSync = true
+    }
 }

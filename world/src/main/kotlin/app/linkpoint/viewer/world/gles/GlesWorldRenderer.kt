@@ -1371,6 +1371,7 @@ class GlesWorldRenderer(
             started = true
             val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
             frameTelemetry.resetWindow()
+            skipFrameStats.reset()
             presentationPacing.reset()
             vsyncDirty = true
             displayPowerMonitor.start(attachedSurface?.display)
