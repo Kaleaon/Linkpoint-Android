@@ -972,7 +972,7 @@ internal fun BalanceAndPaymentsDialogContent(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 text = stringResource(
                                     if (isRefreshing) {
@@ -1057,7 +1057,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(
                     text = stringResource(R.string.qr_pass_mode_request_linden),
                     maxLines = 1,
@@ -1080,7 +1080,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         text = stringResource(R.string.commerce_balance_dialog_open_transactions),
                         maxLines = 1,

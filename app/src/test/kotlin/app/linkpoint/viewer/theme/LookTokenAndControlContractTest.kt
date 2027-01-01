@@ -6162,11 +6162,21 @@ class LookTokenAndControlContractTest {
             )
             for (chrome in allFourStates) {
                 val stateTag = "${palette.key} active=${chrome.isActive} shaded=${chrome.isShaded}"
+                val expectedTitleBarBg = if (chrome.isActive) scheme.surfaceContainerHigh else scheme.surfaceContainer
                 assertTrue("$stateTag must enable isGeometricStepped", chrome.isGeometricStepped)
                 assertFalse("$stateTag must disable isGlassChrome", chrome.isGlassChrome)
                 assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertEquals(DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                assertEquals(0.dp, chrome.panelRadius)
+                assertEquals(0.dp, chrome.controlRadius)
+                assertEquals(0.dp, chrome.titleCapRadius)
                 assertEquals(RectangleShape, chrome.shape)
                 assertEquals(RectangleShape, chrome.actionButtonShape)
+                assertEquals(
+                    "$stateTag titleBarBackground must use dark ruled surface instead of solid primary",
+                    expectedTitleBarBg,
+                    chrome.titleBarBackground,
+                )
                 assertMinContrast(
                     "$stateTag titleBarForeground on titleBarBackground",
                     chrome.titleBarForeground,
@@ -6194,7 +6204,85 @@ class LookTokenAndControlContractTest {
         )
         assertTrue("Direct resolveFloaterChrome on RULE_RAIL must keep isGeometricStepped", directGlassOverride.isGeometricStepped)
         assertFalse("Direct resolveFloaterChrome on RULE_RAIL must suppress isGlassChrome", directGlassOverride.isGlassChrome)
+        assertEquals(DesktopCornerStyle.SHARP, directGlassOverride.cornerStyle)
+        assertEquals(0.dp, directGlassOverride.panelRadius)
+        assertEquals(0.dp, directGlassOverride.controlRadius)
+        assertEquals(0.dp, directGlassOverride.titleCapRadius)
         assertEquals(RectangleShape, directGlassOverride.shape)
+        assertEquals(aeroScheme.surfaceContainerHigh, directGlassOverride.titleBarBackground)
+
+        // CanonicalLayoutPacks.RULE_RAIL with non-zero radii and PILL/SHARP/QUIET/ROUNDED corner styles
+        // must still resolve sharp 0.dp RectangleShape and dark ruled titlebars.
+        val decoPalette = Palettes.byKey("deco")
+        val canonicalRuleRail = CanonicalLayoutPacks.RULE_RAIL
+        val canonicalScheme = buildLinkpointColorScheme(decoPalette, canonicalRuleRail)
+        for (cornerStyle in listOf(
+            DesktopCornerStyle.PILL,
+            DesktopCornerStyle.SHARP,
+            DesktopCornerStyle.QUIET,
+            DesktopCornerStyle.ROUNDED,
+        )) {
+            val nonZeroRadiusAdaptation = DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = cornerStyle,
+                    panelRadius = 18.dp,
+                    controlRadius = 12.dp,
+                ),
+                sweep = DesktopAdaptation.DEFAULT.sweep.copy(
+                    titleCapRadius = 14.dp,
+                ),
+            )
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val tag = "CanonicalLayoutPacks.RULE_RAIL cornerStyle=$cornerStyle active=$isActive shaded=$isShaded"
+                    val chrome = LookResolver.resolveFloaterChrome(
+                        layout = canonicalRuleRail,
+                        colorScheme = canonicalScheme,
+                        isActive = isActive,
+                        isShaded = isShaded,
+                        desktopAdaptation = nonZeroRadiusAdaptation,
+                    )
+                    val expectedBg = if (isActive) canonicalScheme.surfaceContainerHigh else canonicalScheme.surfaceContainer
+                    assertTrue("$tag must enable isGeometricStepped", chrome.isGeometricStepped)
+                    assertEquals("$tag headerStyle", DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                    assertEquals("$tag cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertEquals("$tag panelRadius", 0.dp, chrome.panelRadius)
+                    assertEquals("$tag controlRadius", 0.dp, chrome.controlRadius)
+                    assertEquals("$tag titleCapRadius", 0.dp, chrome.titleCapRadius)
+                    assertEquals("$tag shape", RectangleShape, chrome.shape)
+                    assertEquals("$tag actionButtonShape", RectangleShape, chrome.actionButtonShape)
+                    assertEquals("$tag titleBarBackground", expectedBg, chrome.titleBarBackground)
+                    assertMinContrast(
+                        "$tag titleBarForeground on titleBarBackground",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        }
+
+        // Higher-priority layout guards must still take precedence over isArtDecoRuleLayout.
+        val ruleLook = canonicalRuleRail.look
+        for ((name, guardedLayout, expectedHeader) in listOf(
+            Triple("PRESS", LayoutPacks.PRESS, DesktopHeaderStyle.EDITORIAL),
+            Triple("SWISS", LayoutPacks.SWISS.copy(look = ruleLook), DesktopHeaderStyle.RULE),
+            Triple("BRUTALIST", LayoutPacks.BRUTALIST.copy(look = ruleLook), DesktopHeaderStyle.FLAT),
+            Triple("CYBERPUNK", LayoutPacks.CYBERPUNK.copy(look = ruleLook), DesktopHeaderStyle.STANDARD),
+            Triple("STARGATE", LayoutPacks.STARGATE.copy(look = ruleLook), DesktopHeaderStyle.STARGATE_TACTICAL),
+        )) {
+            val guardedScheme = buildLinkpointColorScheme(decoPalette, guardedLayout)
+            val guardedChrome = LookResolver.resolveFloaterChrome(
+                layout = guardedLayout,
+                colorScheme = guardedScheme,
+                isActive = true,
+                isShaded = false,
+                desktopAdaptation = canonicalDecoAdaptation,
+            )
+            assertFalse("$name must take precedence over isGeometricStepped", guardedChrome.isGeometricStepped)
+            assertEquals("$name must keep its guarded headerStyle", expectedHeader, guardedChrome.headerStyle)
+        }
     }
 
     @Test

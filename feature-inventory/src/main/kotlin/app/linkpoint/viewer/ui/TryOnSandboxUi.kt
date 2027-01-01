@@ -431,7 +431,6 @@ fun TryOnFloatingBar(
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        // guardrail-allow-literal-spacing: tight title/subtitle stack inside floating HUD bar
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
@@ -457,7 +456,7 @@ fun TryOnFloatingBar(
                         onClick = onRevert,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_revert_button"),
@@ -475,7 +474,7 @@ fun TryOnFloatingBar(
                         onClick = onKeep,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_keep_button"),
@@ -492,7 +491,7 @@ fun TryOnFloatingBar(
                             onClick = onKeepAndFile,
                             enabled = !state.isReverting,
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("try_on_bar_keep_and_file_button"),
@@ -586,7 +585,7 @@ fun TryOnDiffBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
@@ -810,7 +809,7 @@ private fun TryOnAttachmentDiffRow(
             .defaultMinSize(minHeight = 52.dp)
             .padding(
                 start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                end = 6.dp,
+                end = LocalLinkpointDensity.current.compactSpacing,
                 top = LocalLinkpointDensity.current.menuItemVerticalPadding,
                 bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
@@ -820,7 +819,6 @@ private fun TryOnAttachmentDiffRow(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            // guardrail-allow-literal-spacing: tight label-to-description stack
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
@@ -905,7 +903,7 @@ private fun TryOnWearableDiffRow(
             .defaultMinSize(minHeight = 52.dp)
             .padding(
                 start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                end = 6.dp,
+                end = LocalLinkpointDensity.current.compactSpacing,
                 top = LocalLinkpointDensity.current.menuItemVerticalPadding,
                 bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
@@ -915,7 +913,6 @@ private fun TryOnWearableDiffRow(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            // guardrail-allow-literal-spacing: tight label-to-description stack
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
@@ -1105,7 +1102,7 @@ private fun TryOnHandoffPromptBar(
                         variant = ThemedButtonVariant.PRIMARY,
                         contentPadding = PaddingValues(
                             horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                            vertical = 6.dp,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
                         ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1140,7 +1137,7 @@ private fun TryOnHandoffPromptBar(
                         .background(errorColors.container)
                         .padding(
                             horizontal = LocalLinkpointDensity.current.screenPadding,
-                            vertical = 6.dp,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
                         )
                         .linkpointAssertiveAlert()
                         .testTag("try_on_handoff_error"),

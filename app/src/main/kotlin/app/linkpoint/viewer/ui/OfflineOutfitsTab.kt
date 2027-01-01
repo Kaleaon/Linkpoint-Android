@@ -518,7 +518,7 @@ private fun OfflineOutfitCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_hub_outfit_card_${entry.folderId}"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed 4:3 outfit thumbnail header
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
@@ -646,7 +646,7 @@ private fun OfflineOutfitCard(
                     variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp)
+                        .padding(top = LocalLinkpointDensity.current.compactSpacing)
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics { stateDescription = wearActionLabel }
                         .testTag("offline_hub_outfit_wear_next_login_${entry.folderId}"),
@@ -657,7 +657,7 @@ private fun OfflineOutfitCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     }
                     Text(
                         text = wearActionLabel,
