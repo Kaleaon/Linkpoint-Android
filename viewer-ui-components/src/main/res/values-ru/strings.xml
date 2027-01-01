@@ -1073,6 +1073,15 @@
     <string name="core_notice_group_join_failed">Не удалось вступить в группу</string>
     <string name="core_notice_group_land_contribution_negative">Вклад земли не может быть отрицательным.</string>
     <string name="core_notice_group_leave_failed">Не удалось покинуть группу</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">Редактирование объектов и строительство заблокированы в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">Исходящие сообщения в конференц-чат заблокированы в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">Исходящие сообщения в групповой чат заблокированы в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">Исходящие личные сообщения заблокированы в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">Изменения инвентаря заблокированы в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">Исходящий чат заблокирован в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">Платежи в L$ заблокированы в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">Социальные и групповые изменения заблокированы в режиме передачи гостю.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">Телепортация заблокирована в режиме передачи гостю.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Недостаточно средств: требуется L$%1$d, доступно L$%2$d.</item>
         <item quantity="few">Недостаточно средств: требуется L$%1$d, доступно L$%2$d.</item>
@@ -2736,6 +2745,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас отключают вторичные PBR-карты на аватарах.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Динамическое масштабирование разрешения требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Динамическое освещение неба по изображению (IBL) требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Аватары с ригом и Animesh обрабатываются на GPU базовыми материалами Filament</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Аватары с ригом и Animesh обрабатываются на GPU вершинными шейдерами OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Недоступно на этом графическом драйвере или программном рендерере — используется резервный скиннинг CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Аппаратный скиннинг GPU требует OpenGL ES 3.0+ (на OpenGL ES 2.0 используется CPU)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">Активен OpenGL ES 2.0 · Динамическое разрешение, прожекторы, Sky IBL, FXAA и постэффекты требуют ES 3.0+; 4x MSAA остается доступным</string>
     <string name="settings_graphics_backend_phototools_notice_gles">Активен OpenGL ES · Доступны FXAA и 4x MSAA; для TAA требуется Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Направленный CSM + контактные тени + точечные проекторы</string>
@@ -2747,6 +2760,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Направленные карты теней Солнца/Луны PCF с 4 каскадами</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Направленные тени Солнца/Луны PCF с одной картой на OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Ограниченный уровень</string>
+    <string name="settings_graphics_badge_cpu_fallback">Резерв CPU</string>
     <string name="settings_graphics_badge_filament_only">Только Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Регулятор: Сбалансированный</string>
     <string name="settings_graphics_badge_governor_conserve">Регулятор: Экономия</string>

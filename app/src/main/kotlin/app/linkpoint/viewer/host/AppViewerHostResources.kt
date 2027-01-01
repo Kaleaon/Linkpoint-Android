@@ -1283,7 +1283,6 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTIFICATION_EXTERNAL_WEB_LINK -> R.string.notification_external_web_link
         ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE -> R.string.social_teleport_default_offer_message
         ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER -> R.string.world_sound_radar_unknown_speaker
-        ViewerHostStringKey.SOCIAL_VOICE_CAPTIONS_SPEAKER_REDACTED -> R.string.social_voice_captions_speaker_redacted
         ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED -> R.string.core_notice_rlva_touch_restricted
         ViewerHostStringKey.TAB_GROUPS -> R.string.tab_groups
         ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED -> R.string.hud_layout_edit_2d_nudge_moved
@@ -1296,6 +1295,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
+        else -> resolveGraphicsAndVoiceStringRes(key)
+    }
+
+    @StringRes
+    private fun resolveGraphicsAndVoiceStringRes(key: ViewerHostStringKey): Int = when (key) {
+        ViewerHostStringKey.SOCIAL_VOICE_CAPTIONS_SPEAKER_REDACTED -> R.string.social_voice_captions_speaker_redacted
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW -> R.string.enum_graphics_preset_low
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL -> R.string.enum_graphics_preset_low_short_label
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY -> R.string.enum_graphics_preset_low_summary
@@ -1317,6 +1322,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA -> R.string.enum_graphics_preset_ultra
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_ultra_short_label
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY -> R.string.enum_graphics_preset_ultra_summary
+        else -> error("Unhandled ViewerHostStringKey: $key")
     }
 
     @PluralsRes

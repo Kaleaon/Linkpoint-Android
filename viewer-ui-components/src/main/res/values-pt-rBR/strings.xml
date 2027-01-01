@@ -1060,6 +1060,15 @@
     <string name="core_notice_group_join_failed">Não foi possível entrar no grupo</string>
     <string name="core_notice_group_land_contribution_negative">A contribuição de terreno não pode ser negativa.</string>
     <string name="core_notice_group_leave_failed">Não foi possível sair do grupo</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">A edição de objetos e a construção ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">O chat de conferência de saída fica bloqueado enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">O chat de grupo de saída fica bloqueado enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">As mensagens instantâneas de saída ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">As alterações de inventário ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">O chat de saída fica bloqueado enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">Os pagamentos em L$ ficam bloqueados enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">As alterações sociais e de grupo ficam bloqueadas enquanto o Modo de Entrega a Convidado estiver ativo.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">Os teleportes ficam bloqueados enquanto o Modo de Entrega a Convidado estiver ativo.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Saldo insuficiente: L$%1$d necessário, L$%2$d disponíveis.</item>
         <item quantity="many">Saldo insuficiente: L$%1$d necessários, L$%2$d disponíveis.</item>
@@ -2640,6 +2649,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">A classe do dispositivo, a proteção térmica ou a economia de bateria está desativando mapas PBR secundários em avatares.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">A escala dinâmica de resolução requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">A iluminação dinâmica do céu baseada em imagem (IBL) requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Avatares com rig e Animesh processados na GPU pelos materiais principais do Filament</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Avatares com rig e Animesh processados na GPU por vertex shaders OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Indisponível neste driver gráfico ou renderizador por software — usando reserva de skinning na CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">O skinning por GPU exige OpenGL ES 3.0+ (usando skinning na CPU no OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 ativo · Resolução dinâmica, projetores pontuais, Sky IBL, FXAA e pós-processamento exigem ES 3.0+; 4x MSAA continua disponível</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES ativo · FXAA e 4x MSAA disponíveis; TAA exige Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direcional + sombras de contato + projetores spot</string>
@@ -2651,6 +2664,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Mapas de sombra direcionais Sol/Lua PCF de 4 cascatas</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Sombras direcionais Sol/Lua PCF de um mapa no OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Nível limitado</string>
+    <string name="settings_graphics_badge_cpu_fallback">Reserva CPU</string>
     <string name="settings_graphics_badge_filament_only">Somente Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regulador: Equilibrado</string>
     <string name="settings_graphics_badge_governor_conserve">Regulador: Economia</string>

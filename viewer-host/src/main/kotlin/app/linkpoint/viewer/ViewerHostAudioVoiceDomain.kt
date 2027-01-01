@@ -515,6 +515,18 @@ internal class ViewerHostAudioVoiceDomainImpl(
         }
     }
 
+    internal fun resolveEffectiveNotificationToneUri(
+        channel: BackgroundNotificationChannel,
+        accountScope: String? = null,
+    ): String? = with(host) {
+        val globalTone = notificationToneUris.value[channel]
+        if (!channel.isAccountScopedHighSignal) return@with globalTone
+        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+            ?: activeAccountKey().trim().takeIf { it.isNotEmpty() }
+        val profile = targetScope?.let { activeAccountNotificationProfile(it) }
+        profile?.notificationToneUri ?: globalTone
+    }
+
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     override val uiSounds = LocalUiSounds(
         context = app,
@@ -525,7 +537,8 @@ internal class ViewerHostAudioVoiceDomainImpl(
         isVoiceActive = ::isVoiceOrRingingActive,
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
-        notificationToneProvider = { channel -> with(host) { notificationToneUris.value[channel] } },
+        notificationToneProvider = { channel -> resolveEffectiveNotificationToneUri(channel, accountScope = null) },
+        scopedNotificationToneProvider = { channel, scope -> resolveEffectiveNotificationToneUri(channel, accountScope = scope) },
         soundFetcher = sounds,
         stagedSoundDirProvider = { with(host) { soundController.currentCacheDirectory() } },
     ).also { uiSoundsRef = it }
@@ -560,6 +573,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
                         channel = resolvedChannel,
                         cooldownBucket = resolvedBucket,
                         bypassDnd = bypassDnd,
+                        accountScope = accountScope,
                     )
                 },
             )
@@ -602,8 +616,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
             val effectiveState = UiSoundRowEffectiveState.resolve(
                 effect = effect,
                 settings = audioSettings.value,
-                notificationToneUris = notificationToneUris.value,
                 channelOverride = channel,
+                notificationToneProvider = { ch ->
+                    resolveEffectiveNotificationToneUri(ch, accountScope = accountScope)
+                },
             )
             if (effectiveState.isSuppressedBySilentChannelTone) {
                 return

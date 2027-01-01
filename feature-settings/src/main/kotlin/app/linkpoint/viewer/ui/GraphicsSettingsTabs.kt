@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -61,12 +61,8 @@ import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.WorldRenderOptimization
-import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
-import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
-import kotlinx.coroutines.flow.map
-import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun GraphicsSavedPresetsSection(
@@ -77,83 +73,85 @@ internal fun GraphicsSavedPresetsSection(
     presetApplyScope: GraphicsPresetApplyScope,
     savedPresetAvatarDiffers: Boolean,
     panelAccent: Color,
+    disclosure: SettingsSubSectionDisclosureState = rememberSettingsSubSectionDisclosureState(),
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val expanded = disclosure.isExpanded(SettingsSubSectionIds.GRAPHICS_SAVED_PRESETS)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    ThemedAccordionSection(
+        title = viewerStringResource(
+            "settings_graphics_section_saved_presets",
+            "Saved Graphics Presets (%1\$d/%2\$d)",
+            savedPresets.size,
+            SavedGraphicsPresetCodec.MAX_SAVED_PRESETS,
+        ),
+        expanded = expanded,
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.GRAPHICS_SAVED_PRESETS) },
+        activeCount = savedPresets.size,
+        hasActiveOverride = savedPresets.isNotEmpty(),
+        modifier = Modifier.testTag("settings_graphics_accordion_saved_presets"),
+        headerAccessory = {
+            ThemedChip(
+                label = viewerStringResource("settings_graphics_settings_save", "Save"),
+                icon = LinkpointIcons.World.BookmarkAdd,
+                accent = cs.secondary,
+                onClick = {
+                    state.newPresetName = activeSavedPreset?.name ?: ""
+                    state.showSavePresetDialog = true
+                },
+                modifier = Modifier.testTag("settings_graphics_save_preset"),
+            )
+        },
     ) {
-        ThemedSectionTitle(
-            title = viewerStringResource(
-                "settings_graphics_section_saved_presets",
-                "Saved Graphics Presets (%1\$d/%2\$d)",
-                savedPresets.size,
-                SavedGraphicsPresetCodec.MAX_SAVED_PRESETS,
-            ),
-            modifier = Modifier.weight(1f),
-        )
-        ThemedChip(
-            label = viewerStringResource("settings_graphics_settings_save", "Save"),
-            icon = LinkpointIcons.World.BookmarkAdd,
-            accent = cs.secondary,
-            onClick = {
-                state.newPresetName = activeSavedPreset?.name ?: ""
-                state.showSavePresetDialog = true
-            },
-            modifier = Modifier.testTag("settings_graphics_save_preset"),
-        )
-    }
-
-    if (savedPresets.isEmpty()) {
-        Text(
-            text = viewerStringResource("settings_graphics_settings_save_custom_graphics_profiles_e", "Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap."),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-    } else {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            for (preset in savedPresets) {
-                val isCurrent = activeSavedPreset?.name.equals(preset.name, ignoreCase = true)
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = SettingsThemeStyle.badgeShape(layout),
-                    containerColor = if (isCurrent) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                    borderColor = if (isCurrent) panelAccent else null,
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.microSpacing),
+        if (savedPresets.isEmpty()) {
+            Text(
+                text = viewerStringResource("settings_graphics_settings_save_custom_graphics_profiles_e", "Save custom graphics profiles (e.g. Clubbing, Sailing, Photography) to switch in one tap."),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                for (preset in savedPresets) {
+                    val isCurrent = activeSavedPreset?.name.equals(preset.name, ignoreCase = true)
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = SettingsThemeStyle.badgeShape(layout),
+                        containerColor = if (isCurrent) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                        borderColor = if (isCurrent) panelAccent else null,
                     ) {
-                        ThemedChip(
-                            label = preset.name,
-                            selected = isCurrent,
-                            role = Role.RadioButton,
-                            accent = panelAccent,
-                            onClick = { host.applyGraphicsSnapshot(preset.snapshot, scope = presetApplyScope) },
-                            modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
-                        )
-                        ThemedIconButton(
-                            onClick = { state.pendingDeletePresetName = preset.name },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("settings_delete_preset_${preset.name.lowercase().replace(' ', '_')}"),
+                        val contentCs = MaterialTheme.colorScheme
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = viewerStringResource("settings_graphics_delete_preset_cd", "Delete saved preset %1\$s", preset.name),
-                                tint = contentCs.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
+                            ThemedChip(
+                                label = preset.name,
+                                selected = isCurrent,
+                                role = Role.RadioButton,
+                                accent = panelAccent,
+                                onClick = { host.applyGraphicsSnapshot(preset.snapshot, scope = presetApplyScope) },
+                                modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
                             )
+                            ThemedIconButton(
+                                onClick = { state.pendingDeletePresetName = preset.name },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("settings_delete_preset_${preset.name.lowercase().replace(' ', '_')}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = viewerStringResource("settings_graphics_delete_preset_cd", "Delete saved preset %1\$s", preset.name),
+                                    tint = contentCs.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -182,6 +180,7 @@ internal fun GraphicsGeneralTabSection(
     exactPreset: GraphicsPreset?,
     sliderLevel: Int,
     runtimePolicy: GraphicsRuntimePolicyState,
+    disclosure: SettingsSubSectionDisclosureState = rememberSettingsSubSectionDisclosureState(),
 ) {
     val cs = MaterialTheme.colorScheme
     val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
@@ -202,547 +201,260 @@ internal fun GraphicsGeneralTabSection(
     val activeGovernorBudget = runtimePolicy.governorBudget
 
     val previewPreset = exactPreset ?: GraphicsPreset.byLevel(sliderLevel)
-    TelemetryVerbositySettingsCard(
-        telemetryVerbosity = telemetryVerbosity,
-        drawDistanceMeters = drawDistanceMeters,
-        previewPreset = previewPreset,
-        frameRateCap = frameRateCap,
-        onSelectVerbosity = host::setTelemetryVerbosity,
-    )
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(viewerStringResource("settings_graphics_section_render_engine", "3D Render Engine"))
-    Text(
-        text = viewerStringResource("settings_graphics_settings_switch_between_filament_pbr_and", "Switch between Filament PBR and Linkpoint's Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback)."),
-        style = MaterialTheme.typography.bodySmall,
-        color = cs.onSurfaceVariant,
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    val renderEngineOverrideCount = (if (renderEngineBackend != RenderEngineBackend.FILAMENT) 1 else 0) +
+        (if (filamentGraphicsApi != FilamentGraphicsApi.AUTO) 1 else 0) +
+        (if (!controlCap.effectivePbrMaterialsChecked(pbrMaterialsEnabled)) 1 else 0)
+    ThemedAccordionSection(
+        title = viewerStringResource("settings_graphics_section_render_engine", "3D Render Engine"),
+        expanded = disclosure.isExpanded(SettingsSubSectionIds.GRAPHICS_GENERAL_RENDER_ENGINE),
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.GRAPHICS_GENERAL_RENDER_ENGINE) },
+        activeCount = renderEngineOverrideCount,
+        hasActiveOverride = renderEngineOverrideCount > 0,
+        modifier = Modifier.testTag("settings_graphics_accordion_render_engine"),
     ) {
-        for (engine in RenderEngineBackend.entries) {
-            ThemedRadioRow(
-                title = stringResource(engine.displayNameRes),
-                summary = stringResource(engine.subtitleRes),
-                selected = renderEngineBackend == engine,
-                onClick = { host.setRenderEngineBackend(engine) },
-                modifier = Modifier.testTag("settings_render_engine_${engine.key}"),
-            )
-        }
-    }
-    if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-            ThemedSectionTitle(viewerStringResource("filament_api_section_title", "Filament Graphics API"))
-            ThemedSegmentedSelector(
-                options = FilamentGraphicsApi.entries.map { api ->
-                    ThemedSegmentedOption(
-                        value = api,
-                        label = stringResource(api.displayNameRes),
-                        testTag = "settings_filament_api_${api.key}",
-                    )
-                },
-                selectedValue = filamentGraphicsApi,
-                onSelect = { host.setFilamentGraphicsApi(it) },
-                role = Role.RadioButton,
-                compact = true,
-            )
-            Text(
-                text = stringResource(filamentGraphicsApi.subtitleRes),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("settings_filament_api_summary"),
-            )
-        }
-    }
-    RenderEngineStatusCard(
-        renderBackendStatus = renderBackendStatus,
-        onRetryRenderer = { host.retryFilamentOrVulkanRenderer() },
-        onDismissNotice = { host.dismissPersistedRenderFallbackNotice() },
-    )
-    val pbrBadgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_pbr_materials_title", "PBR Materials & Terrain"),
-        summary = pbrMaterialsSummaryText(
-            summaryKey = controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled),
-            vulkanVersionLabel = renderBackendStatus.vulkanCapability.versionLabel,
-        ),
-        checked = controlCap.effectivePbrMaterialsChecked(pbrMaterialsEnabled),
-        enabled = controlCap.pbrMaterialsControlEnabled,
-        onCheckedChange = { host.setPbrMaterialsEnabled(it) },
-        titleAccessory = pbrBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_pbr_materials_toggle"),
-    )
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
-        rawDrawDistanceMeters = drawDistanceMeters,
-        drawDistanceScale = activeGovernorBudget.drawDistanceScale,
-    )
-    val drawDistanceScaledDown = effectiveDrawDistance < drawDistanceMeters - 0.5f
-    val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
-    val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
-        viewerStringResource(
-            "settings_graphics_slider_effective_value",
-            "%1\$s (active %2\$s)",
-            AccessibleControlsDefaults.formatSliderValue(drawDistanceMeters, SliderValueUnit.METERS),
-            AccessibleControlsDefaults.formatSliderValue(effectiveDrawDistance, SliderValueUnit.METERS),
+        TelemetryVerbositySettingsCard(
+            telemetryVerbosity = telemetryVerbosity,
+            drawDistanceMeters = drawDistanceMeters,
+            previewPreset = previewPreset,
+            frameRateCap = frameRateCap,
+            onSelectVerbosity = host::setTelemetryVerbosity,
         )
-    } else {
-        null
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_draw_distance_label", "Draw Distance"),
-        summary = viewerStringResource("settings_graphics_draw_distance_summary", "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)"),
-        value = drawDistanceMeters,
-        onValueChange = { host.setDrawDistanceMeters(it) },
-        valueRange = WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS..WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
-        unit = SliderValueUnit.METERS,
-        valueFormatter = drawDistanceEffectiveLabel?.let { label -> { label } },
-        titleAccessory = drawDistanceBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_draw_distance_governor_badge"),
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        Text(
+            text = viewerStringResource("settings_graphics_settings_switch_between_filament_pbr_and", "Switch between Filament PBR and Linkpoint's Lumiya-inspired OpenGL ES 3.0 engine (with automatic ES 2.0 fallback)."),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            for (engine in RenderEngineBackend.entries) {
+                ThemedRadioRow(
+                    title = stringResource(engine.displayNameRes),
+                    summary = stringResource(engine.subtitleRes),
+                    selected = renderEngineBackend == engine,
+                    onClick = { host.setRenderEngineBackend(engine) },
+                    modifier = Modifier.testTag("settings_render_engine_${engine.key}"),
                 )
             }
-        },
-        sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
-    )
-    ThemedSwitchRow(
-        title = viewerStringResource(
-            "settings_graphics_progressive_draw_distance_title",
-            "Progressive Draw Distance",
-        ),
-        summary = viewerStringResource(
-            "settings_graphics_progressive_draw_distance_summary",
-            "Start at 32m on login or teleport and double toward target draw distance",
-        ),
-        checked = progressiveDrawDistanceEnabled,
-        onCheckedChange = { host.setProgressiveDrawDistanceEnabled(it) },
-        modifier = Modifier.testTag("settings_progressive_draw_distance_toggle"),
-    )
-    if (progressiveDrawDistanceEnabled) {
-        val stepIntervalFormattedValue = viewerStringResource(
-            "settings_graphics_progressive_draw_distance_interval_value",
-            "%1\$ds",
-            progressiveDrawDistanceIntervalSeconds,
+        }
+        if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                ThemedSectionTitle(viewerStringResource("filament_api_section_title", "Filament Graphics API"))
+                ThemedSegmentedSelector(
+                    options = FilamentGraphicsApi.entries.map { api ->
+                        ThemedSegmentedOption(
+                            value = api,
+                            label = stringResource(api.displayNameRes),
+                            testTag = "settings_filament_api_${api.key}",
+                        )
+                    },
+                    selectedValue = filamentGraphicsApi,
+                    onSelect = { host.setFilamentGraphicsApi(it) },
+                    role = Role.RadioButton,
+                    compact = true,
+                )
+                Text(
+                    text = stringResource(filamentGraphicsApi.subtitleRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("settings_filament_api_summary"),
+                )
+            }
+        }
+        RenderEngineStatusCard(
+            renderBackendStatus = renderBackendStatus,
+            onRetryRenderer = { host.retryFilamentOrVulkanRenderer() },
+            onDismissNotice = { host.dismissPersistedRenderFallbackNotice() },
         )
+        val pbrBadgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel()
+        ThemedSwitchRow(
+            title = viewerStringResource("settings_graphics_pbr_materials_title", "PBR Materials & Terrain"),
+            summary = pbrMaterialsSummaryText(
+                summaryKey = controlCap.pbrMaterialsSummaryKey(pbrMaterialsEnabled),
+                vulkanVersionLabel = renderBackendStatus.vulkanCapability.versionLabel,
+            ),
+            checked = controlCap.effectivePbrMaterialsChecked(pbrMaterialsEnabled),
+            enabled = controlCap.pbrMaterialsControlEnabled,
+            onCheckedChange = { host.setPbrMaterialsEnabled(it) },
+            titleAccessory = pbrBadgeLabel?.let { badgeLabel ->
+                { BackendCapabilityBadge(badgeLabel) }
+            },
+            modifier = Modifier.testTag("settings_pbr_materials_toggle"),
+        )
+    }
+
+    val drawDistanceOverrideCount = (if (progressiveDrawDistanceEnabled) 1 else 0) +
+        (if (controlCap.effectiveDynamicResolutionChecked(dynamicResolution)) 1 else 0) +
+        (if (!controlCap.effectivePredictivePreloadChecked(predictivePreloading)) 1 else 0) +
+        (if (!keepWorldInBackground) 1 else 0)
+    ThemedAccordionSection(
+        title = viewerStringResource("settings_graphics_draw_distance_label", "Draw Distance"),
+        expanded = disclosure.isExpanded(SettingsSubSectionIds.GRAPHICS_GENERAL_DRAW_DISTANCE),
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.GRAPHICS_GENERAL_DRAW_DISTANCE) },
+        activeCount = drawDistanceOverrideCount,
+        hasActiveOverride = drawDistanceOverrideCount > 0,
+        modifier = Modifier.testTag("settings_graphics_accordion_draw_distance"),
+    ) {
+        val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = drawDistanceMeters,
+            drawDistanceScale = activeGovernorBudget.drawDistanceScale,
+        )
+        val drawDistanceScaledDown = effectiveDrawDistance < drawDistanceMeters - 0.5f
+        val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+        val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
+            viewerStringResource(
+                "settings_graphics_slider_effective_value",
+                "%1\$s (active %2\$s)",
+                AccessibleControlsDefaults.formatSliderValue(drawDistanceMeters, SliderValueUnit.METERS),
+                AccessibleControlsDefaults.formatSliderValue(effectiveDrawDistance, SliderValueUnit.METERS),
+            )
+        } else {
+            null
+        }
         ThemedLabeledSlider(
-            label = viewerStringResource(
-                "settings_graphics_progressive_draw_distance_interval_label",
-                "Step Interval",
+            label = viewerStringResource("settings_graphics_draw_distance_label", "Draw Distance"),
+            summary = viewerStringResource("settings_graphics_draw_distance_summary", "Visibility horizon for prims, meshes, and residents (32m–512m, SL standard)"),
+            value = drawDistanceMeters,
+            onValueChange = { host.setDrawDistanceMeters(it) },
+            valueRange = WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS..WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
+            unit = SliderValueUnit.METERS,
+            valueFormatter = drawDistanceEffectiveLabel?.let { label -> { label } },
+            titleAccessory = drawDistanceBadgeLabel?.let { badgeLabel ->
+                {
+                    BackendCapabilityBadge(
+                        label = badgeLabel,
+                        modifier = Modifier.testTag("settings_draw_distance_governor_badge"),
+                    )
+                }
+            },
+            sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
+        )
+        ThemedSwitchRow(
+            title = viewerStringResource(
+                "settings_graphics_progressive_draw_distance_title",
+                "Progressive Draw Distance",
             ),
             summary = viewerStringResource(
-                "settings_graphics_progressive_draw_distance_interval_summary",
-                "Time between each draw distance doubling step (5s–30s)",
+                "settings_graphics_progressive_draw_distance_summary",
+                "Start at 32m on login or teleport and double toward target draw distance",
             ),
-            value = progressiveDrawDistanceIntervalSeconds.toFloat(),
-            onValueChange = { host.setProgressiveDrawDistanceIntervalSeconds(it.roundToInt()) },
-            valueRange = RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat()..RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat(),
-            steps = RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS -
-                RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS - 1,
+            checked = progressiveDrawDistanceEnabled,
+            onCheckedChange = { host.setProgressiveDrawDistanceEnabled(it) },
+            modifier = Modifier.testTag("settings_progressive_draw_distance_toggle"),
+        )
+        if (progressiveDrawDistanceEnabled) {
+            val stepIntervalFormattedValue = viewerStringResource(
+                "settings_graphics_progressive_draw_distance_interval_value",
+                "%1\$ds",
+                progressiveDrawDistanceIntervalSeconds,
+            )
+            ThemedLabeledSlider(
+                label = viewerStringResource(
+                    "settings_graphics_progressive_draw_distance_interval_label",
+                    "Step Interval",
+                ),
+                summary = viewerStringResource(
+                    "settings_graphics_progressive_draw_distance_interval_summary",
+                    "Time between each draw distance doubling step (5s–30s)",
+                ),
+                value = progressiveDrawDistanceIntervalSeconds.toFloat(),
+                onValueChange = { host.setProgressiveDrawDistanceIntervalSeconds(it.roundToInt()) },
+                valueRange = RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat()..RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat(),
+                steps = RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS -
+                    RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS - 1,
+                unit = SliderValueUnit.INTEGER,
+                valueFormatter = { stepIntervalFormattedValue },
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.cardPadding),
+                sliderModifier = Modifier.testTag("settings_progressive_draw_distance_interval_slider"),
+            )
+        }
+        val effectiveMaxObjects = controlCap.effectiveMaxDrawnObjects(
+            rawMaxDrawnObjects = maxDrawnObjects,
+            drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,
+        )
+        val maxObjectsScaledDown = effectiveMaxObjects < maxDrawnObjects
+        val maxObjectsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxObjectsScaledDown)?.localizedLabel()
+        val maxObjectsEffectiveLabel = if (maxObjectsBadgeLabel != null) {
+            viewerStringResource(
+                "settings_graphics_slider_effective_value",
+                "%1\$s (active %2\$s)",
+                AccessibleControlsDefaults.formatSliderValue(maxDrawnObjects.toFloat(), SliderValueUnit.INTEGER),
+                AccessibleControlsDefaults.formatSliderValue(effectiveMaxObjects.toFloat(), SliderValueUnit.INTEGER),
+            )
+        } else {
+            null
+        }
+        ThemedLabeledSlider(
+            label = viewerStringResource("settings_graphics_max_objects_label", "Max Rendered Objects"),
+            summary = viewerStringResource("settings_graphics_max_objects_summary", "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls"),
+            value = maxDrawnObjects.toFloat(),
+            onValueChange = { host.setMaxDrawnObjects(it.roundToInt()) },
+            valueRange = WorldRenderOptimization.MIN_DRAWN_OBJECTS.toFloat()..WorldRenderOptimization.MAX_DRAWN_OBJECTS.toFloat(),
             unit = SliderValueUnit.INTEGER,
-            valueFormatter = { stepIntervalFormattedValue },
-            modifier = Modifier.padding(start = LocalLinkpointDensity.current.cardPadding),
-            sliderModifier = Modifier.testTag("settings_progressive_draw_distance_interval_slider"),
-        )
-    }
-    val effectiveMaxObjects = controlCap.effectiveMaxDrawnObjects(
-        rawMaxDrawnObjects = maxDrawnObjects,
-        drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,
-    )
-    val maxObjectsScaledDown = effectiveMaxObjects < maxDrawnObjects
-    val maxObjectsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxObjectsScaledDown)?.localizedLabel()
-    val maxObjectsEffectiveLabel = if (maxObjectsBadgeLabel != null) {
-        viewerStringResource(
-            "settings_graphics_slider_effective_value",
-            "%1\$s (active %2\$s)",
-            AccessibleControlsDefaults.formatSliderValue(maxDrawnObjects.toFloat(), SliderValueUnit.INTEGER),
-            AccessibleControlsDefaults.formatSliderValue(effectiveMaxObjects.toFloat(), SliderValueUnit.INTEGER),
-        )
-    } else {
-        null
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_max_objects_label", "Max Rendered Objects"),
-        summary = viewerStringResource("settings_graphics_max_objects_summary", "Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls"),
-        value = maxDrawnObjects.toFloat(),
-        onValueChange = { host.setMaxDrawnObjects(it.roundToInt()) },
-        valueRange = WorldRenderOptimization.MIN_DRAWN_OBJECTS.toFloat()..WorldRenderOptimization.MAX_DRAWN_OBJECTS.toFloat(),
-        unit = SliderValueUnit.INTEGER,
-        valueFormatter = maxObjectsEffectiveLabel?.let { label -> { label } },
-        titleAccessory = maxObjectsBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_max_objects_governor_badge"),
-                )
-            }
-        },
-        sliderModifier = Modifier.testTag("settings_max_objects_slider"),
-    )
-    val dynamicResBadgeLabel = backendCap.dynamicResolutionBadge
-        ?: controlCap.dynamicResolutionBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_dynamic_res_scaling", "Dynamic resolution scaling"),
-        summary = dynamicResolutionSummaryText(
-            summaryKey = controlCap.dynamicResolutionSummaryKey(dynamicResolution),
-            backendCap = backendCap,
-            controlCap = controlCap,
-        ),
-        checked = controlCap.effectiveDynamicResolutionChecked(dynamicResolution),
-        enabled = backendCap.dynamicResolutionEnabled && controlCap.dynamicResolutionEnabled,
-        onCheckedChange = { host.setDynamicResolutionEnabled(it) },
-        titleAccessory = dynamicResBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_dynamic_res_toggle"),
-    )
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_predictive_preload", "Predictive Texture Preloading"),
-        summary = predictivePreloadSummaryText(
-            summaryKey = controlCap.predictivePreloadSummaryKey(predictivePreloading),
-            totalMipsDecoded = predictiveTelemetry.totalMipsDecoded,
-            totalMipsUpgraded = predictiveTelemetry.totalMipsUpgraded,
-        ),
-        checked = controlCap.effectivePredictivePreloadChecked(predictivePreloading),
-        enabled = controlCap.predictivePreloadEnabled,
-        onCheckedChange = { host.setPredictiveTexturePreloading(it) },
-        titleAccessory = controlCap.predictivePreloadBadgeKey?.localizedLabel()?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_predictive_preload_toggle"),
-    )
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_keep_world_bg", "Keep 3D World Ready in Background"),
-        summary = if (keepWorldInBackground) {
-            viewerStringResource("settings_graphics_keep_world_bg_summary_active", "Active — pauses GPU drawing when swapping to IMs, Chat, Map, or More without rebuilding the 3D scene")
-        } else {
-            viewerStringResource("settings_graphics_keep_world_bg_summary_off", "Off — destroys and rebuilds the 3D view every time you leave the World tab (saves RAM on low-memory devices)")
-        },
-        checked = keepWorldInBackground,
-        onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
-        modifier = Modifier.testTag("settings_keep_world_background_toggle"),
-    )
-    GraphicsGeneralPromotedControls(
-        host = host,
-        controlCap = controlCap,
-        runtimePolicy = runtimePolicy,
-    )
-}
-
-@Composable
-internal fun GraphicsMeshAvatarsTabSection(
-    host: ViewerHost,
-    lodFactor: Float,
-    deviceTier: DeviceTier,
-    runtimePolicy: GraphicsRuntimePolicyState,
-    onOpenAvatarRenderSettings: () -> Unit,
-) {
-    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
-    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
-    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
-    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
-    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
-    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
-    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
-    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
-    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
-    val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
-    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
-
-    val controlCap = runtimePolicy.capabilities
-    val effectiveBatterySaver = controlCap.batterySaverEnabled
-    val thermalProtectionActive = controlCap.thermalProtectionActive
-    val activeGovernorBudget = runtimePolicy.governorBudget
-    val avatarQualityState = rememberAvatarQualityUiState(
-        host = host,
-        controlCap = controlCap,
-        budget = activeGovernorBudget,
-    )
-    val activeCrowdBudget = remember(
-        controlCap.tierPolicy,
-        activeGovernorBudget,
-        maxNonImpostorAvatars,
-    ) {
-        SharedCrowdBudgetPolicy.resolve(
-            tierPolicy = controlCap.tierPolicy,
-            budget = activeGovernorBudget,
-            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
-        )
-    }
-
-    val effectiveLod = controlCap.effectiveLodFactor(
-        rawLodFactor = lodFactor,
-        lodScaleMultiplier = activeGovernorBudget.lodScaleMultiplier,
-    )
-    val lodScaledDown = effectiveLod < lodFactor - 0.01f
-    val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
-    val lodEffectiveLabel = if (lodBadgeLabel != null) {
-        viewerStringResource(
-            "settings_graphics_slider_effective_value",
-            "%1\$s (active %2\$s)",
-            AccessibleControlsDefaults.formatSliderValue(lodFactor, SliderValueUnit.MULTIPLIER),
-            AccessibleControlsDefaults.formatSliderValue(effectiveLod, SliderValueUnit.MULTIPLIER),
-        )
-    } else {
-        null
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_lod_factor_label", "Object & Mesh Detail (LOD Factor)"),
-        summary = viewerStringResource("settings_graphics_lod_factor_summary", "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS"),
-        value = lodFactor,
-        onValueChange = { host.setLodFactor(it) },
-        valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
-        unit = SliderValueUnit.MULTIPLIER,
-        valueFormatter = lodEffectiveLabel?.let { label -> { label } },
-        titleAccessory = lodBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_lod_factor_governor_badge"),
-                )
-            }
-        },
-        sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_title),
-        summary = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_summary),
-        checked = ignoreFovZoomForLods,
-        onCheckedChange = { host.setIgnoreFovZoomForLods(it) },
-        modifier = Modifier.testTag("settings_ignore_fov_zoom_for_lods_switch"),
-    )
-    val clampedMaxArc = RenderSettingBounds.clampMaxAvatarComplexity(maxArc)
-    val maxArcUnlimitedLabel = viewerStringResource(
-        "settings_graphics_max_non_impostor_avatars_unlimited",
-        "Unlimited",
-    )
-    val effectiveMaxArc = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
-        userMaxAvatarComplexity = clampedMaxArc,
-        avatarComplexityScale = activeGovernorBudget.avatarComplexityScale,
-        deviceTier = deviceTier,
-    )
-    val maxArcScaledDown = (clampedMaxArc > 0 && effectiveMaxArc in 1 until clampedMaxArc) ||
-        (clampedMaxArc <= 0 && effectiveMaxArc > 0)
-    val maxArcBadgeLabel = controlCap.sliderGovernorBadgeKey(maxArcScaledDown)?.localizedLabel()
-    val maxArcEffectiveLabel = if (maxArcBadgeLabel != null) {
-        viewerStringResource(
-            "settings_graphics_slider_effective_value",
-            "%1\$s (active %2\$s)",
-            formatMaxAvatarComplexityLabel(clampedMaxArc, maxArcUnlimitedLabel),
-            formatMaxAvatarComplexityLabel(effectiveMaxArc, maxArcUnlimitedLabel),
-        )
-    } else {
-        null
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_max_arc_label", "Max Avatar Complexity (ARC)"),
-        summary = viewerStringResource("settings_graphics_max_arc_summary", "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate"),
-        value = maxAvatarComplexityToSliderValue(clampedMaxArc),
-        onValueChange = { host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(it)) },
-        valueRange = MAX_AVATAR_COMPLEXITY_SLIDER_MIN..MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
-        unit = SliderValueUnit.INTEGER,
-        valueFormatter = { sliderValue ->
-            val mapped = sliderValueToMaxAvatarComplexity(sliderValue)
-            if (mapped == clampedMaxArc && maxArcEffectiveLabel != null) {
-                maxArcEffectiveLabel
-            } else {
-                formatMaxAvatarComplexityLabel(mapped, maxArcUnlimitedLabel)
-            }
-        },
-        titleAccessory = maxArcBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_arc_governor_badge"),
-                )
-            }
-        },
-        sliderModifier = Modifier.testTag("settings_arc_slider"),
-    )
-    val effectiveMaxNonImpostors = activeCrowdBudget.maxNonImpostorAvatars
-    val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
-        (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
-    val maxNonImpostorsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxNonImpostorsCapped)?.localizedLabel()
-    MaxNonImpostorAvatarsSliderCard(
-        maxNonImpostorAvatars = maxNonImpostorAvatars,
-        onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
-        safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
-            thermalProtectionActive ||
-            effectiveBatterySaver ||
-            maxNonImpostorsCapped,
-        sliderTestTag = "settings_max_non_impostor_avatars_slider",
-        effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
-        governorBadgeLabel = maxNonImpostorsBadgeLabel,
-        badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
-    )
-    val avatarQuality = avatarQualityState.resolution
-    val avatarQualitySafetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
-        thermalProtectionActive ||
-        effectiveBatterySaver ||
-        activeGovernorBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL ||
-        avatarQuality.lodClampedBySafetyCeiling ||
-        avatarQuality.secondaryMapsClampedBySafetyCeiling ||
-        avatarQuality.attachmentsClampedBySafetyCeiling
-    AvatarQualityBudgetControls(
-        avatarLodFactor = avatarLodFactor,
-        onAvatarLodFactorChange = host::setAvatarLodFactor,
-        avatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
-        avatarDrawDistanceMeters = avatarDrawDistanceMeters,
-        onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
-        maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-        onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
-        safetyCeilingActive = avatarQualitySafetyCeilingActive,
-        testTagPrefix = "settings",
-        avatarQuality = avatarQuality,
-        requestedAvatarLodFactor = avatarQualityState.requestedAvatarLodFactor,
-        effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
-        worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
-        governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
-        pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
-        pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
-    )
-    val clampedAvatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail)
-    val effectiveAvatarPhysicsDetail = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
-        baseDetail = clampedAvatarPhysicsDetail,
-        isSelf = true,
-        batterySaverEnabled = effectiveBatterySaver,
-        governorTier = activeGovernorBudget.tier,
-        camDistSq = 0f,
-        hasCamera = false,
-        deviceTier = deviceTier,
-        degradationPriority = activeGovernorBudget.degradationPriority,
-    )
-    val avatarPhysicsTargetPercent = (clampedAvatarPhysicsDetail * 100f).roundToInt()
-    val avatarPhysicsEffectivePercent = (effectiveAvatarPhysicsDetail * 100f).roundToInt()
-    val avatarPhysicsScaledDown = clampedAvatarPhysicsDetail > 0f &&
-        avatarPhysicsEffectivePercent < avatarPhysicsTargetPercent
-    val avatarPhysicsBadgeKey = if (deviceTier == DeviceTier.CONSTRAINED && clampedAvatarPhysicsDetail > 0f) {
-        GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
-    } else {
-        controlCap.sliderGovernorBadgeKey(avatarPhysicsScaledDown)
-    }
-    val avatarPhysicsBadgeLabel = avatarPhysicsBadgeKey?.localizedLabel()
-    val avatarPhysicsEffectiveLabel = if (avatarPhysicsBadgeLabel != null) {
-        viewerStringResource(
-            "settings_graphics_slider_effective_value",
-            "%1\$s (active %2\$s)",
-            AccessibleControlsDefaults.formatSliderValue(clampedAvatarPhysicsDetail, SliderValueUnit.PERCENT),
-            AccessibleControlsDefaults.formatSliderValue(effectiveAvatarPhysicsDetail, SliderValueUnit.PERCENT),
-        )
-    } else {
-        null
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
-        summary = when {
-            clampedAvatarPhysicsDetail <= 0f ->
-                viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
-
-            deviceTier == DeviceTier.CONSTRAINED ->
-                stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary_constrained)
-
-            avatarPhysicsScaledDown || thermalProtectionActive || effectiveBatterySaver ->
-                viewerStringResource("settings_graphics_avatar_physics_summary_scaled", "Active — automatically scaled down under battery saver or thermal limits.")
-
-            else -> viewerStringResource("settings_graphics_avatar_physics_summary", "Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).")
-        },
-        value = clampedAvatarPhysicsDetail,
-        onValueChange = { host.setAvatarPhysicsDetail(it) },
-        valueRange = 0f..1f,
-        unit = SliderValueUnit.PERCENT,
-        valueFormatter = { sliderValue ->
-            val clampedSlider = RenderSettingBounds.clampAvatarPhysicsDetail(sliderValue)
-            if (abs(clampedSlider - clampedAvatarPhysicsDetail) < 1e-4f && avatarPhysicsEffectiveLabel != null) {
-                avatarPhysicsEffectiveLabel
-            } else {
-                AccessibleControlsDefaults.formatSliderValue(clampedSlider, SliderValueUnit.PERCENT)
-            }
-        },
-        titleAccessory = avatarPhysicsBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_avatar_physics_governor_badge"),
-                    mergeSemantics = true,
-                )
-            }
-        },
-        sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
-    )
-    ThemedSwitchRow(
-        title = viewerStringResource("avatar_render_settings_show_friends_only_title", "Show Friends Only"),
-        summary = viewerStringResource("avatar_render_settings_show_friends_only_summary", "Hide non-friend avatars and their attachments while keeping self, friends, and the world visible."),
-        checked = renderFriendsOnly,
-        onCheckedChange = host::setRenderFriendsOnly,
-        modifier = Modifier.testTag("settings_show_friends_only_toggle"),
-    )
-    val friendsSummary = if (maxArc > 0) {
-        val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
-        viewerStringResource(
-            "avatar_render_settings_always_show_friends_summary",
-            "Prioritize friends in full detail above the %1\$s ARC limit, within active device crowd and safety limits",
-            arcLabel,
-        )
-    } else {
-        viewerStringResource("avatar_render_settings_always_show_friends_summary_unlimited", "Prioritize friends in full detail when the global ARC limit is active, within active device crowd and safety limits")
-    }
-    ThemedSwitchRow(
-        title = viewerStringResource("avatar_render_settings_always_show_friends_title", "Always show Friends normally"),
-        summary = friendsSummary,
-        checked = alwaysShowFriends,
-        onCheckedChange = host::setAlwaysShowFriends,
-        modifier = Modifier.testTag("settings_always_show_friends_toggle"),
-    )
-    ThemedButton(
-        onClick = onOpenAvatarRenderSettings,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("settings_avatar_render_settings_button"),
-    ) {
-        Text(
-            if (avatarOverrides.isNotEmpty()) {
-                viewerStringResource(
-                    "avatar_render_settings_open_button_with_count",
-                    "Avatar Render Settings (%1\$d)",
-                    avatarOverrides.size,
-                )
-            } else {
-                viewerStringResource("avatar_render_settings_open_button", "Avatar Render Settings")
+            valueFormatter = maxObjectsEffectiveLabel?.let { label -> { label } },
+            titleAccessory = maxObjectsBadgeLabel?.let { badgeLabel ->
+                {
+                    BackendCapabilityBadge(
+                        label = badgeLabel,
+                        modifier = Modifier.testTag("settings_max_objects_governor_badge"),
+                    )
+                }
             },
+            sliderModifier = Modifier.testTag("settings_max_objects_slider"),
+        )
+        val dynamicResBadgeLabel = backendCap.dynamicResolutionBadge
+            ?: controlCap.dynamicResolutionBadgeKey?.localizedLabel()
+        ThemedSwitchRow(
+            title = viewerStringResource("settings_graphics_dynamic_res_scaling", "Dynamic resolution scaling"),
+            summary = dynamicResolutionSummaryText(
+                summaryKey = controlCap.dynamicResolutionSummaryKey(dynamicResolution),
+                backendCap = backendCap,
+                controlCap = controlCap,
+            ),
+            checked = controlCap.effectiveDynamicResolutionChecked(dynamicResolution),
+            enabled = backendCap.dynamicResolutionEnabled && controlCap.dynamicResolutionEnabled,
+            onCheckedChange = { host.setDynamicResolutionEnabled(it) },
+            titleAccessory = dynamicResBadgeLabel?.let { badgeLabel ->
+                { BackendCapabilityBadge(badgeLabel) }
+            },
+            modifier = Modifier.testTag("settings_dynamic_res_toggle"),
+        )
+        ThemedSwitchRow(
+            title = viewerStringResource("settings_graphics_predictive_preload", "Predictive Texture Preloading"),
+            summary = predictivePreloadSummaryText(
+                summaryKey = controlCap.predictivePreloadSummaryKey(predictivePreloading),
+                totalMipsDecoded = predictiveTelemetry.totalMipsDecoded,
+                totalMipsUpgraded = predictiveTelemetry.totalMipsUpgraded,
+            ),
+            checked = controlCap.effectivePredictivePreloadChecked(predictivePreloading),
+            enabled = controlCap.predictivePreloadEnabled,
+            onCheckedChange = { host.setPredictiveTexturePreloading(it) },
+            titleAccessory = controlCap.predictivePreloadBadgeKey?.localizedLabel()?.let { badgeLabel ->
+                { BackendCapabilityBadge(badgeLabel) }
+            },
+            modifier = Modifier.testTag("settings_predictive_preload_toggle"),
+        )
+        ThemedSwitchRow(
+            title = viewerStringResource("settings_graphics_keep_world_bg", "Keep 3D World Ready in Background"),
+            summary = if (keepWorldInBackground) {
+                viewerStringResource("settings_graphics_keep_world_bg_summary_active", "Active — pauses GPU drawing when swapping to IMs, Chat, Map, or More without rebuilding the 3D scene")
+            } else {
+                viewerStringResource("settings_graphics_keep_world_bg_summary_off", "Off — destroys and rebuilds the 3D view every time you leave the World tab (saves RAM on low-memory devices)")
+            },
+            checked = keepWorldInBackground,
+            onCheckedChange = { host.setKeepWorldSceneInBackground(it) },
+            modifier = Modifier.testTag("settings_keep_world_background_toggle"),
+        )
+        GraphicsGeneralPromotedControls(
+            host = host,
+            controlCap = controlCap,
+            runtimePolicy = runtimePolicy,
         )
     }
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_hw_bone_skinning", "Hardware Bone Skinning (GPU)"),
-        summary = if (gpuSkinning) {
-            viewerStringResource("settings_graphics_hw_bone_skinning_summary_active", "Rigged avatars & Animesh skin on GPU via Filament's core prim materials")
-        } else {
-            viewerStringResource("settings_graphics_hw_bone_skinning_summary_off", "Off — CPU vertex skinning fallback for all rigged meshes")
-        },
-        checked = gpuSkinning,
-        onCheckedChange = { host.setGpuSkinningEnabled(it) },
-        modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
-    )
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_progressive_avatar_title", "Progressive Avatar Load-In"),
-        summary = viewerStringResource("settings_graphics_progressive_avatar_summary", "Streams your avatar, nearby residents, and worn attachments ahead of world scenery"),
-        checked = auroraSettings.progressiveAvatarStreaming,
-        onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
-        modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
-    )
-    AvatarLoadingSilhouetteSection(
-        selectedMode = auroraSettings.avatarLoadingSilhouetteMode,
-        onSelectMode = host::setAuroraAvatarLoadingSilhouetteMode,
-    )
 }
 
 @Composable

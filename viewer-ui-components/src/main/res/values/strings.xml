@@ -1050,6 +1050,15 @@
     <string name="core_notice_group_join_failed">Could not join group</string>
     <string name="core_notice_group_land_contribution_negative">Land contribution cannot be negative.</string>
     <string name="core_notice_group_leave_failed">Could not leave group</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">Object editing and building are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">Outgoing conference chat is blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">Outgoing group chat is blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">Outgoing instant messages are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">Inventory changes are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">Outgoing chat is blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">L$ payments are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">Social and group changes are blocked while Guest Handoff Mode is active.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">Teleports are blocked while Guest Handoff Mode is active.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Insufficient balance: L$%1$d required, L$%2$d available.</item>
         <item quantity="other">Insufficient balance: L$%1$d required, L$%2$d available.</item>
@@ -2550,6 +2559,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Rigged avatars &amp; Animesh skin on GPU via OpenGL ES 3.0+ vertex shaders</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Unavailable on this graphics driver or software renderer — using CPU vertex skinning fallback</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Hardware GPU skinning requires OpenGL ES 3.0+ (using CPU skinning on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; 4x MSAA remains available</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · FXAA and 4x MSAA available; TAA requires Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Directional CSM + contact shadows + spot projectors</string>
@@ -2561,6 +2574,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">4-cascade PCF directional Sun/Moon shadow maps</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Single-map PCF directional Sun/Moon shadows on OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Constrained tier</string>
+    <string name="settings_graphics_badge_cpu_fallback">CPU fallback</string>
     <string name="settings_graphics_badge_filament_only">Filament only</string>
     <string name="settings_graphics_badge_governor_balanced">Governor: Balanced</string>
     <string name="settings_graphics_badge_governor_conserve">Governor: Conserve</string>
