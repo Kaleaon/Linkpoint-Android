@@ -1069,7 +1069,6 @@ internal fun Main(
     }
 
     var dismissedTopOverlayRestartId by rememberSaveable { mutableStateOf<String?>(null) }
-
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, activePostRailSplitState)
         val currentPrivacyShield = host.privacyShieldState.value

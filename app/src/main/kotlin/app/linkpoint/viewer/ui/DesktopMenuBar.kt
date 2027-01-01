@@ -449,7 +449,6 @@ internal fun DesktopMenuButtonsRow(
         }
     }
     val currentHandleHeaderHover by rememberUpdatedState(handleHeaderHover)
-
     LaunchedEffect(desktopChrome.menuBarActivationNonce) {
         val nonce = desktopChrome.menuBarActivationNonce
         if (nonce == handledActivationNonce) return@LaunchedEffect
