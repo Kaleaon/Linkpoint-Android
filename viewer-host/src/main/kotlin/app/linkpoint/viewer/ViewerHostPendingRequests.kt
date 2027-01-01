@@ -155,6 +155,8 @@ fun buildAutomationContextSnapshot(
         regionMaturity = MapTiles.ratingKind(regionAccess),
         parcelLocalId = parcelLocalId,
         parcelName = parcelName,
+        batteryPercent = powerState.batteryPercent,
+        isCharging = powerState.isCharging,
         batterySaverActive = powerState.effectiveBatterySaver,
         thermalThrottlingActive = powerState.isThermalProtectionActive,
         appInForeground = appInForeground,

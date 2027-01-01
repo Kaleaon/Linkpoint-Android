@@ -570,7 +570,11 @@
         <item quantity="other">Mention %1$s, %2$d meters away</item>
     </plurals>
     <string name="social_chat_open_profile">Open Profile</string>
+    <string name="social_chat_remove_bookmark">Remove bookmark</string>
+    <string name="social_chat_save_bookmark">Save bookmark</string>
     <string name="social_chat_send_im">Send IM</string>
+    <string name="social_chat_slash_command_chip_cd">Insert command %1$s (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Command syntax %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
     <string name="social_contact_set_color_swatch_cd">Color swatch %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alerts muted</string>

@@ -939,7 +939,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Spot-Projektor-Schatten sind bei aktivem Energiesparmodus pausiert</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Spot-Projektor-Schatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate deaktiviert</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Spot-Projektor-Schatten sind bei aktivem Überhitzungsschutz pausiert</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx-Limit</string>
     <string name="settings_graphics_shadow_scale_label">Schattenkarten-Auflösungsskala</string>
+    <string name="settings_graphics_shadow_scale_summary_active">Aktive %1$dpx-Schattenkarte (bis zu %2$dpx Obergrenze)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">Aktive %1$dpx-Schattenkarte (durch Energiesparmodus auf %2$dpx begrenzt)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">Aktive %1$dpx-Schattenkarte (auf eingeschränkten Geräten auf %2$dpx begrenzt)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">Aktive %1$dpx-Schattenkarte (für diese Schattendetailstufe auf %2$dpx begrenzt)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">Aktive %1$dpx-Schattenkarte (durch Wärme- oder GPU-Limit auf %2$dpx begrenzt)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">Schattenkarten-Obergrenze: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (Limit %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Sonnen-/Mondschatten werden im Energiesparmodus pausiert</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sonne/Mond-Schatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate deaktiviert</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Sonnen-/Mondschatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate auf 1 Kaskade begrenzt</string>
@@ -1649,6 +1657,8 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Melden sie sich mit remember an, um hier konten für einen schnellen wechsel hinzuzufügen.</string>
     <string name="social_presence_and_logs_switch">Schalter</string>
     <string name="social_presence_status_section">Präsenzstatus</string>
+    <string name="social_voice_status_connected">Verbunden</string>
+    <string name="social_voice_status_idle">Inaktiv</string>
     <string name="sound_notif_channel_app_updates_desc">Heruntergeladene App-Updates bereit zur Installation</string>
     <string name="sound_notif_channel_group_chat_desc">Gruppenchat und Mitteilungen</string>
     <string name="sound_notif_channel_inventory_offers_desc">Objekt- und Landmarken-Angebote</string>

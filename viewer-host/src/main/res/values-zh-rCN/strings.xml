@@ -201,6 +201,12 @@
     <string name="quick_routine_battery_saver_step_1">64米绘制距离</string>
     <string name="quick_routine_battery_saver_step_2">隐藏小地图</string>
     <string name="quick_routine_battery_saver_summary">低画质预设、64 米绘制距离与隐藏小地图</string>
+    <string name="quick_routine_charger_restore_name">充电恢复</string>
+    <string name="quick_routine_charger_restore_step_0">恢复 3D · 自动 FPS · 均衡</string>
+    <string name="quick_routine_charger_restore_step_1">128 米视距</string>
+    <string name="quick_routine_charger_restore_step_2">显示小地图</string>
+    <string name="quick_routine_charger_restore_step_3">中等画质</string>
+    <string name="quick_routine_charger_restore_summary">恢复 3D 渲染、中等画质、自动 FPS、均衡流量节省与 128 米视距</string>
     <string name="quick_routine_club_arrival_name">俱乐部到达</string>
     <string name="quick_routine_club_arrival_step_0">在线状态</string>
     <string name="quick_routine_club_arrival_step_1">场馆画质</string>
@@ -211,6 +217,16 @@
     <string name="quick_routine_commute_mode_step_1">低画质预设</string>
     <string name="quick_routine_commute_mode_step_2">启用语音朗读</string>
     <string name="quick_routine_commute_mode_summary">驾驶时切换为离开状态、低画质预设并开启语音朗读</string>
+    <string name="quick_routine_critical_3d_pause_name">紧急暂停 3D</string>
+    <string name="quick_routine_critical_3d_pause_step_0">暂停 3D · 24 FPS · 极致流量</string>
+    <string name="quick_routine_critical_3d_pause_step_1">32 米视距</string>
+    <string name="quick_routine_critical_3d_pause_step_2">隐藏小地图</string>
+    <string name="quick_routine_critical_3d_pause_summary">口袋模式暂停 3D 渲染、24 FPS 上限、极致流量节省与 32 米视距</string>
+    <string name="quick_routine_low_battery_endurance_name">低电量续航</string>
+    <string name="quick_routine_low_battery_endurance_step_0">低画质 · 30 FPS · 严格流量</string>
+    <string name="quick_routine_low_battery_endurance_step_1">64 米视距</string>
+    <string name="quick_routine_low_battery_endurance_step_2">隐藏小地图</string>
+    <string name="quick_routine_low_battery_endurance_summary">低画质、64 米视距、30 FPS 上限与严格流量节省</string>
     <string name="quick_routine_photo_studio_step_2">杂志造型</string>
     <string name="quick_routine_photo_studio_step_3">晴朗天气</string>
     <string name="quick_routine_privacy_shield_name">隐私护盾</string>
@@ -389,6 +405,7 @@
     <string name="shell_subview_offline_grid_status">状态</string>
     <string name="shell_subview_outfits_appearance_short">外观</string>
     <string name="shell_subview_parcel_access_short">访问</string>
+    <string name="shell_subview_parcel_environment_short">环境</string>
     <string name="shell_subview_parcel_estate_short">领地</string>
     <string name="shell_subview_parcel_experiences_short">体验</string>
     <string name="shell_subview_parcel_general_short">常规</string>

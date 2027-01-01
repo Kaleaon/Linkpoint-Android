@@ -543,7 +543,11 @@
         <item quantity="other">提及 %1$s，距离 %2$d 米</item>
     </plurals>
     <string name="social_chat_open_profile">打开配置文件</string>
+    <string name="social_chat_remove_bookmark">移除书签</string>
+    <string name="social_chat_save_bookmark">保存书签</string>
     <string name="social_chat_send_im">发送私信</string>
+    <string name="social_chat_slash_command_chip_cd">插入命令 %1$s（%2$s）</string>
+    <string name="social_chat_slash_command_hint_cd">命令语法 %1$s（%2$s）</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
     <string name="social_contact_set_color_swatch_cd">色块 %1$d</string>
     <string name="social_contact_sets_alerts_muted">已静音提醒</string>

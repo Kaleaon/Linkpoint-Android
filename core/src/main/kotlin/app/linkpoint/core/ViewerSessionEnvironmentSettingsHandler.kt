@@ -111,7 +111,69 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
         _fixedSkyAssetId.value = null
         _environment.value = updated
     }
+    if (parcelLocalId != null) {
+        _parcel.update { current ->
+            if (current != null && current.localId == parcelLocalId) {
+                current.copy(parcelEnvironmentVersion = (current.parcelEnvironmentVersion ?: -1).coerceAtLeast(-1) + 1)
+            } else {
+                current
+            }
+        }
+    }
     system(SystemChatReason.AppliedEepEnvironment(toParcel = parcelLocalId != null))
+    return true
+}
+
+/**
+ * Reset the shared EEP environment for a parcel (when [parcelLocalId] is non-null, returning it
+ * to the region environment) or the region (when [parcelLocalId] is null, returning it to the
+ * simulator default) via HTTP `DELETE` to the `ExtEnvironment` capability.
+ *
+ * Returns `false` when blocked by RLVa environment restrictions, or `true` once reset.
+ */
+internal suspend fun ViewerSession.resetEnvironmentOnGridImpl(
+    parcelLocalId: Int? = null,
+): Boolean {
+    if (!rlva.canSetEnvironment()) {
+        _notices.tryEmit(
+            ViewerNotice.Error(
+                text = "Environment changes are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+            ),
+        )
+        return false
+    }
+    requireConnected()
+    val cap = _capabilities.value["ExtEnvironment"]
+        ?: throw java.io.IOException("This region does not advertise ExtEnvironment")
+    val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(cap)
+    val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
+    val resp = http.delete(targetUrl, mapOf("Accept" to "application/llsd+xml"), 30_000)
+    if (!resp.ok) throw java.io.IOException("ExtEnvironment reset failed (HTTP ${resp.status})")
+    localEnvironment = null
+    _environmentSelection.value = EnvironmentSelection.REGION
+    _fixedSkyAssetId.value = null
+    environmentTracker.reset()
+    environmentBaseUrl = cap
+    regionEnvironment = RegionEnvironment.FALLBACK
+    _environment.value = RegionEnvironment.FALLBACK
+    if (parcelLocalId != null) {
+        _parcel.update { current ->
+            if (current != null && current.localId == parcelLocalId) {
+                current.copy(parcelEnvironmentVersion = -1)
+            } else {
+                current
+            }
+        }
+    }
+    try {
+        fetchEnvironmentOnce(cap, null, environmentGeneration)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Keep RegionEnvironment.FALLBACK when the simulator returns a default stub or refresh fails.
+    }
+    system(SystemChatReason.ResetEepEnvironment(fromParcel = parcelLocalId != null))
     return true
 }
 
