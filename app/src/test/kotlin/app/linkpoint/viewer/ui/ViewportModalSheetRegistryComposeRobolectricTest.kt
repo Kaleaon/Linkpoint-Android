@@ -1,17 +1,22 @@
 package app.linkpoint.viewer.ui
 
 import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -26,6 +31,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudToolbarDockEdge
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -54,7 +60,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -218,10 +223,82 @@ class ViewportModalSheetRegistryComposeRobolectricTest {
         assertFalse("showTextureConsoleSheet must be cleared", state.showTextureConsoleSheet)
     }
 
-    private fun readWorldUiSource(filename: String): String = listOf(
-        File("src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
-        File("app/src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
-    ).first { it.exists() }.readText()
+    private fun createTestWorldHudMetrics(): WorldHudLayoutMetrics {
+        val viewportWidth = 1280.dp
+        val viewportHeight = 800.dp
+        val bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT)
+        val dockedHostLayout = computeDockedToolHostLayout(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+        )
+        val minimapClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = viewportWidth,
+            viewportMaxHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+            hudBottomClearance = 96.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = false,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 112.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 112.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = false,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+        )
+        return WorldHudLayoutMetrics(
+            maxWidth = viewportWidth,
+            maxHeight = viewportHeight,
+            isCompactPane = false,
+            isCompactHeight = false,
+            isTabletViewport = true,
+            isNarrowActionStack = false,
+            isCompactMinimap = false,
+            isCompactChatBar = false,
+            viewportMaxHeight = viewportHeight,
+            joystickDiameter = 112.dp,
+            dpadButtonSize = 48.dp,
+            movementButtonSize = 48.dp,
+            movementSpacing = 6.dp,
+            topEssentialsChipMinHeight = 48.dp,
+            topEssentialsSpacing = 6.dp,
+            actionChipMinHeight = 48.dp,
+            actionSpacing = 6.dp,
+            chatBarMaxWidth = 420.dp,
+            chatBarMinHeight = 48.dp,
+            minimapScale = 1f,
+            bottomSlots = bottomSlots,
+            pick = null,
+            banner = null,
+            extraHudPadH = 0.dp,
+            extraHudPadTop = 0.dp,
+            extraHudPadBottom = 0.dp,
+            dockedViewportHostActive = false,
+            dockedHostLayout = dockedHostLayout,
+            dockedTrailingDrawerActive = false,
+            trailingDrawerClearance = 0.dp,
+            topStartAvailableWidth = 480.dp,
+            chatBarVisible = true,
+            hudBottomClearance = 96.dp,
+            bottomCenterClearance = 96.dp,
+            anyBottomSheetExpanded = false,
+            protectedTopEndBounds = HudRect(0f, 0f, 0f, 0f),
+            imeBottomInsetDp = 0.dp,
+            minimapClearance = minimapClearance,
+            resolved2dClusterPlacements = emptyMap(),
+        )
+    }
 
     @Test
     fun enterHud2dEditLayoutModeClearsAllNineTransientModalsAndMediaFocusWhilePreservingLeasePrompt() {
@@ -450,28 +527,132 @@ class ViewportModalSheetRegistryComposeRobolectricTest {
     }
 
     @Test
-    fun allTenAuditedModalSheetsAreGatedByModalSheetIsolationTierInOverlayHosts() {
-        val sheetHost = readWorldUiSource("WorldOverlaySheetHost.kt")
-        val topOverlay = readWorldUiSource("WorldHudTopOverlay.kt")
-        val bottomOverlay = readWorldUiSource("WorldHudBottomControlsOverlay.kt")
+    fun overlayHostsGateModalSheetsByModalSheetIsolationTierAtRuntime() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        lateinit var state: WorldScreenState
+        val signal = testRentalSignal()
 
+        composeRule.setContent {
+            val metrics = remember { createTestWorldHudMetrics() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                state = rememberTestWorldScreenState(app = app, renderer = renderer)
+                Box(modifier = Modifier.size(1280.dp, 800.dp)) {
+                    with(state) {
+                        WorldModalToolSheetHost(boxScope = this@Box, metrics = metrics)
+                        WorldHudTopOverlay(
+                            boxScope = this@Box,
+                            metrics = metrics,
+                            effectiveCanShowHuds = true,
+                            activeTopBanner = null,
+                            activeQuotaAlert = null,
+                        )
+                        WorldHudBottomControlsOverlay(
+                            boxScope = this@Box,
+                            metrics = metrics,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. WorldOverlaySheetHost: HudToolbarToyboxSheet respects MODAL_SHEET isolation tier.
+        composeRule.runOnIdle {
+            state.toolbarButtonsPickerEdge = HudToolbarDockEdge.BOTTOM
+        }
+        composeRule.waitForIdle()
         assertTrue(
-            "HudToolbarToyboxSheet must be gated by ViewportOverlayTier.MODAL_SHEET",
-            sheetHost.contains("activeToolbarPickerEdge != null && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)"),
+            "HudToolbarToyboxSheet must compose in normal viewport mode",
+            composeRule.onAllNodesWithTag("hud_toolbar_toybox_sheet").fetchSemanticsNodes().isNotEmpty(),
         )
+
+        composeRule.runOnIdle { state.capturingPhoto = true }
+        composeRule.waitForIdle()
         assertTrue(
-            "TextureConsoleHostSheet must use hoisted showTextureConsoleSheet gated by ViewportOverlayTier.MODAL_SHEET",
-            topOverlay.contains("if (showTextureConsoleSheet && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET))") &&
-                !topOverlay.contains("var showTextureConsoleSheet by remember"),
+            "HudToolbarToyboxSheet must hide during photo capture",
+            composeRule.onAllNodesWithTag("hud_toolbar_toybox_sheet").fetchSemanticsNodes().isEmpty(),
         )
+
+        composeRule.runOnIdle {
+            state.capturingPhoto = false
+            state.isInPip = true
+        }
+        composeRule.waitForIdle()
         assertTrue(
-            "LandWatchdogLeasePromptHost must be gated by ViewportOverlayTier.MODAL_SHEET without local pendingLeasePrompt collection",
-            topOverlay.contains("if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {\n                LandWatchdogLeasePromptHost(") &&
-                !topOverlay.contains("val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()"),
+            "HudToolbarToyboxSheet must hide in PiP",
+            composeRule.onAllNodesWithTag("hud_toolbar_toybox_sheet").fetchSemanticsNodes().isEmpty(),
         )
+
+        composeRule.runOnIdle {
+            state.isInPip = false
+            state.toolbarButtonsPickerEdge = null
+        }
+        composeRule.waitForIdle()
+
+        // 2. WorldHudBottomControlsOverlay: SpatialPinEditorSheet respects MODAL_SHEET isolation tier.
+        composeRule.runOnIdle {
+            state.editorSpatialPinDraft = SpatialPinEditorDraft(
+                existingPin = null,
+                regionName = "TestRegion",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                gridKey = "test-grid",
+            )
+        }
+        composeRule.waitForIdle()
         assertTrue(
-            "All seven bottom-overlay modal sheets must be gated by ViewportOverlayTier.MODAL_SHEET",
-            bottomOverlay.contains("if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {\n                sharedMediaTarget?.let"),
+            "SpatialPinEditorSheet must compose in normal viewport mode",
+            composeRule.onAllNodesWithTag("spatial_pin_editor_sheet").fetchSemanticsNodes().isNotEmpty(),
+        )
+
+        composeRule.runOnIdle { state.capturingPhoto = true }
+        composeRule.waitForIdle()
+        assertTrue(
+            "SpatialPinEditorSheet must hide during photo capture",
+            composeRule.onAllNodesWithTag("spatial_pin_editor_sheet").fetchSemanticsNodes().isEmpty(),
+        )
+
+        composeRule.runOnIdle {
+            state.capturingPhoto = false
+            state.isInPip = true
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "SpatialPinEditorSheet must hide in PiP",
+            composeRule.onAllNodesWithTag("spatial_pin_editor_sheet").fetchSemanticsNodes().isEmpty(),
+        )
+
+        composeRule.runOnIdle {
+            state.isInPip = false
+            state.editorSpatialPinDraft = null
+        }
+        composeRule.waitForIdle()
+
+        // 3. WorldHudTopOverlay: LandWatchdogLeasePromptHost defers without losing pendingLeasePrompt.
+        composeRule.runOnIdle {
+            state.pendingLeasePrompt = signal
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "LandWatchdogLeasePromptHost must compose in WorldHudTopOverlay during normal mode",
+            composeRule.onAllNodesWithText(signal.rentBoxName, substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+
+        composeRule.runOnIdle { state.capturingPhoto = true }
+        composeRule.waitForIdle()
+        assertTrue(
+            "LandWatchdogLeasePromptHost must hide in WorldHudTopOverlay during photo capture",
+            composeRule.onAllNodesWithText(signal.rentBoxName, substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+        assertEquals("pendingLeasePrompt must remain preserved while hidden", signal, state.pendingLeasePrompt)
+
+        composeRule.runOnIdle { state.capturingPhoto = false }
+        composeRule.waitForIdle()
+        assertTrue(
+            "LandWatchdogLeasePromptHost must reappear in WorldHudTopOverlay when photo capture ends",
+            composeRule.onAllNodesWithText(signal.rentBoxName, substring = true).fetchSemanticsNodes().isNotEmpty(),
         )
     }
 }

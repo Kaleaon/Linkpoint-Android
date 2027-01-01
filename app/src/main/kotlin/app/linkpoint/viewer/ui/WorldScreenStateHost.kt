@@ -1067,3 +1067,17 @@ internal class WorldScreenState(
     val recordCameraRailAction: (CameraRail) -> Unit = this::recordCameraRail
     val stopCameraRailAction: () -> Unit = this::stopCameraRail
 }
+
+internal fun shouldAllowWorldPickOpen(
+    zenMode: Boolean,
+    cameraPassthroughActive: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    showSnapshotPreview: Boolean,
+    capturing360: Boolean,
+): Boolean = !zenMode &&
+    !cameraPassthroughActive &&
+    !hud2dEditLayoutMode &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !showSnapshotPreview &&
+    !capturing360

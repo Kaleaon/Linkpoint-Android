@@ -91,20 +91,6 @@ internal fun hasVisibleViewportModalSheet(
     modalSheetState: ViewportModalSheetState,
 ): Boolean = shouldShowViewportModalSheets(isolationState) && modalSheetState.hasAnyOpenModalSheet
 
-internal fun shouldAllowWorldPickOpen(
-    zenMode: Boolean,
-    cameraPassthroughActive: Boolean,
-    hud2dEditLayoutMode: Boolean,
-    isHidingCaptureOverlaysForSnapshot: Boolean,
-    showSnapshotPreview: Boolean,
-    capturing360: Boolean,
-): Boolean = !zenMode &&
-    !cameraPassthroughActive &&
-    !hud2dEditLayoutMode &&
-    !isHidingCaptureOverlaysForSnapshot &&
-    !showSnapshotPreview &&
-    !capturing360
-
 internal fun shouldShowProjectedWorldLabels(
     isolationState: ViewportOverlayIsolationState,
     showHoverText: Boolean,
