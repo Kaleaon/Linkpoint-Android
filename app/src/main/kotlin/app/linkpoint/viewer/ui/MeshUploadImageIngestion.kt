@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -21,8 +22,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -412,19 +415,8 @@ fun AssetUploadScreen(
                     .testTag("asset_upload_screen"),
             ) {
                 val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-                Column(
-                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    uiState.promotingLocalTextureName?.let { localName ->
-                        LocalTexturePromotionBanner(localName = localName)
-                    }
-                    uiState.sharedBannerKind?.let { bannerKind ->
-                        UploadStudioSharedSourceBanner(
-                            bannerKind = bannerKind,
-                            sharedSourceLabel = uiState.sharedSourceLabel,
-                        )
-                    }
+                val currentPaneContent by rememberUpdatedState<@Composable () -> Unit> {
+                    val paneModifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
                     if (isBulkMode) {
                         val bulkBusy = uiState.uploading ||
                             bulkController.preparing ||
@@ -511,7 +503,7 @@ fun AssetUploadScreen(
                                     )
                                 }
                             },
-                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+                            modifier = paneModifier,
                         )
                     } else {
                         UploadStudioResponsivePanes(
@@ -557,27 +549,11 @@ fun AssetUploadScreen(
                                         }
                                     },
                                     onExportGlb = {
-                                        val glb = (uiState.inspection as? AssetInspection.Mesh)?.glbBytes
-                                        if (glb != null) {
-                                            val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
-                                            glbSaver.launchWithStagedBytes(
-                                                suggestedFileName = suggested,
-                                                bytes = glb,
-                                                onStageFailed = { err ->
-                                                    uiState.uploadError = ctx.getString(
-                                                        R.string.commerce_upload_error_save_glb,
-                                                        err.toUserFacingError(
-                                                            context = ctx,
-                                                            fallbackResId = R.string.commerce_upload_error_write_failed,
-                                                            logTag = "MeshUploadDialog",
-                                                        ),
-                                                    )
-                                                },
-                                                onUnavailable = {
-                                                    uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
-                                                },
-                                            )
-                                        }
+                                        exportAssetUploadGlb(
+                                            ctx = ctx,
+                                            uiState = uiState,
+                                            glbSaver = glbSaver,
+                                        )
                                     },
                                 )
                             },
@@ -591,14 +567,89 @@ fun AssetUploadScreen(
                                     targetFolderName = targetFolderName,
                                 )
                             },
-                            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+                            modifier = paneModifier,
                         )
                     }
                 }
+                AssetUploadBodyColumn(
+                    uiState = uiState,
+                    unifiedScroll = unifiedScroll,
+                    paneContent = currentPaneContent,
+                )
             }
         }
     }
 
+    AssetUploadAuxiliaryDialogs(
+        host = host,
+        uiState = uiState,
+    )
+}
+
+@Composable
+private fun AssetUploadBodyColumn(
+    uiState: AssetUploadUiState,
+    unifiedScroll: Boolean,
+    paneContent: @Composable () -> Unit,
+) {
+    val currentPane by rememberUpdatedState(paneContent)
+    val movablePaneContent = remember { movableContentOf { currentPane() } }
+    Column(
+        modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        uiState.promotingLocalTextureName?.let { localName ->
+            LocalTexturePromotionBanner(localName = localName)
+        }
+        uiState.sharedBannerKind?.let { bannerKind ->
+            UploadStudioSharedSourceBanner(
+                bannerKind = bannerKind,
+                sharedSourceLabel = uiState.sharedSourceLabel,
+            )
+        }
+        if (unifiedScroll) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                movablePaneContent()
+            }
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                movablePaneContent()
+            }
+        }
+    }
+}
+
+private fun exportAssetUploadGlb(
+    ctx: android.content.Context,
+    uiState: AssetUploadUiState,
+    glbSaver: SafPendingCreateDocumentLauncher,
+) {
+    val glb = (uiState.inspection as? AssetInspection.Mesh)?.glbBytes ?: return
+    val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
+    glbSaver.launchWithStagedBytes(
+        suggestedFileName = suggested,
+        bytes = glb,
+        onStageFailed = { err ->
+            uiState.uploadError = ctx.getString(
+                R.string.commerce_upload_error_save_glb,
+                err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.commerce_upload_error_write_failed,
+                    logTag = "MeshUploadDialog",
+                ),
+            )
+        },
+        onUnavailable = {
+            uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
+        },
+    )
+}
+
+@Composable
+private fun AssetUploadAuxiliaryDialogs(
+    host: ViewerHost,
+    uiState: AssetUploadUiState,
+) {
     AssetUploadCaptureDialogs(
         host = host,
         showCameraCaptureDialog = uiState.showCameraCaptureDialog,

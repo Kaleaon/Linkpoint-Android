@@ -276,6 +276,7 @@ internal fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -299,6 +300,7 @@ internal fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Verify provenance and hash integrity of all five mirrored design contracts.
+"""Verify provenance and hash integrity of all seven mirrored design contracts.
 
 Checks every mirrored contract in Linkpoint-Android:
   - app/src/main/design-tokens/canonical-tokens.json
   - app/src/main/design-tokens/icon-registry.v1.json
   - app/src/main/design-tokens/skin-contracts.v1.json
+  - app/src/main/design-tokens/skin-contracts.v2.json
   - app/src/test/resources/screen-catalog.json
   - app/src/test/resources/navigation/navigation-taxonomy.v1.json
+  - app/src/test/resources/navigation/declutter-contracts.v1.json
 
 Offline (default):
   1. Every contract exists and parses as a JSON object.
@@ -44,14 +46,13 @@ DEFAULT_UPSTREAM_BRANCH = "main"
 
 # (repo_rel_path, require_source_content_hash, hash_mode)
 # hash_mode:
-#   - "format_only": verify sha256:<64 hex> format offline (matches DesignContractsSync.verifyCanonicalTokensProvenance
-#                    for canonical-tokens.json, whose exporter formatting is owned by linkpoint-design)
 #   - "indented": 2-space indented JSON in insertion order (export-android-tokens.mjs)
 #   - "compact_sorted": compact sorted-key JSON (SkinContractsVerifier.computeContentHash)
 CONTRACT_SPECS: tuple[tuple[str, bool, str], ...] = (
-    ("app/src/main/design-tokens/canonical-tokens.json", False, "format_only"),
+    ("app/src/main/design-tokens/canonical-tokens.json", False, "indented"),
     ("app/src/main/design-tokens/icon-registry.v1.json", True, "compact_sorted"),
     ("app/src/main/design-tokens/skin-contracts.v1.json", True, "compact_sorted"),
+    ("app/src/main/design-tokens/skin-contracts.v2.json", True, "compact_sorted"),
     ("app/src/test/resources/screen-catalog.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/navigation-taxonomy.v1.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/declutter-contracts.v1.json", True, "compact_sorted"),
@@ -224,7 +225,7 @@ def verify_contracts(
     github_token: str | None = None,
     remote_opener: Callable[[urllib.request.Request], Any] | None = None,
 ) -> tuple[list[str], dict[str, str]]:
-    """Validate all five mirrored contracts. Returns (errors, rel_path -> sourceCommit)."""
+    """Validate all seven mirrored contracts. Returns (errors, rel_path -> sourceCommit)."""
     errors: list[str] = []
     commits_by_contract: dict[str, str] = {}
 

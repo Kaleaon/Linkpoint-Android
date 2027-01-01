@@ -7,6 +7,7 @@ import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.dndOverrideLostChannelIds
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.missedVoiceCallChannelRevision
+import app.linkpoint.viewer.data.setAccountNotificationChannelRevision
 import app.linkpoint.viewer.data.setDndOverrideLostChannelIds
 import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.update.UpdateNotifications
@@ -108,6 +109,57 @@ object NotificationChannelRotationCoordinator {
         rotateChannel(channel, normalizedPrevious, nextRevision, toneUri)
         persistRevision(nextRevision)
         val lostKeys = if (hadDndOverride) setOf(channel.channelId) else emptySet()
+        if (lostKeys.isNotEmpty()) {
+            onDndOverrideLost(lostKeys)
+        }
+        return ChannelRotationResult(
+            newRevision = nextRevision,
+            dndOverrideLostChannelIds = lostKeys,
+        )
+    }
+
+    /**
+     * Snapshots DND bypass state for an account-scoped [channel] under [accountScope], rotates it
+     * from [previousRevision] to `previousRevision + 1`, persists the per-account revision via
+     * [persistRevision] (defaulting to [prefs]), and reports any lost DND key via
+     * [onDndOverrideLost].
+     */
+    fun rotateAccountBackgroundChannel(
+        context: Context,
+        prefs: Prefs?,
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        toneUri: String?,
+        rotateChannel: (
+            accountScope: String,
+            channel: BackgroundNotificationChannel,
+            previousRevision: Int,
+            newRevision: Int,
+            toneUri: String?,
+        ) -> Unit,
+        persistRevision: (Int) -> Unit = { nextRevision ->
+            prefs?.setAccountNotificationChannelRevision(accountScope, channel.channelId, nextRevision)
+        },
+        onDndOverrideLost: (Set<String>) -> Unit = { lost ->
+            if (prefs != null) {
+                val _ = mergeDndOverrideLostChannelIds(prefs, lost)
+            }
+        },
+    ): ChannelRotationResult {
+        val normalizedPrevious = previousRevision.coerceAtLeast(1)
+        val hadDndOverride = priorChannelCanBypassDnd(
+            context = context,
+            versionedChannelId = channel.accountScopedChannelId(accountScope, normalizedPrevious),
+        )
+        val nextRevision = normalizedPrevious + 1
+        rotateChannel(accountScope, channel, normalizedPrevious, nextRevision, toneUri)
+        persistRevision(nextRevision)
+        val lostKeys = if (hadDndOverride) {
+            setOf(channel.accountScopedLogicalKey(accountScope))
+        } else {
+            emptySet()
+        }
         if (lostKeys.isNotEmpty()) {
             onDndOverrideLost(lostKeys)
         }

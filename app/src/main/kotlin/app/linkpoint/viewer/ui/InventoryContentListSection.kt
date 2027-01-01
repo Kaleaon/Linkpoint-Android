@@ -118,51 +118,19 @@ internal fun ColumnScope.InventoryContentListSection(
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val friendOnlineById = remember(friends) { friends.associate { it.id to it.online } }
+    val knownNames = if (filterQuery.isNotBlank()) uiState.resolvedSearchKnownNames else emptyMap()
     val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
         gridCapabilityProfile.platform == GridPlatform.LOCAL
     with(uiState) {
         val errText = error
         if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
-            val retryActionLabel = if (canRetryInventoryLoad) stringResource(R.string.action_retry) else null
-            val retryAction = if (canRetryInventoryLoad) onRetryInventoryLoad else null
-            if (leadingHeaderItems.isEmpty()) {
-                LinkpointStateBlock(
-                    message = errText,
-                    kind = StateBlockKind.ERROR,
-                    title = stringResource(R.string.inventory_load_failed),
-                    actionLabel = retryActionLabel,
-                    onAction = retryAction,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues().withShellOverlayBottom(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("inventory_content_list"),
-                ) {
-                    leadingHeaderItems.forEach { headerItem ->
-                        item(key = headerItem.key, contentType = headerItem.key) {
-                            headerItem.content()
-                        }
-                    }
-                    item(key = "inventory_error_state") {
-                        LinkpointStateBlock(
-                            message = errText,
-                            kind = StateBlockKind.ERROR,
-                            title = stringResource(R.string.inventory_load_failed),
-                            actionLabel = retryActionLabel,
-                            onAction = retryAction,
-                            scrollable = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
-                        )
-                    }
-                }
-            }
+            InventoryLoadErrorState(
+                errText = errText,
+                canRetryInventoryLoad = canRetryInventoryLoad,
+                onRetryInventoryLoad = onRetryInventoryLoad,
+                leadingHeaderItems = leadingHeaderItems,
+                listState = listState,
+            )
         } else if (folders.isEmpty() && items.isEmpty() && !loading) {
             val q = filterQuery.trim()
             val isFilteredEmpty = q.isNotEmpty() ||
@@ -368,6 +336,8 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        searchQuery = filterQuery,
+                        searchScope = filterState.searchScope,
                         isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
@@ -416,6 +386,9 @@ internal fun ColumnScope.InventoryContentListSection(
                         item = i,
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
+                        searchQuery = filterQuery,
+                        searchScope = filterState.searchScope,
+                        knownNames = knownNames,
                         relativeAge = if (visible.isRecentView) {
                             InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {
@@ -574,6 +547,56 @@ internal fun ColumnScope.InventoryContentListSection(
 }
 
 @Composable
+private fun ColumnScope.InventoryLoadErrorState(
+    errText: String,
+    canRetryInventoryLoad: Boolean,
+    onRetryInventoryLoad: () -> Unit,
+    leadingHeaderItems: List<InventoryScrollHeaderItem>,
+    listState: LazyListState,
+) {
+    val retryActionLabel = if (canRetryInventoryLoad) stringResource(R.string.action_retry) else null
+    val retryAction = if (canRetryInventoryLoad) onRetryInventoryLoad else null
+    if (leadingHeaderItems.isEmpty()) {
+        LinkpointStateBlock(
+            message = errText,
+            kind = StateBlockKind.ERROR,
+            title = stringResource(R.string.inventory_load_failed),
+            actionLabel = retryActionLabel,
+            onAction = retryAction,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+    } else {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues().withShellOverlayBottom(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("inventory_content_list"),
+        ) {
+            leadingHeaderItems.forEach { headerItem ->
+                item(key = headerItem.key, contentType = headerItem.key) {
+                    headerItem.content()
+                }
+            }
+            item(key = "inventory_error_state") {
+                LinkpointStateBlock(
+                    message = errText,
+                    kind = StateBlockKind.ERROR,
+                    title = stringResource(R.string.inventory_load_failed),
+                    actionLabel = retryActionLabel,
+                    onAction = retryAction,
+                    scrollable = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun InventoryTargetFolderBanner(
     folderName: String,
     modifier: Modifier = Modifier,
@@ -646,6 +669,7 @@ internal fun InventoryBulkActionBar(
         shape = RectangleShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()

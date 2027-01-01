@@ -542,7 +542,7 @@ object GeneratedWearDesignTokens {
             onPrimaryArgb = 0xFF03212A.toInt(),
             primaryContainerArgb = 0xFF2A6F85.toInt(),
             onPrimaryContainerArgb = 0xFFEEFCFF.toInt(),
-            secondaryArgb = 0xFF8376FF.toInt(),
+            secondaryArgb = 0xFFFF96AE.toInt(),
             onSecondaryArgb = 0xFF1A133C.toInt(),
             outlineArgb = 0xFF8598C1.toInt(),
             okArgb = 0xFF8C7CFF.toInt(),
