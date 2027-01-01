@@ -345,6 +345,7 @@ fun ThemedSurface(
     val becomesAeroGlossHost = effectiveSurfaceTreatment &&
         look.surfaceTreatment == SurfaceTreatment.GLOSS &&
         !nestedInAeroGlossHost &&
+        glassEnabled &&
         resolvedTreatmentContainer != Color.Transparent
     val frostedSurfaceSpec = if (
         becomesFrostedHost &&

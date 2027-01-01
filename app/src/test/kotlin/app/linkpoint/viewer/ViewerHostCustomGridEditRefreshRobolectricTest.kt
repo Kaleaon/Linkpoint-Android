@@ -10,6 +10,7 @@ import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.ReconnectAttemptResult
+import app.linkpoint.core.tools.Contact
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
@@ -18,6 +19,8 @@ import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.PrefsBlobNamespace
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.addPendingGridStoragePurge
@@ -25,6 +28,7 @@ import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadPendingGridStoragePurges
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.removePendingGridStoragePurge
+import app.linkpoint.viewer.data.saveContacts
 import app.linkpoint.viewer.data.setTosAccepted
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.data.updateCustomGrid
@@ -67,6 +71,16 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
     ) : AppSearchSessionBackend {
         private val store = LinkedHashMap<Pair<String, String>, GenericDocument>()
 
+        @Volatile
+        private var removeByNamespacesPause: Pair<CountDownLatch, CountDownLatch>? = null
+
+        fun armPauseOnNextRemoveByNamespaces(): Pair<CountDownLatch, CountDownLatch> {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            removeByNamespacesPause = entered to release
+            return entered to release
+        }
+
         override suspend fun putDocuments(documents: List<Any>) {
             for (doc in documents) {
                 val generic = GenericDocument.fromDocumentClass(doc)
@@ -81,6 +95,12 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
         }
 
         override suspend fun removeByNamespaces(namespaces: List<String>) {
+            val pause = removeByNamespacesPause
+            if (pause != null) {
+                removeByNamespacesPause = null
+                pause.first.countDown()
+                val _ = pause.second.await(10, TimeUnit.SECONDS)
+            }
             val target = namespaces.toSet()
             val _ = store.entries.removeIf { it.key.first in target }
         }
@@ -1690,6 +1710,292 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
             assertEquals(initialGrids, prefs.loadCustomGrids())
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun deferredGridStoragePurgeDrainClearsGridScopedPrefsAndBlobsWhilePreservingOtherGrids() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+
+        val server1 = startGridInfoServer("Deferred Prefs Old", "https://deferred-prefs-old.example/welcome")
+        val server2 = startGridInfoServer("Deferred Prefs New", "https://deferred-prefs-new.example/welcome")
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Deferred Prefs Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldCacheKey = GridCacheKey.fromGrid(initial)
+            val agniCacheKey = GridCacheKey.fromGrid(Grid.AGNI)
+            val oldAccountScope = prefs.canonicalAccountScope(initial.key, "Alice DeferredPrefs")
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            // Defer the purge while a primary session is active.
+            setRetainedGrid(host, initial)
+            host.loginUi.value = LoginUi.Working
+            val updatedGrid = initial.copy(loginUrl = "http://127.0.0.1:${server2.address.port}/")
+            val newCacheKey = GridCacheKey.fromGrid(updatedGrid)
+            val updatedList = prefs.updateCustomGrid(initial.key, updatedGrid)
+            val _ = host.finishCustomGridUpdate(initial, updatedGrid, updatedList)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(
+                "oldCacheKey must be queued in pendingGridStoragePurges while session is active",
+                oldCacheKey in prefs.loadPendingGridStoragePurges(),
+            )
+
+            // Write grid-scoped SharedPreferences and PrefsBlobStore entries AFTER purge deferral
+            // (simulating writes that occur before the active session disconnects).
+            val oldScopedPrefKey = "recent_teleports_$oldCacheKey"
+            val agniScopedPrefKey = "recent_teleports_$agniCacheKey"
+            val oldAccountPrefKey = "${Prefs.KEY_RLVA_ENABLED_V1_PREFIX}$oldAccountScope"
+            prefs.sp.edit {
+                putString(oldScopedPrefKey, "OldRegion")
+                putBoolean(oldAccountPrefKey, true)
+                putString(agniScopedPrefKey, "Ahern")
+            }
+            val sampleContact = Contact(
+                id = "00000000-0000-0000-0000-000000000099",
+                name = "Deferred Contact",
+                note = "written before disconnect",
+                savedAt = 10L,
+                updatedAt = 20L,
+            )
+            prefs.saveContacts(listOf(sampleContact), gridScope = oldCacheKey)
+            prefs.saveContacts(listOf(sampleContact), gridScope = agniCacheKey)
+            assertTrue(prefs.blobStore.isFileBacked)
+            assertTrue(prefs.blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, oldCacheKey))
+            assertTrue(prefs.blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, agniCacheKey))
+
+            // Disconnect and drain pending purges.
+            host.logout()
+            awaitActiveGridCacheKey(host, newCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse("oldCacheKey must be drained after logout()", oldCacheKey in prefs.loadPendingGridStoragePurges())
+            assertFalse(
+                "Grid-scoped SharedPreferences key written after deferral must be removed on drain",
+                prefs.sp.contains(oldScopedPrefKey),
+            )
+            assertFalse(
+                "Account-scoped SharedPreferences key for purged grid must be removed on drain",
+                prefs.sp.contains(oldAccountPrefKey),
+            )
+            assertFalse(
+                "PrefsBlobStore entry written after deferral must be removed on drain",
+                prefs.blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, oldCacheKey),
+            )
+            assertEquals(
+                "Other grid SharedPreferences must remain intact",
+                "Ahern",
+                prefs.sp.getString(agniScopedPrefKey, null),
+            )
+            assertTrue(
+                "Other grid PrefsBlobStore entries must remain intact",
+                prefs.blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, agniCacheKey),
+            )
+        } finally {
+            host.loginUi.value = LoginUi.Idle
+            setRetainedGrid(host, null)
+            server1.stop(0)
+            server2.stop(0)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateCustomGridCoordinatesPurgeThroughCacheOperationCoordinator() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val searchBackend = SimpleInMemorySearchBackend()
+        val testSearchManager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = UnconfinedTestDispatcher(),
+            backendFactory = { searchBackend },
+        )
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.appSearchIndexManager = testSearchManager
+        host.webViewStorage.backend = fakeWebView
+
+        val server1 = startGridInfoServer("Coord Old Endpoint", "https://coord-old.example/welcome")
+        val server2 = startGridInfoServer("Coord New Endpoint", "https://coord-new.example/welcome")
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Coordinated Edit Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldCacheKey = GridCacheKey.fromGrid(initial)
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val oldAccountScope = prefs.canonicalAccountScope(initial.key, "Alice Coord")
+            runBlocking {
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        oldAccountScope,
+                        listOf(LandmarkIndexEntry(id = "lm_coord", name = "Coord Landmark", regionName = "CoordSim", x = 64, y = 64, z = 25)),
+                    ),
+                )
+            }
+
+            val (purgeEntered, releasePurge) = searchBackend.armPauseOnNextRemoveByNamespaces()
+            val updated = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = initial.key,
+                        rawUri = "http://127.0.0.1:${server2.address.port}/",
+                        customLabel = "Coordinated Edit Grid v2",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val newCacheKey = GridCacheKey.fromGrid(updated)
+            assertNotEquals(oldCacheKey, newCacheKey)
+
+            try {
+                assertTrue(
+                    "URL edit purge must enter AppSearch removeByNamespaces for $oldCacheKey",
+                    purgeEntered.await(10, TimeUnit.SECONDS),
+                )
+                assertTrue(
+                    "cacheOperationCoordinator.state must enter Running during URL edit purge",
+                    host.cacheOperationCoordinator.state.value is CacheOperationState.Running,
+                )
+                assertFalse(
+                    "Concurrent cache operation must be rejected while URL edit purge is running",
+                    host.cacheOperationCoordinator.tryBegin("Concurrent clear"),
+                )
+            } finally {
+                releasePurge.countDown()
+            }
+
+            awaitActiveGridCacheKey(host, newCacheKey)
+            awaitGridCacheIdleBlocking(host)
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.cacheOperationCoordinator.state.first { it !is CacheOperationState.Running }
+                }
+            }
+            assertTrue(
+                "cacheOperationCoordinator.state must transition to Succeeded after URL edit purge completes",
+                host.cacheOperationCoordinator.state.value is CacheOperationState.Succeeded,
+            )
+            runBlocking {
+                assertTrue(
+                    "Old AppSearch docs must be purged after coordinated URL edit",
+                    testSearchManager.search("", accountScope = oldAccountScope).isEmpty(),
+                )
+            }
+        } finally {
+            server1.stop(0)
+            server2.stop(0)
+            host.appSearchIndexManager = originalAppSearch
+            host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @Test
+    fun finishCustomGridUpdateEnqueuesPendingPurgeWhenCacheOperationCoordinatorIsBusy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+
+        val server1 = startGridInfoServer("Busy Coord Old", "https://busy-old.example/welcome")
+        val server2 = startGridInfoServer("Busy Coord New", "https://busy-new.example/welcome")
+        var oldCacheKey = ""
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Busy Coordinator Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            oldCacheKey = GridCacheKey.fromGrid(initial)
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val oldCacheFile = File(host.caches.gridDirectory(oldCacheKey).apply { mkdirs() }, "busy-deferred.dat")
+            oldCacheFile.writeBytes(ByteArray(32) { 4 })
+
+            // Hold cacheOperationCoordinator busy before finishCustomGridUpdateImpl runs.
+            assertTrue(
+                "Expected to acquire cacheOperationCoordinator for busy simulation",
+                host.cacheOperationCoordinator.tryBegin("Simulated busy cache operation"),
+            )
+            try {
+                val updatedGrid = initial.copy(loginUrl = "http://127.0.0.1:${server2.address.port}/")
+                val updatedList = prefs.updateCustomGrid(initial.key, updatedGrid)
+                val _ = host.finishCustomGridUpdate(initial, updatedGrid, updatedList)
+
+                assertTrue(
+                    "oldCacheKey must be enqueued in pendingGridStoragePurges when coordinator is busy",
+                    oldCacheKey in prefs.loadPendingGridStoragePurges(),
+                )
+                assertTrue("Old disk cache must remain untouched while coordinator is busy", oldCacheFile.exists())
+                assertTrue(
+                    "Existing Running state must remain undisturbed",
+                    host.cacheOperationCoordinator.state.value is CacheOperationState.Running,
+                )
+            } finally {
+                host.cacheOperationCoordinator.abortBegin()
+            }
+
+            // Seed a late pref & blob for oldCacheKey to confirm the subsequent drain sweeps everything.
+            val latePrefKey = "recent_teleports_$oldCacheKey"
+            prefs.sp.edit { putString(latePrefKey, "BusyOldRegion") }
+            prefs.saveContacts(
+                listOf(
+                    Contact(
+                        id = "00000000-0000-0000-0000-000000000077",
+                        name = "Busy Contact",
+                        note = "late",
+                        savedAt = 1L,
+                        updatedAt = 2L,
+                    ),
+                ),
+                gridScope = oldCacheKey,
+            )
+            assertTrue(prefs.blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, oldCacheKey))
+
+            // Next grid switch drains the queued purge.
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.switchActiveGridCache(Grid.AGNI)
+                }
+            }
+            awaitActiveGridCacheKey(host, GridCacheKey.fromGrid(Grid.AGNI))
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse("oldCacheKey must be removed from pendingGridStoragePurges after drain", oldCacheKey in prefs.loadPendingGridStoragePurges())
+            assertFalse("Old disk cache must be purged on next drain", oldCacheFile.exists())
+            assertFalse("Old grid-scoped SharedPreferences key must be purged on next drain", prefs.sp.contains(latePrefKey))
+            assertFalse("Old PrefsBlobStore entry must be purged on next drain", prefs.blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, oldCacheKey))
+        } finally {
+            host.cacheOperationCoordinator.abortBegin()
+            if (oldCacheKey.isNotEmpty()) {
+                prefs.removePendingGridStoragePurge(oldCacheKey)
+            }
+            server1.stop(0)
+            server2.stop(0)
         }
     }
 }

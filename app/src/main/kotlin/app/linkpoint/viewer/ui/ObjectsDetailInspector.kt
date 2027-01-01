@@ -268,6 +268,7 @@ internal fun ObjectsDetailInspector(
                 saleType = saleType,
                 scripts = scripts,
                 actionCoordinator = actionCoordinator,
+                liveProps = liveProps,
             )
 
             if (!selected.isAvatar && targetFullId != null) {

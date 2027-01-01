@@ -690,8 +690,9 @@ class AssetCacheManager(
             }
             var perGridSum = 0L
             for ((rawKey, rawBytes) in contributorSnapshot.perGridBytes) {
-                val sanitizedKey = GridCacheKey.sanitize(rawKey)
                 val coercedBytes = rawBytes.coerceAtLeast(0L)
+                if (coercedBytes <= 0L) continue
+                val sanitizedKey = GridCacheKey.sanitize(rawKey)
                 perGridSum += coercedBytes
                 perGridExternalBytes[sanitizedKey] = (perGridExternalBytes[sanitizedKey] ?: 0L) + coercedBytes
                 when (contributor.clearLifecycle) {
@@ -737,9 +738,10 @@ class AssetCacheManager(
             }
         }
         val inactiveEntries = inactiveGridKeys
-            .map { gridKey ->
+            .mapNotNull { gridKey ->
                 val diskBytes = inactiveDiskBytesByKey[gridKey] ?: 0L
                 val totalBytes = (diskBytes + (perGridExternalBytes[gridKey] ?: 0L)).coerceAtLeast(0L)
+                if (totalBytes <= 0L) return@mapNotNull null
                 val reclaimable = (diskBytes + (perGridSingleClearReclaimableBytes[gridKey] ?: 0L)).coerceAtLeast(0L)
                 val preserved = (perGridPreservedBytes[gridKey] ?: 0L).coerceAtLeast(0L)
                 GridCacheSummary(

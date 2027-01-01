@@ -530,6 +530,7 @@
     <string name="social_chat_auto_replace_banner_summary">Développé « %1$s » → « %2$s »</string>
     <string name="social_chat_auto_replace_undo">Annuler</string>
     <string name="social_chat_block_resident">Résident du bloc</string>
+    <string name="social_chat_clip_evidence">Épingler dans le coffre de preuves</string>
     <string name="social_chat_copy_message">Copier le message</string>
     <string name="social_chat_emoji_category_animals">Animaux</string>
     <string name="social_chat_emoji_category_gestures">Gestes</string>

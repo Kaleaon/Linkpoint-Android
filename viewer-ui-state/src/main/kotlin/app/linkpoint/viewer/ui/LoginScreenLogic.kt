@@ -7,6 +7,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -158,6 +159,10 @@ object LoginRecoveryUiLogic {
     fun passwordUrl(grid: Grid): String? = sanitizedUrl(grid.passwordUrl, allowCleartext = grid.allowCleartextCaps)
 
     fun helpUrl(grid: Grid): String? = sanitizedUrl(grid.helpUrl, allowCleartext = grid.allowCleartextCaps)
+
+    fun shouldShowCreateAccount(grid: Grid): Boolean = grid.kind == DestinationKind.LINDEN_GRID && registerUrl(grid) != null
+
+    fun shouldShowInlineForgotPassword(grid: Grid): Boolean = grid.kind == DestinationKind.LINDEN_GRID && passwordUrl(grid) != null
 
     fun shouldShowResetPassword(ui: LoginUi, grid: Grid): Boolean = ui is LoginUi.Failed &&
         ui.code in RESET_PASSWORD_FAILURE_CODES &&

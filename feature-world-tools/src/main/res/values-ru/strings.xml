@@ -185,6 +185,10 @@
     <string name="commerce_grid_search_classified_expires">Истекает %1$s</string>
     <string name="commerce_grid_search_clear_action">Очистить</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Координаты назначения недоступны для %1$s</string>
+    <string name="commerce_grid_search_empty_friends">В вашем списке пока нет друзей.</string>
+    <string name="commerce_grid_search_empty_friends_filtered">Нет друзей, соответствующих фильтру.</string>
+    <string name="commerce_grid_search_empty_nearby">Поблизости не обнаружено резидентов.</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">Нет ближайших резидентов, соответствующих фильтру.</string>
     <string name="commerce_grid_search_event_date_mode_by_date">По дате</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">Предстоящие</string>
     <string name="commerce_grid_search_event_day_today">Сегодня</string>
@@ -209,6 +213,11 @@
     <string name="commerce_grid_search_min_area">Мин. площадь (м²)</string>
     <string name="commerce_grid_search_next_page">Далее</string>
     <string name="commerce_grid_search_parcel_details_unavailable">Сведения об участке недоступны для %1$s</string>
+    <string name="commerce_grid_search_people_filter_friends">Фильтр друзей</string>
+    <string name="commerce_grid_search_people_filter_nearby">Фильтр поблизости</string>
+    <string name="commerce_grid_search_people_scope_friends">Друзья</string>
+    <string name="commerce_grid_search_people_scope_grid">Сетка</string>
+    <string name="commerce_grid_search_people_scope_nearby">Поблизости</string>
     <string name="commerce_grid_search_previous_page">Назад</string>
     <string name="commerce_grid_search_region_apply">Применить</string>
     <string name="commerce_grid_search_region_dialog_subtitle">Ограничить результаты поиска мест конкретным регионом симулятора</string>
@@ -222,6 +231,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">Запланированное событие №%1$s</string>
     <string name="commerce_grid_search_sort">Сортировка</string>
+    <string name="commerce_grid_search_sort_chip">Сортировка: %1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">Сбор L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">Участники ↓</string>
+    <string name="commerce_grid_search_sort_soonest">Ближайшие</string>
     <string name="commerce_grid_search_status_offline_hidden">Не в сети / Скрыт</string>
     <string name="commerce_ledger_projected_balance_on_sale">Ожидаемый баланс после продажи</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Исходник glTF</string>

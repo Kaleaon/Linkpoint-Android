@@ -80,13 +80,21 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
         }
 
         val myFriends by host.session.friends.collectAsStateWithLifecycle()
+        val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
         val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
         val peopleFriendIds = remember(myFriends) { myFriends.mapTo(HashSet()) { it.id } }
+        val filteredFriends = remember(myFriends, query) {
+            filterLocalFriends(myFriends, query)
+        }
+        val filteredNearby = remember(nearbyAvatars, query) {
+            filterLocalNearby(nearbyAvatars, query, host.session::knownName)
+        }
         val peopleFriendBadgeLabel = stringResource(ViewerResourceBridge.stringResByName("social_people_badge_friend", "Friend"))
         val peopleOfferedBadgeLabel = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_badge_offered", "Offered"))
         val peopleAddFriendLabel = stringResource(ViewerResourceBridge.stringResByName("social_people_add_friend", "Add Friend"))
         val peopleImLabel = stringResource(ViewerResourceBridge.stringResByName("social_profile_action_im", "IM"))
         val onlineStatusLabel = stringResource(ViewerResourceBridge.stringResByName("presence_status_online", "Online"))
+        val offlineStatusLabel = stringResource(ViewerResourceBridge.stringResByName("presence_status_offline", "Offline"))
         val offlineHiddenStatusLabel = stringResource(FeatureWorldToolsR.string.commerce_grid_search_status_offline_hidden)
         val hostProfileLabel = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_host_profile", "Host Profile"))
         val groupChatLabel = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_group_chat", "Group Chat"))
@@ -108,7 +116,7 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
             },
             verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
-            if (!isConnected) {
+            if (!isConnected && !isLocalPeopleScope) {
                 item(key = "grid_search_reconnecting_banner") {
                     Column(
                         modifier = Modifier
@@ -366,70 +374,216 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
                 }
 
                 GridSearchTab.PEOPLE -> {
-                    val peopleState = resolveGridSearchLoadState(searchState, GridSearchTab.PEOPLE, searchState.people)
-                    if (peopleState is AsyncLoadState.Loaded) {
-                        gridSearchResultsSummaryItem(count = peopleState.data.size, searching = searchState.searching)
-                        items(peopleState.data, key = { it.agentId }) { person ->
-                            val relationship = resolvePeopleSearchRelationship(
-                                agentId = person.agentId,
-                                selfId = host.session.selfId,
-                                friendIds = peopleFriendIds,
-                                outgoingFriendRequests = outgoingFriendRequests,
-                            )
-                            PeopleSearchResultRow(
-                                person = person,
-                                relationship = relationship,
-                                isConnected = isConnected,
-                                statusLabel = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
-                                friendBadgeLabel = peopleFriendBadgeLabel,
-                                offeredBadgeLabel = peopleOfferedBadgeLabel,
-                                addFriendLabel = peopleAddFriendLabel,
-                                imLabel = peopleImLabel,
-                                profileLabel = profileLabel,
-                                onAddFriend = {
-                                    if (person.agentId != host.session.selfId) {
-                                        statusMessage = null
-                                        statusIsError = true
-                                        val dispatched = runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = {
-                                                statusMessage = it
-                                                statusIsError = true
-                                            },
-                                        ) {
-                                            host.session.sendFriendRequest(person.agentId)
-                                        }
-                                        if (dispatched) {
-                                            statusMessage = ctx.getString(
-                                                ViewerResourceBridge.stringResByName("group_member_friend_request_sent", "Friend request sent to %1\$s."),
-                                                LocaleFormatters.isolateBidi(person.fullName),
-                                            )
-                                            statusIsError = false
+                    when (peopleScope) {
+                        GridSearchPeopleScope.FRIENDS -> {
+                            if (filteredFriends.isNotEmpty()) {
+                                gridSearchResultsSummaryItem(count = filteredFriends.size, searching = false)
+                                items(filteredFriends, key = { "friend:${it.id}" }) { friend ->
+                                    val person = remember(friend) { friend.toPeopleSearchResult() }
+                                    val relationship = resolvePeopleSearchRelationship(
+                                        agentId = friend.id,
+                                        selfId = host.session.selfId,
+                                        friendIds = peopleFriendIds,
+                                        outgoingFriendRequests = outgoingFriendRequests,
+                                    )
+                                    val statusLabel = when (friend.online) {
+                                        true -> onlineStatusLabel
+                                        false -> offlineStatusLabel
+                                        null -> offlineHiddenStatusLabel
+                                    }
+                                    PeopleSearchResultRow(
+                                        person = person,
+                                        relationship = relationship,
+                                        isConnected = isConnected,
+                                        statusLabel = statusLabel,
+                                        friendBadgeLabel = peopleFriendBadgeLabel,
+                                        offeredBadgeLabel = peopleOfferedBadgeLabel,
+                                        addFriendLabel = peopleAddFriendLabel,
+                                        imLabel = peopleImLabel,
+                                        profileLabel = profileLabel,
+                                        onAddFriend = {},
+                                        onOpenIm = {
+                                            host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
+                                        },
+                                        onOpenProfile = { host.openProfile(person.agentId, person.fullName) },
+                                    )
+                                }
+                            } else {
+                                item(key = "grid_search_people_friends_empty") {
+                                    val emptyText = if (myFriends.isEmpty() || query.isBlank()) {
+                                        stringResource(FeatureWorldToolsR.string.commerce_grid_search_empty_friends)
+                                    } else {
+                                        stringResource(FeatureWorldToolsR.string.commerce_grid_search_empty_friends_filtered)
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                            .testTag("grid_search_people_friends_empty"),
+                                        verticalArrangement = Arrangement.spacedBy(listSpacing),
+                                    ) {
+                                        EmptySearchHint(emptyText)
+                                        if (query.isNotBlank()) {
+                                            emptyClearAction()
                                         }
                                     }
-                                },
-                                onOpenIm = {
-                                    host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
-                                },
-                                onOpenProfile = { host.openProfile(person.agentId, person.fullName) },
-                            )
+                                }
+                            }
                         }
-                    } else {
-                        item(key = "grid_search_people_state") {
-                            LinkpointAsyncStateContainer(
-                                state = peopleState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
-                                loadingLabel = searchingTabLabel,
-                                loadingLayout = LinkpointLoadingLayout.Block,
-                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
-                                idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_people)) },
-                                emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_people", "No residents matched your search.")),
-                                emptyAction = emptyClearAction,
-                                timeoutMessage = timedOutMsg,
-                                onRetry = { submitSearch(targetTab = GridSearchTab.PEOPLE, targetQueryStart = searchState.queryStart) },
-                                testTagPrefix = "grid_search_people",
-                            ) {}
+
+                        GridSearchPeopleScope.NEARBY -> {
+                            if (filteredNearby.isNotEmpty()) {
+                                gridSearchResultsSummaryItem(count = filteredNearby.size, searching = false)
+                                items(filteredNearby, key = { "nearby:${it.id}" }) { avatar ->
+                                    val fallbackName = host.session.knownName(avatar.id)
+                                    val person = remember(avatar, fallbackName) {
+                                        avatar.toPeopleSearchResult(fallbackName = fallbackName)
+                                    }
+                                    val relationship = resolvePeopleSearchRelationship(
+                                        agentId = avatar.id,
+                                        selfId = host.session.selfId,
+                                        friendIds = peopleFriendIds,
+                                        outgoingFriendRequests = outgoingFriendRequests,
+                                    )
+                                    val distanceMeters = avatar.distance
+                                    val statusLabel = if (distanceMeters != null) {
+                                        stringResource(
+                                            FeatureWorldToolsR.string.commerce_grid_search_nearby_distance_status,
+                                            onlineStatusLabel,
+                                            LocaleFormatters.formatInteger(distanceMeters.roundToInt()),
+                                        )
+                                    } else {
+                                        onlineStatusLabel
+                                    }
+                                    PeopleSearchResultRow(
+                                        person = person,
+                                        relationship = relationship,
+                                        isConnected = isConnected,
+                                        statusLabel = statusLabel,
+                                        friendBadgeLabel = peopleFriendBadgeLabel,
+                                        offeredBadgeLabel = peopleOfferedBadgeLabel,
+                                        addFriendLabel = peopleAddFriendLabel,
+                                        imLabel = peopleImLabel,
+                                        profileLabel = profileLabel,
+                                        onAddFriend = {
+                                            if (person.agentId != host.session.selfId) {
+                                                statusMessage = null
+                                                statusIsError = true
+                                                val dispatched = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = {
+                                                        statusMessage = it
+                                                        statusIsError = true
+                                                    },
+                                                ) {
+                                                    host.session.sendFriendRequest(person.agentId)
+                                                }
+                                                if (dispatched) {
+                                                    statusMessage = ctx.getString(
+                                                        ViewerResourceBridge.stringResByName("group_member_friend_request_sent", "Friend request sent to %1\$s."),
+                                                        LocaleFormatters.isolateBidi(person.fullName),
+                                                    )
+                                                    statusIsError = false
+                                                }
+                                            }
+                                        },
+                                        onOpenIm = {
+                                            host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
+                                        },
+                                        onOpenProfile = { host.openProfile(person.agentId, person.fullName) },
+                                    )
+                                }
+                            } else {
+                                item(key = "grid_search_people_nearby_empty") {
+                                    val emptyText = if (nearbyAvatars.isEmpty() || query.isBlank()) {
+                                        stringResource(FeatureWorldToolsR.string.commerce_grid_search_empty_nearby)
+                                    } else {
+                                        stringResource(FeatureWorldToolsR.string.commerce_grid_search_empty_nearby_filtered)
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                            .testTag("grid_search_people_nearby_empty"),
+                                        verticalArrangement = Arrangement.spacedBy(listSpacing),
+                                    ) {
+                                        EmptySearchHint(emptyText)
+                                        if (query.isNotBlank()) {
+                                            emptyClearAction()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        GridSearchPeopleScope.GRID -> {
+                            val peopleState = resolveGridSearchLoadState(searchState, GridSearchTab.PEOPLE, searchState.people)
+                            if (peopleState is AsyncLoadState.Loaded) {
+                                gridSearchResultsSummaryItem(count = peopleState.data.size, searching = searchState.searching)
+                                items(peopleState.data, key = { it.agentId }) { person ->
+                                    val relationship = resolvePeopleSearchRelationship(
+                                        agentId = person.agentId,
+                                        selfId = host.session.selfId,
+                                        friendIds = peopleFriendIds,
+                                        outgoingFriendRequests = outgoingFriendRequests,
+                                    )
+                                    PeopleSearchResultRow(
+                                        person = person,
+                                        relationship = relationship,
+                                        isConnected = isConnected,
+                                        statusLabel = if (person.online) onlineStatusLabel else offlineHiddenStatusLabel,
+                                        friendBadgeLabel = peopleFriendBadgeLabel,
+                                        offeredBadgeLabel = peopleOfferedBadgeLabel,
+                                        addFriendLabel = peopleAddFriendLabel,
+                                        imLabel = peopleImLabel,
+                                        profileLabel = profileLabel,
+                                        onAddFriend = {
+                                            if (person.agentId != host.session.selfId) {
+                                                statusMessage = null
+                                                statusIsError = true
+                                                val dispatched = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = {
+                                                        statusMessage = it
+                                                        statusIsError = true
+                                                    },
+                                                ) {
+                                                    host.session.sendFriendRequest(person.agentId)
+                                                }
+                                                if (dispatched) {
+                                                    statusMessage = ctx.getString(
+                                                        ViewerResourceBridge.stringResByName("group_member_friend_request_sent", "Friend request sent to %1\$s."),
+                                                        LocaleFormatters.isolateBidi(person.fullName),
+                                                    )
+                                                    statusIsError = false
+                                                }
+                                            }
+                                        },
+                                        onOpenIm = {
+                                            host.imTarget.value = person.agentId to person.fullName.ifBlank { "—" }
+                                        },
+                                        onOpenProfile = { host.openProfile(person.agentId, person.fullName) },
+                                    )
+                                }
+                            } else {
+                                item(key = "grid_search_people_state") {
+                                    LinkpointAsyncStateContainer(
+                                        state = peopleState,
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
+                                        loadingLabel = searchingTabLabel,
+                                        loadingLayout = LinkpointLoadingLayout.Block,
+                                        loadingContent = { label -> SkeletonCardList(contentDescription = label) },
+                                        idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_people)) },
+                                        emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_people", "No residents matched your search.")),
+                                        emptyAction = emptyClearAction,
+                                        timeoutMessage = timedOutMsg,
+                                        onRetry = { submitSearch(targetTab = GridSearchTab.PEOPLE, targetQueryStart = searchState.queryStart) },
+                                        testTagPrefix = "grid_search_people",
+                                    ) {}
+                                }
+                            }
                         }
                     }
                 }
@@ -437,8 +591,9 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
                 GridSearchTab.EVENTS -> {
                     val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
                     if (eventsState is AsyncLoadState.Loaded) {
-                        gridSearchResultsSummaryItem(count = eventsState.data.size, searching = searchState.searching)
-                        items(eventsState.data, key = { it.eventId }) { ev ->
+                        val sortedEvents = sortEventsResults(eventsState.data, eventsSortOrder)
+                        gridSearchResultsSummaryItem(count = sortedEvents.size, searching = searchState.searching)
+                        items(sortedEvents, key = { it.eventId }) { ev ->
                             val itemKey = "event:${ev.eventId}"
                             val isInspecting = inspectingItemId == itemKey
                             val openEventInspector: () -> Unit = {
@@ -521,8 +676,9 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
                 GridSearchTab.GROUPS -> {
                     val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
                     if (groupsState is AsyncLoadState.Loaded) {
-                        gridSearchResultsSummaryItem(count = groupsState.data.size, searching = searchState.searching)
-                        items(groupsState.data, key = { it.groupId }) { g ->
+                        val sortedGroups = sortGroupsResults(groupsState.data, groupsSortOrder)
+                        gridSearchResultsSummaryItem(count = sortedGroups.size, searching = searchState.searching)
+                        items(sortedGroups, key = { it.groupId }) { g ->
                             val isMember = myGroups.any { it.id == g.groupId }
                             val itemKey = "group:${g.groupId}"
                             val isInspecting = inspectingItemId == itemKey
@@ -622,8 +778,9 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
                         searchState.classifieds,
                     )
                     if (classifiedsState is AsyncLoadState.Loaded) {
-                        gridSearchResultsSummaryItem(count = classifiedsState.data.size, searching = searchState.searching)
-                        items(classifiedsState.data, key = { it.classifiedId }) { c ->
+                        val sortedClassifieds = sortClassifiedsResults(classifiedsState.data, classifiedsSortOrder)
+                        gridSearchResultsSummaryItem(count = sortedClassifieds.size, searching = searchState.searching)
+                        items(sortedClassifieds, key = { it.classifiedId }) { c ->
                             val itemKey = "classified:${c.classifiedId}"
                             val isInspecting = inspectingItemId == itemKey
                             val listingFeeText = stringResource(

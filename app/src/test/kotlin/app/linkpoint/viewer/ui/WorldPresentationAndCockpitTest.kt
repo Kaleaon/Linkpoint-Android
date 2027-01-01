@@ -3073,4 +3073,81 @@ class WorldPresentationAndCockpitTest {
             .single()
         assertEquals(stdDisabledTint, disabledRunBorder.color)
     }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w640dp-h360dp-land")
+    fun `WorldTouchCockpit preserves at least 140dp trackpad and drive pad height at 640x360dp with seated and mouselook banners`() {
+        val rig = CameraRig()
+        var standClicks = 0
+        var mouselookToggles = 0
+        val driveState = TouchCockpitDriveState(
+            isConnected = true,
+            isSeated = true,
+            camMode = CameraMode.MOUSELOOK,
+            inputEnabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                WorldTouchCockpit(
+                    presentationState = ExternalPresentationState(
+                        availableDisplays = listOf(
+                            ExternalPresentationDisplay(
+                                displayId = 2,
+                                name = "USB-C Display",
+                                widthPx = 1920,
+                                heightPx = 1080,
+                                refreshRateHz = 60f,
+                            ),
+                        ),
+                        theaterModeEnabled = true,
+                        showWornHudsOnExternalDisplay = false,
+                    ),
+                    cameraRig = rig,
+                    bodyYawRadiansProvider = { 0f },
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Chat") },
+                    radarContent = { Text("Radar") },
+                    inventoryContent = { Text("Inventory") },
+                    phototoolsContent = { Text("Phototools") },
+                    driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onStandUp = { standClicks++ },
+                        onToggleMouselook = { mouselookToggles++ },
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val standButton = composeRule.onNodeWithTag("world_touch_cockpit_stand_button")
+        standButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val exitMouselook = composeRule.onNodeWithTag("world_touch_cockpit_exit_mouselook_button")
+        exitMouselook.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        val trackpadBounds = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val trackpadHeight = trackpadBounds.bottom - trackpadBounds.top
+        assertTrue(
+            "Expected CameraTrackpadPane trackpad height ($trackpadHeight) >= 140.dp at 640x360dp",
+            trackpadHeight >= 140.dp,
+        )
+
+        val driveDeckBounds = composeRule.onNodeWithTag("world_touch_cockpit_drive_deck")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val driveDeckHeight = driveDeckBounds.bottom - driveDeckBounds.top
+        assertTrue(
+            "Expected CameraTrackpadPane drive deck height ($driveDeckHeight) >= 140.dp at 640x360dp",
+            driveDeckHeight >= 140.dp,
+        )
+
+        standButton.performClick()
+        exitMouselook.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, standClicks)
+        assertEquals(1, mouselookToggles)
+    }
 }

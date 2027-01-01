@@ -159,6 +159,7 @@ data class ConcreteOverlayEntry(
     val relativeFilePath: String,
     val archetype: OverlayArchetype,
     val composableSymbol: String? = null,
+    val variantId: String? = null,
     val catalogId: String? = null,
     val rootTag: String = "concrete_overlay_$surfaceId",
     val rendersAsDialog: Boolean = false,
@@ -167,9 +168,13 @@ data class ConcreteOverlayEntry(
     val setup: (TestLinkpointApp) -> Unit = { OverlayFixtureFactory.seedBaseHost(it) },
     val content: @Composable (ViewerHost) -> Unit,
 ) {
-    /** Unique registry key distinguishing multiple embedded overlays inside the same `*Ui.kt` file. */
+    /** Scanner key distinguishing multiple embedded overlays inside the same file. */
     val registryKey: String
         get() = composableSymbol?.let { "$relativeFilePath#$it" } ?: relativeFilePath
+
+    /** Unique registration key distinguishing multi-dialog host variants sharing the same composable. */
+    val uniqueRegistrationKey: String
+        get() = variantId?.let { "$registryKey@$it" } ?: registryKey
 }
 
 /**
@@ -1054,7 +1059,7 @@ object OverlayRegistry {
             surfaceId = "world_ao_drawer",
             displayName = "World AO Drawer",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt",
+            sourceFile = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt",
             rootTag = "world_ao_drawer",
             content = { host ->
                 WorldAoDrawer(
@@ -1085,7 +1090,7 @@ object OverlayRegistry {
             surfaceId = "body_shape_studio",
             displayName = "Body Shape Studio",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt",
+            sourceFile = "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt",
             rootTag = "body_shape_studio",
             content = { host ->
                 BodyShapeStudioSheet(
@@ -1099,7 +1104,7 @@ object OverlayRegistry {
             surfaceId = "bom_layer_manager",
             displayName = "Bakes on Mesh Layer Manager",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt",
+            sourceFile = "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt",
             rootTag = "bom_layer_manager",
             rendersAsDialog = true,
             content = { host ->
@@ -1141,7 +1146,7 @@ object OverlayRegistry {
             surfaceId = "eep_editor_dialog",
             displayName = "EEP Environment Editor",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
+            sourceFile = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
             rootTag = "eep_editor_dialog",
             content = { host ->
                 EepEditorDialog(
@@ -1205,7 +1210,7 @@ object OverlayRegistry {
             surfaceId = "buy_land_modal",
             displayName = "Buy Land Modal",
             archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt",
+            sourceFile = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/BuyLandModal.kt",
             rootTag = "buy_land_modal",
             rendersAsDialog = true,
             content = { host ->
@@ -1222,7 +1227,7 @@ object OverlayRegistry {
             surfaceId = "sell_land_modal",
             displayName = "Sell Land Modal",
             archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/SellLandModal.kt",
+            sourceFile = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SellLandModal.kt",
             rootTag = "sell_land_modal",
             rendersAsDialog = true,
             content = { host ->
@@ -1281,7 +1286,7 @@ object OverlayRegistry {
             surfaceId = "notecard_viewer_sheet",
             displayName = "Notecard Viewer Sheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt",
+            sourceFile = "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt",
             rootTag = "notecard_viewer_sheet",
             rendersAsDialog = true,
             content = { _ ->
@@ -1316,7 +1321,7 @@ object OverlayRegistry {
             surfaceId = "texture_preview_sheet",
             displayName = "Texture Preview Sheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt",
+            sourceFile = "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt",
             rootTag = "texture_preview_sheet",
             rendersAsDialog = true,
             content = { host ->
@@ -1336,7 +1341,7 @@ object OverlayRegistry {
             surfaceId = "landmark_detail_sheet",
             displayName = "Landmark Detail Sheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt",
+            sourceFile = "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt",
             rootTag = "landmark_detail_sheet",
             rendersAsDialog = true,
             content = { host ->
@@ -1365,7 +1370,7 @@ object OverlayRegistry {
             surfaceId = "script_output_sheet",
             displayName = "Script Output Sheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt",
+            sourceFile = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt",
             rootTag = "script_output_sheet",
             content = { _ ->
                 ScriptDebugConsoleSheet(
@@ -1456,7 +1461,7 @@ object OverlayRegistry {
             surfaceId = "group_notice_reader_sheet",
             displayName = "Group Notice Reader Sheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt",
+            sourceFile = "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt",
             rootTag = "group_notice_reader_sheet",
             rendersAsDialog = true,
             content = { host ->
@@ -1488,7 +1493,7 @@ object OverlayRegistry {
             surfaceId = "parcel_info_sheet",
             displayName = "Parcel Info Sheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
+            sourceFile = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
             rootTag = "parcel_info_sheet",
             rendersAsDialog = true,
             setup = { OverlayFixtureFactory.seedParcelInspector(it) },

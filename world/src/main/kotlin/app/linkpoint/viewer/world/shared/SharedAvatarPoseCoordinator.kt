@@ -77,6 +77,7 @@ class SharedAvatarPoseCoordinator(
         var wasPhysicsActive: Boolean = false,
         var lastPhysicsStepNanos: Long = Long.MIN_VALUE,
         var cachedAnimationEpoch: Long = Long.MIN_VALUE,
+        var cachedLocalPreviewRevision: Long = Long.MIN_VALUE,
     ) {
         /** Active vertex morph weights applied to [cachedBodyCompactedMesh] after tier and visibility gating. */
         val effectiveVertexMorphs: ClassicVertexMorphWeights
