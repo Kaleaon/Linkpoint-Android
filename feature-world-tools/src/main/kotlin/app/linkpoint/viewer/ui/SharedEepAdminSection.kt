@@ -427,54 +427,12 @@ fun SharedEepAdminSection(
 
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val resetLabel = stringResource(
-                        if (scope == EepAdminScope.PARCEL) {
-                            FeatureWorldToolsR.string.eep_admin_action_use_region_env
-                        } else {
-                            FeatureWorldToolsR.string.eep_admin_action_use_default
-                        },
-                    )
-                    ThemedButton(
-                        onClick = { showResetConfirm = true },
-                        enabled = canApplyOrReset,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cardCs.error),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testPrefix}_reset_btn"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Restart,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(densityTokens.compactSpacing))
-                        Text(
-                            text = resetLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = stringResource(
-                            if (scope == EepAdminScope.PARCEL) {
-                                FeatureWorldToolsR.string.eep_admin_reset_parcel_caption
-                            } else {
-                                FeatureWorldToolsR.string.eep_admin_reset_region_caption
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cardCs.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                SharedEepResetSection(
+                    scope = scope,
+                    canApplyOrReset = canApplyOrReset,
+                    testPrefix = testPrefix,
+                    onRequestReset = { showResetConfirm = true },
+                )
             }
         }
     }
@@ -602,6 +560,65 @@ fun SharedEepAdminSection(
                 }
             },
             onDismiss = { showResetConfirm = false },
+        )
+    }
+}
+
+@Composable
+private fun SharedEepResetSection(
+    scope: EepAdminScope,
+    canApplyOrReset: Boolean,
+    testPrefix: String,
+    onRequestReset: () -> Unit,
+) {
+    val cardCs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointDensity.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val resetLabel = stringResource(
+            if (scope == EepAdminScope.PARCEL) {
+                FeatureWorldToolsR.string.eep_admin_action_use_region_env
+            } else {
+                FeatureWorldToolsR.string.eep_admin_action_use_default
+            },
+        )
+        ThemedButton(
+            onClick = onRequestReset,
+            enabled = canApplyOrReset,
+            variant = ThemedButtonVariant.OUTLINED,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = cardCs.error),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("${testPrefix}_reset_btn"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Restart,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(densityTokens.compactSpacing))
+            Text(
+                text = resetLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = stringResource(
+                if (scope == EepAdminScope.PARCEL) {
+                    FeatureWorldToolsR.string.eep_admin_reset_parcel_caption
+                } else {
+                    FeatureWorldToolsR.string.eep_admin_reset_region_caption
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = cardCs.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
