@@ -29,8 +29,10 @@ import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -367,6 +369,10 @@ class BatchWearAttachmentBudgetTest {
                     ),
                 )
                 assertEquals(30, session.attachmentOccupancySnapshot().totalWorn)
+                sim.awaitCondition("initial attach packets drained") {
+                    sim.allRezzedAttachmentIds().size >= outgoingPermanent.size &&
+                        sim.linkedInventoryTargetIds().size >= outgoingPermanent.size
+                }
                 sim.clearRecorded()
                 notices.clear()
 
@@ -374,6 +380,9 @@ class BatchWearAttachmentBudgetTest {
                 val result = session.wearOutfitFolderResult(incomingOutfitId, replace = true)
                 assertTrue("Expected full Replace Outfit success, got $result", result is OutfitActionResult.Success)
                 assertEquals(30, (result as OutfitActionResult.Success).itemCount)
+                sim.awaitCondition("incoming attach packets received") {
+                    sim.allRezzedAttachmentIds().size >= incomingAttachments.size
+                }
                 assertEquals(incomingAttachments.map { it.id }, sim.allRezzedAttachmentIds())
                 assertEquals(30, session.attachmentOccupancySnapshot().totalWorn)
                 val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
@@ -432,6 +441,13 @@ class BatchWearAttachmentBudgetTest {
                     )
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = pointId, add = true).isSuccess)
                 }
+                sim.awaitCondition("baseline attach packets drained") {
+                    sim.allRezzedAttachmentIds().size >= baselineItems.size &&
+                        sim.linkedInventoryTargetIds().size >= baselineItems.size
+                }
+                val _ = withTimeout(5_000L) {
+                    session.inventory.first { it.items[cofId].orEmpty().size >= baselineItems.size }
+                }
                 val snapshot = session.captureTryOnSnapshot()
                 assertEquals(35, snapshot.attachmentsByItemId.size)
 
@@ -472,6 +488,10 @@ class BatchWearAttachmentBudgetTest {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = pointId, add = true).isSuccess)
                 }
                 assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+                sim.awaitCondition("try-on attach packets drained") {
+                    sim.allRezzedAttachmentIds().size >= baselineItems.size + tryOnItems.size &&
+                        sim.linkedInventoryTargetIds().size >= baselineItems.size + tryOnItems.size
+                }
                 sim.clearRecorded()
                 notices.clear()
 
