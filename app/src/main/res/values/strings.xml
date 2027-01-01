@@ -1695,7 +1695,6 @@
     <string name="thumbnail_upload_confirm_btn_free">Upload (Free)</string>
     <string name="thumbnail_upload_confirm_insufficient">Insufficient L$ balance (short L$%1$d).</string>
     <string name="transactions_buy_linden">Buy L$</string>
-    <string name="transactions_buy_lindex_error">Could not open LindeX billing page.</string>
     <string name="transactions_no_matches">No transfers match your current filter.</string>
     <string name="transactions_receipt_amount">Amount: %1$s</string>
     <string name="transactions_receipt_balance_after">Balance After: %1$s</string>

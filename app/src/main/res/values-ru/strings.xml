@@ -1805,7 +1805,6 @@
     <string name="thumbnail_upload_confirm_btn_free">Загрузить (Бесплатно)</string>
     <string name="thumbnail_upload_confirm_insufficient">Недостаточно средств L$ (не хватает L$%1$d).</string>
     <string name="transactions_buy_linden">Купить L$</string>
-    <string name="transactions_buy_lindex_error">Не удалось открыть страницу оплаты LindeX.</string>
     <string name="transactions_no_matches">Нет переводов, соответствующих текущему фильтру.</string>
     <string name="transactions_receipt_amount">Сумма: %1$s</string>
     <string name="transactions_receipt_balance_after">Баланс после: %1$s</string>

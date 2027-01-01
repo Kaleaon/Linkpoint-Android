@@ -1749,7 +1749,6 @@
     <string name="thumbnail_upload_confirm_btn_free">Subir (Gratis)</string>
     <string name="thumbnail_upload_confirm_insufficient">Saldo de L$ insuficiente (faltan L$%1$d).</string>
     <string name="transactions_buy_linden">Comprar L$</string>
-    <string name="transactions_buy_lindex_error">No se pudo abrir la página de facturación de LindeX.</string>
     <string name="transactions_no_matches">Ninguna transferencia coincide con el filtro actual.</string>
     <string name="transactions_receipt_amount">Importe: %1$s</string>
     <string name="transactions_receipt_balance_after">Saldo después: %1$s</string>

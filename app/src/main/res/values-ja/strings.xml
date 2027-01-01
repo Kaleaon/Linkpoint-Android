@@ -1637,7 +1637,6 @@
     <string name="thumbnail_upload_confirm_btn_free">アップロード（無料）</string>
     <string name="thumbnail_upload_confirm_insufficient">L$ 残高が不足しています（L$%1$d 不足）。</string>
     <string name="transactions_buy_linden">L$を購入</string>
-    <string name="transactions_buy_lindex_error">LindeXの購入ページを開けませんでした。</string>
     <string name="transactions_no_matches">現在のフィルターに一致する取引はありません。</string>
     <string name="transactions_receipt_amount">金額: %1$s</string>
     <string name="transactions_receipt_balance_after">取引後残高: %1$s</string>

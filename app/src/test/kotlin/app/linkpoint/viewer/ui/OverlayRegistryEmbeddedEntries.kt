@@ -1444,22 +1444,6 @@ internal object OverlayRegistryEmbeddedEntries {
             },
         ),
         ConcreteOverlayEntry(
-            surfaceId = "lindex_buy_package_dialog",
-            displayName = "LindeX Buy Package Dialog",
-            relativeFilePath = "TransactionsComponents.kt",
-            composableSymbol = "LindeXBuyPackageDialog",
-            archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
-            rootTag = "lindex_buy_package_dialog",
-            rendersAsDialog = true,
-            content = { _ ->
-                LindeXBuyPackageDialog(
-                    onSelectPackage = {},
-                    onSelectCustomAmount = {},
-                    onDismiss = {},
-                )
-            },
-        ),
-        ConcreteOverlayEntry(
             surfaceId = "system_dialog_offer_sheet",
             displayName = "System Dialog Offer Sheet",
             relativeFilePath = "SystemDialogOfferAndPermissionSheets.kt",
