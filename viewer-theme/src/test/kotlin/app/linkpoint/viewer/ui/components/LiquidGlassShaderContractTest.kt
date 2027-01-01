@@ -720,9 +720,16 @@ class LiquidGlassShaderContractTest {
             darkGlass.bottomPeak,
             0.0001f,
         )
+        val darkEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
+            base = darkGlass.effectiveBase,
+            highlight = ColorContrast.WHITE,
+            alpha = darkGlass.effectiveBase.alpha,
+        )
         assertTrue(
-            "Dark Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1",
-            ColorContrast.contrastRatio(darkGlass.outerRimColor, darkBase.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            "Dark Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1 across aeroGlossCompositeEnvelope",
+            darkEnvelope.all {
+                ColorContrast.contrastRatio(darkGlass.outerRimColor, it) >= ColorContrast.WCAG_AA_CHROME - 0.01
+            },
         )
 
         val darkOpaque = resolveFrutigerAeroGlossWeights(
@@ -789,6 +796,52 @@ class LiquidGlassShaderContractTest {
 
         assertTrue(
             "High-contrast Aero gloss weight failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveFrutigerAeroGlossWeightsStandardModeEnforcesCompositeEnvelopeRimAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val gloss = resolveFrutigerAeroGlossColors(cs, extra)
+            val surfaces = listOf(
+                "rail" to cs.surfaceContainerHigh.copy(alpha = 0.86f),
+                "topBarDock" to cs.surfaceContainerHigh.copy(alpha = 0.88f),
+                "activeRailPill" to cs.primaryContainer.copy(alpha = 0.88f),
+                "orbSelected" to cs.primary.copy(alpha = 0.96f),
+                "orbUnselected" to cs.primaryContainer.copy(alpha = 0.90f),
+            )
+            for ((surfaceName, base) in surfaces) {
+                for (glassEnabled in listOf(true, false)) {
+                    val weights = resolveFrutigerAeroGlossWeights(
+                        base = base,
+                        accent = gloss.accent,
+                        glassEnabled = glassEnabled,
+                        minRimRatio = ColorContrast.WCAG_AA_CHROME,
+                        highContrast = false,
+                        highlight = gloss.highlight,
+                    )
+                    val envelope = ColorContrast.aeroGlossCompositeEnvelope(
+                        base = weights.effectiveBase,
+                        highlight = gloss.highlight,
+                        alpha = weights.effectiveBase.alpha,
+                    )
+                    val minRatio = envelope.minOf { ColorContrast.contrastRatio(weights.outerRimColor, it) }
+                    if (minRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "${palette.key}.$surfaceName(glass=$glassEnabled) outerRim vs envelope ${"%.2f".format(minRatio)}:1 < 3.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Standard-mode Aero gloss outer rim envelope failures:\n" + failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }

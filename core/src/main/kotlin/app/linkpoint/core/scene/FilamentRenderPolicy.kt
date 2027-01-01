@@ -36,13 +36,6 @@ object FilamentRenderPolicy {
     /** Minimum aperture or shutter speed delta before re-issuing `Camera.setExposure`. */
     const val CAMERA_EXPOSURE_APERTURE_EPSILON: Float = 0.001f
 
-    /**
-     * Filament 1.81 uses a reversed-Z depth buffer (`1.0` = near plane, `0.0` = far plane).
-     * Sky-dome, cloud, star, and aurora shaders must pin clip-space Z to `0.0` (far plane),
-     * NEVER `clip.w` (`z/w = 1.0`, near plane).
-     */
-    const val REVERSED_Z_FAR_PLANE_NDC: Float = 0.0f
-
     /** Maximum highlight radiance fed into Filament's bloom mip chain to prevent white-oval blowouts. */
     const val MAX_BLOOM_HIGHLIGHT_CLAMP: Float = 4.0f
 
@@ -412,20 +405,6 @@ object FilamentRenderPolicy {
     const val DEFAULT_SSR_BIAS: Float = 0.01f
     const val DEFAULT_SSR_MAX_DISTANCE: Float = 3.0f
     const val DEFAULT_SSR_STRIDE: Float = 2.0f
-
-    /** Active SSR ray parameters for `HIGH` (and custom presets `<= 4` when SSR is toggled on). */
-    const val HIGH_SSR_THICKNESS: Float = 0.15f
-    const val HIGH_SSR_BIAS: Float = 0.01f
-    const val HIGH_SSR_MAX_DISTANCE: Float = 12.0f
-    const val HIGH_SSR_STRIDE: Float = 2.0f
-
-    /** Active SSR ray parameters for `HIGH_ULTRA` (tier `5`). */
-    const val HIGH_ULTRA_SSR_THICKNESS: Float = 0.20f
-    const val HIGH_ULTRA_SSR_BIAS: Float = 0.015f
-    const val HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE: Float = 16.0f
-    const val HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE: Float = 24.0f
-    const val HIGH_ULTRA_STANDARD_SSR_STRIDE: Float = 2.0f
-    const val HIGH_ULTRA_HIGH_END_SSR_STRIDE: Float = 1.5f
 
     /** Active SSR ray parameters for `ULTRA` (tier `6`). */
     const val ULTRA_SSR_THICKNESS: Float = 0.25f

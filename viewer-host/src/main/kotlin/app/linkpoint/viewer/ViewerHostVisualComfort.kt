@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.scene.VisualComfortMode
 import app.linkpoint.core.scene.VisualComfortSettings
-import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.visualComfortMode
 import app.linkpoint.viewer.data.visualComfortSettings
 
@@ -39,14 +38,6 @@ fun ViewerHost.setVisualComfortSmoothSkyLightning(enabled: Boolean) {
 
 fun ViewerHost.setVisualComfortAutoQuarantineStrobes(enabled: Boolean) {
     updateVisualComfortSettings { it.copy(autoQuarantineStrobesEnabled = enabled) }
-}
-
-internal fun ViewerHost.applyReduceMotionEnabled(enabled: Boolean) {
-    prefs.reduceMotionEnabled = enabled
-    reduceMotionEnabled.value = enabled
-    if (enabled && visualComfortMode.value == VisualComfortMode.OFF) {
-        setVisualComfortMode(VisualComfortMode.COMFORT)
-    }
 }
 
 internal fun ViewerHost.reloadVisualComfortFromPrefs() {

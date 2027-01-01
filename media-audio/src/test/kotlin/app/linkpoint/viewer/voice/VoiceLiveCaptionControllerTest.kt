@@ -964,4 +964,118 @@ class VoiceLiveCaptionControllerTest {
         assertTrue(first.state.value.segments.isEmpty())
         second.release()
     }
+
+    @Test
+    fun formatTranscriptRedactsPreviouslyCapturedSpeakersWithPerAvatarExceptions() {
+        val aliceId = UUID.randomUUID()
+        val bobId = UUID.randomUUID()
+        val state = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 1L,
+                    speakerId = aliceId,
+                    speakerName = "Alice Linden",
+                    text = "Secret meeting point",
+                    timestampMs = 1_000L,
+                    isFinal = true,
+                ),
+                VoiceCaptionSegment(
+                    id = 2L,
+                    speakerId = bobId,
+                    speakerName = "Bob Builder",
+                    text = "Hola equipo",
+                    timestampMs = 2_000L,
+                    isFinal = true,
+                    translatedText = "Hello team",
+                    sourceLanguage = "es",
+                    targetLanguage = "en",
+                ),
+            ),
+            partialSegment = VoiceCaptionSegment(
+                id = 3L,
+                speakerId = aliceId,
+                speakerName = "Alice Linden",
+                text = "Still talking",
+                timestampMs = 3_000L,
+                isFinal = false,
+            ),
+        )
+
+        val transcript = state.formatTranscript(
+            locale = java.util.Locale.US,
+            resolveSpeakerLabel = { seg ->
+                if (seg.speakerId == bobId) seg.speakerName else "Speaker"
+            },
+            formatTimestamp = { "12:00:00" },
+        )
+
+        assertEquals(
+            "[12:00:00] Speaker: Secret meeting point\n" +
+                "[12:00:00] Bob Builder [ES->EN]: Hello team (Hola equipo)\n" +
+                "[12:00:00] Speaker: Still talking",
+            transcript,
+        )
+        assertFalse(transcript.contains("Alice Linden"))
+    }
+
+    @Test
+    fun speakerHoldWindowReResolvesRedactedSpeakerLabelWithoutUuidFallback() {
+        val recognizer = FakeRecognizerClient()
+        val aliceId = UUID.randomUUID()
+        var redactNames = false
+        var nowMs = 1_000L
+
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { id ->
+                if (redactNames) {
+                    "Speaker"
+                } else if (id == aliceId) {
+                    "Alice Linden"
+                } else {
+                    null
+                }
+            },
+            initialEnabled = true,
+            speakerHoldWindowMs = 2_500L,
+            clockMs = { nowMs },
+        )
+
+        controller.onVoiceSessionStateChanged(VoiceSessionState.CONNECTED)
+        controller.onParticipantsUpdated(
+            mapOf(
+                aliceId to VoiceParticipant(
+                    agentId = aliceId,
+                    speaking = true,
+                    level = 0.8f,
+                ),
+            ),
+        )
+        recognizer.callback?.onFinalCaption("Before restriction")
+        assertEquals("Alice Linden", controller.state.value.segments.single().speakerName)
+
+        // Alice stops speaking, but remains within the 2.5s hold window while restriction activates.
+        controller.onParticipantsUpdated(
+            mapOf(
+                aliceId to VoiceParticipant(
+                    agentId = aliceId,
+                    speaking = false,
+                    level = 0.0f,
+                ),
+            ),
+        )
+        redactNames = true
+        nowMs = 2_000L
+        recognizer.callback?.onFinalCaption("After restriction")
+
+        val secondSegment = controller.state.value.segments[1]
+        assertEquals(aliceId, secondSegment.speakerId)
+        assertEquals("Speaker", secondSegment.speakerName)
+        assertFalse(secondSegment.speakerName.contains(aliceId.toString().take(8)))
+        controller.release()
+    }
 }

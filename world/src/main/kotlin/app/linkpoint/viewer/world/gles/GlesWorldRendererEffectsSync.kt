@@ -489,6 +489,14 @@ internal fun shouldRetainMouselookHeadForReflections(
     isolatedLocalId == null &&
     hasAnyActiveReflectionPass
 
+internal fun shouldInvalidateGlesSecondaryMapCache(
+    currentWorldSecondaryMapsAllowed: Boolean,
+    lastWorldSecondaryMapsAllowed: Boolean,
+    currentAvatarSecondaryMapsAllowed: Boolean,
+    lastAvatarSecondaryMapsAllowed: Boolean,
+): Boolean = currentWorldSecondaryMapsAllowed != lastWorldSecondaryMapsAllowed ||
+    currentAvatarSecondaryMapsAllowed != lastAvatarSecondaryMapsAllowed
+
 internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
     val currentHighlightTransparent = renderDebugFilter.highlightTransparent
     if (currentHighlightTransparent != lastHighlightTransparent) {
@@ -496,8 +504,16 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
         retainedDrawCache.invalidate()
     }
     val currentSecondaryMapsAllowed = currentBudget.allowSecondaryMaterialMaps
-    if (currentSecondaryMapsAllowed != lastSecondaryMapsAllowed) {
+    val currentAvatarSecondaryMapsAllowed = currentBudget.allowAvatarSecondaryMaterialMaps
+    if (shouldInvalidateGlesSecondaryMapCache(
+            currentWorldSecondaryMapsAllowed = currentSecondaryMapsAllowed,
+            lastWorldSecondaryMapsAllowed = lastSecondaryMapsAllowed,
+            currentAvatarSecondaryMapsAllowed = currentAvatarSecondaryMapsAllowed,
+            lastAvatarSecondaryMapsAllowed = lastAvatarSecondaryMapsAllowed,
+        )
+    ) {
         lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
+        lastAvatarSecondaryMapsAllowed = currentAvatarSecondaryMapsAllowed
         retainedDrawCache.invalidate()
     }
     val currentPbrMaterialsEnabled = effectivePbrMaterialsEnabled()

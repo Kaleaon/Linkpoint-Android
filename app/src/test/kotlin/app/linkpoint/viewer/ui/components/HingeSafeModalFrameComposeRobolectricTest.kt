@@ -58,6 +58,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.NotificationCategory
@@ -2639,5 +2640,59 @@ class HingeSafeModalFrameComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("creative_increment_state").performScrollTo()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("CreativeCount=1").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun bookPostureUsesCompactCreaseGapForFlexibleCreaseAndDefaultGapForOccludingHinge() {
+        val zeroWidthCrease = HingeBoundsPx(left = 300, top = 0, right = 300, bottom = 900)
+        val flexibleCreasePosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = zeroWidthCrease,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.NONE,
+        )
+        val occludingHingePosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = zeroWidthCrease,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        var posture by mutableStateOf(flexibleCreasePosture)
+        var observedMetrics: HingeSafeModalPaneMetrics? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+            ) {
+                HingeSafeModalFrame(
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "modal_crease_gap_pane",
+                ) { metrics ->
+                    observedMetrics = metrics
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        // Non-occluding flexible crease uses COMPACT_MIN_CREASE_GAP_DP (8dp) -> 296dp pane at 600dp width
+        composeRule.waitForIdle()
+        val flexibleMetrics = checkNotNull(observedMetrics)
+        assertTrue(flexibleMetrics.isConstrained)
+        assertEquals(296f, flexibleMetrics.paneWidthDp.value, 0.5f)
+        val flexibleBounds = composeRule.onNodeWithTag("modal_crease_gap_pane").getUnclippedBoundsInRoot()
+        assertEquals(304f, flexibleBounds.left.value, 1f)
+        assertEquals(296f, flexibleBounds.width.value, 1f)
+
+        // Occluding hinge preserves DEFAULT_MIN_CREASE_GAP_DP (16dp) -> 292dp pane at 600dp width
+        composeRule.runOnUiThread { posture = occludingHingePosture }
+        composeRule.waitForIdle()
+        val occludingMetrics = checkNotNull(observedMetrics)
+        assertTrue(occludingMetrics.isConstrained)
+        assertEquals(292f, occludingMetrics.paneWidthDp.value, 0.5f)
+        val occludingBounds = composeRule.onNodeWithTag("modal_crease_gap_pane").getUnclippedBoundsInRoot()
+        assertEquals(308f, occludingBounds.left.value, 1f)
+        assertEquals(292f, occludingBounds.width.value, 1f)
     }
 }

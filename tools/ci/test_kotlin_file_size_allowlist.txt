@@ -15,7 +15,7 @@ app/src/test/kotlin/app/linkpoint/viewer/calendar/EventCalendarAndReminderTest.k
 app/src/test/kotlin/app/linkpoint/viewer/input/WorldInputTest.kt:4265
 app/src/test/kotlin/app/linkpoint/viewer/theme/CyberpunkChromeContrastGuardrailTest.kt:2528
 app/src/test/kotlin/app/linkpoint/viewer/theme/TonalBorderlessSurfaceContractTest.kt:3022
-app/src/test/kotlin/app/linkpoint/viewer/ui/AeroGlossContrastContractTest.kt:2845
+app/src/test/kotlin/app/linkpoint/viewer/ui/AeroGlossContrastContractTest.kt:2936
 app/src/test/kotlin/app/linkpoint/viewer/ui/AppearanceBottomSheetThemeStudioRobolectricTest.kt:2045
 app/src/test/kotlin/app/linkpoint/viewer/ui/BodyShapeStudioTest.kt:7043
 app/src/test/kotlin/app/linkpoint/viewer/ui/BrutalistLayoutContractRobolectricTest.kt:3953
@@ -30,6 +30,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopFloatersHostTest.kt:5027
 app/src/test/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrameChromeComposeRobolectricTest.kt:6248
 app/src/test/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffoldComposeRobolectricTest.kt:3692
 app/src/test/kotlin/app/linkpoint/viewer/ui/FrostedHostScopeAndInkContrastTest.kt:3395
+app/src/test/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsTierComposeRobolectricTest.kt:2029
 app/src/test/kotlin/app/linkpoint/viewer/ui/Hud2dLayoutEditorComposeRobolectricTest.kt:2938
 app/src/test/kotlin/app/linkpoint/viewer/ui/HudLoupeAndMacrosComposeRobolectricTest.kt:2138
 app/src/test/kotlin/app/linkpoint/viewer/ui/HudOverlayContrastAndSafeAreaTest.kt:3460
@@ -45,7 +46,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/NotecardReaderComposeRobolectricTest
 app/src/test/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioComposeRobolectricTest.kt:2763
 app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudFrostedContrastTest.kt:3094
 app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudShellOverlayComposeRobolectricTest.kt:5573
-app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryConcreteEntries.kt:4821
+app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryConcreteEntries.kt:4827
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryEmbeddedEntries.kt:2057
 app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminalUiTest.kt:3522
 app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyVisualSnapshotTest.kt:2212
@@ -63,10 +64,10 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/SettingsNavigationLayoutPanelCompose
 app/src/test/kotlin/app/linkpoint/viewer/ui/SkeuomorphTactileBevelControlsComposeRobolectricTest.kt:2726
 app/src/test/kotlin/app/linkpoint/viewer/ui/SkinControlProfileComposeRobolectricTest.kt:4054
 app/src/test/kotlin/app/linkpoint/viewer/ui/StargateTacticalFramingComposeRobolectricTest.kt:4068
-app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt:2463
+app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt:2462
 app/src/test/kotlin/app/linkpoint/viewer/ui/TabletRailNonOverflowContractRobolectricTest.kt:2115
 app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt:6217
-app/src/test/kotlin/app/linkpoint/viewer/ui/WindowPostureTest.kt:2843
+app/src/test/kotlin/app/linkpoint/viewer/ui/WindowPostureTest.kt:2889
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldChatBarTest.kt:3359
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldHudFoldableHingeSafeComposeRobolectricTest.kt:2081
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldHudOverlaysComposeRobolectricTest.kt:3227
@@ -77,7 +78,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/components/ArtDecoChromeTest.kt:2674
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/Bevel3DFrameTest.kt:2125
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/CardStyleRuleHairlineComposeRobolectricTest.kt:2184
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ControlAudioCuesComposeTest.kt:2901
-app/src/test/kotlin/app/linkpoint/viewer/ui/components/HingeSafeModalFrameComposeRobolectricTest.kt:2643
+app/src/test/kotlin/app/linkpoint/viewer/ui/components/HingeSafeModalFrameComposeRobolectricTest.kt:2698
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStatesComposeRobolectricTest.kt:4119
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfaceOverlaysContractTest.kt:3652
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedToolPanelStyleTest.kt:3053
@@ -132,7 +133,7 @@ core/src/test/kotlin/app/linkpoint/core/scene/OxpExportImportCoordinatorTest.kt:
 core/src/test/kotlin/app/linkpoint/core/scene/PrimToColladaExporterTest.kt:2464
 core/src/test/kotlin/app/linkpoint/core/scene/StudioPlanRezzerTest.kt:11781
 core/src/test/kotlin/app/linkpoint/core/voice/VoiceSessionTest.kt:3651
-feature-settings/src/test/kotlin/app/linkpoint/viewer/theme/ThemeAndLayoutTest.kt:5005
+feature-settings/src/test/kotlin/app/linkpoint/viewer/theme/ThemeAndLayoutTest.kt:5017
 media-audio/src/test/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinatorTest.kt:4048
 media-audio/src/test/kotlin/app/linkpoint/viewer/media/HudSharedMediaWebViewProducerTest.kt:2172
 media-audio/src/test/kotlin/app/linkpoint/viewer/voice/VoiceAudioFocusControllerTest.kt:2438
@@ -144,7 +145,7 @@ viewer-host/src/test/kotlin/app/linkpoint/viewer/BackgroundKeepaliveSchedulerTes
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionAlertAndNotificationTest.kt:3295
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionSessionManagerTest.kt:2366
 viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt:3952
-viewer-host/src/test/kotlin/app/linkpoint/viewer/wear/WearDataLayerBridgeTest.kt:3130
+viewer-host/src/test/kotlin/app/linkpoint/viewer/wear/WearDataLayerBridgeTest.kt:3253
 viewer-host/src/test/kotlin/app/linkpoint/viewer/world/FilamentVulkanBackendTest.kt:2393
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateTokensTest.kt:2126
 world/src/test/kotlin/app/linkpoint/viewer/world/AdaptiveOptimizationPipelineTest.kt:4875
@@ -153,6 +154,7 @@ world/src/test/kotlin/app/linkpoint/viewer/world/GlesDynamicPoseCacheTest.kt:315
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesHudPassTest.kt:3129
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesLightingAndProjectorTest.kt:2019
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesLocalProbeAndPlanarMirrorTest.kt:4155
+world/src/test/kotlin/app/linkpoint/viewer/world/GlesPipelineHygieneTest.kt:2018
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesPreparedTextureUploadTest.kt:2352
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesTerrainPbrArraysAndPruningTest.kt:2620
 world/src/test/kotlin/app/linkpoint/viewer/world/GlesWaterPlanarReflectionAndRefractionTest.kt:2613
