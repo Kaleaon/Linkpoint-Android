@@ -525,13 +525,13 @@ fun InventoryActionSheetWornBadge(layerLabel: String) {
         containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
         borderColor = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .padding(top = 6.dp)
+            .padding(top = LocalLinkpointDensity.current.compactSpacing)
             .testTag("inventory_sheet_worn_badge"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
         ) {
             Box(
                 modifier = Modifier

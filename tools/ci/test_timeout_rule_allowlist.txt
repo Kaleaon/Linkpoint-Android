@@ -842,7 +842,6 @@ viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/handoff/HandoffPayloadCodecT
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/layout/LayoutPackGeometryContractTest.kt
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/theme/FeedbackCardChromeContractTest.kt
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/MetroAdaptiveGridsAndChromeLogicTest.kt
-viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/PostUnpackTriageLogicTest.kt
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/RoutinesStudioLayoutTest.kt
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/components/BuildStudioUndoJournalTest.kt
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/components/EditHistoryStackTest.kt

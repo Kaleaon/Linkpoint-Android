@@ -856,7 +856,7 @@ class CompanionSessionManagerTest {
 
         val failedState = manager.companionAlts.value.single { it.accountScope == ariaScope }
         assertEquals(ConnectionState.DISCONNECTED, failedState.connectionState)
-        assertEquals("Grid temporarily unavailable", failedState.errorMessage)
+        assertEquals(CompanionSessionManager.DEFAULT_COMPANION_ERROR_MESSAGE, failedState.errorMessage)
         assertEquals(0, manager.activeSessionCount())
 
         // Seed an inbox IM on the tracked session to verify history survives reconnect.

@@ -77,7 +77,9 @@ val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     "sendchannel_except",
     "sendgesture",
     "shownames",
+    "shownames_sec",
     "shownametags",
+    "shownametags_sec",
     // Camera & vision
     "camunlock",
     "camdistmin",
@@ -284,7 +286,9 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "sendchannel_except",
     "sendgesture",
     "shownames",
+    "shownames_sec",
     "shownametags",
+    "shownametags_sec",
     -> RlvaCommandCategory.CHAT_AND_IM
 
     "camunlock",

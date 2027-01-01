@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -80,7 +82,9 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.WorldTextInputFocusViewBinding
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
+import app.linkpoint.viewer.ui.components.attachWorldTextInputFocusLease
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -463,6 +467,7 @@ fun GridSplashPanel(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()
+                    .imePadding()
                     .padding(if (bounds.isBoundedTabletModal) LocalLinkpointDensity.current.controlHorizontalPadding else LocalLinkpointDensity.current.cardPadding),
                 contentAlignment = Alignment.Center,
             ) {
@@ -891,6 +896,7 @@ fun SlurlWebView(
     appLanguageTag: String = "",
 ) {
     val context = LocalContext.current
+    val worldInput = LocalWorldInputController.current
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isDark = !LocalLinkpoint.current.isLight
     val latestCallback by rememberUpdatedState(onSlurlSelected)
@@ -900,6 +906,12 @@ fun SlurlWebView(
     var retryCount by remember(reloadKey, url, gridCacheKey, appLanguageTag) { mutableIntStateOf(0) }
     var crashOrErrorMessage by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<String?>(null) }
     var webViewRef by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf<WebView?>(null) }
+    var focusLeaseBinding by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) {
+        mutableStateOf<WorldTextInputFocusViewBinding?>(null)
+    }
+    var boundWorldInput by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) {
+        mutableStateOf<TextInputFocusController?>(null)
+    }
     var isAudioPlaybackActive by remember(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) { mutableStateOf(true) }
 
     val effectiveMuted = FeatureSettingsHostBridge.host.bindWebViewOverlayAudio(
@@ -954,6 +966,9 @@ fun SlurlWebView(
 
     DisposableEffect(reloadKey, url, retryCount, gridCacheKey, appLanguageTag) {
         onDispose {
+            focusLeaseBinding?.release()
+            focusLeaseBinding = null
+            boundWorldInput = null
             webViewRef?.let { wv ->
                 val _ = runCatching {
                     wv.stopLoading()
@@ -1018,6 +1033,9 @@ fun SlurlWebView(
                         this.contentDescription = resolvedContentDescription
                         applyThemedWebViewSurface(this, surfaceColor, isDark)
                         val _ = webViewStorage?.attachWebView(this, gridCacheKey)
+                        focusLeaseBinding?.release()
+                        boundWorldInput = worldInput
+                        focusLeaseBinding = worldInput?.let { attachWorldTextInputFocusLease(it) }
                         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -1102,6 +1120,11 @@ fun SlurlWebView(
                                 view: WebView?,
                                 detail: RenderProcessGoneDetail?,
                             ): Boolean {
+                                if (view == null || webViewRef === view) {
+                                    focusLeaseBinding?.release()
+                                    focusLeaseBinding = null
+                                    boundWorldInput = null
+                                }
                                 if (view != null) {
                                     (view.parent as? android.view.ViewGroup)?.removeView(view)
                                     val _ = runCatching { view.destroy() }
@@ -1119,6 +1142,11 @@ fun SlurlWebView(
                 update = { webView ->
                     webView.contentDescription = resolvedContentDescription
                     applyThemedWebViewSurface(webView, surfaceColor, isDark)
+                    if (boundWorldInput !== worldInput) {
+                        focusLeaseBinding?.release()
+                        boundWorldInput = worldInput
+                        focusLeaseBinding = worldInput?.let { webView.attachWorldTextInputFocusLease(it) }
+                    }
                     val loadKey = "$reloadKey|$url|$retryCount|$gridCacheKey|$appLanguageTag"
                     if (lastLoaded != loadKey && !shouldBlockSplashNavigation(url)) {
                         lastLoaded = loadKey
@@ -1128,6 +1156,11 @@ fun SlurlWebView(
                         )
                         webView.loadUrl(url, headers)
                     }
+                },
+                onRelease = {
+                    focusLeaseBinding?.release()
+                    focusLeaseBinding = null
+                    boundWorldInput = null
                 },
             )
         }

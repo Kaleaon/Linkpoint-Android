@@ -315,7 +315,7 @@ internal fun ColumnScope.RadarObjectListSection(
                         border = objectBorderStyle.border,
                         borderColor = objectBorderStyle.borderColor,
                         accentBarColor = objectBorderStyle.accentBarColor,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                        contentPadding = PaddingValues(),
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -727,6 +727,7 @@ internal fun ColumnScope.RadarAvatarListSection(
     youngAvatarAlertEnabled: Boolean = false,
     youngAvatarAlertMaxDays: Int = 7,
     headerContent: (@Composable () -> Unit)? = null,
+    canShowName: (UUID?) -> Boolean = { !hideNames },
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
@@ -828,6 +829,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                     }
                 }
                 items(displayedNearby, key = { it.id }) { a ->
+                    val hideAvatarName = hideNames && a.id != host.session.selfId && !canShowName(a.id)
                     RadarAvatarCard(
                         host = host,
                         uiState = uiState,
@@ -844,7 +846,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                         canModerateLand = canModerateLand,
                         canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
-                        hideNames = hideNames,
+                        hideNames = hideAvatarName,
                         hideLocation = hideLocation,
                         friendIdSet = friendIdSet,
                         selectedAvatar = selectedAvatar,
@@ -977,7 +979,7 @@ private fun RadarAvatarCard(
             border = avatarBorderStyle.border,
             borderColor = avatarBorderStyle.borderColor,
             accentBarColor = avatarBorderStyle.accentBarColor,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+            contentPadding = PaddingValues(),
         ) {
             val contentCs = MaterialTheme.colorScheme
             val fontScale = currentEffectiveFontScale()

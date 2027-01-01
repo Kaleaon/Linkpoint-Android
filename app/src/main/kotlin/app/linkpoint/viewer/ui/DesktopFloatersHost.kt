@@ -60,6 +60,7 @@ import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -743,6 +744,13 @@ internal fun DesktopOverlayModalContainer(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val modalShadowElevation = resolveShellChromeElevation(
+        shadowPolicy = look.overlayShadowPolicy,
+        cardElevation = look.overlayShadowElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val modalSafeInsets = safeAreaChromeInsets().union(WindowInsets.ime)
     Box(
         modifier = modifier
@@ -759,7 +767,7 @@ internal fun DesktopOverlayModalContainer(
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
             borderColor = look.controlBorder,
-            shadowElevation = look.cardElevation,
+            shadowElevation = modalShadowElevation,
             modifier = Modifier
                 .widthIn(min = 420.dp, max = 960.dp)
                 .heightIn(max = 760.dp)

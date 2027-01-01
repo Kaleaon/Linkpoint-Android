@@ -25,6 +25,7 @@ import app.linkpoint.viewer.showOwnNameplate
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /** Measured text layouts and total content dimensions for a single projected avatar nameplate. */
@@ -249,6 +250,7 @@ fun SyncAvatarNameplateRenderConfig(
     renderer: WorldRenderEngine,
     privacyShield: PrivacyShieldState,
     allowAvatarNames: Boolean,
+    nameVisibilityResolver: (avatarId: UUID?, isSelf: Boolean) -> Boolean = { _, _ -> true },
 ) {
     val avatarNameplateMode by host.avatarNameplateMode.collectAsStateWithLifecycle()
     val avatarNameplateBriefSeconds by host.avatarNameplateBriefSeconds.collectAsStateWithLifecycle()
@@ -274,6 +276,7 @@ fun SyncAvatarNameplateRenderConfig(
         contactSetState,
         friendIds,
         mutedIds,
+        nameVisibilityResolver,
     ) {
         AvatarNameplateRenderConfig(
             mode = effectiveMode,
@@ -293,6 +296,7 @@ fun SyncAvatarNameplateRenderConfig(
                     colorizeContactSets = colorizeContactSets,
                 )
             },
+            nameVisibilityResolver = nameVisibilityResolver,
         )
     }
     LaunchedEffect(renderer, config) {
