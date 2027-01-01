@@ -1325,6 +1325,7 @@
         <item quantity="other">%1$d preset</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Temi chiari molto leggibili: carta, aero, civico e glaciale</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Temi scuri moderni: vetro, Metro ed espressivi</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">Suoni ambientali e di oggetti 3D</string>
     <string name="settings_sound_parcel_media">Audio e video dei media della parcella</string>

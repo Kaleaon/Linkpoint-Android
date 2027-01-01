@@ -1458,83 +1458,67 @@ internal fun NonWorldDetailSidePane(
                         )
                         CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                if (isDetailHydrating && destination != NavDestination.RADAR && destination != NavDestination.MAP) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .compactChromeAdaptiveVerticalScroll(),
-                                    ) {
-                                        SkeletonDetail(modifier = Modifier.fillMaxWidth())
-                                    }
-                                } else {
-                                    when (destination) {
-                                        NavDestination.CHAT -> ChatDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.INVENTORY -> InventoryDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            attachConflictCoordinator = attachConflictCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.RADAR -> Box(
+                                when {
+                                    isDetailHydrating -> {
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .testTag("detail_inspector_radar"),
+                                                .compactChromeAdaptiveVerticalScroll(),
                                         ) {
-                                            movablePersistentRadarMapPane(compactChrome)
+                                            SkeletonDetail(modifier = Modifier.fillMaxWidth())
                                         }
-
-                                        NavDestination.MAP -> Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("detail_inspector_map"),
-                                        ) {
-                                            movablePersistentRadarMapPane(compactChrome)
-                                        }
-
-                                        NavDestination.OUTFITS -> OutfitsDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            attachConflictCoordinator = attachConflictCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.OBJECTS -> ObjectsDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.PARCEL -> ParcelDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        NavDestination.MUTE_LIST -> MuteListDetailInspector(
-                                            host = host,
-                                            selectionState = selectionState,
-                                            actionCoordinator = actionCoordinator,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-
-                                        else -> movablePersistentRadarMapPane(compactChrome)
                                     }
+
+                                    destination == NavDestination.CHAT -> ChatDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.INVENTORY -> InventoryDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        attachConflictCoordinator = attachConflictCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.OUTFITS -> OutfitsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        attachConflictCoordinator = attachConflictCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.OBJECTS -> ObjectsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.PARCEL -> ParcelDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    destination == NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    else -> movablePersistentRadarMapPane(compactChrome)
                                 }
                             }
                         }
