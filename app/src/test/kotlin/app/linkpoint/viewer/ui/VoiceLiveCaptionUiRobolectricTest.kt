@@ -792,7 +792,7 @@ class VoiceLiveCaptionUiRobolectricTest {
     @Test
     fun copyVoiceCaptionTranscriptReportsClipboardWriteSuccessAndFailure() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val nativeClipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val nativeClipboard = context.getSystemService(ClipboardManager::class.java)!!
         val copiedNotice = context.getString(R.string.social_voice_captions_copied)
         val copyFailedNotice = context.getString(R.string.social_voice_captions_copy_failed)
         var capturedEntry: ClipEntry? = null

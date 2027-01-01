@@ -354,4 +354,29 @@ class LindenPaymentModalTest {
             ),
         )
     }
+
+    @Test
+    fun paymentModalAndTransactionsPresetsMatchSpecification() {
+        assertEquals(listOf(50, 100, 250, 500), LindenPaymentModalDefaults.keypadPresets(isResident = true, payPrice = null))
+        val vendorPayPrice = ObjectPayPrice(
+            objectId = UUID.randomUUID(),
+            defaultPayPrice = ObjectPayPrice.PAY_DEFAULT,
+            rawButtons = listOf(25, 75, 150, 300),
+        )
+        assertEquals(
+            listOf(25, 75, 150, 300),
+            LindenPaymentModalDefaults.keypadPresets(isResident = false, payPrice = vendorPayPrice),
+        )
+        assertEquals(
+            listOf(50, 100, 250, 500),
+            LindenPaymentModalDefaults.keypadPresets(
+                isResident = false,
+                payPrice = ObjectPayPrice(
+                    objectId = UUID.randomUUID(),
+                    defaultPayPrice = ObjectPayPrice.PAY_DEFAULT,
+                    rawButtons = emptyList(),
+                ),
+            ),
+        )
+    }
 }
