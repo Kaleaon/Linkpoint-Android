@@ -522,6 +522,13 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             dofRequested ||
                 ((ssaoRequested || activeSsrEnabled) && allowOptionalPost && postProcessingSupported && !depthTexUnsupported) ||
                 wantVisionSphereDepth
+        val exposurePostActive =
+            activeAdaptiveExposure || (adaptiveExposureEv.isFinite() && kotlin.math.abs(adaptiveExposureEv) > 1e-4f)
+        val depthPostActive = (ssaoRequested || activeSsrEnabled) && !depthTexUnsupported
+        val hasPostCompositeInputs =
+            (allowOptionalPost && (aurora.bloomEnabled || gradeActive || gradeToneMapperActive || exposurePostActive || depthPostActive)) ||
+                wantVisionSphereDepth
+        val hdrColorTargetRequested = allowOptionalPost && postProcessingSupported && hasPostCompositeInputs
         val aaPlan = GlesAntiAliasingPolicy.resolve(
             requestedMode = antiAliasingMode,
             isEs3 = isEs3,
@@ -533,13 +540,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             allowOptionalPost = allowOptionalPost,
             msaaUnsupported = post?.isMsaaUnsupported == true,
             es2EglMsaaSamples = glContext.eglConfigSamples,
+            preferHdrColorTarget = hdrColorTargetRequested,
+            maxHdrSamples = glContext.maxHdrMsaaSamples,
+            hdrMsaaUnsupported = post?.isHdrMsaaUnsupported == true,
         )
-        val exposurePostActive =
-            activeAdaptiveExposure || (adaptiveExposureEv.isFinite() && kotlin.math.abs(adaptiveExposureEv) > 1e-4f)
-        val depthPostActive = (ssaoRequested || activeSsrEnabled) && !depthTexUnsupported
-        val hasPostCompositeInputs =
-            (allowOptionalPost && (aurora.bloomEnabled || gradeActive || gradeToneMapperActive || exposurePostActive || depthPostActive)) ||
-                wantVisionSphereDepth
         val postBloomProgram = resolveGlesOffscreenPostProgram(
             lib = lib,
             isEs3 = isEs3,

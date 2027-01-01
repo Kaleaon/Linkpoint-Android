@@ -396,6 +396,93 @@ class AttachmentOccupancyAndCapTest {
         assertEquals(8, hudCount)
     }
 
+    @Test
+    fun `immediate detach-then-attach at 38 cap succeeds before KillObject for persistent and temporary null-attachItemId objects`(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val permanentItems = (1..37).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Permanent #$idx", 6, 6, "", UUID.randomUUID())
+        }
+        val replacementForTemp = InventoryItem(UUID.randomUUID(), rootId, "Replacement For Temp", 6, 6, "", UUID.randomUUID())
+        val replacementForPerm = InventoryItem(UUID.randomUUID(), rootId, "Replacement For Perm", 6, 6, "", UUID.randomUUID())
+        val tempFullId = UUID.randomUUID()
+
+        val agentId = UUID.randomUUID()
+        TestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                setInventory(
+                    session,
+                    items = mapOf(rootId to (permanentItems + replacementForTemp + replacementForPerm), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                // Put all 37 permanent items as live SceneStore objects + 1 temporary object with null attachItemId (38/38).
+                for ((idx, item) in permanentItems.withIndex()) {
+                    val pointId = idx + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pointId,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    assertTrue(session.attachInventoryItemResult(item, attachmentPt = pointId, add = true).isSuccess)
+                }
+                val tempLocalId = 400L
+                session.scene.putForTest(
+                    SimObject(
+                        localId = tempLocalId,
+                        fullId = tempFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 38,
+                        attachItemId = null,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+                assertTrue(session.previewAttachConflict(replacementForTemp, attachmentPt = 39, add = true).exceedsAttachmentCap)
+
+                // Detach the temporary null-attachItemId scene object without sending KillObject.
+                val detachTempRes = session.detachSceneObjectInternal(tempLocalId, attachmentPointName = "")
+                assertTrue("Expected temp detach success, got $detachTempRes", detachTempRes.isSuccess)
+                assertTrue("SceneStore must retain temp object until KillObject", session.scene.get(tempLocalId) != null)
+                assertEquals(37, session.attachmentOccupancySnapshot().totalWorn)
+
+                val previewAfterTempDetach = session.previewAttachConflict(replacementForTemp, attachmentPt = 39, add = true)
+                assertEquals(37, previewAfterTempDetach.currentWornCount)
+                assertFalse(previewAfterTempDetach.exceedsAttachmentCap)
+                val attachAfterTempDetach = session.attachInventoryItemResult(replacementForTemp, attachmentPt = 39, add = true)
+                assertTrue("Attach after temp detach should succeed immediately, got $attachAfterTempDetach", attachAfterTempDetach.isSuccess)
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+
+                // Detach a live persistent SceneStore attachment without sending KillObject.
+                val detachedPerm = permanentItems.first()
+                val detachPermRes = session.detachInventoryItemInternal(detachedPerm.id, attachmentPointName = "", syncCof = true)
+                assertTrue("Expected persistent detach success, got $detachPermRes", detachPermRes.isSuccess)
+                assertTrue("SceneStore must retain persistent object until KillObject", session.scene.get(300L) != null)
+                assertEquals(37, session.attachmentOccupancySnapshot().totalWorn)
+
+                val previewAfterPermDetach = session.previewAttachConflict(replacementForPerm, attachmentPt = 40, add = true)
+                assertEquals(37, previewAfterPermDetach.currentWornCount)
+                assertFalse(previewAfterPermDetach.exceedsAttachmentCap)
+                val attachAfterPermDetach = session.attachInventoryItemResult(replacementForPerm, attachmentPt = 40, add = true)
+                assertTrue("Attach after persistent detach should succeed immediately, got $attachAfterPermDetach", attachAfterPermDetach.isSuccess)
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     private class TestSim(val agent: UUID) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val rezSingleAttachmentCount = AtomicInteger(0)

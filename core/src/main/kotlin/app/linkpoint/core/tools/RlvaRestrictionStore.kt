@@ -459,6 +459,8 @@ internal class RlvaRestrictionStore {
             "sendim",
             "recvim",
             "startim",
+            "shownames",
+            "shownametags",
             "share",
             "touchhud",
             "touchworld",

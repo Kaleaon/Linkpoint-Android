@@ -286,7 +286,8 @@ class TryOnSandboxController(
 
                 result.blockedSlots.isNotEmpty() ||
                     result.unresolvedItems.isNotEmpty() ||
-                    result.skippedAttachmentIds.isNotEmpty() -> {
+                    result.skippedAttachmentIds.isNotEmpty() ||
+                    result.skippedWearableIds.isNotEmpty() -> {
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
@@ -294,6 +295,7 @@ class TryOnSandboxController(
                             blockedSlots = result.blockedSlots,
                             unresolvedItems = result.unresolvedItems,
                             attachmentLimitMessage = result.attachmentLimitMessage,
+                            wearableLimitMessage = result.wearableLimitMessage,
                         ),
                         lastNoticeIsError = true,
                     )
@@ -433,8 +435,9 @@ class TryOnSandboxController(
         blockedSlots: List<TryOnBlockedSlot>,
         unresolvedItems: List<TryOnUnresolvedItem>,
         attachmentLimitMessage: String? = null,
+        wearableLimitMessage: String? = null,
     ): UiText {
-        val notices = ArrayList<UiText>(3)
+        val notices = ArrayList<UiText>(4)
         if (blockedSlots.isNotEmpty()) {
             notices += formatBlockedRevertNotice(blockedSlots)
         }
@@ -442,6 +445,9 @@ class TryOnSandboxController(
             notices += formatUnresolvedRevertNotice(unresolvedItems)
         }
         attachmentLimitMessage?.takeIf { it.isNotBlank() }?.let {
+            notices += UiText.DynamicString(it)
+        }
+        wearableLimitMessage?.takeIf { it.isNotBlank() }?.let {
             notices += UiText.DynamicString(it)
         }
         return when (notices.size) {

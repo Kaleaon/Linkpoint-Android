@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,7 +96,6 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
@@ -115,7 +113,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -123,7 +120,6 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
-import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -1330,58 +1326,34 @@ private fun SlotEditorRow(
     onSubmit: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     when (slot.kind) {
         CommandSlotKind.CHOICE -> {
-            LinkpointHorizontalScrollStrip(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .testTag("command_palette_slot_group_${entryId}_${slot.key}"),
-                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (opt in slot.options) {
-                    val isSelected = currentValue.equals(opt.value, ignoreCase = true)
-                    val chipText = if (isSelected) "${slot.label}: ${opt.label}" else opt.label
-                    val chipCd = "${slot.label}: ${opt.label}"
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(look.chipShape)
-                            .linkpointBringIntoViewOnFocus()
-                            .themedAudioSelectable(
-                                selected = isSelected,
-                                role = Role.RadioButton,
-                                shape = look.chipShape,
-                                onClick = { onValueChange(opt.value) },
-                            )
-                            .semantics {
-                                contentDescription = chipCd
-                            }
-                            .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            shape = look.chipShape,
-                            containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else null,
-                        ) {
-                            val contentCs = MaterialTheme.colorScheme
-                            Text(
-                                text = chipText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
-                                    vertical = LocalLinkpointDensity.current.compactSpacing,
-                                ),
-                            )
-                        }
-                    }
-                }
+            val normalizedSelectedValue = slot.options.firstOrNull {
+                currentValue.equals(it.value, ignoreCase = true)
+            }?.value ?: currentValue
+            val options = slot.options.map { opt ->
+                val isSelected = opt.value == normalizedSelectedValue
+                ThemedSegmentedOption(
+                    value = opt.value,
+                    label = if (isSelected) "${slot.label}: ${opt.label}" else opt.label,
+                    contentDescription = "${slot.label}: ${opt.label}",
+                    testTag = "command_palette_slot_${entryId}_${slot.key}_${opt.value}",
+                )
             }
+            ThemedSegmentedSelector(
+                options = options,
+                selectedValue = normalizedSelectedValue,
+                onSelect = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                role = Role.RadioButton,
+                fillMaxWidth = true,
+                scrollable = true,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+                rowTestTag = "command_palette_slot_group_${entryId}_${slot.key}",
+                sound = UiInteractionSound.SELECTION_TICK,
+                hapticEffect = HapticEffect.CHIP_TAP,
+            )
         }
 
         CommandSlotKind.TEXT,

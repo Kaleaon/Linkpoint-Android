@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">В сети</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Монитор альтов</string>
-    <string name="alt_monitor_topbar_badge">Альты · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Открыть монитор альтов</string>
     <string name="camera_permission_recovery_ar_inspector_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы размещать и осматривать объекты в AR.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Доступ к камере для пространственного AR-инспектора</string>
@@ -681,6 +680,7 @@
     <string name="social_group_notice_meta_from">От %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · От %2$s</string>
     <string name="social_group_tab_bans">Блокировки</string>
+    <string name="social_group_tab_experiences">Впечатления</string>
     <string name="social_group_tab_land_and_money">Земля и деньги</string>
     <string name="social_group_tab_members">Участники</string>
     <string name="social_group_tab_notices">Объявления</string>

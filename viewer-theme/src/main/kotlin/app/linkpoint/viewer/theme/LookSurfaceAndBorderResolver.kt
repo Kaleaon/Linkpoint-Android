@@ -42,6 +42,8 @@ data class ResolvedSurfaceAndBorderTokens(
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val cardShadowElevation: Dp,
+    val chromeShadowElevation: Dp,
+    val overlayShadowElevation: Dp,
     val flatOverlayChrome: Boolean,
     val cardTonalElevation: Dp,
 )
@@ -615,6 +617,17 @@ fun resolveSurfaceAndBorderTokens(
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
     val cardShadowElevation = resolveCardShadowElevation(layout, highContrast = highContrast)
     val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout)
+    val overlayShadowPolicy = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
+    val chromeShadowElevation = resolveChromeShadowElevation(
+        overlayShadowPolicy = overlayShadowPolicy,
+        cardShadowElevation = cardShadowElevation,
+        highContrast = highContrast,
+    )
+    val overlayShadowElevation = resolveOverlayShadowElevation(
+        overlayShadowPolicy = overlayShadowPolicy,
+        cardShadowElevation = cardShadowElevation,
+        highContrast = highContrast,
+    )
     // Tonal containers already encode depth through surfaceContainer roles;
     // applying tonalElevation on top double-tints surfaceContainerHigh.
     val cardTonalElevation = if (look.card == CardStyle.TONAL) {
@@ -654,6 +667,8 @@ fun resolveSurfaceAndBorderTokens(
         shadowPolicy = shadowPolicy,
         elevatedChrome = elevatedChrome,
         cardShadowElevation = cardShadowElevation,
+        chromeShadowElevation = chromeShadowElevation,
+        overlayShadowElevation = overlayShadowElevation,
         flatOverlayChrome = flatOverlayChrome,
         cardTonalElevation = cardTonalElevation,
     )
@@ -1425,6 +1440,13 @@ fun resolveHeaderColors(
     }
 }
 
+/**
+ * Default drop-shadow elevation for opaque elevated chrome and floating overlays whose inline
+ * card style stays flat (`0.dp`), such as Art Deco `CardStyle.RULE` and Press `CardStyle.QUIET`
+ * under [ShadowPolicy.ELEVATED].
+ */
+val DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION: Dp = 4.dp
+
 /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
 fun resolveCardShadowElevation(
     layout: LayoutPack,
@@ -1441,6 +1463,40 @@ fun resolveCardShadowElevation(
         else -> 0.dp
     }
 }
+
+/**
+ * Resolves opaque shell chrome drop-shadow elevation from [overlayShadowPolicy],
+ * [cardShadowElevation], and [highContrast].
+ *
+ * Flat overlay packs (`overlayShadowPolicy != ShadowPolicy.ELEVATED`), `ShadowPolicy.NONE`, and
+ * `ShadowPolicy.BEVEL` resolve to `0.dp`. Elevated packs reuse positive [cardShadowElevation] and
+ * fall back to [DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION] in standard contrast mode when inline
+ * cards stay flat (`0.dp`), while keeping `0.dp` in [highContrast] mode.
+ */
+fun resolveChromeShadowElevation(
+    overlayShadowPolicy: ShadowPolicy,
+    cardShadowElevation: Dp,
+    highContrast: Boolean = false,
+): Dp = when {
+    overlayShadowPolicy != ShadowPolicy.ELEVATED -> 0.dp
+    cardShadowElevation > 0.dp -> cardShadowElevation
+    highContrast -> 0.dp
+    else -> DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION
+}
+
+/**
+ * Resolves opaque modal and floating overlay drop-shadow elevation from [overlayShadowPolicy],
+ * [cardShadowElevation], and [highContrast].
+ */
+fun resolveOverlayShadowElevation(
+    overlayShadowPolicy: ShadowPolicy,
+    cardShadowElevation: Dp,
+    highContrast: Boolean = false,
+): Dp = resolveChromeShadowElevation(
+    overlayShadowPolicy = overlayShadowPolicy,
+    cardShadowElevation = cardShadowElevation,
+    highContrast = highContrast,
+)
 
 /**
  * Resolves the Orbital HUD outer shell chrome (canopy, dock capsule, wide rail, desktop bars,

@@ -46,6 +46,9 @@ interface PrefsHudAndOverlayLayouts {
     /** 3D viewport double-tap land action (`NONE`, `AUTO_PILOT_WALK`, or `LOCAL_TELEPORT`). */
     var doubleTapLandAction: DoubleTapLandAction
 
+    /** Whether double-tapping an online region tile on the World Map immediately starts a teleport. */
+    var worldMapDoubleTapTeleport: Boolean
+
     /** Global 3D HUD scale (0.50..1.75), viewport edge padding (0.00..0.30), per-cluster 2D HUD scale (0.75..1.40), and custom 2D cluster grid coordinates. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
 
@@ -152,6 +155,10 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
     override var doubleTapLandAction: DoubleTapLandAction
         get() = DoubleTapLandAction.fromKey(host.sp.getString("double_tap_land_action", null))
         set(v) = host.editPrefs { putString("double_tap_land_action", v.name) }
+
+    override var worldMapDoubleTapTeleport: Boolean
+        get() = host.sp.getBoolean("world_map_double_tap_teleport", true)
+        set(v) = host.editPrefs { putBoolean("world_map_double_tap_teleport", v) }
 
     override var hudOverlayLayoutSettings: HudOverlayLayoutSettings
         get() = HudOverlayLayoutSettings(

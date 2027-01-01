@@ -196,9 +196,10 @@ fun PreTeleportReadinessSheetContent(
         ) {
             prompt.rating?.let { rating ->
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    shape = look.tileShape,
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
                     containerColor = cs.surfaceContainerHigh,
+                    border = look.cardBorder ?: look.borderStroke(cs.outline),
                     modifier = Modifier.testTag("pre_teleport_readiness_maturity_badge"),
                 ) {
                     val contentCs = MaterialTheme.colorScheme
@@ -211,8 +212,8 @@ fun PreTeleportReadinessSheetContent(
                 }
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = look.tileShape,
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
                 containerColor = badgeContainerColor,
                 border = look.borderStroke(badgeBorderColor),
                 modifier = Modifier.testTag("pre_teleport_readiness_crowd_badge"),

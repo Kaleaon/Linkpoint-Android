@@ -684,6 +684,10 @@ class RetainedGlesDrawCache<T>(
         if (item.occlusionTexGlId != 0) incrementTextureRef(item.occlusionTexGlId, 1)
         if (item.specularTexGlId != 0) incrementTextureRef(item.specularTexGlId, 1)
         if (item.transmissionThicknessTexGlId != 0) incrementTextureRef(item.transmissionThicknessTexGlId, 1)
+        if (item.clearcoatTexGlId != 0) incrementTextureRef(item.clearcoatTexGlId, 1)
+        if (item.clearcoatNormalTexGlId != 0) incrementTextureRef(item.clearcoatNormalTexGlId, 1)
+        if (item.sheenTexGlId != 0) incrementTextureRef(item.sheenTexGlId, 1)
+        if (item.anisotropyTexGlId != 0) incrementTextureRef(item.anisotropyTexGlId, 1)
         item.diffuseTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.normalTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.mrTextureId?.let { val _ = referencedTextureUuids.add(it) }
@@ -691,6 +695,10 @@ class RetainedGlesDrawCache<T>(
         item.occlusionTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.specularTextureId?.let { val _ = referencedTextureUuids.add(it) }
         item.transmissionThicknessTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.clearcoatTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.clearcoatNormalTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.sheenTextureId?.let { val _ = referencedTextureUuids.add(it) }
+        item.anisotropyTextureId?.let { val _ = referencedTextureUuids.add(it) }
     }
 
     private fun decrementItemTextureRefs(item: GlesDrawItem<T>) {
@@ -701,6 +709,10 @@ class RetainedGlesDrawCache<T>(
         if (item.occlusionTexGlId != 0) decrementTextureRef(item.occlusionTexGlId)
         if (item.specularTexGlId != 0) decrementTextureRef(item.specularTexGlId)
         if (item.transmissionThicknessTexGlId != 0) decrementTextureRef(item.transmissionThicknessTexGlId)
+        if (item.clearcoatTexGlId != 0) decrementTextureRef(item.clearcoatTexGlId)
+        if (item.clearcoatNormalTexGlId != 0) decrementTextureRef(item.clearcoatNormalTexGlId)
+        if (item.sheenTexGlId != 0) decrementTextureRef(item.sheenTexGlId)
+        if (item.anisotropyTexGlId != 0) decrementTextureRef(item.anisotropyTexGlId)
     }
 
     private fun incrementTextureRef(

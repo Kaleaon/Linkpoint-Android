@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.chat
 
+import android.util.Log
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.ExternalStorageSnapshot
@@ -292,12 +293,15 @@ class ChatTranslationController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    val _ = runCatching {
+                        Log.w("ChatTranslation", "Message translation failed (${e::class.java.simpleName}): ${e.message}", e)
+                    }
                     synchronized(stateLock) {
                         if (_sessionEpoch.value == capturedEpoch) {
                             putBoundedMessageStateLocked(
                                 messageId,
                                 MessageTranslationState.Error(
-                                    e.message ?: errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
+                                    errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
                                 ),
                             )
                         }
@@ -523,12 +527,15 @@ class ChatTranslationController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    val _ = runCatching {
+                        Log.w("ChatTranslation", "Content translation failed (${e::class.java.simpleName}): ${e.message}", e)
+                    }
                     synchronized(stateLock) {
                         if (_sessionEpoch.value == capturedEpoch) {
                             putBoundedContentStateLocked(
                                 contentKey,
                                 MessageTranslationState.Error(
-                                    e.message ?: errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
+                                    errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
                                 ),
                             )
                         }
@@ -925,12 +932,14 @@ class ChatTranslationController(
                     val _ = governance?.refreshStorageSnapshot(downloadedModels = _downloadedModels.value)
                 },
                 onFailure = { err ->
+                    val _ = runCatching {
+                        Log.w("ChatTranslation", "Language pack download failed for $normalized (${err::class.java.simpleName}): ${err.message}", err)
+                    }
                     _packDownloadStates.update {
                         it + (
                             normalized to LanguagePackDownloadState.Failed(
                                 languageCode = normalized,
-                                message = err.message?.takeIf { m -> m.isNotBlank() }
-                                    ?: errorMessageProvider(ChatTranslationError.DOWNLOAD_FAILED),
+                                message = errorMessageProvider(ChatTranslationError.DOWNLOAD_FAILED),
                             )
                             )
                     }
@@ -951,12 +960,14 @@ class ChatTranslationController(
                     val _ = governance?.refreshStorageSnapshot(downloadedModels = _downloadedModels.value)
                 },
                 onFailure = { err ->
+                    val _ = runCatching {
+                        Log.w("ChatTranslation", "Language pack delete failed for $normalized (${err::class.java.simpleName}): ${err.message}", err)
+                    }
                     _packDownloadStates.update {
                         it + (
                             normalized to LanguagePackDownloadState.Failed(
                                 languageCode = normalized,
-                                message = err.message?.takeIf { m -> m.isNotBlank() }
-                                    ?: errorMessageProvider(ChatTranslationError.DELETE_FAILED),
+                                message = errorMessageProvider(ChatTranslationError.DELETE_FAILED),
                             )
                             )
                     }

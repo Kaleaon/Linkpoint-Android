@@ -1532,6 +1532,8 @@ fun ThemedDialog(
                         SideEffect {
                             parentHeaderHeightReporter?.invoke(childReportedHeaderHeightPx ?: measuredHeaderHeightPx)
                         }
+                        val dialogTopStripBorderInset = ((tokens.border?.width ?: 0.dp) - style.outerPadding).coerceAtLeast(0.dp)
+                        val dialogTopStripSurfaceBg = resolvedSurfaceColor.takeIf { it.alpha > 0f } ?: frameContainerColor
                         val measuredHeaderSlot: @Composable () -> Unit = {
                             Column(
                                 modifier = Modifier
@@ -1545,6 +1547,10 @@ fun ThemedDialog(
                             ) {
                                 CompositionLocalProvider(
                                     LocalPanelSpineHeaderHeightReporter provides childHeaderHeightReporter,
+                                    LocalChromeTopStripHostMetrics provides ChromeTopStripHostMetrics(
+                                        outerBorderThickness = dialogTopStripBorderInset,
+                                        surfaceBackground = dialogTopStripSurfaceBg,
+                                    ),
                                 ) {
                                     headerContent(style, headerFocusRequester, handleDismiss)
                                 }

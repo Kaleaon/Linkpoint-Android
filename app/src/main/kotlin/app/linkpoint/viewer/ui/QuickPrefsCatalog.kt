@@ -1429,6 +1429,14 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
+            prefKey = "world_map_double_tap_teleport",
+            titleRes = R.string.world_map_double_tap_teleport_title,
+            control = simpleToggle(
+                read = { host -> host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setWorldMapDoubleTapTeleport(v) },
+            ),
+        ),
+        catalogEntry(
             prefKey = Prefs.KEY_HUD_ONE_HANDED_MODE,
             titleRes = R.string.hud_layout_one_handed_label,
             control = QuickPrefsControlSpec.SegmentedChoice(
