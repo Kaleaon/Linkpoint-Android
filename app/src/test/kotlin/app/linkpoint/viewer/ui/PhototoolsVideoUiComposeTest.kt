@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.SkyHyperlapsePreset
@@ -24,14 +26,19 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.TimelapseConfig
 import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.world.SavedVideoClip
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -615,5 +622,61 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("timelapse_dim_overlay_stop").performClick()
         composeRule.waitForIdle()
         assertEquals(1, stopClicks)
+    }
+
+    @Test
+    fun timelapseDimScreenOverlayRendersMetroViewportOverlayBorderInStandardAndHighContrastModes() {
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 15_000L,
+            encodedFrames = 10,
+            captureMode = VideoCaptureMode.TIMELAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+                highContrastOverride = highContrast,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                TimelapseDimScreenOverlay(
+                    videoRecordingState = recordingSnapshot,
+                    onWakeScreen = {},
+                    onStopCapture = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stdLook = requireNotNull(observedLook)
+        val stdExpectedBorder = requireNotNull(stdLook.viewportOverlayBorder)
+        val stdCardNode = composeRule.onNodeWithTag("timelapse_dim_overlay_card").fetchSemanticsNode()
+        val stdBorders = stdCardNode.observedBorders()
+        assertTrue("Metro TimelapseDimScreenOverlay must render a non-null viewport overlay border", stdBorders.isNotEmpty())
+        assertEquals(1.dp, stdExpectedBorder.width)
+        assertEquals(stdExpectedBorder.width, stdBorders.first().width)
+        assertNotNull(stdBorders.first().color)
+        val stdBackgrounds = stdCardNode.observedBackgroundColors()
+        assertTrue("Metro TimelapseDimScreenOverlay must render a surface fill", stdBackgrounds.isNotEmpty())
+        assertNotEquals(
+            "Metro TimelapseDimScreenOverlay must use hudOverlaySurface instead of void #000000",
+            Color.Black,
+            stdBackgrounds.first(),
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcLook = requireNotNull(observedLook)
+        val hcExpectedBorder = requireNotNull(hcLook.viewportOverlayBorder)
+        val hcBorders = composeRule.onNodeWithTag("timelapse_dim_overlay_card").fetchSemanticsNode().observedBorders()
+        assertTrue("High-contrast Metro TimelapseDimScreenOverlay must render a viewport overlay border", hcBorders.isNotEmpty())
+        assertEquals(2.dp, hcExpectedBorder.width)
+        assertEquals(hcExpectedBorder.width, hcBorders.first().width)
+        assertNotNull(hcBorders.first().color)
     }
 }

@@ -237,9 +237,10 @@ internal fun BoxScope.WorldMapTileBadges(
         val statusPillBorder = resolveWorldMapTileStatusPillBorder(statusAccent = statusAccent, look = look)
 
         ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = look.chipShape,
             containerColor = scrimColor,
+            allowTacticalFrame = false,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(microSpacing),
@@ -309,9 +310,10 @@ internal fun BoxScope.WorldMapTileBadges(
         val metadataText = listOfNotNull(ratingLabel, residentLabel).joinToString(" · ")
         if (metadataText.isNotEmpty()) {
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.chipShape,
                 containerColor = scrimColor,
+                allowTacticalFrame = false,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(microSpacing),
