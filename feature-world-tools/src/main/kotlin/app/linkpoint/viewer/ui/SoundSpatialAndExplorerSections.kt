@@ -55,7 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
-import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -110,37 +110,28 @@ fun LiveSpatialMixerSection(
     val unmuteSessionLabel = stringResource(ViewerResourceBridge.stringResByName("world_sound_live_mixer_unmute_session", "Unmute Session"))
     val mutedBadgeLabel = stringResource(ViewerResourceBridge.stringResByName("world_sound_live_mixer_muted_badge", "Session muted"))
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("live_spatial_mixer_section"),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = activeSources.size,
+        hasActiveOverride = overrides.hasOverrides,
+        activeBadgeTestTag = "sound_live_mixer_accordion_override_badge",
+        modifier = Modifier.testTag("sound_live_mixer_accordion"),
+        containerModifier = modifier.testTag("live_spatial_mixer_section"),
     ) {
-        AdaptiveCompactEntityHeader(
-            title = {
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_title),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            },
-            trailing =
-            if (overrides.hasOverrides) {
-                {
-                    ThemedButton(
-                        onClick = onResetAllOverrides,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("live_spatial_mixer_reset_all"),
-                    ) {
-                        Text(stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_reset_all))
-                    }
-                }
-            } else {
-                null
-            },
-        )
+        if (overrides.hasOverrides) {
+            ThemedButton(
+                onClick = onResetAllOverrides,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("live_spatial_mixer_reset_all"),
+            ) {
+                Text(stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_reset_all))
+            }
+        }
 
         Text(
             text = stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_session_note),
@@ -319,38 +310,27 @@ fun SoundExplorerSection(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
+    var expanded by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("sound_explorer_section"),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_sound_explorer_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = entries.size,
+        hasActiveOverride = logPaused,
+        modifier = Modifier.testTag("sound_explorer_accordion"),
+        containerModifier = Modifier.testTag("sound_explorer_section"),
     ) {
-        ThemedAdaptiveKeyValueRow(
-            labelWeight = 0.55f,
-            valueWeight = 0.45f,
-            rowVerticalAlignment = Alignment.CenterVertically,
-            stackWidthThreshold = 260.dp,
-            label = { labelModifier ->
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_sound_explorer_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = labelModifier,
-                )
-            },
-            value = { valueModifier ->
-                Text(
-                    text = pluralStringResource(
-                        FeatureWorldToolsR.plurals.world_sound_explorer_summary,
-                        activeChannelCount,
-                        activeChannelCount,
-                        entries.size,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = valueModifier.testTag("sound_explorer_summary"),
-                )
-            },
+        Text(
+            text = pluralStringResource(
+                FeatureWorldToolsR.plurals.world_sound_explorer_summary,
+                activeChannelCount,
+                activeChannelCount,
+                entries.size,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("sound_explorer_summary"),
         )
 
         FlowRow(

@@ -73,6 +73,7 @@ fun PoseStandControlCard(
     tagPrefix: String,
     modifier: Modifier = Modifier,
     showAutoStandToggle: Boolean = false,
+    embeddedInAccordion: Boolean = false,
 ) {
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
@@ -80,18 +81,15 @@ fun PoseStandControlCard(
     val hapticsEnabled = LocalHapticsEnabled.current
     val poseStand by host.poseStandState.collectAsStateWithLifecycle()
     val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${tagPrefix}_pose_stand_card"),
-    ) {
+    val cardModifier = modifier
+        .fillMaxWidth()
+        .testTag("${tagPrefix}_pose_stand_card")
+    val cardContent: @Composable (PaddingValues) -> Unit = { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             FlowRow(
@@ -270,6 +268,20 @@ fun PoseStandControlCard(
                         .testTag("${tagPrefix}_pose_stand_hud_ao_hint"),
                 )
             }
+        }
+    }
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            containerColor = look.cardSurface,
+            modifier = cardModifier,
+            content = cardContent,
+        )
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = cardModifier,
+        ) {
+            cardContent(PaddingValues(LocalLinkpointDensity.current.cardPadding))
         }
     }
 }

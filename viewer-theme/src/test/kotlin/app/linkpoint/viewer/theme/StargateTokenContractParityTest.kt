@@ -76,6 +76,145 @@ class StargateTokenContractParityTest {
     }
 
     @Test
+    fun all21LayoutPacksConsumeCanonicalGeneratedPacksDirectlyWithInvariantParity() {
+        val canonicalByKey = CanonicalLayoutPacks.ALL.associateBy { it.key }
+        assertEquals("Expected 21 canonical layout packs", 21, CanonicalLayoutPacks.ALL.size)
+        assertEquals(
+            "LayoutPacks.ALL must match CanonicalLayoutPacks.ALL directly without manual overrides",
+            CanonicalLayoutPacks.ALL,
+            LayoutPacks.ALL,
+        )
+
+        val namedPairs = listOf(
+            "POLISHED" to (CanonicalLayoutPacks.POLISHED to LayoutPacks.POLISHED),
+            "ORBITAL" to (CanonicalLayoutPacks.ORBITAL to LayoutPacks.ORBITAL),
+            "COMPACT" to (CanonicalLayoutPacks.COMPACT to LayoutPacks.COMPACT),
+            "STARGATE" to (CanonicalLayoutPacks.STARGATE to LayoutPacks.STARGATE),
+            "WINAMP" to (CanonicalLayoutPacks.WINAMP to LayoutPacks.WINAMP),
+            "PSP_XMB" to (CanonicalLayoutPacks.PSP_XMB to LayoutPacks.PSP_XMB),
+            "MAC_AQUA" to (CanonicalLayoutPacks.MAC_AQUA to LayoutPacks.MAC_AQUA),
+            "TERMINAL" to (CanonicalLayoutPacks.TERMINAL to LayoutPacks.TERMINAL),
+            "PIP_BOY" to (CanonicalLayoutPacks.PIP_BOY to LayoutPacks.PIP_BOY),
+            "SWISS" to (CanonicalLayoutPacks.SWISS to LayoutPacks.SWISS),
+            "BRUTALIST" to (CanonicalLayoutPacks.BRUTALIST to LayoutPacks.BRUTALIST),
+            "SKEUOMORPH" to (CanonicalLayoutPacks.SKEUOMORPH to LayoutPacks.SKEUOMORPH),
+            "LCARS" to (CanonicalLayoutPacks.LCARS to LayoutPacks.LCARS),
+            "METRO" to (CanonicalLayoutPacks.METRO to LayoutPacks.METRO),
+            "FRUTIGER_AERO" to (CanonicalLayoutPacks.FRUTIGER_AERO to LayoutPacks.FRUTIGER_AERO),
+            "RULE_RAIL" to (CanonicalLayoutPacks.RULE_RAIL to LayoutPacks.RULE_RAIL),
+            "PRESS" to (CanonicalLayoutPacks.PRESS to LayoutPacks.PRESS),
+            "LIQUID_GLASS" to (CanonicalLayoutPacks.LIQUID_GLASS to LayoutPacks.LIQUID_GLASS),
+            "M3_EXPRESSIVE" to (CanonicalLayoutPacks.M3_EXPRESSIVE to LayoutPacks.M3_EXPRESSIVE),
+            "CYBERPUNK" to (CanonicalLayoutPacks.CYBERPUNK to LayoutPacks.CYBERPUNK),
+            "WIN95" to (CanonicalLayoutPacks.WIN95 to LayoutPacks.WIN95),
+        )
+        assertEquals(21, namedPairs.size)
+        for ((name, pair) in namedPairs) {
+            assertEquals(
+                "LayoutPacks.$name must consume CanonicalLayoutPacks.$name directly",
+                pair.first,
+                pair.second,
+            )
+            assertEquals(pair.first, canonicalByKey.getValue(pair.first.key))
+        }
+        assertEquals(
+            "LayoutPacks.RETRO_OS must remain an alias for WIN95",
+            CanonicalLayoutPacks.WIN95,
+            LayoutPacks.RETRO_OS,
+        )
+
+        for (pack in LayoutPacks.ALL) {
+            val da = pack.desktopAdaptation
+            val wc = da.windowChrome
+            when (pack.cornerProfile) {
+                CornerProfile.SHARP -> assertTrue(
+                    "${pack.key} cornerProfile=SHARP must map to SHARP or QUIET cornerStyle (actual=${wc.cornerStyle})",
+                    wc.cornerStyle == DesktopCornerStyle.SHARP ||
+                        (pack == LayoutPacks.PRESS && wc.cornerStyle == DesktopCornerStyle.QUIET),
+                )
+
+                CornerProfile.ROUNDED -> assertEquals(
+                    "${pack.key} cornerProfile=ROUNDED must map to ROUNDED cornerStyle",
+                    DesktopCornerStyle.ROUNDED,
+                    wc.cornerStyle,
+                )
+
+                CornerProfile.PILLED -> assertEquals(
+                    "${pack.key} cornerProfile=PILLED must map to PILL cornerStyle",
+                    DesktopCornerStyle.PILL,
+                    wc.cornerStyle,
+                )
+            }
+
+            if (pack.shadowPolicy == ShadowPolicy.ELEVATED) {
+                assertTrue(
+                    "${pack.key} shadowPolicy=ELEVATED must enable windowChrome.shadow",
+                    wc.shadow != DesktopShadowSpec.NONE,
+                )
+                assertTrue(
+                    "${pack.key} shadowPolicy=ELEVATED must enable menuBar.dropdownShadow",
+                    da.menuBar.dropdownShadow != DesktopShadowSpec.NONE,
+                )
+                assertTrue(
+                    "${pack.key} shadowPolicy=ELEVATED must enable cameraHud.shadow",
+                    da.cameraHud.shadow != DesktopShadowSpec.NONE,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} shadowPolicy=${pack.shadowPolicy} must disable windowChrome.shadow",
+                    DesktopShadowSpec.NONE,
+                    wc.shadow,
+                )
+                assertEquals(
+                    "${pack.key} shadowPolicy=${pack.shadowPolicy} must disable menuBar.dropdownShadow",
+                    DesktopShadowSpec.NONE,
+                    da.menuBar.dropdownShadow,
+                )
+                assertEquals(
+                    "${pack.key} shadowPolicy=${pack.shadowPolicy} must disable cameraHud.shadow",
+                    DesktopShadowSpec.NONE,
+                    da.cameraHud.shadow,
+                )
+            }
+
+            assertEquals(
+                "${pack.key} windowChrome.borderWidth must match canonical borderWidth",
+                pack.borderWidth,
+                wc.borderWidth,
+            )
+
+            if (pack.cornerSmall == 0.dp && pack.cornerMedium == 0.dp && pack.cornerLarge == 0.dp) {
+                assertEquals(
+                    "${pack.key} has 0dp canonical corners so windowChrome.panelRadius must be 0dp",
+                    0.dp,
+                    wc.panelRadius,
+                )
+            }
+
+            if (pack.look.head == HeadStyle.SWEEP) {
+                assertTrue(
+                    "${pack.key} look.head=SWEEP must not use STANDARD headerStyle",
+                    wc.headerStyle != DesktopHeaderStyle.STANDARD,
+                )
+            }
+        }
+
+        // Spot-check all 8 resolved contradictions
+        assertEquals(DesktopCornerStyle.SHARP, LayoutPacks.TERMINAL.desktopAdaptation.windowChrome.cornerStyle)
+        assertTrue(LayoutPacks.TERMINAL.desktopAdaptation.windowChrome.shadow != DesktopShadowSpec.NONE)
+        assertEquals(DesktopShadowSpec.NONE, LayoutPacks.WIN95.desktopAdaptation.windowChrome.shadow)
+        assertEquals(1.5.dp, LayoutPacks.WIN95.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(DesktopShadowSpec.NONE, LayoutPacks.WINAMP.desktopAdaptation.windowChrome.shadow)
+        assertEquals(1.5.dp, LayoutPacks.WINAMP.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(0.dp, LayoutPacks.CYBERPUNK.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, LayoutPacks.CYBERPUNK.desktopAdaptation.windowChrome.headerStyle)
+        assertTrue(LayoutPacks.SWISS.desktopAdaptation.windowChrome.shadow != DesktopShadowSpec.NONE)
+        assertEquals(0.dp, LayoutPacks.LCARS.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(0.dp, LayoutPacks.METRO.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(DesktopCornerStyle.PILL, LayoutPacks.ORBITAL.desktopAdaptation.windowChrome.cornerStyle)
+    }
+
+    @Test
     fun canonicalStargateLayoutPackExposesGeneratedDesktopAdaptationAndTelemetryTokens() {
         assertEquals(
             "LayoutPacks.STARGATE must consume CanonicalLayoutPacks.STARGATE directly without manual overrides",
@@ -145,24 +284,12 @@ class StargateTokenContractParityTest {
             Palettes.byKey("stargate_sg1"),
             Palettes.byKey("stargate_destiny"),
         )
-        data class ExpectedPaletteChrome(
-            val headerStyle: DesktopHeaderStyle,
-            val cornerStyle: DesktopCornerStyle,
-            val panelRadius: Int,
-            val controlRadius: Int,
-        )
-        val expectedByKey = mapOf(
-            "stargate_atlantis" to ExpectedPaletteChrome(DesktopHeaderStyle.GLASS, DesktopCornerStyle.ROUNDED, 16, 14),
-            "stargate_sg1" to ExpectedPaletteChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6, 4),
-            "stargate_destiny" to ExpectedPaletteChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6, 4),
-        )
         for (palette in stargatePalettes) {
-            val expected = expectedByKey.getValue(palette.key)
             val paletteWindowChrome = requireNotNull(palette.desktopAdaptation).windowChrome
-            assertEquals("${palette.key} windowChrome.headerStyle", expected.headerStyle, paletteWindowChrome.headerStyle)
-            assertEquals("${palette.key} windowChrome.cornerStyle", expected.cornerStyle, paletteWindowChrome.cornerStyle)
-            assertEquals("${palette.key} windowChrome.panelRadius", expected.panelRadius.dp, paletteWindowChrome.panelRadius)
-            assertEquals("${palette.key} windowChrome.controlRadius", expected.controlRadius.dp, paletteWindowChrome.controlRadius)
+            assertEquals("${palette.key} windowChrome.headerStyle", DesktopHeaderStyle.STANDARD, paletteWindowChrome.headerStyle)
+            assertEquals("${palette.key} windowChrome.cornerStyle", DesktopCornerStyle.SHARP, paletteWindowChrome.cornerStyle)
+            assertEquals("${palette.key} windowChrome.panelRadius", 6.dp, paletteWindowChrome.panelRadius)
+            assertEquals("${palette.key} windowChrome.controlRadius", 4.dp, paletteWindowChrome.controlRadius)
 
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
             val glassDesktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation.copy(

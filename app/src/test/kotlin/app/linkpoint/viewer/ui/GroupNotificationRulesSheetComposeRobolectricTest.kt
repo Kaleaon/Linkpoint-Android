@@ -62,13 +62,20 @@ class GroupNotificationRulesSheetComposeRobolectricTest {
         val _ = snoozeButton.assertWidthIsAtLeast(48.dp)
         val _ = snoozeButton.assertHeightIsAtLeast(48.dp)
 
+        // Delivery Mode is expanded by default; Quiet Hours and keyword accordions start collapsed.
+        composeRule.onNodeWithTag("group_notif_quiet_hours_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_notif_spam_keyword_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_notif_watched_keyword_input").assertDoesNotExist()
+
         // Select Batched digest mode and pick 60 min interval.
         val _ = composeRule.onNodeWithTag("group_notif_mode_digest").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_notif_digest_interval_60").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        // Enable Quiet hours, toggle Saturday (day 6), and disable mention breakthrough.
+        // Expand Quiet hours accordion, enable Quiet hours, toggle Saturday (day 6), and disable mention breakthrough.
+        val _ = composeRule.onNodeWithTag("group_notif_quiet_hours_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_notif_quiet_hours_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_notif_quiet_day_6").performScrollTo().performClick()
@@ -76,12 +83,16 @@ class GroupNotificationRulesSheetComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_notif_allow_mentions_quiet_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Add muted spam keyword and watched keyword.
+        // Expand Muted spam keywords and Watched keywords accordions, then add keywords.
+        val _ = composeRule.onNodeWithTag("group_notif_spam_keywords_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("group_notif_spam_keyword_input").performScrollTo().performTextInput("giveaway")
         val _ = composeRule.onNodeWithTag("group_notif_spam_keyword_add").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_notif_spam_chip_giveaway").performScrollTo().assertIsDisplayed()
 
+        val _ = composeRule.onNodeWithTag("group_notif_watched_keywords_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("group_notif_watched_keyword_input").performScrollTo().performTextInput("deploy")
         val _ = composeRule.onNodeWithTag("group_notif_watched_keyword_add").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -141,6 +152,10 @@ class GroupNotificationRulesSheetComposeRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+
+        // Expand Quiet Hours accordion before verifying controls.
+        val _ = composeRule.onNodeWithTag("group_notif_quiet_hours_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // When quiet hours are disabled, the range button and all day chips report disabled semantics.
