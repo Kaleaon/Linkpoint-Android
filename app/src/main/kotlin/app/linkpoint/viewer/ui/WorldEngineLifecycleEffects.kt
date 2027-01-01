@@ -189,7 +189,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         imeVisible = imeVisible,
     )
     AudioPredictiveBackHandler(
-        enabled = isActive && (diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || showContactSheetStudio || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || editorSpatialPinDraft != null || inspectedSpatialPinId != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack),
+        enabled = isActive && (timelapseDimScreenActive || diagnosticPickMode || hud2dEditLayoutMode || hudEditLayoutMode || showSnapshotPreview || showContactSheetStudio || hudMenuOpen || camControlsExpanded || arSpatialInspectorSubject != null || editorSpatialPinDraft != null || inspectedSpatialPinId != null || visualLensTarget != null || inspectAvatarAttachmentsTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || cameraPassthroughState.active || chatMiniFeedExpanded || isCameraDecoupled || releaseViewportFocusOnBack),
         sound = null,
         onProgress = { event ->
             worldBackPreviewState.onEvent(
@@ -202,6 +202,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         },
         onCommit = {
             val target = resolveWorldBackDismissTarget(
+                timelapseDimScreenActive = timelapseDimScreenActive,
                 diagnosticPickMode = diagnosticPickMode,
                 hud2dEditLayoutMode = hud2dEditLayoutMode,
                 hudEditLayoutMode = hudEditLayoutMode,
@@ -223,6 +224,8 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                 isCameraDecoupled = isCameraDecoupled,
             )
             when (target) {
+                WorldBackDismissTarget.TIMELAPSE_DIM_SCREEN -> timelapseDimScreenDismissed = true
+
                 WorldBackDismissTarget.DIAGNOSTIC_PICK -> diagnosticPickMode = false
 
                 WorldBackDismissTarget.HUD_2D_EDIT_LAYOUT -> exitHud2dEditLayoutMode()
@@ -414,6 +417,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
 }
 
 internal enum class WorldBackDismissTarget(val emitsDrawerCloseAudio: Boolean) {
+    TIMELAPSE_DIM_SCREEN(true),
     DIAGNOSTIC_PICK(true),
     HUD_2D_EDIT_LAYOUT(true),
     HUD_EDIT_LAYOUT(true),
@@ -437,6 +441,7 @@ internal enum class WorldBackDismissTarget(val emitsDrawerCloseAudio: Boolean) {
 }
 
 internal fun resolveWorldBackDismissTarget(
+    timelapseDimScreenActive: Boolean = false,
     diagnosticPickMode: Boolean = false,
     hud2dEditLayoutMode: Boolean = false,
     hudEditLayoutMode: Boolean = false,
@@ -457,6 +462,7 @@ internal fun resolveWorldBackDismissTarget(
     chatMiniFeedExpanded: Boolean = false,
     isCameraDecoupled: Boolean = false,
 ): WorldBackDismissTarget = when {
+    timelapseDimScreenActive -> WorldBackDismissTarget.TIMELAPSE_DIM_SCREEN
     diagnosticPickMode -> WorldBackDismissTarget.DIAGNOSTIC_PICK
     hud2dEditLayoutMode -> WorldBackDismissTarget.HUD_2D_EDIT_LAYOUT
     hudEditLayoutMode -> WorldBackDismissTarget.HUD_EDIT_LAYOUT

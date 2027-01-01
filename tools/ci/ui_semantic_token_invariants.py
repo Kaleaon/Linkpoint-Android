@@ -458,7 +458,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         non_ui_root_composable_allowlist=frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureInventoryHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSocialHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureWorldToolsHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
@@ -5694,7 +5697,10 @@ _BRUTALIST_UI_WASH_GUARD_RE = re.compile(
 _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
     r"(?:\.width\s*\(\s*[12]\.dp\s*\)|\.height\s*\(\s*[12]\.dp\s*\)|width\s*=\s*6\.dp)"
 )
-_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"(?:\bdraw[A-Z]\w*\s*\(|\bCanvas\s*\()")
+_BRUTALIST_UI_WASH_LABEL_FRAME_CALL_RE = re.compile(r"\bdrawProjectedLabelFrame\s*\(")
+_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(
+    r"(?:\bdraw(?!ProjectedLabelFrame\b)[A-Z]\w*\s*\(|\bCanvas\s*\()"
+)
 _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE = re.compile(r"\bCanvas\s*\(")
 _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE = re.compile(
     r"(?:\bstateTokens\.disabledAlpha\b|\bdisabledAlpha\b|\bHIGH_CONTRAST_DISABLED_ALPHA\b|\bDISABLED_ALPHA\b)"
@@ -5802,6 +5808,19 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
     fn_start_idx = 0
     fn_uses_tinted_helper = False
     fn_headers: list[tuple[int, bool]] = []
+    projected_label_frame_ranges: list[tuple[int, int]] = []
+    if "drawProjectedLabelFrame" in source:
+        for frame_match in _BRUTALIST_UI_WASH_LABEL_FRAME_CALL_RE.finditer(masked):
+            prefix_start = max(0, frame_match.start() - 16)
+            if re.search(r"\bfun\s+(?:\w+\.)?$", masked[prefix_start : frame_match.start()]) is not None:
+                continue
+            open_paren_idx = frame_match.end() - 1
+            close_paren_idx = _find_matching_paren(masked, open_paren_idx)
+            if close_paren_idx < 0:
+                continue
+            start_line = masked.count("\n", 0, frame_match.start())
+            end_line = masked.count("\n", 0, close_paren_idx)
+            projected_label_frame_ranges.append((start_line, end_line))
     if has_tinted_helper:
         for match in _BRUTALIST_TINTED_HELPER_CALL_RE.finditer(masked):
             # Skip function declarations (`fun resolveTintedSurfaceColors(...)`).
@@ -5882,13 +5901,18 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 continue
             if _BRUTALIST_UI_WASH_HAIRLINE_RE.search(window_masked) is not None:
                 continue
-            canvas_start = max(fn_start_idx, idx - 12)
-            canvas_end = min(n_lines, idx + 20)
-            if (
-                _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
-                or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
-            ):
-                continue
+            in_projected_label_frame_call = any(
+                call_start <= idx <= call_end
+                for call_start, call_end in projected_label_frame_ranges
+            )
+            if not in_projected_label_frame_call:
+                canvas_start = max(fn_start_idx, idx - 12)
+                canvas_end = min(n_lines, idx + 20)
+                if (
+                    _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
+                    or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
+                ):
+                    continue
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
             violations.append(
                 f"{display_path}:{idx + 1}: unguarded sub-opaque .copy(alpha = {alpha_desc}) UI wash "

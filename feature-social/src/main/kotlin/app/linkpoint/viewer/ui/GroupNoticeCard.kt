@@ -255,11 +255,11 @@ fun GroupNoticeCard(
                     exportScope = exportScope,
                 )
             }
-
             if (notice.hasAttachment) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     shape = LocalLinkpointLook.current.tileShape,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

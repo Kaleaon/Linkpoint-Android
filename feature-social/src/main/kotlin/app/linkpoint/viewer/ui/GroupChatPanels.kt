@@ -98,6 +98,7 @@ fun GroupThreadSwitcherStrip(
         shape = RectangleShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         modifier = modifier.fillMaxWidth(),
     ) {
         val activeGroupIndex = openGroupId?.let { activeId ->

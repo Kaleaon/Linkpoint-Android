@@ -2061,10 +2061,19 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
             area_search,
         )
-        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search)
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        area_search_dialogs_host = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search_dialogs_host)
+        self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search_dialogs_host)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
         self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
@@ -5615,9 +5624,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
             "        drawCircle(color = fingerRingStrokeColor)\n"
             "    }\n"
-            "    drawProjectedLabelFrame(\n"
-            "        borderColor = cs.primary.copy(alpha = 0.85f),\n"
-            "    )\n"
             "    Modifier.background(cs.surface).drawBehind {\n"
             "        drawLine(color = cs.onSurface.copy(alpha = 0.24f))\n"
             "    }\n"
@@ -5630,6 +5636,28 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+        offending_label_frame = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun OffendingLabelFrame(cs: ColorScheme) {\n"
+            "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
+            "        drawCircle(color = cs.primary.copy(alpha = 0.78f))\n"
+            "        drawProjectedLabelFrame(\n"
+            "            borderColor = cs.primary.copy(alpha = 0.85f),\n"
+            "        )\n"
+            "    }\n"
+            "}\n"
+        )
+        label_frame_violations = find_unguarded_brutalist_ui_wash_violations(
+            offending_label_frame,
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OffendingLabelFrame.kt",
+        )
+        self.assertEqual(
+            len(label_frame_violations),
+            1,
+            msg=f"Expected 1 violation for drawProjectedLabelFrame, got: {label_frame_violations}",
+        )
+        self.assertIn("OffendingLabelFrame.kt:6:", label_frame_violations[0])
 
     def test_unguarded_brutalist_ui_wash_allows_helpers_opaque_scrims_and_exempt_overlays(self) -> None:
         from ui_semantic_token_invariants import (

@@ -62,6 +62,8 @@
     <string name="chat_composer_hint_shout">리전에 외치기 (/tp, /home…도 가능)</string>
     <string name="chat_composer_hint_whisper">근처에 속삭이기 (/tp, /home…도 가능)</string>
     <string name="chat_composer_send_cd">보내기</string>
+    <string name="chat_composer_sending_as">%1$s(으)로 보내기</string>
+    <string name="chat_composer_sending_as_with_role">%1$s(%2$s)(으)로 보내기</string>
     <string name="chat_im_switcher_more_cd">더 많은 대화 (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">키워드 알림 일치</string>
     <string name="chat_link_clipboard_link_label">팟캐스트</string>
@@ -73,6 +75,7 @@
     <string name="chat_link_open_link">링크 열기</string>
     <string name="chat_link_open_specific_link">링크 열기: %1$s</string>
     <string name="combat_settings_validation_error">적용하기 전에 허용된 범위 내의 유효한 숫자 값을 입력하세요.</string>
+    <string name="commerce_linden_payment_paying_from">결제 계정</string>
     <string name="contact_sheet_action_confirm_upload_sl">업로드 확인 (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="other">전체 %1$d프레임 저장</item>
@@ -772,7 +775,14 @@
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
+    <string name="inventory_search_match_creator">제작자: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">모든 인벤토리 검색…</string>
+    <string name="inventory_search_scope_all">전체</string>
+    <string name="inventory_search_scope_creator">제작자</string>
+    <string name="inventory_search_scope_description">설명</string>
+    <string name="inventory_search_scope_name">이름</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">다른 창</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_marketplace">Marketplace 등록 항목</string>
@@ -1680,6 +1690,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">L$%1$d에 업로드</string>
     <string name="thumbnail_upload_confirm_btn_free">업로드 (무료)</string>
     <string name="thumbnail_upload_confirm_insufficient">L$ 잔액이 부족합니다(L$%1$d 부족).</string>
+    <string name="topbar_account_identity_cd">활성 계정: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">L$ 구매</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>
     <string name="transactions_receipt_amount">금액: %1$s</string>

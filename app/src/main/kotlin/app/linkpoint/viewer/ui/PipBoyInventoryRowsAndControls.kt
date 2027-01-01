@@ -14,10 +14,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
@@ -85,6 +89,7 @@ internal fun InventorySearchInputAndUtilityRow(
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    var isSearchFocused by remember { mutableStateOf(false) }
     with(uiState) {
         ThemedTextField(
             value = filterQuery,
@@ -131,9 +136,20 @@ internal fun InventorySearchInputAndUtilityRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+                .onFocusChanged { isSearchFocused = it.hasFocus }
                 .worldTextInputFocus(host.worldInput)
                 .testTag("inventory_search_input"),
         )
+        if (isSearchFocused || filterQuery.isNotEmpty() || filterState.searchScope != InventorySearchScope.ALL) {
+            InventorySearchScopeChipStrip(
+                selectedScope = filterState.searchScope,
+                enabled = !mutationBusy,
+                onSelectScope = { scope ->
+                    clearActiveSelection()
+                    baseFilterState = baseFilterState.copy(searchScope = scope)
+                },
+            )
+        }
         InventoryUtilityChipRow(
             uiState = uiState,
             inv = inv,
@@ -371,6 +387,7 @@ internal fun PipBoyFolderRow(
     busy: Boolean,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightedName: AnnotatedString = AnnotatedString(folder.name),
     isUserProtected: Boolean = false,
     showSuitcaseBadge: Boolean = false,
     tagEntry: InventoryItemTagEntry? = null,
@@ -399,7 +416,7 @@ internal fun PipBoyFolderRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Text(
-                    text = folder.name,
+                    text = highlightedName,
                     color = fgColor,
                     fontWeight = if (isPipBoyInverted) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 2,
@@ -555,6 +572,8 @@ internal fun PipBoyItemRow(
     busy: Boolean,
     onOpenActions: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightedName: AnnotatedString = AnnotatedString(item.name),
+    highlightedSubtitle: AnnotatedString = AnnotatedString(subtitle),
     tagEntry: InventoryItemTagEntry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -574,7 +593,7 @@ internal fun PipBoyItemRow(
     SafeListItem(
         headlineContent = {
             Text(
-                text = item.name,
+                text = highlightedName,
                 color = fgColor,
                 fontWeight = if (isPipBoyInverted) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 2,
@@ -585,7 +604,7 @@ internal fun PipBoyItemRow(
             if (tagEntry != null && !tagEntry.isEmpty) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
-                        text = subtitle,
+                        text = highlightedSubtitle,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = secondaryColor,
@@ -597,7 +616,7 @@ internal fun PipBoyItemRow(
                 }
             } else {
                 Text(
-                    text = subtitle,
+                    text = highlightedSubtitle,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = secondaryColor,

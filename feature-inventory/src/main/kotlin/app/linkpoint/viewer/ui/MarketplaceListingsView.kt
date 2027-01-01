@@ -951,6 +951,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         role = ThemedSurfaceRole.BADGE,
         containerColor = bgColor,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
