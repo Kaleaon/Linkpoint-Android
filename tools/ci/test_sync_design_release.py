@@ -91,7 +91,9 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "canonical-tokens.json",
             "icon-registry.v1.json",
             "skin-contracts.v1.json",
+            "skin-contracts.v2.json",
             "navigation-taxonomy.v1.json",
+            "declutter-contracts.v1.json",
             "screen-catalog.json",
         ):
             payload = json.dumps({"schemaVersion": 1, "sourceCommit": commit, "name": name}) + "\n"
@@ -127,9 +129,13 @@ class SyncDesignReleaseTest(unittest.TestCase):
             self.assertTrue((repo_dir / "app/src/main/design-tokens/canonical-tokens.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/icon-registry.v1.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v1.json").is_file())
+            self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v2.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
             self.assertTrue(
                 (repo_dir / "app/src/test/resources/navigation/navigation-taxonomy.v1.json").is_file()
+            )
+            self.assertTrue(
+                (repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json").is_file()
             )
             self.assertTrue((repo_dir / "app/src/test/resources/screen-catalog.json").is_file())
 
@@ -403,6 +409,8 @@ class SyncDesignReleaseTest(unittest.TestCase):
         self.assertIn(":wear:spotlessApply", sync_wf)
         self.assertIn(":viewer-theme:spotlessCheck", sync_wf)
         self.assertIn(":wear:spotlessCheck", sync_wf)
+        self.assertIn(":app:verifyDesignTokensParity", sync_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
         self.assertLess(sync_wf.index("spotlessApply"), sync_wf.index("spotlessCheck"))
 
         self.assertIn("environment: pr-automation", sync_wf)

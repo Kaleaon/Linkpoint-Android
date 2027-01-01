@@ -52,8 +52,10 @@ CONTRACT_SPECS: tuple[tuple[str, bool, str], ...] = (
     ("app/src/main/design-tokens/canonical-tokens.json", False, "format_only"),
     ("app/src/main/design-tokens/icon-registry.v1.json", True, "compact_sorted"),
     ("app/src/main/design-tokens/skin-contracts.v1.json", True, "compact_sorted"),
+    ("app/src/main/design-tokens/skin-contracts.v2.json", True, "compact_sorted"),
     ("app/src/test/resources/screen-catalog.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/navigation-taxonomy.v1.json", True, "compact_sorted"),
+    ("app/src/test/resources/navigation/declutter-contracts.v1.json", True, "compact_sorted"),
 )
 
 

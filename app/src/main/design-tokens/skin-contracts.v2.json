@@ -2,12 +2,12 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
   "sourceCommit": "bc20458f12e6dc16cd959977c507f8ddc2514ddb",
-  "contentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
-  "sourceContentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
+  "contentHash": "sha256:2d2195e761cc7b6b4f57d421f4693168bff4fdcbf82ba8f15dccf945f7928221",
+  "sourceContentHash": "sha256:2d2195e761cc7b6b4f57d421f4693168bff4fdcbf82ba8f15dccf945f7928221",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
-    "name": "Linkpoint Canonical Skin-Control, Chamfer, Border-Floor, Contrast, Search-Preset, Adaptive Layout & AGSL Shader Contracts (v2)",
-    "description": "Canonical cross-platform behavioral contracts (v2) combining all 6 SkinControlProfile axes (96 interactive control variants), all 21 NavChrome per-pack control profiles, 3 ChamferMode geometry policies, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
+    "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
+    "description": "Canonical cross-platform v2 contract modeling all 6 SkinControlProfile axes (97 interactive control variants), all 21 NavChrome per-pack control profiles (including LIQUID_GLASS high-contrast frosted downgrade), 3 ChamferMode geometry policies with cut/tick stroke bounds, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
     "version": "2.0.0",
     "references": {
       "layoutSchema": "docs/layout-schema.v3.json",
@@ -1240,7 +1240,7 @@
       "Role.Switch",
       "TalkBack contentDescription / stateDescription",
       "48dp minimum interactive touch target",
-      "Reduced-motion / glass-effects toggle fallback",
+      "Glass-effects toggle fallback (reduced-motion governed by docs/motion-contracts.v1.json#reducedMotionPolicy)",
       "Non-color disabled and error presentation"
     ]
   },
