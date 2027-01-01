@@ -2824,6 +2824,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Включите атмосферное / динамическое освещение неба выше для активации SSR</string>
     <string name="settings_graphics_ssr_summary_off">Выкл. — используются только отражения небесного IBL (быстрее на мобильных GPU)</string>
     <string name="settings_graphics_ssr_summary_on">Вкл. — отражает ближайшие поверхности на глянцевых PBR-полах и воде</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">Ограничено до %1$d МБ на устройствах с ограниченными ресурсами для защиты памяти текстур. Сохранённая настройка сохраняется.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Ограничено до %1$d МБ из-за лимитов ОЗУ и кучи устройства. Сохранённая настройка сохраняется.</string>
     <string name="settings_graphics_vsync_live_target_compact">Текущая цель: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Активные объекты со скриптами (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Разрешить на сессию</string>

@@ -984,7 +984,10 @@ class ThemedSurfaceOverlaysContractTest {
 
         // Non-tonal elevated packs must preserve existing tonal == shadow elevation behavior
         val nonTonalElevatedPacks = listOf(
-            LayoutPacks.POLISHED to 6.dp,
+            LayoutPacks.POLISHED to 4.dp,
+            LayoutPacks.ORBITAL to 8.dp,
+            LayoutPacks.PSP_XMB to 4.dp,
+            LayoutPacks.MAC_AQUA to 4.dp,
             LayoutPacks.FRUTIGER_AERO to 4.dp,
             LayoutPacks.LIQUID_GLASS to 6.dp,
             LayoutPacks.SKEUOMORPH to 2.dp,

@@ -157,6 +157,7 @@ fun AutoPilotStatusBanner(
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
     ) {
         Row(
             modifier = Modifier

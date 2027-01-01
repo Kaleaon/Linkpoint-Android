@@ -125,6 +125,7 @@ internal fun InventoryLoadingEffects(
         ) {
             if (isBrowseMode) {
                 asyncVisible = null
+                resolvedSearchKnownNames = emptyMap()
                 lastAsyncQuery = filterQuery
                 return@LaunchedEffect
             }
@@ -139,6 +140,7 @@ internal fun InventoryLoadingEffects(
                 delay(debounceMs)
             }
             val currentKnownNames = if (hasActiveQuery) host.session.knownNames.value else emptyMap()
+            resolvedSearchKnownNames = currentKnownNames
             asyncVisible = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
                 state = inv,
                 currentFolderId = current,
