@@ -24,6 +24,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -66,6 +68,57 @@ fun resolveTerminalSliderThumbBorderColor(
     minRatio = look.chromeFloor,
     clampOpaque = true,
 )
+
+@Immutable
+data class SegmentedBlocksSliderColors(
+    val filledBlockFill: Color,
+    val filledBlockOutline: Color,
+    val unfilledBlockFill: Color,
+    val unfilledBlockOutline: Color,
+)
+
+/**
+ * Resolves WCAG-checked filled and unfilled block colors for [SliderTrackStyle.SEGMENTED_BLOCKS].
+ *
+ * Seeds unfilled block outlines from [ResolvedLook.wireframeInactiveBorderColor] for
+ * [ChromeProfile.TERMINAL_CRT] (falling back to [trackOutline] for non-Terminal profiles) and
+ * clamps both active fills and inactive outlines against [trackFill] and [ColorScheme.surface]
+ * using the stricter of [ResolvedLook.chromeFloor] and [ColorContrast.chromeFloor].
+ */
+fun resolveSegmentedBlocksSliderColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackFill: Color,
+    trackOutline: Color,
+    highContrast: Boolean = look.highContrast,
+): SegmentedBlocksSliderColors {
+    val chromeFloor = maxOf(look.chromeFloor, ColorContrast.chromeFloor(highContrast))
+    val opaqueSurface = colorScheme.surface.copy(alpha = 1f)
+    val opaqueTrackFill = trackFill.copy(alpha = 1f)
+    val resolvedActiveFill = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = colorScheme.primary.copy(alpha = 1f),
+        bg1 = opaqueTrackFill,
+        bg2 = opaqueSurface,
+        minRatio = chromeFloor,
+    )
+    val inactiveOutlineSeed = if (look.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+        look.wireframeInactiveBorderColor(colorScheme)
+    } else {
+        trackOutline
+    }
+    val resolvedInactiveOutline = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = inactiveOutlineSeed.copy(alpha = 1f),
+        bg1 = opaqueTrackFill,
+        bg2 = opaqueSurface,
+        minRatio = chromeFloor,
+    )
+    return SegmentedBlocksSliderColors(
+        filledBlockFill = resolvedActiveFill,
+        filledBlockOutline = resolvedActiveFill,
+        unfilledBlockFill = opaqueTrackFill,
+        unfilledBlockOutline = resolvedInactiveOutline,
+    )
+}
 
 /**
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
@@ -597,6 +650,13 @@ fun SkinSlider(
                             val blockStrokePx = resolveSegmentedBlockStrokeWidth(resolved).toPx()
                             val insetStroke = blockStrokePx.coerceAtMost(minOf(blockW, blockH))
                             val filled = (frac * blocks).toInt().coerceIn(0, blocks)
+                            val segmentedColors = resolveSegmentedBlocksSliderColors(
+                                look = resolved,
+                                colorScheme = cs,
+                                trackFill = lp.trackFill,
+                                trackOutline = lp.trackOutline,
+                                highContrast = highContrast,
+                            )
                             for (i in 0 until blocks) {
                                 val x = resolveSliderSegmentStartX(
                                     trackWidthPx = size.width,
@@ -608,8 +668,16 @@ fun SkinSlider(
                                 val top = centerY - blockH / 2f
                                 val topLeft = Offset(x, top)
                                 val blockSize = Size(blockW, blockH)
-                                val fillColor = if (i < filled) cs.primary else lp.trackFill
-                                val outlineColor = if (i < filled) cs.primary else lp.trackOutline
+                                val fillColor = if (i < filled) {
+                                    segmentedColors.filledBlockFill
+                                } else {
+                                    segmentedColors.unfilledBlockFill
+                                }
+                                val outlineColor = if (i < filled) {
+                                    segmentedColors.filledBlockOutline
+                                } else {
+                                    segmentedColors.unfilledBlockOutline
+                                }
                                 if (cornerRadiusPx > 0f) {
                                     val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                                     drawRoundRect(

@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -720,6 +722,215 @@ class SkinProgressStyleParityComposeRobolectricTest {
                 hcCircularStrokes.lineStrokeWidths,
             )
         }
+    }
+
+    @Test
+    fun terminalSegmentedBlocksProgressUsesWireframeBordersAndSeparatesCircularArcs() {
+        val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        val palettes = listOf(
+            Palettes.ALL.first { !it.light },
+            Palettes.ALL.first { it.light },
+        )
+        for (pack in terminalPacks) {
+            for (palette in palettes) {
+                for (highContrast in listOf(false, true)) {
+                    val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, scheme, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, scheme, extra, highContrast = highContrast)
+                    val floor = ColorContrast.chromeFloor(highContrast)
+                    val ctx = "${pack.key}/${palette.key} highContrast=$highContrast"
+
+                    val linearBorderSeed = resolveSegmentedBlocksLinearBorderColor(
+                        look = look,
+                        colorScheme = scheme,
+                        trackOutline = extra.trackOutline,
+                    )
+                    assertEquals(
+                        "Terminal linear segmented progress must seed border from wireframeInactiveBorderColor for $ctx",
+                        look.wireframeInactiveBorderColor(scheme),
+                        linearBorderSeed,
+                    )
+                    val linearColors = resolveSkinProgressColors(
+                        colorScheme = scheme,
+                        specularHighlight = extra.specularHighlight,
+                        color = scheme.primary,
+                        trackColor = extra.trackFill,
+                        borderColor = linearBorderSeed,
+                        highContrast = highContrast,
+                        glassEnabled = false,
+                    )
+                    assertTrue(
+                        "Linear wireframe border vs track contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(linearColors.trackBorder, linearColors.trackFill) >= floor - 0.05,
+                    )
+                    assertTrue(
+                        "Linear wireframe border vs surface contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(linearColors.trackBorder, scheme.surface.copy(alpha = 1f)) >= floor - 0.05,
+                    )
+
+                    val circularBorderSeed = resolveSegmentedBlocksCircularBorderColor(
+                        look = look,
+                        colorScheme = scheme,
+                        trackColor = extra.trackFill,
+                        trackOutline = extra.trackOutline,
+                    )
+                    val circularColors = resolveSkinProgressColors(
+                        colorScheme = scheme,
+                        specularHighlight = extra.specularHighlight,
+                        color = scheme.primary,
+                        trackColor = extra.trackFill,
+                        borderColor = circularBorderSeed,
+                        highContrast = highContrast,
+                        glassEnabled = false,
+                    )
+                    assertTrue(
+                        "Circular active arc vs surface contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(circularColors.activeFill, scheme.surface.copy(alpha = 1f)) >= floor - 0.05,
+                    )
+                    assertTrue(
+                        "Circular inactive arc vs surface contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(circularColors.trackBorder, scheme.surface.copy(alpha = 1f)) >= floor - 0.05,
+                    )
+                    assertNotEquals(
+                        "Circular inactive arc color must remain distinct from activeFill for $ctx",
+                        circularColors.activeFill,
+                        circularColors.trackBorder,
+                    )
+                }
+            }
+        }
+
+        // Behavioral Compose draw check: verify rendered linear strokes and circular arcs use resolved wireframe colors
+        var activePack by mutableStateOf<LayoutPack>(LayoutPacks.TERMINAL)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedLinearColors by mutableStateOf<SkinProgressColors?>(null)
+        var capturedCircularColors by mutableStateOf<SkinProgressColors?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = activePack,
+                highContrastOverride = false,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = androidx.compose.material3.MaterialTheme.colorScheme
+                val lp = app.linkpoint.viewer.theme.LocalLinkpoint.current
+                capturedLook = look
+                capturedLinearColors = resolveSkinProgressColors(
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    color = cs.primary,
+                    trackColor = lp.trackFill,
+                    borderColor = resolveSegmentedBlocksLinearBorderColor(look, cs, lp.trackOutline),
+                    highContrast = false,
+                    glassEnabled = false,
+                )
+                capturedCircularColors = resolveSkinProgressColors(
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    color = cs.primary,
+                    trackColor = lp.trackFill,
+                    borderColor = resolveSegmentedBlocksCircularBorderColor(look, cs, lp.trackFill, lp.trackOutline),
+                    highContrast = false,
+                    glassEnabled = false,
+                )
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedLinearProgressIndicator(
+                        progress = { 0.5f },
+                        modifier = Modifier.fillMaxWidth().testTag("terminal_seg_linear"),
+                    )
+                    ThemedCircularProgressIndicator(
+                        progress = { 0.5f },
+                        modifier = Modifier.size(40.dp).testTag("terminal_seg_circular"),
+                    )
+                }
+            }
+        }
+
+        for (pack in terminalPacks) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+            val expectedLinear = requireNotNull(capturedLinearColors)
+            val expectedCircular = requireNotNull(capturedCircularColors)
+            assertEquals(app.linkpoint.viewer.theme.ChromeProfile.TERMINAL_CRT, requireNotNull(capturedLook).chromeProfile)
+
+            val linearColorsDrawn = recordCanvasColors(
+                tag = SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG,
+                size = Size(240f, 12f),
+            )
+            assertTrue(
+                "${pack.key} linear segmented progress must stroke unfilled blocks with wireframe trackBorder",
+                linearColorsDrawn.rectStrokeColors.contains(expectedLinear.trackBorder),
+            )
+
+            val circularColorsDrawn = recordCanvasColors(
+                tag = SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG,
+                size = Size(40f, 40f),
+            )
+            assertTrue(
+                "${pack.key} circular segmented progress must draw active arcs with activeFill",
+                circularColorsDrawn.arcColors.contains(expectedCircular.activeFill),
+            )
+            assertTrue(
+                "${pack.key} circular segmented progress must draw inactive arcs with blended wireframe trackBorder",
+                circularColorsDrawn.arcColors.contains(expectedCircular.trackBorder),
+            )
+            assertNotEquals(expectedCircular.activeFill, expectedCircular.trackBorder)
+        }
+    }
+
+    private data class RecordedCanvasColors(
+        val rectStrokeColors: List<Color>,
+        val arcColors: List<Color>,
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun recordCanvasColors(tag: String, size: Size): RecordedCanvasColors {
+        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val onDraw = node.layoutInfo.getModifierInfo().firstNotNullOfOrNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "DrawBehindElement") return@firstNotNullOfOrNull null
+            val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@firstNotNullOfOrNull null
+            onDrawField.isAccessible = true
+            onDrawField.get(mod) as? (DrawScope.() -> Unit)
+        }
+        val drawBlock = requireNotNull(onDraw) {
+            "Expected DrawBehindElement on tag='$tag'"
+        }
+        val rectStrokeColors = mutableListOf<Color>()
+        val arcColors = mutableListOf<Color>()
+        val delegate = ComposeCanvas(android.graphics.Canvas())
+        val recordingCanvas = object : ComposeCanvas by delegate {
+            override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) {
+                if (paint.style == PaintingStyle.Stroke) {
+                    rectStrokeColors += paint.color
+                }
+            }
+
+            override fun drawArc(
+                left: Float,
+                top: Float,
+                right: Float,
+                bottom: Float,
+                startAngle: Float,
+                sweepAngle: Float,
+                useCenter: Boolean,
+                paint: Paint,
+            ) {
+                arcColors += paint.color
+            }
+        }
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = recordingCanvas,
+            size = size,
+            block = drawBlock,
+        )
+        return RecordedCanvasColors(
+            rectStrokeColors = rectStrokeColors,
+            arcColors = arcColors,
+        )
     }
 
     private data class RecordedCanvasStrokes(
