@@ -845,7 +845,7 @@ class WearCompanionPrivacyRobolectricTest {
             "_offers",
             listOf(
                 PendingOffer.Friend(id = friendOfferId, fromName = "Alice", text = "Add me from SecretRegion"),
-                PendingOffer.CallingCard(id = callingCardOfferId, fromName = "Bob", text = "Card from HiddenGarden"),
+                PendingOffer.CallingCard(id = callingCardOfferId, fromName = "Bob", text = "Card from HiddenGarden", fromId = peer2),
             ),
         )
         host.setRlvaEnabled(true)
