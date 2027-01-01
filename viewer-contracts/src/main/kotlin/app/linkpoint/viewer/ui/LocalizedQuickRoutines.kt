@@ -25,6 +25,9 @@ object LocalizedQuickRoutines {
         BuiltInRoutines.PHOTO_STUDIO.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_NAME)
         BuiltInRoutines.CLUB_ARRIVAL.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_NAME)
         BuiltInRoutines.BATTERY_SAVER.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_NAME)
+        BuiltInRoutines.LOW_BATTERY_ENDURANCE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_NAME)
+        BuiltInRoutines.CRITICAL_3D_PAUSE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_NAME)
+        BuiltInRoutines.CHARGER_RESTORE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_NAME)
         BuiltInRoutines.STEALTH_AWAY.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_NAME)
         BuiltInRoutines.SAFETY_CHECK.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_NAME)
         BuiltInRoutines.PRIVACY_SHIELD.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_NAME)
@@ -37,6 +40,9 @@ object LocalizedQuickRoutines {
         BuiltInRoutines.PHOTO_STUDIO.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_SUMMARY)
         BuiltInRoutines.CLUB_ARRIVAL.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_SUMMARY)
         BuiltInRoutines.BATTERY_SAVER.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_SUMMARY)
+        BuiltInRoutines.LOW_BATTERY_ENDURANCE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_SUMMARY)
+        BuiltInRoutines.CRITICAL_3D_PAUSE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_SUMMARY)
+        BuiltInRoutines.CHARGER_RESTORE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_SUMMARY)
         BuiltInRoutines.STEALTH_AWAY.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_SUMMARY)
         BuiltInRoutines.SAFETY_CHECK.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_SUMMARY)
         BuiltInRoutines.PRIVACY_SHIELD.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_SUMMARY)
@@ -69,6 +75,28 @@ object LocalizedQuickRoutines {
             0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_0)
             1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_1)
             2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_2)
+            else -> null
+        }
+
+        BuiltInRoutines.LOW_BATTERY_ENDURANCE.id -> when (stepIndex) {
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_LOW_BATTERY_ENDURANCE_STEP_2)
+            else -> null
+        }
+
+        BuiltInRoutines.CRITICAL_3D_PAUSE.id -> when (stepIndex) {
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CRITICAL_3D_PAUSE_STEP_2)
+            else -> null
+        }
+
+        BuiltInRoutines.CHARGER_RESTORE.id -> when (stepIndex) {
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_2)
+            3 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CHARGER_RESTORE_STEP_3)
             else -> null
         }
 

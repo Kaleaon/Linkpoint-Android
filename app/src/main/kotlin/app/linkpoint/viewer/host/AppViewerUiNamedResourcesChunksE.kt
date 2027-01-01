@@ -1754,12 +1754,16 @@ internal fun resolveStringResChunk37(name: String): Int = when (name) {
     "automation_banner_fallback_parcel" -> R.string.automation_banner_fallback_parcel
     "automation_banner_fallback_region" -> R.string.automation_banner_fallback_region
     "automation_banner_trigger_app_background" -> R.string.automation_banner_trigger_app_background
+    "automation_banner_trigger_battery_at_least" -> R.string.automation_banner_trigger_battery_at_least
+    "automation_banner_trigger_battery_below" -> R.string.automation_banner_trigger_battery_below
     "automation_banner_trigger_battery_saver" -> R.string.automation_banner_trigger_battery_saver
     "automation_banner_trigger_bt_connected" -> R.string.automation_banner_trigger_bt_connected
     "automation_banner_trigger_bt_connected_device" -> R.string.automation_banner_trigger_bt_connected_device
     "automation_banner_trigger_bt_disconnected" -> R.string.automation_banner_trigger_bt_disconnected
     "automation_banner_trigger_car_connected" -> R.string.automation_banner_trigger_car_connected
     "automation_banner_trigger_car_disconnected" -> R.string.automation_banner_trigger_car_disconnected
+    "automation_banner_trigger_charger_connected" -> R.string.automation_banner_trigger_charger_connected
+    "automation_banner_trigger_charger_disconnected" -> R.string.automation_banner_trigger_charger_disconnected
     "automation_banner_trigger_friend_nearby" -> R.string.automation_banner_trigger_friend_nearby
     "automation_banner_trigger_friend_online" -> R.string.automation_banner_trigger_friend_online
     "automation_banner_trigger_network_cellular" -> R.string.automation_banner_trigger_network_cellular
