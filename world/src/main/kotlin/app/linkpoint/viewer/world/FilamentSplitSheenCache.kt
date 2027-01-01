@@ -9,8 +9,10 @@ import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of Filament synthetic `SRGB8_A8` (or `RGBA8` fallback with shader
@@ -62,6 +64,13 @@ internal open class FilamentSplitSheenCacheBase<T>(
     }
 
     fun peek(key: SplitSheenKey): Entry<T>? = if (key.hasUnsupportedTransforms()) null else lru.get(key)
+
+    /**
+     * Evicts all cached GPU split-sheen textures whose [SplitSheenKey] references [sourceId] in
+     * either texture slot, invoking [onBeforeDestroyTexture] and disposing each evicted GPU
+     * texture via deferred destruction.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
 
     fun clear() {
         val entries = lru.drainAll()

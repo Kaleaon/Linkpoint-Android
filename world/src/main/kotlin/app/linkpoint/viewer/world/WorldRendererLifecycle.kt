@@ -300,6 +300,22 @@ internal fun WorldRenderer.initializeWorldRenderer() {
                 val _ = diffuseTransmissionGpuCache.evictBySourceTextureId(textureId)
             }
             val _ = diffuseTransmissionPackCache.evictBySourceTextureId(textureId)
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                val _ = splitSpecularGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitSpecularPackCache.evictBySourceTextureId(textureId)
+            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                val _ = splitTransmissionThicknessGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitTransmissionThicknessPackCache.evictBySourceTextureId(textureId)
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                val _ = splitClearcoatGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitClearcoatPackCache.evictBySourceTextureId(textureId)
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                val _ = splitSheenGpuCache.evictBySourceTextureId(textureId)
+            }
+            val _ = splitSheenPackCache.evictBySourceTextureId(textureId)
             if (activeBoundProjectors.any { it.texture == textureId }) {
                 lightSyncGate.invalidate()
             }
