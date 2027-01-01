@@ -894,11 +894,6 @@ fun VirtualTouchJoystick(
                     opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS || isAquaPorcelain) && !glassEnabled,
                 )
             }
-            val knobBorderColor = when {
-                isRunDetent -> cs.tertiary
-                isPressed -> cs.primary
-                else -> cs.outline
-            }
             if (isAeroGloss) {
                 drawFrutigerAeroOrbGloss(
                     center = knobCenter,
@@ -932,7 +927,7 @@ fun VirtualTouchJoystick(
                     base = aquaKnobGel.base,
                     highlight = aquaKnobGel.highlight,
                     glassEnabled = aquaPolicy.allowGelSpecular,
-                    borderColor = knobBorderColor,
+                    borderColor = colors.knobBorderColor,
                     borderWidthPx = strokePx * 1.8f,
                     drawBase = true,
                     drawRim = true,
@@ -1196,6 +1191,7 @@ fun resolveJoystickContrastColors(
     val rawKnobBorder = when {
         isRunDetent -> colorScheme.tertiary
         isPressed -> colorScheme.primary
+        look?.chromeProfile == ChromeProfile.TERMINAL_CRT -> look.wireframeInactiveBorderColor(colorScheme)
         else -> colorScheme.outline
     }
     val knobBorderColor = ColorContrast.ensureMinContrastAgainstAll(
