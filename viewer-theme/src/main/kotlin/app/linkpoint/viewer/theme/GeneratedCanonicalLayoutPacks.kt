@@ -165,7 +165,7 @@ object CanonicalLayoutPacks {
         cornerProfile = CornerProfile.SHARP,
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.STANDARD,
-        shadowPolicy = ShadowPolicy.NONE,
+        shadowPolicy = ShadowPolicy.ELEVATED,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.CRT,
@@ -182,11 +182,11 @@ object CanonicalLayoutPacks {
                 controlRadius = 2.dp,
                 borderWidth = 1.5.dp,
                 shadow = DesktopShadowSpec(
-                    enabled = false,
+                    enabled = true,
                     offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
+                    offsetY = 14.dp,
+                    blurRadius = 36.dp,
+                    color = Color(0x80000000),
                 ),
             ),
             menuBar = DesktopMenuBarTokens(
@@ -196,11 +196,11 @@ object CanonicalLayoutPacks {
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 2.dp,
                 dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
+                    enabled = true,
                     offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
+                    offsetY = 12.dp,
+                    blurRadius = 28.dp,
+                    color = Color(0x66000000),
                 ),
             ),
             taskbar = DesktopTaskbarTokens(
@@ -213,11 +213,11 @@ object CanonicalLayoutPacks {
                 panelRadius = 2.dp,
                 buttonRadius = 2.dp,
                 shadow = DesktopShadowSpec(
-                    enabled = false,
+                    enabled = true,
                     offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
+                    offsetY = 8.dp,
+                    blurRadius = 20.dp,
+                    color = Color(0x4D000000),
                 ),
             ),
             sweep = DesktopSweepTokens(

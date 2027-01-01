@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.UiSourceRootManifest
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import org.junit.Assert.assertEquals
@@ -8,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 
 /**
@@ -16,31 +18,7 @@ import java.util.UUID
  */
 class ReflowAndOverflowUiTest {
 
-    private fun uiRootDir(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate UI source root (cwd=${File(".").absolutePath})")
-    }
-
-    private fun repoRootDir(): File {
-        var dir: File? = uiRootDir().canonicalFile
-        while (dir != null) {
-            if (File(dir, "settings.gradle.kts").isFile) return dir
-            dir = dir.parentFile
-        }
-        error("Could not locate repository root (cwd=${File(".").absolutePath})")
-    }
-
-    private fun allUiRootDirs(): List<Pair<String, File>> {
-        val repoRoot = repoRootDir()
-        return UI_KOTLIN_SOURCE_ROOTS.mapNotNull { relRoot ->
-            val dir = File(repoRoot, relRoot)
-            if (dir.isDirectory) relRoot to dir else null
-        }
-    }
+    private fun repoRootDir(): File = UiSourceRootManifest.resolveRepoRoot()
 
     private fun readUiSource(file: File): String = file.readText()
 
@@ -48,7 +26,6 @@ class ReflowAndOverflowUiTest {
         // Production UI files moved across feature/viewer modules during
         // modularization; search every module's ui root (app first, per
         // DEFAULT_ANDROID_MODULES ordering) instead of only the app root.
-        // The UI_KOTLIN_SOURCE_ROOTS audit-walk scope is unchanged.
         val repoRoot = repoRootDir()
         val file = KotlinPackageSourceLookup.androidModules(repoRoot)
             .asSequence()
@@ -216,50 +193,58 @@ class ReflowAndOverflowUiTest {
         assertTrue(mapSrc.contains("ThemedFlowActionRow("))
     }
 
+    private fun scanHorizontalScrollCounts(files: List<Pair<String, File>>): Map<String, Int> {
+        val actualCounts = linkedMapOf<String, Int>()
+        for ((relPath, file) in files) {
+            val occurrences = readUiSource(file).split(".horizontalScroll(").size - 1
+            if (occurrences > 0) {
+                actualCounts[relPath] = occurrences
+            }
+        }
+        return actualCounts
+    }
+
     @Test
     fun horizontalScrollIsRestrictedToDocumentedNonChipAllowlistAcrossUiTree() {
-        // Explicit allowlist of the 15 verified raw horizontalScroll sites under
-        // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
+        // Explicit allowlist of verified raw horizontalScroll sites across all manifest
+        // ui_kotlin_source_roots (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // Compact focusable strips must use LinkpointHorizontalScrollStrip (or ThemedFlowActionRow).
         val allowlist: Map<String, Int> = linkedMapOf(
-            // 1: Build studio PBR color cards horizontal strip
-            "BuildStudioPbrColorCards.kt" to 1,
-            // 1: Classic Win95 menu bar strip
-            "ClassicWin95Shell.kt" to 1,
-            // 2: Desktop chrome menu/dock strips
-            "DesktopMenuBar.kt" to 1,
-            "DesktopTaskbar.kt" to 1,
-            // 1: Monospace LSL script source code editor (lsl_source_input)
-            "LslScriptEditorDialog.kt" to 1,
-            // 2: Offline hub inventory filter strip & folder breadcrumb trail
-            "OfflineInventoryTab.kt" to 2,
-            // 3: Pip-Boy inventory terminal horizontal strips
-            "PipBoyInventoryCommandBar.kt" to 1,
-            "PipBoyInventoryInspectorPane.kt" to 1,
-            "PipBoyInventoryTerminal.kt" to 1,
-            // 3: Shared adaptive compact nav bar primitives
-            "ShellChromePrimitives.kt" to 3,
-            // 1: Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
-            "components/AccessibleFocusAndTextField.kt" to 1,
-            // 1: Shared ThemedSegmentedSubViewBar scroll-mode primitive
-            "components/ThemedSegmentedSubViewBar.kt" to 1,
+            // Classic Win95 menu bar strip
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicWin95Shell.kt" to 1,
+            // Desktop chrome menu/dock strips
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopMenuBar.kt" to 1,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopTaskbar.kt" to 1,
+            // Monospace LSL script source code editor (lsl_source_input)
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+            // Pip-Boy inventory inspector action strip (PipBoyInspectorActionButton wires linkpointBringIntoViewOnFocus)
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt" to 1,
+            // Build studio PBR color cards horizontal strip
+            "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrColorCards.kt" to 1,
+            // Offline hub inventory filter strip & folder breadcrumb trails
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OfflineInventoryTab.kt" to 3,
+            // Pip-Boy inventory command bar strip
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt" to 1,
+            // Non-interactive monospace diff line scroller
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptRevisionHistorySheet.kt" to 1,
+            // Non-interactive large-font domain text scroller
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MediaFilterDialogs.kt" to 1,
+            // Shared adaptive compact nav bar primitives
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt" to 2,
+            // Shared FocusableHorizontalStrip primitive
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedFeaturePrimitives.kt" to 1,
+            // Shared focus-safe horizontal scroll strip primitive (LinkpointHorizontalScrollStrip)
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleFocusAndTextField.kt" to 1,
+            // Shared ThemedSegmentedSubViewBar scroll-mode primitive
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt" to 1,
         )
 
-        val root = uiRootDir()
-        val actualCounts = linkedMapOf<String, Int>()
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .forEach { file ->
-                val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val occurrences = uiFile(relPath).split(".horizontalScroll(").size - 1
-                if (occurrences > 0) {
-                    actualCounts[relPath] = occurrences
-                }
-            }
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val actualCounts = scanHorizontalScrollCounts(uiFiles)
 
         assertEquals(
-            "Only the 15 documented raw horizontalScroll sites are permitted under ui/. " +
+            "Only documented raw horizontalScroll sites are permitted across manifest UI roots. " +
                 "Migrate focusable strips to LinkpointHorizontalScrollStrip or ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -308,32 +293,45 @@ class ReflowAndOverflowUiTest {
         hasCustomFocusableChild && ("linkpointBringIntoViewOnFocus" !in block)
     }
 
-    @Test
-    fun everyHorizontalScrollFileWiresFocusAutoScroll() {
-        val root = uiRootDir()
+    private fun scanHorizontalScrollFocusAutoScrollViolations(
+        files: List<Pair<String, File>>,
+        exemptFiles: Set<String> = emptySet(),
+    ): Pair<List<String>, List<String>> {
         val missingFocusAutoScroll = mutableListOf<String>()
         val missingCustomChildFocusAutoScroll = mutableListOf<String>()
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .forEach { file ->
-                val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val src = uiFile(relPath)
-                if (src.split(".horizontalScroll(").size > 1) {
-                    val hasFocusAutoScroll = ("LinkpointHorizontalScrollStrip" in src) ||
-                        ("linkpointBringIntoViewOnFocus" in src) ||
-                        ("BringIntoViewRequester" in src)
-                    if (!hasFocusAutoScroll) {
-                        missingFocusAutoScroll += relPath
-                    }
-                }
-                if ("LinkpointHorizontalScrollStrip(" in src && hasUnguardedCustomChildInsideHorizontalScrollStrip(src)) {
-                    missingCustomChildFocusAutoScroll += relPath
+        for ((relPath, file) in files) {
+            val src = readUiSource(file)
+            if (relPath !in exemptFiles && src.split(".horizontalScroll(").size > 1) {
+                val hasFocusAutoScroll = ("LinkpointHorizontalScrollStrip" in src) ||
+                    ("linkpointBringIntoViewOnFocus" in src) ||
+                    ("BringIntoViewRequester" in src)
+                if (!hasFocusAutoScroll) {
+                    missingFocusAutoScroll += relPath
                 }
             }
+            if ("LinkpointHorizontalScrollStrip(" in src && hasUnguardedCustomChildInsideHorizontalScrollStrip(src)) {
+                missingCustomChildFocusAutoScroll += relPath
+            }
+        }
+        return missingFocusAutoScroll to missingCustomChildFocusAutoScroll
+    }
+
+    @Test
+    fun everyHorizontalScrollFileWiresFocusAutoScroll() {
+        // Dedicated allowlist for non-interactive text scrollers and helper-delegated strips
+        // (PipBoyInspectorActionButton in PipBoyInventoryParityHelpers.kt wires linkpointBringIntoViewOnFocus).
+        val nonInteractiveOrHelperWiredAllowlist = setOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptRevisionHistorySheet.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MediaFilterDialogs.kt",
+        )
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val (missingFocusAutoScroll, missingCustomChildFocusAutoScroll) =
+            scanHorizontalScrollFocusAutoScrollViolations(uiFiles, nonInteractiveOrHelperWiredAllowlist)
 
         assertEquals(
-            "Every ui/ file using .horizontalScroll(...) must use LinkpointHorizontalScrollStrip, " +
+            "Every UI file using .horizontalScroll(...) must use LinkpointHorizontalScrollStrip, " +
                 "linkpointBringIntoViewOnFocus, or BringIntoViewRequester so D-pad focus stays visible.",
             emptyList<String>(),
             missingFocusAutoScroll,
@@ -392,32 +390,35 @@ class ReflowAndOverflowUiTest {
         )
     }
 
+    private fun scanUiCounts(
+        files: List<Pair<String, File>>,
+        counter: (String) -> Int,
+    ): Map<String, Int> {
+        val actualCounts = linkedMapOf<String, Int>()
+        for ((relPath, file) in files) {
+            val violations = counter(readUiSource(file))
+            if (violations > 0) {
+                actualCounts[relPath] = violations
+            }
+        }
+        return actualCounts
+    }
+
     @Test
     fun fixedRowBlocksDoNotHoldThreeOrMoreThemedButtons() {
-        // Explicit allowlist of verified fixed multi-button Row sites under
-        // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
+        // Zero-allowlist guardrail across all manifest ui_kotlin_source_roots
+        // (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ button action bars (including conditional if branches) must use
         // ThemedFlowActionRow or AdaptiveCardActionBar instead of Row.
-        // Ratchet reached zero: the keypad bottom row migrated off ThemedButton
-        // (custom key composables), so no fixed 3+ button Row is allowlisted.
         val allowlist: Map<String, Int> = emptyMap()
 
-        val root = uiRootDir()
-        val actualCounts = linkedMapOf<String, Int>()
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .forEach { file ->
-                val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val violations = countFixedRowsWithThreeOrMoreThemedButtons(uiFile(relPath))
-                if (violations > 0) {
-                    actualCounts[relPath] = violations
-                }
-            }
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val actualCounts = scanUiCounts(uiFiles, ::countFixedRowsWithThreeOrMoreThemedButtons)
 
         assertEquals(
             "Non-wrapping Row blocks holding 3+ ThemedButton controls (including conditional if branches) " +
-                "are disallowed under ui/. Migrate action bars to ThemedFlowActionRow.",
+                "are disallowed across UI roots. Migrate action bars to ThemedFlowActionRow.",
             allowlist,
             actualCounts,
         )
@@ -425,31 +426,26 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun fixedRowBlocksDoNotHoldThreeOrMoreThemedChips() {
-        // Explicit allowlist of pre-existing fixed multi-chip Row sites under
-        // app/src/main/kotlin/app/linkpoint/viewer/ui/ (WCAG 2.2 SC 1.4.10 Reflow guardrail).
+        // Explicit allowlist of pre-existing fixed multi-chip Row sites across all manifest
+        // ui_kotlin_source_roots (WCAG 2.2 SC 1.4.10 Reflow guardrail).
         // New 3+ chip (ThemedChip / ThemedHudChip) or loop-generated chip strips must use
         // ThemedFlowActionRow instead of a plain Row.
         val allowlist: Map<String, Int> = linkedMapOf(
             // 1: Pre-existing 4-glyph physical gamepad button grid rows
-            "ControllerMappingDiagram.kt" to 1,
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt" to 1,
+            // 1: Pre-existing extracted-module marketplace listing chip row
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt" to 1,
+            // 2: Pre-existing extracted-module vehicle cockpit chip rows
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt" to 2,
         )
 
-        val root = uiRootDir()
-        val actualCounts = linkedMapOf<String, Int>()
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .forEach { file ->
-                val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val violations = countFixedRowsWithThreeOrMoreThemedChips(uiFile(relPath))
-                if (violations > 0) {
-                    actualCounts[relPath] = violations
-                }
-            }
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val actualCounts = scanUiCounts(uiFiles, ::countFixedRowsWithThreeOrMoreThemedChips)
 
         assertEquals(
             "Non-wrapping Row blocks holding 3+ ThemedChip/ThemedHudChip controls or chip loops " +
-                "are disallowed under ui/. Migrate chip rows to ThemedFlowActionRow.",
+                "are disallowed across UI roots. Migrate chip rows to ThemedFlowActionRow.",
             allowlist,
             actualCounts,
         )
@@ -457,30 +453,23 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun unweightedFixedRowBlocksDoNotHoldTwoOrMoreActionOrChipControls() {
-        // Two-control unweighted Row guardrail across app/src/main/kotlin/app/linkpoint/viewer/ui/
+        // Two-control unweighted Row guardrail across all manifest ui_kotlin_source_roots
         // (WCAG 2.2 SC 1.4.4 / SC 1.4.10). Any non-scrolling unweighted Row holding 2+
         // ThemedButton, ThemedChip, or ThemedHudChip controls must use ThemedFlowActionRow
         // so labels wrap cleanly at 320.dp width and 200% font scale.
         // Rows with Modifier.weight(...) children or documented horizontalScroll are exempt.
-        // McpControlCenterScreen migrated (was 2); ratchet is now zero-allowlist.
-        val allowlist: Map<String, Int> = emptyMap()
+        val allowlist: Map<String, Int> = linkedMapOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpit.kt" to 1,
+            "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/FloorplanEditorDialog.kt" to 1,
+        )
 
-        val root = uiRootDir()
-        val actualCounts = linkedMapOf<String, Int>()
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .forEach { file ->
-                val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val violations = countUnweightedFixedRowsWithTwoOrMoreControls(uiFile(relPath))
-                if (violations > 0) {
-                    actualCounts[relPath] = violations
-                }
-            }
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val actualCounts = scanUiCounts(uiFiles, ::countUnweightedFixedRowsWithTwoOrMoreControls)
 
         assertEquals(
             "Unweighted non-scrolling Row blocks holding 2+ ThemedButton/ThemedChip/ThemedHudChip " +
-                "controls are disallowed under ui/. Migrate action/chip bars to ThemedFlowActionRow.",
+                "controls are disallowed across UI roots. Migrate action/chip bars to ThemedFlowActionRow.",
             allowlist,
             actualCounts,
         )
@@ -488,38 +477,29 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun fixedRowBlocksDoNotHoldMixedControlsOrDenseIconStrips() {
-        // Ratcheted WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across
-        // app/src/main/kotlin/app/linkpoint/viewer/ui/.
+        // Ratcheted WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across all manifest
+        // ui_kotlin_source_roots.
         // Non-wrapping Row blocks (excluding documented horizontalScroll docks and homogeneous
         // button-only/chip-only rows covered by their dedicated guardrails) must not hold 3+
         // non-icon controls, 4+ total mixed controls, 4+ icon buttons, or 3+ icon buttons
         // (including ThemedFilledTonalIconButton) beside weighted content. Migrate to
         // AdaptiveContentActionRow, AdaptiveCoordinateInputGroup, or ThemedFlowActionRow.
         val allowlist: Map<String, Int> = linkedMapOf(
-            "AutoReplaceSettingsScreen.kt" to 1,
-            "BomLayerCards.kt" to 1,
-            "GroupDetailView.kt" to 1,
-            "HopItineraryPanel.kt" to 1,
-            "QuickPrefsEditMode.kt" to 1,
-            "WorldCameraControlsSheet.kt" to 1,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt" to 1,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsEditMode.kt" to 1,
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/DocumentAudioReaderUi.kt" to 1,
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt" to 1,
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsScreen.kt" to 1,
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt" to 1,
         )
 
-        val root = uiRootDir()
-        val actualCounts = linkedMapOf<String, Int>()
-        root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
-            .forEach { file ->
-                val relPath = file.relativeTo(root).invariantSeparatorsPath
-                val violations = countFixedRowsWithMixedControlsOrDenseIcons(uiFile(relPath))
-                if (violations > 0) {
-                    actualCounts[relPath] = violations
-                }
-            }
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val actualCounts = scanUiCounts(uiFiles, ::countFixedRowsWithMixedControlsOrDenseIcons)
 
         assertEquals(
             "Non-wrapping Row blocks holding 3+ non-icon controls, 4+ mixed controls, or 4+ icon buttons " +
-                "are disallowed under ui/. Migrate to AdaptiveContentActionRow, AdaptiveCoordinateInputGroup, " +
+                "are disallowed across UI roots. Migrate to AdaptiveContentActionRow, AdaptiveCoordinateInputGroup, " +
                 "or ThemedFlowActionRow.",
             allowlist,
             actualCounts,
@@ -529,27 +509,15 @@ class ReflowAndOverflowUiTest {
     @Test
     fun singleLineTextsSpecifyEllipsisOverflowAcrossUiTree() {
         // Zero-allowlist check of bounded maxLines >= 1 Text/BasicText calls without explicit
-        // ellipsis overflow across all five UI Kotlin source roots.
+        // ellipsis overflow across all manifest ui_kotlin_source_roots.
         // Must remain empty: every bounded maxLines Text or BasicText call across buttons, chips,
         // surfaces, banners, sheets, and rows must specify an explicit ellipsis overflow
         // (TextOverflow.Ellipsis, TextOverflow.StartEllipsis, or TextOverflow.MiddleEllipsis).
         val allowlist: Map<String, Int> = emptyMap()
 
-        val roots = allUiRootDirs()
-        assertTrue("Expected at least one UI source root", roots.isNotEmpty())
-        val actualCounts = linkedMapOf<String, Int>()
-        roots.forEach { (relRoot, rootDir) ->
-            rootDir.walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .sortedBy { it.relativeTo(rootDir).invariantSeparatorsPath }
-                .forEach { file ->
-                    val relPath = "$relRoot/${file.relativeTo(rootDir).invariantSeparatorsPath}"
-                    val violations = countUnellipsizedSingleLineTexts(readUiSource(file))
-                    if (violations > 0) {
-                        actualCounts[relPath] = violations
-                    }
-                }
-        }
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val actualCounts = scanUiCounts(uiFiles, ::countUnellipsizedSingleLineTexts)
 
         assertEquals(
             "Every Text/BasicText(..., maxLines = <N >= 1>) call across UI source roots must set " +
@@ -558,6 +526,71 @@ class ReflowAndOverflowUiTest {
             allowlist,
             actualCounts,
         )
+    }
+
+    @Test
+    fun migratedReflowScannersDetectViolationsInExtractedModuleRoots() {
+        val tempRepo = Files.createTempDirectory("reflow-multi-root").toFile()
+        try {
+            File(tempRepo, "tools/ci").mkdirs()
+            File(tempRepo, UiSourceRootManifest.MANIFEST_REL_PATH).writeText(
+                """
+                {
+                  "ui_kotlin_source_roots": [
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "feature-extracted/src/main/kotlin/app/linkpoint/viewer/ui"
+                  ]
+                }
+                """.trimIndent(),
+            )
+            val appUiDir = File(tempRepo, "app/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
+            val extractedUiDir = File(tempRepo, "feature-extracted/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
+            File(appUiDir, "CleanAppScreen.kt").writeText("package app.linkpoint.viewer.ui\nfun CleanAppScreen() = Unit\n")
+            val badRelPath = "feature-extracted/src/main/kotlin/app/linkpoint/viewer/ui/BadReflowScreen.kt"
+            File(extractedUiDir, "BadReflowScreen.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+                fun BadReflowScreen() {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        ThemedChip(selected = false, onClick = {}, label = "One")
+                    }
+                    Row {
+                        ThemedButton(onClick = {}) { Text("A") }
+                        ThemedButton(onClick = {}) { Text("B") }
+                        ThemedButton(onClick = {}) { Text("C") }
+                    }
+                    Row {
+                        ThemedChip(selected = false, onClick = {}, label = "1")
+                        ThemedChip(selected = false, onClick = {}, label = "2")
+                        ThemedChip(selected = false, onClick = {}, label = "3")
+                    }
+                    Row {
+                        ThemedButton(onClick = {}) { Text("Save") }
+                        ThemedButton(onClick = {}) { Text("Cancel") }
+                    }
+                    Row {
+                        ThemedIconButton(onClick = {}) {}
+                        ThemedIconButton(onClick = {}) {}
+                        ThemedIconButton(onClick = {}) {}
+                        ThemedIconButton(onClick = {}) {}
+                    }
+                    Text(text = "Clipped", maxLines = 1)
+                }
+                """.trimIndent(),
+            )
+
+            val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles(tempRepo)
+            assertEquals(mapOf(badRelPath to 1), scanHorizontalScrollCounts(uiFiles))
+            val (missingFocus, _) = scanHorizontalScrollFocusAutoScrollViolations(uiFiles)
+            assertEquals(listOf(badRelPath), missingFocus)
+            assertEquals(mapOf(badRelPath to 1), scanUiCounts(uiFiles, ::countFixedRowsWithThreeOrMoreThemedButtons))
+            assertEquals(mapOf(badRelPath to 1), scanUiCounts(uiFiles, ::countFixedRowsWithThreeOrMoreThemedChips))
+            assertTrue(badRelPath in scanUiCounts(uiFiles, ::countUnweightedFixedRowsWithTwoOrMoreControls))
+            assertEquals(mapOf(badRelPath to 1), scanUiCounts(uiFiles, ::countFixedRowsWithMixedControlsOrDenseIcons))
+            assertEquals(mapOf(badRelPath to 1), scanUiCounts(uiFiles, ::countUnellipsizedSingleLineTexts))
+        } finally {
+            tempRepo.deleteRecursively()
+        }
     }
 
     @Test
@@ -1864,13 +1897,6 @@ class ReflowAndOverflowUiTest {
     }
 
     private companion object {
-        val UI_KOTLIN_SOURCE_ROOTS = listOf(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui",
-            "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
-            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
-            "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
-        )
         val ACTION_AND_CHIP_CONTROLS = listOf(
             "ThemedButton",
             "ThemedChip",

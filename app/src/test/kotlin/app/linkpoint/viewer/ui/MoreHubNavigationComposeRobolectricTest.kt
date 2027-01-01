@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -35,6 +36,8 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
@@ -49,6 +52,7 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedLiquidGlassElement
 import app.linkpoint.viewer.ui.components.drawStartAccentBar
 import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarDrawColor
 import org.junit.Assert.assertEquals
@@ -1585,5 +1589,206 @@ class MoreHubNavigationComposeRobolectricTest {
             "Expected DEFAULT MoreProfileCard to keep original subtitle casing '$expectedSubtitle', got $defaultTexts",
             expectedSubtitle in defaultTexts,
         )
+    }
+
+    private fun countLiquidGlassElementsInSubtree(
+        node: SemanticsNode,
+        stopAtAncestor: LayoutInfo? = null,
+    ): Int {
+        val visited = LinkedHashSet<LayoutInfo>()
+        var count = 0
+        fun visitLayout(info: LayoutInfo?) {
+            var current = info
+            while (current != null && current != stopAtAncestor) {
+                if (!visited.add(current)) break
+                count += current.getModifierInfo().count { it.modifier is ThemedLiquidGlassElement }
+                if (stopAtAncestor == null) break
+                current = current.parentInfo
+            }
+        }
+        fun walk(current: SemanticsNode) {
+            visitLayout(current.layoutInfo)
+            for (child in current.children) {
+                walk(child)
+            }
+        }
+        walk(node)
+        return count
+    }
+
+    private fun hasBorderModifierInSubtree(node: SemanticsNode): Boolean {
+        if (node.layoutInfo.getModifierInfo().any { it.modifier.javaClass.simpleName.contains("Border", ignoreCase = true) }) {
+            return true
+        }
+        return node.children.any { hasBorderModifierInSubtree(it) }
+    }
+
+    @Test
+    fun moreScreenInsideDesktopModalAndFloaterSuppressesNestedFrostingAndRendersInsetBorders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(frostedPacks.first())
+        var hostMode by mutableStateOf("modal")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activePack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        when (hostMode) {
+                            "modal" -> {
+                                DesktopModalOverlayDialog(
+                                    title = "More",
+                                    onDismissRequest = {},
+                                ) {
+                                    MoreScreen(host = host)
+                                }
+                            }
+
+                            "floater" -> {
+                                FloaterWindowFrame(
+                                    panelId = "more",
+                                    title = "More",
+                                    rect = LpRect(xDp = 24, yDp = 24, widthDp = 640, heightDp = 620),
+                                    viewport = LpViewport(widthDp = 1024, heightDp = 768),
+                                    stackIndex = 0,
+                                    isFocused = true,
+                                    shaded = false,
+                                    canMinimise = true,
+                                    canClose = true,
+                                    onFocus = {},
+                                    onRectChange = {},
+                                    onToggleShade = {},
+                                    onMinimise = {},
+                                    onClose = {},
+                                ) {
+                                    MoreScreen(host = host)
+                                }
+                            }
+
+                            else -> {
+                                MoreScreen(host = host)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in frostedPacks) {
+            composeRule.runOnIdle {
+                activePack = pack
+                hostMode = "modal"
+            }
+            composeRule.waitForIdle()
+
+            val modalDialogNode = composeRule
+                .onNodeWithTag("desktop_modal_overlay_dialog", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val modalMoreListNode = composeRule
+                .onNodeWithTag("more_menu_list", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val modalProfileNode = composeRule
+                .onNodeWithTag("more_item_my_profile", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val modalSectionNode = composeRule
+                .onNodeWithTag("more_section_card_world_and_assets", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            assertEquals(
+                "${pack.key} DesktopModalOverlayDialog must render exactly 1 outer ThemedLiquidGlassElement",
+                1,
+                countLiquidGlassElementsInSubtree(modalDialogNode),
+            )
+            assertEquals(
+                "${pack.key} MoreProfileCard inside DesktopModalOverlayDialog must attach 0 nested ThemedLiquidGlassElement modifiers",
+                0,
+                countLiquidGlassElementsInSubtree(modalProfileNode, stopAtAncestor = modalMoreListNode.layoutInfo),
+            )
+            assertEquals(
+                "${pack.key} MoreSection card inside DesktopModalOverlayDialog must attach 0 nested ThemedLiquidGlassElement modifiers",
+                0,
+                countLiquidGlassElementsInSubtree(modalSectionNode, stopAtAncestor = modalMoreListNode.layoutInfo),
+            )
+            assertTrue(
+                "${pack.key} MoreProfileCard inside DesktopModalOverlayDialog must render a frosted inset border",
+                hasBorderModifierInSubtree(modalProfileNode),
+            )
+            assertTrue(
+                "${pack.key} MoreSection card inside DesktopModalOverlayDialog must render a frosted inset border",
+                hasBorderModifierInSubtree(modalSectionNode),
+            )
+
+            composeRule.runOnIdle {
+                hostMode = "floater"
+            }
+            composeRule.waitForIdle()
+
+            val floaterMoreListNode = composeRule
+                .onNodeWithTag("more_menu_list", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val floaterProfileNode = composeRule
+                .onNodeWithTag("more_item_my_profile", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val floaterSectionNode = composeRule
+                .onNodeWithTag("more_section_card_world_and_assets", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            assertEquals(
+                "${pack.key} MoreProfileCard inside FloaterWindowFrame must attach 0 nested ThemedLiquidGlassElement modifiers",
+                0,
+                countLiquidGlassElementsInSubtree(floaterProfileNode, stopAtAncestor = floaterMoreListNode.layoutInfo),
+            )
+            assertEquals(
+                "${pack.key} MoreSection card inside FloaterWindowFrame must attach 0 nested ThemedLiquidGlassElement modifiers",
+                0,
+                countLiquidGlassElementsInSubtree(floaterSectionNode, stopAtAncestor = floaterMoreListNode.layoutInfo),
+            )
+            assertTrue(
+                "${pack.key} MoreProfileCard inside FloaterWindowFrame must render a frosted inset border",
+                hasBorderModifierInSubtree(floaterProfileNode),
+            )
+            assertTrue(
+                "${pack.key} MoreSection card inside FloaterWindowFrame must render a frosted inset border",
+                hasBorderModifierInSubtree(floaterSectionNode),
+            )
+
+            composeRule.runOnIdle {
+                hostMode = "standalone"
+            }
+            composeRule.waitForIdle()
+
+            val standaloneMoreListNode = composeRule
+                .onNodeWithTag("more_menu_list", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val standaloneProfileNode = composeRule
+                .onNodeWithTag("more_item_my_profile", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val standaloneSectionNode = composeRule
+                .onNodeWithTag("more_section_card_world_and_assets", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertEquals(
+                "${pack.key} standalone MoreProfileCard must retain 1 ThemedLiquidGlassElement",
+                1,
+                countLiquidGlassElementsInSubtree(standaloneProfileNode, stopAtAncestor = standaloneMoreListNode.layoutInfo),
+            )
+            assertEquals(
+                "${pack.key} standalone MoreSection card must retain 1 ThemedLiquidGlassElement",
+                1,
+                countLiquidGlassElementsInSubtree(standaloneSectionNode, stopAtAncestor = standaloneMoreListNode.layoutInfo),
+            )
+        }
     }
 }
