@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +60,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -90,6 +87,7 @@ import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -97,7 +95,6 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
@@ -109,13 +106,13 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -123,7 +120,6 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
-import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -778,7 +774,6 @@ internal fun CommandPaletteSheetContent(
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             SectionHeading(
                 text = stringResource(R.string.world_command_palette_section_best_match),
-                color = cs.primary,
             )
             BestMatchCard(
                 match = topMatch,
@@ -801,7 +796,6 @@ internal fun CommandPaletteSheetContent(
         ) {
             SectionHeading(
                 text = stringResource(R.string.world_command_palette_section_recent),
-                color = cs.onSurfaceVariant,
             )
             GroupedCommandContainer {
                 recentMatches.forEachIndexed { idx, match ->
@@ -905,6 +899,7 @@ internal fun CommandPaletteSheetContent(
         movableContentOf { latestRoutinesGroupContent() }
     }
 
+    val resultsListState = rememberLazyListState()
     if (unifiedScroll) {
         Column(
             modifier = modifier
@@ -913,40 +908,37 @@ internal fun CommandPaletteSheetContent(
                 .testTag("command_palette_content"),
         ) {
             movableHeaderContent(this)
-            if (matches.isEmpty()) {
-                movableEmptyResultsContent()
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = density.sectionSpacing)
-                        .testTag("command_palette_results_list"),
-                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                ) {
-                    if (bestMatch != null) {
-                        key("best_match_${bestMatch.entry.id}") {
-                            movableBestMatchSectionContent(bestMatch)
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = density.sectionSpacing)
+                    .testTag("command_palette_results_list"),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            ) {
+                if (matches.isEmpty()) {
+                    movableEmptyResultsContent()
+                }
+                if (bestMatch != null) {
+                    key("best_match_${bestMatch.entry.id}") {
+                        movableBestMatchSectionContent(bestMatch)
                     }
-                    if (recentMatches.isNotEmpty()) {
-                        movableRecentSectionContent()
-                    }
-                    if (routineMatches.isNotEmpty()) {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_quick_routines),
-                            color = cs.onSurfaceVariant,
-                        )
-                        movableRoutinesGroupContent()
-                    }
-                    if (actionMatches.isNotEmpty()) {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_more_actions),
-                            color = cs.onSurfaceVariant,
-                        )
-                        for (match in actionMatches) {
-                            key("action_${match.entry.id}") {
-                                actionCardContent(match)
-                            }
+                }
+                if (recentMatches.isNotEmpty()) {
+                    movableRecentSectionContent()
+                }
+                if (routineMatches.isNotEmpty()) {
+                    SectionHeading(
+                        text = stringResource(R.string.world_command_palette_section_quick_routines),
+                    )
+                    movableRoutinesGroupContent()
+                }
+                if (actionMatches.isNotEmpty()) {
+                    SectionHeading(
+                        text = stringResource(R.string.world_command_palette_section_more_actions),
+                    )
+                    for (match in actionMatches) {
+                        key("action_${match.entry.id}") {
+                            actionCardContent(match)
                         }
                     }
                 }
@@ -960,54 +952,52 @@ internal fun CommandPaletteSheetContent(
             header = { movableHeaderContent(this) },
             body = { listModifier ->
                 // Scrollable Command Results
-                if (matches.isEmpty()) {
-                    movableEmptyResultsContent()
-                } else {
-                    val listState = rememberLazyListState()
-                    val bestMatchEntryId = bestMatch?.entry?.id
-                    LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
-                        listState.scrollToItem(0)
+                val bestMatchEntryId = bestMatch?.entry?.id
+                LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
+                    resultsListState.scrollToItem(0)
+                }
+                LazyColumn(
+                    state = resultsListState,
+                    modifier = listModifier.testTag("command_palette_results_list"),
+                    contentPadding = PaddingValues(bottom = density.sectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                ) {
+                    if (matches.isEmpty()) {
+                        item(key = "empty_results") {
+                            movableEmptyResultsContent()
+                        }
                     }
-                    LazyColumn(
-                        state = listState,
-                        modifier = listModifier.testTag("command_palette_results_list"),
-                        contentPadding = PaddingValues(bottom = density.sectionSpacing),
-                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                    ) {
-                        if (bestMatch != null) {
-                            item(key = "best_match_${bestMatch.entry.id}") {
-                                movableBestMatchSectionContent(bestMatch)
-                            }
+                    if (bestMatch != null) {
+                        item(key = "best_match_${bestMatch.entry.id}") {
+                            movableBestMatchSectionContent(bestMatch)
                         }
-                        if (recentMatches.isNotEmpty()) {
-                            item(key = "recent_section") {
-                                movableRecentSectionContent()
-                            }
+                    }
+                    if (recentMatches.isNotEmpty()) {
+                        item(key = "recent_section") {
+                            movableRecentSectionContent()
                         }
-                        if (routineMatches.isNotEmpty()) {
-                            item(key = "routines_heading") {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_quick_routines),
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            item(key = "routines_group") {
-                                movableRoutinesGroupContent()
-                            }
+                    }
+                    if (routineMatches.isNotEmpty()) {
+                        item(key = "routines_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_quick_routines),
+                            )
                         }
-                        if (actionMatches.isNotEmpty()) {
-                            item(key = "actions_heading") {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_more_actions),
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            items(
-                                items = actionMatches,
-                                key = { "action_${it.entry.id}" },
-                            ) { match ->
-                                actionCardContent(match)
-                            }
+                        item(key = "routines_group") {
+                            movableRoutinesGroupContent()
+                        }
+                    }
+                    if (actionMatches.isNotEmpty()) {
+                        item(key = "actions_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_more_actions),
+                            )
+                        }
+                        items(
+                            items = actionMatches,
+                            key = { "action_${it.entry.id}" },
+                        ) { match ->
+                            actionCardContent(match)
                         }
                     }
                 }
@@ -1051,7 +1041,8 @@ private fun CommandPaletteSearchBar(
     }
 
     val motion = rememberEffectiveLinkpointMotion()
-    val pulseScale = if (isListening && !motion.isMotionCollapsed) {
+    val allowVoiceHalo = look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast
+    val pulseScale = if (isListening && allowVoiceHalo && !motion.isMotionCollapsed) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,
@@ -1139,7 +1130,7 @@ private fun CommandPaletteSearchBar(
                         }
                         .testTag("command_palette_voice_button"),
                 ) {
-                    if (isListening) {
+                    if (isListening && look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast) {
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -1149,19 +1140,21 @@ private fun CommandPaletteSearchBar(
                                 .background(cs.primaryContainer),
                         )
                     }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(look.buttonShape)
-                            .background(if (isListening) cs.error else cs.primaryContainer),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.buttonShape,
+                        containerColor = if (isListening) cs.error else cs.primaryContainer,
+                        contentColor = if (isListening) cs.onError else cs.onPrimaryContainer,
+                        modifier = Modifier.size(38.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
-                            contentDescription = null,
-                            tint = if (isListening) cs.onError else cs.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
+                                contentDescription = null,
+                                tint = if (isListening) cs.onError else cs.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1330,58 +1323,34 @@ private fun SlotEditorRow(
     onSubmit: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     when (slot.kind) {
         CommandSlotKind.CHOICE -> {
-            LinkpointHorizontalScrollStrip(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .testTag("command_palette_slot_group_${entryId}_${slot.key}"),
-                horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (opt in slot.options) {
-                    val isSelected = currentValue.equals(opt.value, ignoreCase = true)
-                    val chipText = if (isSelected) "${slot.label}: ${opt.label}" else opt.label
-                    val chipCd = "${slot.label}: ${opt.label}"
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(look.chipShape)
-                            .linkpointBringIntoViewOnFocus()
-                            .themedAudioSelectable(
-                                selected = isSelected,
-                                role = Role.RadioButton,
-                                shape = look.chipShape,
-                                onClick = { onValueChange(opt.value) },
-                            )
-                            .semantics {
-                                contentDescription = chipCd
-                            }
-                            .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            shape = look.chipShape,
-                            containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else null,
-                        ) {
-                            val contentCs = MaterialTheme.colorScheme
-                            Text(
-                                text = chipText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    horizontal = LocalLinkpointDensity.current.screenPadding,
-                                    vertical = LocalLinkpointDensity.current.compactSpacing,
-                                ),
-                            )
-                        }
-                    }
-                }
+            val normalizedSelectedValue = slot.options.firstOrNull {
+                currentValue.equals(it.value, ignoreCase = true)
+            }?.value ?: currentValue
+            val options = slot.options.map { opt ->
+                val isSelected = opt.value == normalizedSelectedValue
+                ThemedSegmentedOption(
+                    value = opt.value,
+                    label = if (isSelected) "${slot.label}: ${opt.label}" else opt.label,
+                    contentDescription = "${slot.label}: ${opt.label}",
+                    testTag = "command_palette_slot_${entryId}_${slot.key}_${opt.value}",
+                )
             }
+            ThemedSegmentedSelector(
+                options = options,
+                selectedValue = normalizedSelectedValue,
+                onSelect = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                role = Role.RadioButton,
+                fillMaxWidth = true,
+                scrollable = true,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+                rowTestTag = "command_palette_slot_group_${entryId}_${slot.key}",
+                sound = UiInteractionSound.SELECTION_TICK,
+                hapticEffect = HapticEffect.CHIP_TAP,
+            )
         }
 
         CommandSlotKind.TEXT,
@@ -1771,23 +1740,10 @@ private fun GroupedCommandContainer(
 }
 
 @Composable
-private fun SectionHeading(
-    text: String,
-    color: Color,
-) {
-    val configuration = LocalConfiguration.current
-    val activeLocale = remember(configuration) {
-        val locales = configuration.locales
-        if (!locales.isEmpty) locales[0] else Locale.getDefault()
-    }
-    Text(
-        text = text.uppercase(activeLocale),
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .semantics { heading() },
+private fun SectionHeading(text: String) {
+    ThemedSectionTitle(
+        title = text,
+        modifier = Modifier.padding(horizontal = 2.dp),
     )
 }
 

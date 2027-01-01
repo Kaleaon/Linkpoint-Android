@@ -38,11 +38,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -52,6 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
+import app.linkpoint.viewer.ui.components.UnifiedSoundSection
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
@@ -318,7 +318,6 @@ internal fun ChatSubViewTrailingActions(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
@@ -500,88 +499,109 @@ fun ChatScreen(host: ViewerHost) {
             ),
     ) {
         ChatRootLiveRegionAnnouncer(host = host)
-        Column(Modifier.fillMaxSize()) {
-            ChatScreenTopBanners(
-                host = host,
-                isConnected = isConnected,
-                scope = scope,
-                chatContext = chatContext,
-            )
-            val readingMeasure = effectiveResponsiveMaxWidth(
-                maxWidth = 760.dp,
-                lookMeasure = LocalLinkpointLook.current.measure,
-            )
-            if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ChatVoiceBar(
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val foldTopBannersIntoLocalTranscript = activeSubView == "local" &&
+                shouldFoldChatTopChromeIntoTranscript(
+                    availableHeight = maxHeight,
+                    effectiveFontScale = app.linkpoint.viewer.theme.currentEffectiveFontScale(),
+                )
+            Column(Modifier.fillMaxSize()) {
+                if (!foldTopBannersIntoLocalTranscript) {
+                    ChatScreenTopBanners(
                         host = host,
-                        activeSubView = activeSubView,
-                        onOpenControls = { showVoiceControlsSheet = true },
-                        activeImName = activeImThreadName,
-                        activeGroupName = activeGroupThreadName,
-                        modifier = Modifier
-                            .widthIn(max = readingMeasure)
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        isConnected = isConnected,
+                        scope = scope,
+                        chatContext = chatContext,
                     )
                 }
-            }
-            when (activeSubView) {
-                "local" -> {
-                    ScopedChatStreamCollector(
-                        chatFlow = host.session.chat,
-                        filter = ::filterLocalChatEntries,
-                    ) { localLines ->
-                        LocalChat(
+                val readingMeasure = effectiveResponsiveMaxWidth(
+                    maxWidth = 760.dp,
+                    lookMeasure = LocalLinkpointLook.current.measure,
+                )
+                if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ChatVoiceBar(
                             host = host,
-                            lines = localLines,
-                            isConnected = isConnected,
-                            searchState = localSearchState,
-                            onOpenFullLog = { openLogsSheet() },
-                            onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                            activeSubView = activeSubView,
+                            onOpenControls = { showVoiceControlsSheet = true },
+                            activeImName = activeImThreadName,
+                            activeGroupName = activeGroupThreadName,
+                            modifier = Modifier
+                                .widthIn(max = readingMeasure)
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                         )
                     }
                 }
+                when (activeSubView) {
+                    "local" -> {
+                        ScopedChatStreamCollector(
+                            chatFlow = host.session.chat,
+                            filter = ::filterLocalChatEntries,
+                        ) { localLines ->
+                            LocalChat(
+                                host = host,
+                                lines = localLines,
+                                isConnected = isConnected,
+                                searchState = localSearchState,
+                                onOpenFullLog = { openLogsSheet() },
+                                onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                                compactHeaderContent = if (foldTopBannersIntoLocalTranscript) {
+                                    {
+                                        ChatScreenTopBanners(
+                                            host = host,
+                                            isConnected = isConnected,
+                                            scope = scope,
+                                            chatContext = chatContext,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
 
-                "im" -> {
-                    ScopedChatStreamCollector(
-                        chatFlow = host.session.chat,
-                        filter = ::filterImChatEntries,
-                    ) { imLines ->
-                        Messages(
+                    "im" -> {
+                        ScopedChatStreamCollector(
+                            chatFlow = host.session.chat,
+                            filter = ::filterImChatEntries,
+                        ) { imLines ->
+                            Messages(
+                                host = host,
+                                ims = imLines,
+                                target = target,
+                                isConnected = isConnected,
+                                conferenceTarget = conferenceTarget,
+                                onOpenFullLog = { openLogsSheet() },
+                                onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
+                                onActiveImChanged = { activeImThreadName = it },
+                                onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
+                                onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                                onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
+                                onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val residentFallback = stringResource(R.string.notif_fallback_resident)
+                        GroupsChat(
                             host = host,
-                            ims = imLines,
-                            target = target,
+                            groupTarget = groupTarget,
                             isConnected = isConnected,
-                            conferenceTarget = conferenceTarget,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                            onActiveImChanged = { activeImThreadName = it },
-                            onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
-                            onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                            onActiveGroupChanged = { activeGroupThreadName = it },
+                            onActiveGroupIdChanged = { dragDropState.openGroupId = it },
                             onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                            onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
+                            onThreadOpenChanged = { isGroupThreadOpen = it },
+                            onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
                         )
                     }
-                }
-
-                else -> {
-                    val residentFallback = stringResource(R.string.notif_fallback_resident)
-                    GroupsChat(
-                        host = host,
-                        groupTarget = groupTarget,
-                        isConnected = isConnected,
-                        onOpenFullLog = { openLogsSheet() },
-                        onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                        onActiveGroupChanged = { activeGroupThreadName = it },
-                        onActiveGroupIdChanged = { dragDropState.openGroupId = it },
-                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                        onThreadOpenChanged = { isGroupThreadOpen = it },
-                        onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
-                    )
                 }
             }
         }
@@ -710,24 +730,12 @@ fun ChatScreen(host: ViewerHost) {
         )
     }
     if (showVoiceControlsSheet) {
-        val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ThemedBottomSheet(
-            onDismissRequest = { showVoiceControlsSheet = false },
-            title = stringResource(R.string.social_voice_title),
-            sheetState = voiceSheetState,
-            onClose = { showVoiceControlsSheet = false },
-            scrollableBody = true,
-            compactHeightScrollAdaptive = false,
+        UnifiedSoundSheetDialog(
+            host = host,
+            onDismiss = { showVoiceControlsSheet = false },
+            initialSection = UnifiedSoundSection.VOICE,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        ) {
-            VoiceControlsSheet(
-                host = host,
-                onClose = { showVoiceControlsSheet = false },
-                embeddedInSheet = true,
-                includePanelChrome = false,
-            )
-        }
+        )
     }
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
     pendingDownloadPrompt?.takeIf { it.contentKey == null }?.let { prompt ->
@@ -849,12 +857,13 @@ internal fun BubbleChatPanel(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -885,6 +894,7 @@ internal fun BubbleChatPanel(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bubble_chat_disconnected_banner"),

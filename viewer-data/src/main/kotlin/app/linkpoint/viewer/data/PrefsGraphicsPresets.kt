@@ -206,6 +206,11 @@ var Prefs.lodFactor: Float
         )
     }
 
+/** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+var Prefs.ignoreFovZoomForLods: Boolean
+    get() = sp.getBoolean("ignore_fov_zoom_for_lods", false)
+    set(v) = editPrefs { putBoolean("ignore_fov_zoom_for_lods", v) }
+
 /** Avatar body physics detail factor (`RenderAvatarPhysicsLODFactor`, 0.0f..1.0f). */
 var Prefs.avatarPhysicsDetail: Float
     get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(
@@ -615,6 +620,26 @@ var Prefs.worldHapticsQuietMode: Boolean
 var Prefs.reduceMotionEnabled: Boolean
     get() = sp.getBoolean("reduce_motion_enabled", false)
     set(v) = editPrefs { putBoolean("reduce_motion_enabled", v) }
+
+/** Preference key for the optional explicit live-telemetry pause override (`null` = follow reduced motion). */
+const val KEY_TELEMETRY_PAUSED_OVERRIDE: String = "telemetry_paused_override"
+
+/**
+ * Optional explicit user override for pausing live telemetry (`null` = follow reduced motion).
+ */
+var Prefs.telemetryPausedOverride: Boolean?
+    get() = if (sp.contains(KEY_TELEMETRY_PAUSED_OVERRIDE)) {
+        sp.getBoolean(KEY_TELEMETRY_PAUSED_OVERRIDE, false)
+    } else {
+        null
+    }
+    set(v) = editPrefs {
+        if (v == null) {
+            remove(KEY_TELEMETRY_PAUSED_OVERRIDE)
+        } else {
+            putBoolean(KEY_TELEMETRY_PAUSED_OVERRIDE, v)
+        }
+    }
 
 /** Unified 3D visual comfort shield preset (`OFF`, `COMFORT`, `STRICT`). */
 var Prefs.visualComfortMode: app.linkpoint.core.scene.VisualComfortMode

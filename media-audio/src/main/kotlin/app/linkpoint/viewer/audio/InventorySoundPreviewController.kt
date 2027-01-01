@@ -47,7 +47,7 @@ class InventorySoundPreviewController internal constructor(
     private val isVoiceOrRingingActive: () -> Boolean,
     private val bridge: SoundPreviewPlayerBridge,
     private val stagedFileProvider: (UUID) -> File? = { null },
-) : SoundPreviewController {
+) : InventorySoundPreviewContract {
     constructor(
         sounds: SoundFetcher,
         stagedDirProvider: () -> File,
@@ -77,18 +77,6 @@ class InventorySoundPreviewController internal constructor(
         },
     )
 
-    /** Typed outcome of a local inventory sound preview playback attempt. */
-    enum class PlayResult {
-        STARTED,
-        MUTED,
-        APP_BACKGROUNDED,
-        VOICE_OR_CALL_ACTIVE,
-        SYSTEM_POLICY_BLOCKED,
-        AUDIO_FOCUS_DENIED,
-        ASSET_UNAVAILABLE,
-        PLAYBACK_FAILED,
-    }
-
     private val lock = Any()
 
     @Volatile
@@ -104,13 +92,13 @@ class InventorySoundPreviewController internal constructor(
     private val _playbackFailureSoundId = MutableStateFlow<UUID?>(null)
 
     /** Currently auditioned local inventory sound UUID, or `null` when idle. */
-    val playingSoundId: StateFlow<UUID?> = _playingSoundId.asStateFlow()
+    override val playingSoundId: StateFlow<UUID?> = _playingSoundId.asStateFlow()
 
     /**
      * Sound UUID whose most recent local preview failed asynchronously during decode or
      * [AudioTrack] playback, or `null` when no async failure is active.
      */
-    val playbackFailureSoundId: StateFlow<UUID?> = _playbackFailureSoundId.asStateFlow()
+    override val playbackFailureSoundId: StateFlow<UUID?> = _playbackFailureSoundId.asStateFlow()
 
     init {
         settingsJob = scope.launch {
@@ -126,22 +114,22 @@ class InventorySoundPreviewController internal constructor(
      * acquires transient ducking focus via [AppAudioFocusCoordinator.requestTonePreviewFocus],
      * and plays [soundId] locally through the dedicated non-spatial stereo bridge.
      */
-    fun play(soundId: UUID): Boolean = playWithResult(soundId) == PlayResult.STARTED
+    override fun play(soundId: UUID): Boolean = playWithResult(soundId) == InventorySoundPreviewPlayResult.STARTED
 
     /**
-     * Same behavior as [play], returning a typed [PlayResult] distinguishing mute, background,
-     * active voice/call, system audio policy, audio focus denial, missing asset, and bridge
-     * playback failures.
+     * Same behavior as [play], returning a typed [InventorySoundPreviewPlayResult] distinguishing
+     * mute, background, active voice/call, system audio policy, audio focus denial, missing asset,
+     * and bridge playback failures.
      */
-    fun playWithResult(soundId: UUID): PlayResult {
+    override fun playWithResult(soundId: UUID): InventorySoundPreviewPlayResult {
         stop()
 
-        if (soundId == Messages.NULL_UUID) return PlayResult.ASSET_UNAVAILABLE
+        if (soundId == Messages.NULL_UUID) return InventorySoundPreviewPlayResult.ASSET_UNAVAILABLE
         val cfg = settings.value
-        if (!cfg.effectiveSoundOn) return PlayResult.MUTED
-        if (!isAppInForeground()) return PlayResult.APP_BACKGROUNDED
-        if (isVoiceOrRingingActive()) return PlayResult.VOICE_OR_CALL_ACTIVE
-        if (!isAssetReady(soundId)) return PlayResult.ASSET_UNAVAILABLE
+        if (!cfg.effectiveSoundOn) return InventorySoundPreviewPlayResult.MUTED
+        if (!isAppInForeground()) return InventorySoundPreviewPlayResult.APP_BACKGROUNDED
+        if (isVoiceOrRingingActive()) return InventorySoundPreviewPlayResult.VOICE_OR_CALL_ACTIVE
+        if (!isAssetReady(soundId)) return InventorySoundPreviewPlayResult.ASSET_UNAVAILABLE
         if (!policyGate.allowsTonePreview()) {
             if (
                 !policyGate.policyState.value.isCacheWarm &&
@@ -149,10 +137,10 @@ class InventorySoundPreviewController internal constructor(
                 !audioFocusCoordinator.isRingtoneFocusActive
             ) {
                 if (deferPreviewWhilePolicyCold(soundId)) {
-                    return PlayResult.STARTED
+                    return InventorySoundPreviewPlayResult.STARTED
                 }
             }
-            return PlayResult.SYSTEM_POLICY_BLOCKED
+            return InventorySoundPreviewPlayResult.SYSTEM_POLICY_BLOCKED
         }
         return startPreviewNow(soundId)
     }
@@ -223,7 +211,7 @@ class InventorySoundPreviewController internal constructor(
         return true
     }
 
-    private fun startPreviewNow(soundId: UUID): PlayResult {
+    private fun startPreviewNow(soundId: UUID): InventorySoundPreviewPlayResult {
         val attemptFocusOwner = Any()
         val gen = synchronized(lock) {
             val nextGen = ++previewGeneration
@@ -251,7 +239,7 @@ class InventorySoundPreviewController internal constructor(
                     _playingSoundId.value = null
                 }
             }
-            return PlayResult.AUDIO_FOCUS_DENIED
+            return InventorySoundPreviewPlayResult.AUDIO_FOCUS_DENIED
         }
 
         val stillCurrentBeforePlay = synchronized(lock) {
@@ -264,7 +252,7 @@ class InventorySoundPreviewController internal constructor(
         }
         if (!stillCurrentBeforePlay) {
             audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-            return PlayResult.PLAYBACK_FAILED
+            return InventorySoundPreviewPlayResult.PLAYBACK_FAILED
         }
 
         val initialVolume = settings.value.effectiveSoundVolume.coerceIn(0f, 1f)
@@ -298,7 +286,7 @@ class InventorySoundPreviewController internal constructor(
             if (shouldAbandon) {
                 audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
             }
-            return PlayResult.PLAYBACK_FAILED
+            return InventorySoundPreviewPlayResult.PLAYBACK_FAILED
         }
 
         var stopOrphan = false
@@ -312,13 +300,13 @@ class InventorySoundPreviewController internal constructor(
         if (stopOrphan) {
             val _ = runCatching { currentBridge.stop(gen) }
             audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-            return PlayResult.PLAYBACK_FAILED
+            return InventorySoundPreviewPlayResult.PLAYBACK_FAILED
         }
-        return PlayResult.STARTED
+        return InventorySoundPreviewPlayResult.STARTED
     }
 
     /** Clears any recorded asynchronous playback failure state. */
-    fun clearPlaybackFailure() {
+    override fun clearPlaybackFailure() {
         synchronized(lock) {
             _playbackFailureSoundId.value = null
         }
@@ -391,7 +379,7 @@ class InventorySoundPreviewController internal constructor(
     }
 
     /** Stops active playback, releases focus, and cancels internal observers on host shutdown. */
-    fun release() {
+    override fun release() {
         settingsJob.cancel()
         stop()
     }

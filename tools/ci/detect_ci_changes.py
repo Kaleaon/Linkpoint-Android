@@ -150,7 +150,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
-    r"|compose_stability\.conf$"
+    r"|config/compose-stability/[^/]+\.conf$"
     r")"
 )
 
@@ -164,7 +164,7 @@ WEAR_RE = re.compile(
     r"|core/build\.gradle"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|\.github/actions/setup-android-sdk/"
-    r"|compose_stability\.conf$"
+    r"|config/compose-stability/core\.conf$"
     r")"
 )
 
@@ -227,7 +227,7 @@ APP_BUILD_RE = re.compile(
     r"|tools/ci/ccache\.sha256$"
     r"|\.github/actions/setup-(android-sdk|ccache|filament-matc)/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
-    r"|compose_stability\.conf$"
+    r"|config/compose-stability/[^/]+\.conf$"
     r")"
 )
 
@@ -243,7 +243,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
-    r"|compose_stability\.conf$"
+    r"|config/compose-stability/[^/]+\.conf$"
     r"|materials/"
     r"|tools/compile_materials\.sh$"
     r"|tools/ci/setup_filament_matc\.sh$"
@@ -258,10 +258,12 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/pss_soak_baseline\.json$"
     r"|tools/ci/pss_soak_baseline_physical\.json$"
     r"|tools/ci/baseline_common\.py$"
+    r"|tools/ci/capture_gmd_logcat_diagnostics\.py$"
     r"|tools/ci/report_pss_soak\.py$"
     r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/thermal_stability_baseline_physical\.json$"
     r"|tools/ci/verify_thermal_stability_report\.py$"
+    r"|tools/ci/capture_gmd_logcat_diagnostics\.py$"
     r"|\.github/workflows/thermal-stability-baseline-refresh\.yml$"
     r"|\.github/workflows/macrobenchmark-baseline-refresh\.yml$"
     r"|\.github/workflows/baseline-profile-refresh\.yml$"
@@ -353,7 +355,7 @@ IMPORT_BUILD_RE = re.compile(
     r"|build\.gradle"
     r"|settings\.gradle"
     r"|gradle\.properties$"
-    r"|compose_stability\.conf$"
+    r"|config/compose-stability/[^/]+\.conf$"
     r"|wear-contract/build\.gradle"
     r"|core/build\.gradle"
     r"|viewer-contracts/build\.gradle"
@@ -824,6 +826,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and release lint.")
         else:
             lines.append("Running Android SDK setup and Android release lint.")
+    elif job == "lib-lint-release":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and library release lint.")
+        else:
+            lines.append("Running Android SDK setup and Android library release lint.")
     elif job == "app-build":
         if not flags["app_build"]:
             lines.append("No production app, core main, material, or build changes detected; skipping Android SDK and release APK build.")
@@ -918,6 +925,7 @@ def main(argv: list[str] | None = None) -> int:
             "app-lint-debug",
             "lib-lint-debug",
             "app-lint-release",
+            "lib-lint-release",
             "app-build",
             "app-instrumentation",
             "app-macrobenchmark",

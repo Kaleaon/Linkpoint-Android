@@ -93,6 +93,8 @@ internal data class GlesResolvedExtendedPbrTextures(
     val sheenColorTextureId: UUID? = null,
     val sheenRoughnessTextureId: UUID? = null,
     val anisotropyTextureId: UUID? = null,
+    val diffuseTransmissionTextureId: UUID? = null,
+    val diffuseTransmissionColorTextureId: UUID? = null,
 )
 
 /**
@@ -130,6 +132,8 @@ internal fun resolveGlesExtendedPbrTextures(
         sheenColorTextureId = resolveSecondary(pbr.textures[TextureSlot.SHEEN_COLOR]),
         sheenRoughnessTextureId = resolveSecondary(pbr.textures[TextureSlot.SHEEN_ROUGHNESS]),
         anisotropyTextureId = resolveSecondary(pbr.textures[TextureSlot.ANISOTROPY]),
+        diffuseTransmissionTextureId = resolveSecondary(pbr.textures[TextureSlot.DIFFUSE_TRANSMISSION]),
+        diffuseTransmissionColorTextureId = resolveSecondary(pbr.textures[TextureSlot.DIFFUSE_TRANSMISSION_COLOR]),
     )
 }
 
@@ -206,6 +210,8 @@ internal data class GlesResolvedFaceMaterial(
     val sheenColorKhr: TextureTransform? = null,
     val sheenRoughnessKhr: TextureTransform? = null,
     val anisotropyKhr: TextureTransform? = null,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionColorKhr: TextureTransform? = null,
     val legacySpecularMode: Boolean = false,
     val legacyNormalUv: Boolean = false,
     val emissiveMask: Boolean = false,
@@ -348,6 +354,8 @@ internal fun resolveGlesFaceMaterial(
         sheenColorKhr = extendedLitPbr?.transforms?.get(TextureSlot.SHEEN_COLOR),
         sheenRoughnessKhr = extendedLitPbr?.transforms?.get(TextureSlot.SHEEN_ROUGHNESS),
         anisotropyKhr = extendedLitPbr?.transforms?.get(TextureSlot.ANISOTROPY),
+        diffuseTransmissionKhr = extendedLitPbr?.transforms?.get(TextureSlot.DIFFUSE_TRANSMISSION),
+        diffuseTransmissionColorKhr = extendedLitPbr?.transforms?.get(TextureSlot.DIFFUSE_TRANSMISSION_COLOR),
         legacySpecularMode = legacySpecularMode,
         legacyNormalUv = legacyNormalUv,
         emissiveMask = emissiveMask,
@@ -431,19 +439,23 @@ internal fun <T> drainAndUploadGlesMediaFrames(
         }
     }
     for (event in drainParcelVideoFrames()) {
-        val wasResident = textures.hasResidentMedia(event.mediaId)
-        val previousGlId = textures.peekResident(event.mediaId)?.glId
-        if (textures.updateMediaFrame(
-                id = event.mediaId,
-                frameData = event.frame,
-                backgroundColorArgb = event.backgroundColorArgb,
-                clearFirst = event.clearFirst,
-            )
-        ) {
-            val currentGlId = textures.peekResident(event.mediaId)?.glId
-            if (!wasResident || event.clearFirst || previousGlId != currentGlId) {
-                mediaTextureCreatedOrReplaced = true
+        try {
+            val wasResident = textures.hasResidentMedia(event.mediaId)
+            val previousGlId = textures.peekResident(event.mediaId)?.glId
+            if (textures.updateMediaFrame(
+                    id = event.mediaId,
+                    frameData = event.frame,
+                    backgroundColorArgb = event.backgroundColorArgb,
+                    clearFirst = event.clearFirst,
+                )
+            ) {
+                val currentGlId = textures.peekResident(event.mediaId)?.glId
+                if (!wasResident || event.clearFirst || previousGlId != currentGlId) {
+                    mediaTextureCreatedOrReplaced = true
+                }
             }
+        } finally {
+            event.frame.release()
         }
     }
     if (mediaTextureCreatedOrReplaced) {

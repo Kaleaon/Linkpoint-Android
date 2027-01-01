@@ -875,6 +875,51 @@ internal fun Messages.parseIncomingSecondaryOrNull(id: Int, r: WireReader): Inco
         Incoming.TerminateFriendship(aid, exId)
     }
 
+    Msg.OfferCallingCard -> {
+        val sourceId = r.uuid()
+        if (r.remaining >= 48) {
+            val _ = r.uuid() // SessionID
+        }
+        val destId = r.uuid()
+        val transactionId = r.uuid()
+        Incoming.OfferCallingCard(
+            sourceId = sourceId,
+            destId = destId,
+            transactionId = transactionId,
+        )
+    }
+
+    Msg.AcceptCallingCard -> {
+        val aid = r.uuid()
+        if (r.remaining >= 33) {
+            val _ = r.uuid() // SessionID
+        }
+        val transactionId = r.uuid()
+        val folderCount = if (r.remaining >= 1) r.u8() else 0
+        val folderIds = ArrayList<UUID>(folderCount)
+        for (i in 0 until folderCount) {
+            if (r.remaining < 16) break
+            folderIds.add(r.uuid())
+        }
+        Incoming.AcceptCallingCard(
+            agentId = aid,
+            transactionId = transactionId,
+            folderIds = folderIds,
+        )
+    }
+
+    Msg.DeclineCallingCard -> {
+        val aid = r.uuid()
+        if (r.remaining >= 32) {
+            val _ = r.uuid() // SessionID
+        }
+        val transactionId = r.uuid()
+        Incoming.DeclineCallingCard(
+            agentId = aid,
+            transactionId = transactionId,
+        )
+    }
+
     Msg.ChangeUserRights -> {
         val aid = r.uuid()
         val n = r.u8()

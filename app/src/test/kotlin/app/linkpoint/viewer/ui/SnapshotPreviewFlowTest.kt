@@ -287,8 +287,8 @@ class SnapshotPreviewFlowTest {
         assertFalse("User-facing strings must not expose raw NewFileAgentInventory token", stringsSrc.contains("NewFileAgentInventory"))
 
         // WorldScreen wiring: triggerUploadSnapshotToSl opens preview sheet instead of immediate uploadTexture
-        val triggerUploadStart = worldSrc.indexOf("fun triggerUploadSnapshotToSl()")
-        val retakeStart = worldSrc.indexOf("fun retakeSnapshotPreview()")
+        val triggerUploadStart = worldSrc.indexOf("fun WorldScreenState.triggerUploadSnapshotToSl()")
+        val retakeStart = worldSrc.indexOf("fun WorldScreenState.retakeSnapshotPreview()")
         assertTrue(triggerUploadStart >= 0 && retakeStart > triggerUploadStart)
         val triggerUploadBody = worldSrc.substring(triggerUploadStart, retakeStart)
         assertFalse(

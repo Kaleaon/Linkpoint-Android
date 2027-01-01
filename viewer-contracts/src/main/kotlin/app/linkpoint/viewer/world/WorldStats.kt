@@ -86,10 +86,20 @@ data class WorldStats(
     val uiPhaseMs: Float = 0f,
     /** Rolling mean GPU submit/swap phase time in milliseconds. */
     val swapPhaseMs: Float = 0f,
-    /** Estimated per-frame draw calls submitted by the active renderer. */
+    /** Combined per-frame draw calls submitted by the active renderer (main + offscreen passes). */
     val drawCalls: Int = 0,
-    /** Estimated per-frame triangle count submitted by the active renderer. */
+    /** Combined per-frame triangle count submitted by the active renderer (main + offscreen passes). */
     val triangleCount: Int = 0,
+    /** Main-pass per-frame draw calls submitted by the active renderer. */
+    val mainPassDrawCalls: Int = drawCalls,
+    /** Main-pass per-frame triangle count submitted by the active renderer. */
+    val mainPassTriangleCount: Int = triangleCount,
+    /** Offscreen-pass per-frame draw calls (shadows, reflections, mirrors, local probes, depth). */
+    val offscreenDrawCalls: Int = 0,
+    /** Offscreen-pass per-frame triangle count (shadows, reflections, mirrors, local probes, depth). */
+    val offscreenTriangleCount: Int = 0,
+    /** Explicit draw-load measurement scope (`culled_exact` for GLES, `culled_cpu_estimate` for Filament, or `null` when unmeasured). */
+    val drawTelemetryScope: String? = null,
     /** Tracked GPU texture + media texture memory in MB. */
     val textureMemoryMb: Int = 0,
     /** Tracked GPU geometry vertex/index buffer memory in MB. */

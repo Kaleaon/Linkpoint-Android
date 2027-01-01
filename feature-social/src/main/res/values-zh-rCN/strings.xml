@@ -72,6 +72,7 @@
     <string name="group_action_invite_member">邀请成员</string>
     <string name="group_action_new_role">新建角色</string>
     <string name="group_action_refresh_bans">刷新</string>
+    <string name="group_action_switch_title">切换头衔</string>
     <string name="group_action_unban">解除封禁</string>
     <string name="group_active_role_label">积极角色</string>
     <string name="group_assign_roles_empty">正在加载群组角色…</string>
@@ -93,7 +94,7 @@
     <plurals name="group_bans_bulk_unban_action">
         <item quantity="other">解封 %1$d 位成员</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">此区域未提供 GroupBanList 功能，因此群组封禁控制在此处已禁用。</string>
+    <string name="group_bans_cap_unavailable_body">此区域不支持群组封禁列表，因此此处已禁用群组封禁控制。</string>
     <string name="group_bans_cap_unavailable_title">群组封禁列表不可用</string>
     <string name="group_bans_empty">目前没有居民被此群组封禁。</string>
     <string name="group_bans_loading">正在加载封禁列表…</string>
@@ -220,6 +221,9 @@
     <string name="group_notice_schedule_offline_hint">在线时自动发送；离线时发送本地提醒。</string>
     <string name="group_notice_schedule_zone_local">本地</string>
     <string name="group_notice_template_delete">删除模板</string>
+    <string name="group_notice_template_delete_confirm_action">删除</string>
+    <string name="group_notice_template_delete_confirm_message">删除“%1$s”？此已保存的群组通知模板无法恢复。</string>
+    <string name="group_notice_template_delete_confirm_title">删除通知模板？</string>
     <string name="group_notice_template_saved">已为该群组保存模板。</string>
     <string name="group_notice_templates_empty">暂无已保存的模板。</string>
     <string name="group_notice_templates_label">模板</string>
@@ -331,6 +335,29 @@
     <string name="group_sort_alphabetical">按字母排序</string>
     <string name="group_sort_recent_activity">最近活动</string>
     <string name="group_sort_unread_first">未读优先</string>
+    <string name="group_titles_action_assign_region">分配给 %1$s</string>
+    <string name="group_titles_action_clear_default">清除默认</string>
+    <string name="group_titles_action_clear_region">清除区域</string>
+    <string name="group_titles_action_set_default">默认</string>
+    <string name="group_titles_auto_switch_by_region">按区域自动切换</string>
+    <string name="group_titles_badge_active">当前</string>
+    <string name="group_titles_badge_default">默认</string>
+    <string name="group_titles_empty_filter">未找到匹配的群组头衔。</string>
+    <string name="group_titles_empty_none">暂无可用的群组角色头衔。</string>
+    <string name="group_titles_filter_active">当前</string>
+    <string name="group_titles_filter_all">全部</string>
+    <string name="group_titles_filter_assigned">已分配</string>
+    <string name="group_titles_filter_assigned_count">已分配 (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="other">正在加载其余 %1$d 个群组的角色头衔…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">清除佩戴的群组标签</string>
+    <string name="group_titles_no_active_group_title">无激活群组</string>
+    <string name="group_titles_region_label">区域：%1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">重置筛选</string>
+    <string name="group_titles_search_clear_cd">清除头衔搜索</string>
+    <string name="group_titles_search_placeholder">搜索群组、角色头衔或区域…</string>
     <string name="inline_slt_time_chip_cd">%1$s 的本地时间：%2$s。点按即可导出到日历。</string>
     <string name="inline_slt_time_tomorrow">明天</string>
     <string name="inline_slt_time_yesterday">昨天</string>
@@ -461,6 +488,7 @@
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
     <string name="social_chat_block_resident">区块居民</string>
+    <string name="social_chat_clip_evidence">剪辑到证据保险箱</string>
     <string name="social_chat_copy_message">复制信件</string>
     <string name="social_chat_emoji_category_animals">动物</string>
     <string name="social_chat_emoji_category_gestures">手势</string>
@@ -474,6 +502,7 @@
     <string name="social_chat_emoji_recent_empty">暂无最近使用的表情符号</string>
     <string name="social_chat_emoji_search_clear_cd">清除表情符号搜索</string>
     <string name="social_chat_emoji_search_placeholder">搜索表情符号…</string>
+    <string name="social_chat_focus_camera">聚焦镜头</string>
     <string name="social_chat_gesture_chip_cd">插入手势触发词 %1$s（%2$s）</string>
     <string name="social_chat_gesture_play_cd">立即播放手势 %1$s</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
@@ -509,12 +538,17 @@
     <string name="social_chat_history_next_cd">下一条已发送消息</string>
     <string name="social_chat_history_recalling">正在调出已发送消息</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
+    <string name="social_chat_look_at_last_chatter">看向最后发言者</string>
     <string name="social_chat_mention_chip_cd">提及 %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">提及 %1$s，距离 %2$d 米</item>
     </plurals>
     <string name="social_chat_open_profile">打开配置文件</string>
+    <string name="social_chat_remove_bookmark">移除书签</string>
+    <string name="social_chat_save_bookmark">保存书签</string>
     <string name="social_chat_send_im">发送私信</string>
+    <string name="social_chat_slash_command_chip_cd">插入命令 %1$s（%2$s）</string>
+    <string name="social_chat_slash_command_hint_cd">命令语法 %1$s（%2$s）</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
     <string name="social_contact_set_color_swatch_cd">色块 %1$d</string>
     <string name="social_contact_sets_alerts_muted">已静音提醒</string>
@@ -604,6 +638,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">今天是诞生日</string>
     <string name="social_people_permissions">权限 :</string>
+    <string name="social_people_permissions_granted_by_you">你授予的权限</string>
+    <string name="social_people_permissions_granted_to_you">授予你的权限</string>
+    <string name="social_people_permissions_none_granted">未授予任何权限</string>
+    <string name="social_people_permissions_not_granted_to_you">未授予给你</string>
+    <string name="social_people_permissions_received_from">来自 %1$s 的只读权限</string>
+    <string name="social_people_permissions_received_state_granted">%1$s：已授予给你</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s：未授予给你</string>
     <string name="social_people_radar_legend_you">你个</string>
     <string name="social_people_this_resident_fallback">该居民</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">“离开”和“忙碌”状态会触发模拟器在线动画，且对每位居民每 10 分钟最多发送一次自动回复。</string>
@@ -647,6 +688,15 @@
     <string name="social_presence_vip_skip_auto_reply_summary">不向星标 VIP 好友发送忙碌自动回复</string>
     <string name="social_presence_vip_skip_auto_reply_title">对 VIP 好友跳过忙碌自动回复</string>
     <string name="social_profile_add_pick_here">将当前位置添加到精选</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="other">%1$d天</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="other">%1$d个月</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="other">%1$d年</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">分类广告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
@@ -672,6 +722,7 @@
     <string name="social_profile_error_save_pick">无法保存精选地点。</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
     <string name="social_profile_extras_born">出生日期:%1$s</string>
+    <string name="social_profile_extras_born_with_age">出生日期:%1$s（%2$s）</string>
     <string name="social_profile_extras_classified_default">分类广告</string>
     <string name="social_profile_extras_copy_uuid">复制 UUID</string>
     <string name="social_profile_extras_delete_classified_cd">删除分类广告</string>
@@ -698,6 +749,9 @@
     <string name="social_profile_loading_pick_details">正在加载精选详情…</string>
     <string name="social_profile_new_classified_listing">新建分类广告</string>
     <string name="social_profile_new_pick">新建精选地点</string>
+    <string name="social_profile_payment_info_none">未登记付款信息</string>
+    <string name="social_profile_payment_info_on_file">已登记付款信息</string>
+    <string name="social_profile_payment_info_used">已使用付款信息</string>
     <string name="social_profile_pick_default_name">我的精选</string>
     <string name="social_profile_pick_details">精选地点详情</string>
     <string name="social_profile_pick_fallback_name">精选地点</string>
@@ -792,7 +846,10 @@
     <string name="social_voice_route_speaker">扬声器</string>
     <string name="social_voice_route_usb_headset">USB耳机</string>
     <string name="social_voice_route_wired_headset">有线耳机</string>
+    <string name="social_voice_speaker_action_add_friend">添加朋友</string>
+    <string name="social_voice_speaker_action_im">私聊</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s 音频级别</string>
+    <string name="social_voice_speaker_more_actions_cd">%1$s 的更多操作</string>
     <string name="social_voice_speaker_mute_cd">静音 %1$s</string>
     <string name="social_voice_speaker_unmute_cd">解密 %1$s</string>
     <string name="social_voice_speaker_volume_label">%1$s 卷数</string>
@@ -816,6 +873,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
     <string name="venue_profile_delete_cd">删除场地配置</string>
+    <string name="venue_profile_delete_confirm_action">删除</string>
+    <string name="venue_profile_delete_confirm_message">删除“%1$s”的已保存场地配置文件？此地块已保存的照明、音频、图形和服装覆盖设置将被移除。</string>
+    <string name="venue_profile_delete_confirm_title">删除场地配置文件？</string>
     <string name="venue_profile_device_caps_note">设备当前的硬件等级、数据、电量或温控限制仍将作为上限强制生效。</string>
     <string name="venue_profile_graphics_custom">自定义</string>
     <string name="venue_profile_graphics_value">%1$s · 绘制 %2$d 米</string>

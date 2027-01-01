@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
@@ -44,6 +45,16 @@ enum class ScreenHeaderCasing {
 }
 
 /**
+ * Semantic subtitle presentation treatment for [ScreenHeaderStyle].
+ */
+@Immutable
+enum class ScreenHeaderSubtitlePresentation {
+    INLINE,
+    RECESSED_STRIP,
+    SUNKEN_LED_WELL,
+}
+
+/**
  * Resolved semantic styling tokens for a screen header bar, driven by [LayoutPack.look]
  * (`HeadStyle` + `CardStyle`) and WCAG AA contrast checks via [LookResolver.headerColorsFor]
  * and [ColorContrast].
@@ -66,6 +77,8 @@ data class ScreenHeaderStyle(
     val showTopRule: Boolean,
     val showSweepEndcaps: Boolean,
     val useRaisedBevel: Boolean,
+    val subtitlePresentation: ScreenHeaderSubtitlePresentation = ScreenHeaderSubtitlePresentation.INLINE,
+    val subtitleContainerColor: Color = opaqueReferenceBackground,
 ) {
     fun formatTitle(raw: String): String = titleCasing.format(raw)
 }
@@ -134,7 +147,7 @@ fun resolveHeadStyleTitleTypography(
         HeadStyle.STACK -> when {
             layout.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
+                letterSpacing = layout.headerLetterSpacing.sp,
             )
 
             chromeProfile == ChromeProfile.TERMINAL_CRT || chromeProfile == ChromeProfile.BRUTALIST ->
@@ -223,13 +236,29 @@ fun resolveScreenHeaderStyle(
         ColorContrast.ensureMinContrast(colorScheme.onSurface, opaqueRefBg, textFloor)
     }
 
+    val subtitlePresentation = when {
+        layout.navChrome == NavChrome.WINAMP_CLASSIC -> ScreenHeaderSubtitlePresentation.SUNKEN_LED_WELL
+        look.head == HeadStyle.TITLEBAR -> ScreenHeaderSubtitlePresentation.RECESSED_STRIP
+        else -> ScreenHeaderSubtitlePresentation.INLINE
+    }
+    val subtitleContainerColor = when (subtitlePresentation) {
+        ScreenHeaderSubtitlePresentation.SUNKEN_LED_WELL -> colorScheme.background
+        ScreenHeaderSubtitlePresentation.RECESSED_STRIP -> colorScheme.surfaceContainerHigh
+        ScreenHeaderSubtitlePresentation.INLINE -> opaqueRefBg
+    }
+    val opaqueSubtitleRefBg = subtitleContainerColor.copy(alpha = 1f)
     val rawSubtitleColor = when {
-        (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
-            look.head == HeadStyle.TITLEBAR -> contentColor
+        subtitlePresentation == ScreenHeaderSubtitlePresentation.SUNKEN_LED_WELL ->
+            extra?.ok ?: colorScheme.onSurfaceVariant
+
+        subtitlePresentation == ScreenHeaderSubtitlePresentation.RECESSED_STRIP ->
+            colorScheme.onSurfaceVariant
+
+        look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> contentColor
 
         else -> colorScheme.onSurfaceVariant
     }
-    val subtitleColor = ColorContrast.ensureMinContrast(rawSubtitleColor, opaqueRefBg, textFloor)
+    val subtitleColor = ColorContrast.ensureMinContrast(rawSubtitleColor, opaqueSubtitleRefBg, textFloor)
 
     val lcarsSweepSpacing = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) 1.6.sp else layout.headerLetterSpacing.sp
     val baseTitleStyle = resolveHeadStyleTitleTypography(
@@ -253,20 +282,39 @@ fun resolveScreenHeaderStyle(
             fontWeight = FontWeight.SemiBold,
         )
 
-        HeadStyle.STACK -> typography.titleMedium.copy(
-            fontWeight = titleStyle.fontWeight,
-            letterSpacing = titleStyle.letterSpacing,
+        HeadStyle.RULE -> titleStyle.copy(
+            letterSpacing = 0.08.em,
         )
+
+        HeadStyle.STACK -> if (titleStyle.fontSize.isSp &&
+            typography.titleMedium.fontSize.isSp &&
+            titleStyle.fontSize <= typography.titleMedium.fontSize
+        ) {
+            titleStyle
+        } else {
+            typography.titleMedium.copy(
+                fontWeight = titleStyle.fontWeight,
+                letterSpacing = titleStyle.letterSpacing,
+            )
+        }
 
         else -> titleStyle
     }
 
     val subtitleStyle = when (look.head) {
         HeadStyle.EDITORIAL -> typography.bodySmall.copy(fontFamily = layout.bodyFontFamily)
+        HeadStyle.RULE -> typography.labelSmall.copy(letterSpacing = 0.16.em)
         else -> typography.labelSmall
     }
 
-    val dividerStyle = resolveHeadStyleDivider(layout)
+    // Art Deco RULE headers draw ArtDecoRuleHeaderDivider at the top (when showTopRule is true)
+    // and a single contrast-verified outlineVariant hairline at the bottom, while tool panels keep
+    // PanelDividerStyle.ART_DECO_RULE via resolveHeadStyleDivider(layout).
+    val dividerStyle = if (look.head == HeadStyle.RULE) {
+        ScreenHeaderDividerStyle.SINGLE
+    } else {
+        resolveHeadStyleDivider(layout)
+    }
     val rawDividerColor = when (dividerStyle) {
         ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> colorScheme.onSurface
         ScreenHeaderDividerStyle.ART_DECO_RULE -> accentColor
@@ -303,6 +351,8 @@ fun resolveScreenHeaderStyle(
         dividerThickness = dividerThickness,
         showTopRule = look.head == HeadStyle.RULE,
         showSweepEndcaps = look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER,
-        useRaisedBevel = look.head == HeadStyle.TITLEBAR && LookResolver.isSharpBevel(layout),
+        useRaisedBevel = LookResolver.isSharpBevel(layout),
+        subtitlePresentation = subtitlePresentation,
+        subtitleContainerColor = subtitleContainerColor,
     )
 }

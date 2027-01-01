@@ -85,7 +85,7 @@ class BuyLandAndCommerceUiTest {
 
     @Test
     fun buyLandModalEstateToolsAndBalanceDialogRespectThemeAndSecurityGuardrails() {
-        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "BuyLandModal")
+        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("feature-world-tools", "app.linkpoint.viewer.ui", symbolName = "BuyLandModal")
         assertTrue("BuyLandModal must use ThemedToolPanel", buyLandSrc.contains("ThemedToolPanel"))
         assertTrue("BuyLandModal must use LinkpointLoadingState", buyLandSrc.contains("LinkpointLoadingState"))
         assertFalse("BuyLandModal must not use CircularProgressIndicator", Regex("""\bCircularProgressIndicator\b""").containsMatchIn(buyLandSrc))
@@ -93,7 +93,7 @@ class BuyLandAndCommerceUiTest {
         assertFalse("BuyLandModal must use toUri() instead of Uri.parse", buyLandSrc.contains("Uri.parse"))
         assertTrue("BuyLandModal must rethrow CancellationException", buyLandSrc.contains("CancellationException"))
 
-        val estateSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "EstateToolsSection")
+        val estateSrc = KotlinPackageSourceLookup.readPackageSource("feature-world-tools", "app.linkpoint.viewer.ui", symbolName = "EstateToolsSection")
         assertTrue("EstateToolsSection must check ParcelPurchaseValidator.checkAvailability", estateSrc.contains("ParcelPurchaseValidator.checkAvailability"))
         assertTrue("EstateToolsSection must mount BuyLandModal", estateSrc.contains("BuyLandModal("))
         assertTrue("EstateToolsSection must wire parcel_buy_pass_btn", estateSrc.contains("parcel_buy_pass_btn"))
@@ -110,7 +110,7 @@ class BuyLandAndCommerceUiTest {
     fun buyLandModalDefinesCovenantTimeoutReachableRetryAndInlinePurchaseErrorBanner() {
         assertEquals(8_000L, BuyLandModalDefaults.COVENANT_REPLY_TIMEOUT_MS)
 
-        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "BuyLandModal")
+        val buyLandSrc = KotlinPackageSourceLookup.readPackageSource("feature-world-tools", "app.linkpoint.viewer.ui", symbolName = "BuyLandModal")
         assertTrue(
             "BuyLandModal must await COVENANT_REPLY_TIMEOUT_MS via delay",
             buyLandSrc.contains("delay(BuyLandModalDefaults.COVENANT_REPLY_TIMEOUT_MS)"),

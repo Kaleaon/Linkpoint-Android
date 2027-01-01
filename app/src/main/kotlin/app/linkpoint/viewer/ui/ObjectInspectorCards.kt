@@ -48,6 +48,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -67,8 +68,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
@@ -321,7 +322,7 @@ internal fun ObjectInspectorLinksetPartsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button) { expanded = !expanded }
+                    .themedAudioClickable(drawBorder = false, role = Role.Button) { expanded = !expanded }
                     .semantics { contentDescription = toggleCd }
                     .testTag("object_inspector_linkset_parts_toggle"),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -423,7 +424,7 @@ private fun LinksetPartInspectorRow(
                 modifier = Modifier.weight(1f),
             )
             if (part.isRoot || part.isScripted) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1019,7 +1020,7 @@ internal fun ObjectInspectorHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(touchLabel)
                 }
 
@@ -1045,7 +1046,7 @@ internal fun ObjectInspectorHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(payLabel)
                 }
 
@@ -1068,7 +1069,7 @@ internal fun ObjectInspectorHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(resetScriptsLabel)
                 }
 
@@ -1092,7 +1093,7 @@ internal fun ObjectInspectorHeroCard(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(derenderLabel)
                     }
                     ThemedDropdownMenu(
@@ -1146,7 +1147,7 @@ internal fun ObjectInspectorHeroCard(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(teleportLabel)
                     }
                 }
@@ -1169,7 +1170,7 @@ internal fun ObjectInspectorHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(focusLabel)
                 }
 
@@ -1192,7 +1193,7 @@ internal fun ObjectInspectorHeroCard(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(ownerProfileLabel)
                     }
                 }
@@ -1224,7 +1225,7 @@ internal fun ObjectInspectorHeroCard(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(buyLabel)
                     }
                 }

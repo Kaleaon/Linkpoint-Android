@@ -44,6 +44,7 @@ import androidx.compose.ui.zIndex
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.LagSeverity
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.tools.HopItinerary
@@ -1797,5 +1798,106 @@ class WorldLagMeterComposeRobolectricTest {
         composeRule.runOnUiThread { maxHeightDp = 420.dp }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_lag_meter_expanded_body").assertIsDisplayed()
+    }
+
+    @Test
+    fun slidingWindowPacketLossRecoversLagMeterToNormalAndIdleCircuitFallsBackToSimLoss() {
+        val nowMs = System.currentTimeMillis()
+        val latestWorldStatsFlow = MutableStateFlow(sampleWorldStats())
+        val preloadTelemetryFlow = MutableStateFlow(PredictivePreloadTelemetry())
+        val simTelemetryFlow = MutableStateFlow(
+            sampleServerLagTelemetry(nowMs = nowMs).copy(
+                simFps = 45.0f,
+                timeDilation = 1.0f,
+                scriptsTimeMs = 1.5f,
+                pingRttMs = 68L,
+                packetLossRatio = 0.04f,
+            ),
+        )
+        var currentTelemetry: NetworkTelemetry? = NetworkTelemetry()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 500.dp)) {
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = false,
+                        showRenderStats = false,
+                        latestWorldStatsFlow = latestWorldStatsFlow,
+                        preloadTelemetryFlow = preloadTelemetryFlow,
+                        vramBudgetMb = 512,
+                        developerMode = false,
+                        onDisablePerfMonitor = {},
+                        maxOverlayWidth = 288.dp,
+                        showLagMeter = true,
+                        simTelemetryFlow = simTelemetryFlow,
+                        regionName = "Sandbox",
+                        onDisableLagMeter = {},
+                        circuitPacketLossRatioProvider = {
+                            currentTelemetry?.takeIf { it.hasUdpActivity }?.windowPacketLossRatio
+                        },
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val normalLabel = context.getString(R.string.world_lag_meter_severity_normal)
+        val warningLabel = context.getString(R.string.world_lag_meter_severity_warning)
+        val criticalLabel = context.getString(R.string.world_lag_meter_severity_critical)
+
+        // Expand so the Network section loss percentage is also visible.
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").performClick()
+        composeRule.waitForIdle()
+
+        // 1. Idle circuit (hasUdpActivity == false) yields null -> falls back to live simTelemetry.packetLossRatio (4.0% WARNING).
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, warningLabel))
+        val _ = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("world_lag_meter_network_section")) and
+                hasText("4.0%", substring = true),
+        ).assertIsDisplayed()
+
+        // 2. Active UDP spike: 10.0% windowed loss drives Network indicator to CRITICAL even with 0% sim loss.
+        currentTelemetry = NetworkTelemetry(
+            packetsSent = 20L,
+            packetsLost = 2L,
+            packetLossRatio = 0.10f,
+            windowPacketLossRatio = 0.10f,
+        )
+        simTelemetryFlow.value = simTelemetryFlow.value.copy(
+            packetLossRatio = 0.0f,
+            updatedAtMs = nowMs - 500L,
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, criticalLabel))
+        val _ = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("world_lag_meter_network_section")) and
+                hasText("10.0%", substring = true),
+        ).assertIsDisplayed()
+
+        // 3. After the 10-second sliding window clears, windowPacketLossRatio is 0.0% while lifetime
+        // packetLossRatio remains 10.0%; Lag Meter recovers to NORMAL and displays 0.0%.
+        currentTelemetry = NetworkTelemetry(
+            packetsSent = 20L,
+            packetsLost = 2L,
+            packetLossRatio = 0.10f,
+            windowPacketLossRatio = 0.0f,
+        )
+        simTelemetryFlow.value = simTelemetryFlow.value.copy(
+            packetLossRatio = 0.0f,
+            updatedAtMs = nowMs - 400L,
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_network_indicator")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, normalLabel))
+        val _ = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("world_lag_meter_network_section")) and
+                hasText("0.0%", substring = true),
+        ).assertIsDisplayed()
     }
 }

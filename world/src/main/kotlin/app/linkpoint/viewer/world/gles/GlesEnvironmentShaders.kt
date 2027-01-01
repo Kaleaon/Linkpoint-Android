@@ -133,7 +133,11 @@ internal object GlesEnvironmentShaders {
                 uniform sampler2D uMoonTexture;
                 uniform float uSunBlend;
                 uniform float uUseSunTexture;
+                uniform float uUseSunTextureNext;
                 uniform float uUseMoonTexture;
+                uniform float uSunFlipY;
+                uniform float uSunNextFlipY;
+                uniform float uMoonFlipY;
                 uniform sampler2D uRainbowTexture;
                 uniform sampler2D uHaloTexture;
                 uniform float uMoistureLevel;
@@ -141,6 +145,8 @@ internal object GlesEnvironmentShaders {
                 uniform float uIceLevel;
                 uniform float uUseRainbowTexture;
                 uniform float uUseHaloTexture;
+                uniform float uRainbowFlipY;
+                uniform float uHaloFlipY;
                 uniform float uStarIntensity;
                 uniform ${d.highp} float uTime;
                 uniform float uAuroraStrength;
@@ -206,12 +212,18 @@ internal object GlesEnvironmentShaders {
                         vec2 sunUV = discUV(d, sunDir, sunHalf * sunHoriz, sunHalf * sunVert);
                         float sunMask = step(0.0, sunUV.x) * step(sunUV.x, 1.0) * step(0.0, sunUV.y) * step(sunUV.y, 1.0);
                         if (sunMask > 0.0) {
-                            vec4 sunTex = ${d.texFn}(uSunTexture, sunUV);
-                            if (uSunBlend > 0.001) {
-                                sunTex = mix(sunTex, ${d.texFn}(uSunTextureNext, sunUV), uSunBlend);
-                            }
+                            vec2 sunSampleUV = vec2(sunUV.x, mix(sunUV.y, 1.0 - sunUV.y, uSunFlipY));
+                            vec4 sunTex = ${d.texFn}(uSunTexture, sunSampleUV);
                             if (uUseSunTexture > 1.5) {
                                 sunTex.rgb = srgbToLinear(sunTex.rgb);
+                            }
+                            if (uSunBlend > 0.001) {
+                                vec2 sunNextSampleUV = vec2(sunUV.x, mix(sunUV.y, 1.0 - sunUV.y, uSunNextFlipY));
+                                vec4 sunTexNext = ${d.texFn}(uSunTextureNext, sunNextSampleUV);
+                                if (uUseSunTextureNext > 1.5) {
+                                    sunTexNext.rgb = srgbToLinear(sunTexNext.rgb);
+                                }
+                                sunTex = mix(sunTex, sunTexNext, uSunBlend);
                             }
                             col += sunTex.rgb * sunTex.a * sunMask;
                         }
@@ -225,7 +237,8 @@ internal object GlesEnvironmentShaders {
                         if (moonMask > 0.0) {
                             float fade = 1.0;
                             if (moonDir.z > 0.0) fade = clamp(moonDir.z * moonDir.z * 4.0, 0.0, 1.0);
-                            vec4 moonTex = ${d.texFn}(uMoonTexture, moonUV);
+                            vec2 moonSampleUV = vec2(moonUV.x, mix(moonUV.y, 1.0 - moonUV.y, uMoonFlipY));
+                            vec4 moonTex = ${d.texFn}(uMoonTexture, moonSampleUV);
                             if (uUseMoonTexture > 1.5) {
                                 moonTex.rgb = srgbToLinear(moonTex.rgb);
                             }
@@ -238,6 +251,7 @@ internal object GlesEnvironmentShaders {
                             float rd = clamp(-0.575 - opticD, 0.0, 1.0);
                             float interior = max(0.0, rd - 0.25) * 4.2857;
                             float rcoord = clamp(rd, 0.0, 0.25) + interior;
+                            rcoord = mix(rcoord, 1.0 - rcoord, uRainbowFlipY);
                             float rad = (uDropletRadius - 5.0) / 1024.0;
                             vec3 rainbowTex = ${d.texFn}(uRainbowTexture, $rainbowUvExpr).rgb;
                             if (uUseRainbowTexture > 1.5) {
@@ -248,6 +262,7 @@ internal object GlesEnvironmentShaders {
                         if (uUseHaloTexture > 0.5) {
                             float hd = clamp(opticD, 0.1, 1.0);
                             float hv = sqrt(clamp(1.0 - hd * hd, 0.0, 1.0));
+                            hv = mix(hv, 1.0 - hv, uHaloFlipY);
                             vec3 haloTex = ${d.texFn}(uHaloTexture, vec2(0.0, hv)).rgb;
                             if (uUseHaloTexture > 1.5) {
                                 haloTex = srgbToLinear(haloTex);
@@ -261,19 +276,39 @@ internal object GlesEnvironmentShaders {
         )
     }
 
-    fun skyCloudsShader(isEs3: Boolean): GlesShaderPair {
-        val d = GlslDialect(isEs3)
-        val cloudLinearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
+    fun skyCloudsShader(
+        isEs3: Boolean,
+        profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
+    ): GlesShaderPair {
+        val d = GlslDialect(isEs3, profile)
+        val useVolumetricCloudBranch = isEs3 && profile != GlesShaderProfile.CONSTRAINED
+        val cloudLinearDecl =
+            when {
+                useVolumetricCloudBranch ->
+                    indentBlock(
+                        """
+                        uniform float uLinearOutput;
+                        uniform float uCloudQuality;
+                        """,
+                        "                ",
+                    )
+
+                isEs3 -> "uniform float uLinearOutput;"
+
+                else -> ""
+            }
         val cloudSampleHelper =
             if (isEs3) {
                 indentBlock(
                     """
                     vec4 cloudNoise(${d.highp} vec2 uv) {
-                        vec4 a = ${d.texFn}(uCloudNoise, uv);
+                        ${d.highp} vec2 uvA = vec2(uv.x, mix(uv.y, 1.0 - uv.y, uCloudNoiseFlipY));
+                        vec4 a = ${d.texFn}(uCloudNoise, uvA);
                         if (uBlendFactor <= 0.001) {
                             return a;
                         }
-                        vec4 b = ${d.texFn}(uCloudNoiseNext, uv);
+                        ${d.highp} vec2 uvB = vec2(uv.x, mix(uv.y, 1.0 - uv.y, uCloudNoiseNextFlipY));
+                        vec4 b = ${d.texFn}(uCloudNoiseNext, uvB);
                         return mix(a, b, uBlendFactor);
                     }
                     """,
@@ -284,11 +319,13 @@ internal object GlesEnvironmentShaders {
                     """
                     vec4 cloudNoise(${d.highp} vec2 uv) {
                         ${d.highp} vec2 wuv = fract(uv);
-                        vec4 a = ${d.texFn}(uCloudNoise, wuv);
+                        ${d.highp} vec2 uvA = vec2(wuv.x, mix(wuv.y, 1.0 - wuv.y, uCloudNoiseFlipY));
+                        vec4 a = ${d.texFn}(uCloudNoise, uvA);
                         if (uBlendFactor <= 0.001) {
                             return a;
                         }
-                        vec4 b = ${d.texFn}(uCloudNoiseNext, wuv);
+                        ${d.highp} vec2 uvB = vec2(wuv.x, mix(wuv.y, 1.0 - wuv.y, uCloudNoiseNextFlipY));
+                        vec4 b = ${d.texFn}(uCloudNoiseNext, uvB);
                         return mix(a, b, uBlendFactor);
                     }
                     """,
@@ -296,24 +333,34 @@ internal object GlesEnvironmentShaders {
                 )
             }
         val densityAndShadowBody =
-            if (isEs3) {
+            if (useVolumetricCloudBranch) {
                 indentBlock(
                     """
-                    ${d.highp} vec2 uv2 = uv1 + vec2(-uLightNorm.x, uLightNorm.y) * 0.0125;
-                    ${d.highp} vec2 uv3 = uv1 * 16.0;
-                    ${d.highp} vec2 uv4 = uv2 * 16.0;
-                    vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
-                        * uCloudVariance * (1.0 - uCloudScale * 0.25);
-                    vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)
-                        * uCloudVariance * (1.0 - uCloudScale * 0.25);
-                    uv1 += uCloudPosDensity1.xy + disturbance * 0.2;
-                    uv2 += uCloudPosDensity1.xy;
-                    uv3 += uCloudPosDensity2.xy;
-                    uv4 += uCloudPosDensity2.xy;
-                    float densityVariance = min(1.0, (disturbance.x * 2.0 + disturbance.y * 2.0 + disturbance2.x + disturbance2.y) * 4.0);
-                    float cloudDensity = 2.0 * (uCloudShadow - 0.25);
-                    cloudDensity *= 1.0 - densityVariance * densityVariance;
-                    float alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * uCloudPosDensity2.z;
+                    ${d.highp} vec2 uv2 = uv1;
+                    float cloudDensity;
+                    float alpha1;
+                    if (uCloudQuality > 0.5) {
+                        uv2 = uv1 + vec2(-uLightNorm.x, uLightNorm.y) * 0.0125;
+                        ${d.highp} vec2 uv3 = uv1 * 16.0;
+                        ${d.highp} vec2 uv4 = uv2 * 16.0;
+                        vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
+                            * uCloudVariance * (1.0 - uCloudScale * 0.25);
+                        vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)
+                            * uCloudVariance * (1.0 - uCloudScale * 0.25);
+                        uv1 += uCloudPosDensity1.xy + disturbance * 0.2;
+                        uv2 += uCloudPosDensity1.xy;
+                        uv3 += uCloudPosDensity2.xy;
+                        uv4 += uCloudPosDensity2.xy;
+                        float densityVariance = min(1.0, (disturbance.x * 2.0 + disturbance.y * 2.0 + disturbance2.x + disturbance2.y) * 4.0);
+                        cloudDensity = 2.0 * (uCloudShadow - 0.25);
+                        cloudDensity *= 1.0 - densityVariance * densityVariance;
+                        alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * uCloudPosDensity2.z;
+                    } else {
+                        uv1 += uCloudPosDensity1.xy;
+                        cloudDensity = 2.0 * (uCloudShadow - 0.25) * (1.0 - clamp(uCloudVariance * 0.15, 0.0, 0.45));
+                        float baseNoise = cloudNoise(uv1).x - 0.5;
+                        alpha1 = baseNoise * (1.0 + clamp(uCloudPosDensity2.z, 0.0, 1.0) * 0.35);
+                    }
                     alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * uCloudPosDensity1.z, 1.0);
                     alpha1 = 1.0 - alpha1 * alpha1;
                     alpha1 = 1.0 - alpha1 * alpha1;
@@ -343,32 +390,53 @@ internal object GlesEnvironmentShaders {
                 )
             }
         val selfShadowAndOutputBody =
-            if (isEs3) {
-                indentBlock(
-                    """
-                    float alpha2 = cloudNoise(uv2).x - 0.5;
-                    alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * uCloudPosDensity1.z, 1.0);
-                    alpha2 = 1.0 - alpha2;
-                    alpha2 = 1.0 - alpha2 * alpha2;
-                    vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
-                    color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
-                    if (uLinearOutput < 0.5) {
-                        color = toneMapSky(color);
-                    }
-                    ${d.outAssign} = vec4(color * alpha1, alpha1);
-                    """,
-                    "                    ",
-                )
-            } else {
-                indentBlock(
-                    """
-                    float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
-                    vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
-                    color = toneMapSky(clamp(color, vec3(0.0), vec3(1.0)) * 2.0);
-                    ${d.outAssign} = vec4(color * alpha1, alpha1);
-                    """,
-                    "                    ",
-                )
+            when {
+                useVolumetricCloudBranch ->
+                    indentBlock(
+                        """
+                        float alpha2;
+                        if (uCloudQuality > 0.5) {
+                            alpha2 = cloudNoise(uv2).x - 0.5;
+                            alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * uCloudPosDensity1.z, 1.0);
+                            alpha2 = 1.0 - alpha2;
+                            alpha2 = 1.0 - alpha2 * alpha2;
+                        } else {
+                            alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                        }
+                        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                        color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
+                        if (uLinearOutput < 0.5) {
+                            color = toneMapSky(color);
+                        }
+                        ${d.outAssign} = vec4(color * alpha1, alpha1);
+                        """,
+                        "                    ",
+                    )
+
+                isEs3 ->
+                    indentBlock(
+                        """
+                        float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                        color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
+                        if (uLinearOutput < 0.5) {
+                            color = toneMapSky(color);
+                        }
+                        ${d.outAssign} = vec4(color * alpha1, alpha1);
+                        """,
+                        "                    ",
+                    )
+
+                else ->
+                    indentBlock(
+                        """
+                        float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                        color = toneMapSky(clamp(color, vec3(0.0), vec3(1.0)) * 2.0);
+                        ${d.outAssign} = vec4(color * alpha1, alpha1);
+                        """,
+                        "                    ",
+                    )
             }
         return GlesShaderPair(
             glslVersionLabel = d.label,
@@ -395,6 +463,8 @@ internal object GlesEnvironmentShaders {
                 uniform float uCloudScale;
                 uniform float uCloudVariance;
                 uniform float uBlendFactor;
+                uniform float uCloudNoiseFlipY;
+                uniform float uCloudNoiseNextFlipY;
                 uniform sampler2D uCloudNoise;
                 uniform sampler2D uCloudNoiseNext;
                 $cloudLinearDecl
@@ -826,46 +896,29 @@ internal object GlesEnvironmentShaders {
         )
     }
 
-    private fun shadowMaskedFragmentShader(
-        d: GlslDialect,
-        isEs3: Boolean,
-    ): String {
-        val khrDeclsAndHelper =
-            if (isEs3) {
-                indentBlock(
-                    """
-                    uniform vec4 uKhrBaseXform;
-                    uniform vec2 uKhrBaseRot;
-                    vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
-                        vec2 kuv = uv * xform.zw;
-                        return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
-                    }
-                    """,
-                    "            ",
-                )
-            } else {
-                ""
-            }
-        val baseUvExpr = if (isEs3) "khrUv(vUv, uKhrBaseXform, uKhrBaseRot)" else "vUv"
-        return """
-            ${d.header}
-            precision mediump float;
-            ${d.vIn} vec2 vUv;
-            uniform sampler2D uTex;
-            uniform vec4 uColor;
-            uniform float uTexFlipY;
-            uniform float uAlphaCutoff;
-            $khrDeclsAndHelper
-            ${d.outDecl}
-            void main() {
-                vec2 baseUv = $baseUvExpr;
-                vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
-                vec4 tex = ${d.texFn}(uTex, sampleUv);
-                if (tex.a * uColor.a < uAlphaCutoff) discard;
-                ${d.outAssign} = vec4(1.0);
-            }
-        """.trimIndent()
-    }
+    private fun shadowMaskedFragmentShader(d: GlslDialect): String = """
+        ${d.header}
+        precision mediump float;
+        ${d.vIn} vec2 vUv;
+        uniform sampler2D uTex;
+        uniform vec4 uColor;
+        uniform float uTexFlipY;
+        uniform float uAlphaCutoff;
+        uniform vec4 uKhrBaseXform;
+        uniform vec2 uKhrBaseRot;
+        vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
+            vec2 kuv = uv * xform.zw;
+            return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+        }
+        ${d.outDecl}
+        void main() {
+            vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
+            vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
+            vec4 tex = ${d.texFn}(uTex, sampleUv);
+            if (tex.a * uColor.a < uAlphaCutoff) discard;
+            ${d.outAssign} = vec4(1.0);
+        }
+    """.trimIndent()
 
     fun shadowDepthMaskedShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
@@ -887,7 +940,7 @@ internal object GlesEnvironmentShaders {
                     gl_Position = uLightViewProj * (uModel * vec4(aPosition, 1.0));
                 }
             """.trimIndent(),
-            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
+            fragmentSource = shadowMaskedFragmentShader(d),
         )
     }
 
@@ -912,7 +965,7 @@ internal object GlesEnvironmentShaders {
                     gl_Position = uLightViewProj * (model * vec4(aPosition, 1.0));
                 }
             """.trimIndent(),
-            fragmentSource = shadowMaskedFragmentShader(d, isEs3 = true),
+            fragmentSource = shadowMaskedFragmentShader(d),
         )
     }
 
@@ -947,7 +1000,7 @@ internal object GlesEnvironmentShaders {
                     gl_Position = uLightViewProj * (uModel * vec4(skinnedPos, 1.0));
                 }
             """.trimIndent(),
-            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
+            fragmentSource = shadowMaskedFragmentShader(d),
         )
     }
 

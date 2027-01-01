@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,14 +16,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -48,21 +53,146 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.PrivacyShieldPolicy
+import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.exitGuestHandoffModeVerified
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.security.BiometricAuthResult
+import app.linkpoint.viewer.security.BiometricCapability
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.launch
 
 val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
+
+/**
+ * Injectable biometric capability and prompt dispatcher for Guest Handoff unlock in merged-rail
+ * headers. Production defaults to [BiometricGate.capability] and [BiometricGate.authenticate].
+ */
+data class GuestHandoffBiometricDispatcher(
+    val capability: (Context) -> BiometricCapability = BiometricGate::capability,
+    val authenticate: (
+        context: Context,
+        title: String,
+        subtitle: String,
+        onResult: (BiometricAuthResult) -> Unit,
+    ) -> Unit = BiometricGate::authenticate,
+)
+
+val LocalGuestHandoffBiometricDispatcher = compositionLocalOf { GuestHandoffBiometricDispatcher() }
+
+@Composable
+private fun rememberGuestHandoffUnlockAction(
+    host: ViewerHost,
+    snackbarHostState: SnackbarHostState?,
+): () -> Unit {
+    val context = LocalContext.current
+    val dispatcher = LocalGuestHandoffBiometricDispatcher.current
+    val coroutineScope = rememberCoroutineScope()
+    val unlockPromptTitle = viewerStringResource("guest_handoff_unlock_prompt_title", "Unlock Guest Mode")
+    val unlockPromptSubtitle = viewerStringResource(
+        "guest_handoff_unlock_prompt_subtitle",
+        "Verify your identity to restore full account access",
+    )
+    val unlockCancelledMessage = viewerStringResource(
+        "guest_handoff_unlock_cancelled",
+        "Unlock cancelled. Guest Mode remains active.",
+    )
+    val unlockFailedMessage = viewerStringResource(
+        "guest_handoff_unlock_failed",
+        "Verification failed. Guest Mode remains active.",
+    )
+    val unavailableMessage = viewerStringResource(
+        "guest_handoff_unavailable_notice",
+        "Guest Mode requires a fingerprint, face unlock, or device screen lock in Android Settings.",
+    )
+    return {
+        val currentCapability = dispatcher.capability(context)
+        BiometricGatePolicy.dispatchGuestHandoffExit(
+            guestHandoffActive = true,
+            capability = currentCapability,
+            prompt = { onResult ->
+                dispatcher.authenticate(
+                    context,
+                    unlockPromptTitle,
+                    unlockPromptSubtitle,
+                    onResult,
+                )
+            },
+            onUnlocked = {
+                host.exitGuestHandoffModeVerified()
+            },
+            onDenied = { reason ->
+                val message = when (reason) {
+                    BiometricAuthResult.Cancelled -> unlockCancelledMessage
+                    is BiometricAuthResult.NotAvailable -> unavailableMessage
+                    is BiometricAuthResult.Failed -> unlockFailedMessage
+                    BiometricAuthResult.Succeeded -> null
+                }
+                if (!message.isNullOrBlank()) {
+                    val _ = coroutineScope.launch {
+                        val _ = snackbarHostState?.showSnackbar(message)
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun rememberPrivacyShieldTapAction(
+    host: ViewerHost,
+    privacyShield: PrivacyShieldState,
+    snackbarHostState: SnackbarHostState?,
+): () -> Unit {
+    val coroutineScope = rememberCoroutineScope()
+    val recordingLockedMessage = viewerStringResource(
+        "privacy_shield_topbar_recording_locked_snackbar",
+        "Privacy Shield stays active automatically while screen recording is in progress.",
+    )
+    val guestHandoffLockedMessage = viewerStringResource(
+        "guest_handoff_privacy_shield_locked_snackbar",
+        "Privacy Shield is locked on while Guest Mode is active.",
+    )
+    return {
+        when (
+            PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
+                host.setPrivacyShieldManualEnabled(false)
+            }
+        ) {
+            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
+                val _ = coroutineScope.launch {
+                    val _ = snackbarHostState?.showSnackbar(recordingLockedMessage)
+                }
+            }
+
+            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_GUEST_HANDOFF_LOCKED_NOTICE -> {
+                val _ = coroutineScope.launch {
+                    val _ = snackbarHostState?.showSnackbar(guestHandoffLockedMessage)
+                }
+            }
+
+            PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
+            PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
+            -> Unit
+        }
+    }
+}
 
 /**
  * Maximum width in [Dp] enforced by [ShellTopBarFrame] when clamped to the leading pane in `BOOK`
@@ -72,10 +202,10 @@ val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
 val LocalShellTopBarMaxWidthDp = compositionLocalOf<Dp?> { null }
 
 /**
- * Shared overflow action button (`>= 48.dp` touch target) exposing all five global header actions
- * (Balance, Notifications, Theme & Layout, My Profile, Log Out) plus the logout confirmation dialog
- * whenever a shell omits its top header bar (either merged into a start rail or collapsed into a
- * compact bottom bar).
+ * Shared overflow action button (`>= 48.dp` touch target) exposing audio, active safety controls,
+ * and—when Guest Handoff Mode is inactive—all five global header actions (Balance, Notifications,
+ * Theme & Layout, My Profile, Log Out) plus the logout confirmation dialog whenever a shell omits
+ * its top header bar (either merged into a start rail or collapsed into a compact bottom bar).
  */
 @Composable
 fun ShellCompactHeaderOverflowMenu(
@@ -86,68 +216,183 @@ fun ShellCompactHeaderOverflowMenu(
     iconTint: Color = LocalContentColor.current,
     triggerMinSize: Dp = 48.dp,
 ) {
+    val guestHandoffState by state.host.guestHandoffState.collectAsStateWithLifecycle()
+    val guestHandoffActive = guestHandoffState.active
+    val pocketModeEnabled by state.host.pocketModeEnabled.collectAsStateWithLifecycle()
+    val privacyShield by state.host.privacyShieldState.collectAsStateWithLifecycle()
+    val audioSettings by state.host.audioSettings.collectAsStateWithLifecycle()
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
 
-    val notificationsLabel = if (unreadCount > 0) {
-        stringResource(ViewerResourceBridge.stringResByName("shell_topbar_notifications_count", "Notifications (%1\$d)"), unreadCount)
-    } else {
-        stringResource(ViewerResourceBridge.stringResByName("shell_notification_center_notifications", "Notifications"))
+    LaunchedEffect(guestHandoffActive) {
+        if (guestHandoffActive && showLogoutConfirm) {
+            showLogoutConfirm = false
+        }
     }
-    val headerActions = listOf(
-        OverflowMenuAction(
-            label = state.balance,
-            icon = LinkpointIcons.System.Wallet,
-            onClick = state.onOpenBalance,
-            testTag = "topbar_balance_pill",
-            playInteractionSound = false,
-        ),
-        OverflowMenuAction(
-            label = notificationsLabel,
-            icon = LinkpointIcons.Comms.Notifications,
-            onClick = state.host::openNotificationDrawer,
-            testTag = "topbar_notifications_menu_item",
-            playInteractionSound = false,
-        ),
-        OverflowMenuAction(
-            label = stringResource(ViewerResourceBridge.stringResByName("shell_root_theme_and_layout", "Theme and layout")),
-            icon = LinkpointIcons.System.ThemeStudio,
-            onClick = state.onOpenAppearance,
-            testTag = "topbar_appearance_button",
-            playInteractionSound = false,
-        ),
-        OverflowMenuAction(
-            label = stringResource(ViewerResourceBridge.stringResByName("shell_root_my_profile", "My Profile")),
-            icon = LinkpointIcons.Avatar.AccountCircle,
-            onClick = state.onOpenMyProfile,
-            testTag = "topbar_my_profile_button",
-            playInteractionSound = false,
-        ),
-        OverflowMenuAction(
-            label = stringResource(ViewerResourceBridge.stringResByName("shell_root_log_out", "Log Out")),
-            icon = LinkpointIcons.System.Logout,
-            onClick = { showLogoutConfirm = true },
-            destructive = true,
-            testTag = "topbar_logout_button",
-            playInteractionSound = false,
-        ),
+
+    val resolvedSnack = LocalSnackbarHostState.current ?: state.snack
+    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
+        host = state.host,
+        snackbarHostState = resolvedSnack,
     )
+    val onTapPrivacyShield = rememberPrivacyShieldTapAction(
+        host = state.host,
+        privacyShield = privacyShield,
+        snackbarHostState = resolvedSnack,
+    )
+
+    val notificationsLabel = if (unreadCount > 0) {
+        viewerStringResource("shell_topbar_notifications_count", "Notifications (%1\$d)", unreadCount)
+    } else {
+        viewerStringResource("shell_notification_center_notifications", "Notifications")
+    }
+    val soundLabel = if (audioSettings.masterMuted) {
+        viewerStringResource("service_action_unmute_audio", "Unmute world audio")
+    } else {
+        viewerStringResource("service_action_mute_audio", "Mute world audio")
+    }
+    val soundIcon = if (audioSettings.masterMuted) {
+        LinkpointIcons.Media.VolumeMuted
+    } else {
+        LinkpointIcons.Media.VolumeOn
+    }
+    val pocketModeLabel = if (pocketModeEnabled) {
+        viewerStringResource("pocket_mode_resume_3d_world", "Resume 3D World")
+    } else {
+        viewerStringResource("pocket_mode_quick_prefs_title", "Pocket 3D-Off Mode")
+    }
+    val privacyShieldLabel = when {
+        privacyShield.screenRecordingActive -> viewerStringResource(
+            "privacy_shield_topbar_recording_action",
+            "Show screen recording protection status",
+        )
+
+        privacyShield.guestHandoffActive -> viewerStringResource(
+            "privacy_shield_topbar_pill_cd",
+            "Privacy Shield",
+        )
+
+        else -> viewerStringResource(
+            "privacy_shield_topbar_turn_off_action",
+            "Turn off Privacy Shield",
+        )
+    }
+    val unlockGuestModeLabel = viewerStringResource("guest_handoff_topbar_unlock_action", "Unlock Guest Mode")
+    val themeAndLayoutLabel = viewerStringResource("shell_root_theme_and_layout", "Theme and layout")
+    val myProfileLabel = viewerStringResource("shell_root_my_profile", "My Profile")
+    val logOutLabel = viewerStringResource("shell_root_log_out", "Log Out")
+
+    val headerActions = buildList {
+        if (guestHandoffActive) {
+            add(
+                OverflowMenuAction(
+                    label = unlockGuestModeLabel,
+                    icon = LinkpointIcons.System.Locked,
+                    onClick = onUnlockGuestHandoff,
+                    testTag = "topbar_guest_handoff_unlock_menu_item",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        add(
+            OverflowMenuAction(
+                label = soundLabel,
+                icon = soundIcon,
+                onClick = { state.host.toggleMasterMute() },
+                testTag = "topbar_sound_mute_menu_item",
+                playInteractionSound = false,
+            ),
+        )
+        if (!guestHandoffActive) {
+            add(
+                OverflowMenuAction(
+                    label = pocketModeLabel,
+                    icon = LinkpointIcons.Inventory.Object,
+                    onClick = { state.host.setPocketModeEnabled(!pocketModeEnabled) },
+                    testTag = "topbar_pocket_mode_menu_item",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        if (privacyShield.isActive) {
+            add(
+                OverflowMenuAction(
+                    label = privacyShieldLabel,
+                    icon = LinkpointIcons.System.PermissionsShield,
+                    onClick = onTapPrivacyShield,
+                    testTag = "topbar_privacy_shield_menu_item",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        if (!guestHandoffActive) {
+            add(
+                OverflowMenuAction(
+                    label = state.balance,
+                    icon = LinkpointIcons.System.Wallet,
+                    onClick = state.onOpenBalance,
+                    testTag = "topbar_balance_pill",
+                    playInteractionSound = false,
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = notificationsLabel,
+                    icon = LinkpointIcons.Comms.Notifications,
+                    onClick = state.host::openNotificationDrawer,
+                    testTag = "topbar_notifications_menu_item",
+                    playInteractionSound = false,
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = themeAndLayoutLabel,
+                    icon = LinkpointIcons.System.ThemeStudio,
+                    onClick = state.onOpenAppearance,
+                    testTag = "topbar_appearance_button",
+                    playInteractionSound = false,
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = myProfileLabel,
+                    icon = LinkpointIcons.Avatar.AccountCircle,
+                    onClick = state.onOpenMyProfile,
+                    testTag = "topbar_my_profile_button",
+                    playInteractionSound = false,
+                ),
+            )
+            add(
+                OverflowMenuAction(
+                    label = logOutLabel,
+                    icon = LinkpointIcons.System.Logout,
+                    onClick = { showLogoutConfirm = true },
+                    destructive = true,
+                    testTag = "topbar_logout_button",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+    }
 
     ThemedOverflowActionMenu(
         actions = headerActions,
         modifier = modifier,
-        contentDescription = stringResource(ViewerResourceBridge.stringResByName("inventory_preview_more_actions", "More actions")),
+        contentDescription = viewerStringResource("inventory_preview_more_actions", "More actions"),
         iconTint = iconTint,
         triggerTestTag = triggerTestTag,
         menuTestTag = menuTestTag,
         triggerMinSize = triggerMinSize,
     )
 
-    if (showLogoutConfirm) {
+    if (!guestHandoffActive && showLogoutConfirm) {
         ConfirmDestructiveDialog(
-            title = stringResource(ViewerResourceBridge.stringResByName("shell_root_confirm_logout_title", "Log Out?")),
-            message = stringResource(ViewerResourceBridge.stringResByName("shell_root_confirm_logout_message", "Disconnect from the current Second Life / OpenSim session and return to the login screen?")),
-            confirmLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_log_out", "Log Out")),
+            title = viewerStringResource("shell_root_confirm_logout_title", "Log Out?"),
+            message = viewerStringResource(
+                "shell_root_confirm_logout_message",
+                "Disconnect from the current Second Life / OpenSim session and return to the login screen?",
+            ),
+            confirmLabel = logOutLabel,
             onConfirm = {
                 showLogoutConfirm = false
                 state.onLogout()
@@ -163,9 +408,13 @@ fun ShellCompactHeaderOverflowMenu(
  * header actions (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start
  * rail.
  *
- * When [topContent] is provided, it renders centered above the overflow trigger inside a single
- * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
- * rail width while keeping the `48.dp` overflow touch target intact.
+ * When safety modes (Guest Handoff, Pocket Mode, or Privacy Shield) are active, compact `>= 48.dp`
+ * status/unlock triggers render above the overflow trigger matching [HeaderActionIcons] gating
+ * rules while keeping the default unlocked rail header height unchanged (`48.dp`).
+ *
+ * When [topContent] is provided, it renders centered above the safety triggers and overflow trigger
+ * inside a single semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give
+ * badges the full rail width while keeping every `48.dp` touch target intact.
  */
 @Composable
 fun ShellCompactRailHeaderSection(
@@ -181,7 +430,25 @@ fun ShellCompactRailHeaderSection(
         SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
     ),
 ) {
-    if (topContent != null) {
+    val guestHandoffState by state.host.guestHandoffState.collectAsStateWithLifecycle()
+    val guestHandoffActive = guestHandoffState.active
+    val pocketModeEnabled by state.host.pocketModeEnabled.collectAsStateWithLifecycle()
+    val privacyShield by state.host.privacyShieldState.collectAsStateWithLifecycle()
+    val showPocketModePill = !guestHandoffActive && pocketModeEnabled
+    val hasActiveSafetyPills = guestHandoffActive || showPocketModePill || privacyShield.isActive
+
+    val resolvedSnack = LocalSnackbarHostState.current ?: state.snack
+    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
+        host = state.host,
+        snackbarHostState = resolvedSnack,
+    )
+    val onTapPrivacyShield = rememberPrivacyShieldTapAction(
+        host = state.host,
+        privacyShield = privacyShield,
+        snackbarHostState = resolvedSnack,
+    )
+
+    if (topContent != null || hasActiveSafetyPills) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -190,7 +457,26 @@ fun ShellCompactRailHeaderSection(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(topContentSpacing),
         ) {
-            topContent()
+            topContent?.invoke(this)
+            if (guestHandoffActive) {
+                GuestHandoffHeaderPill(
+                    compact = true,
+                    onClick = onUnlockGuestHandoff,
+                )
+            }
+            if (showPocketModePill) {
+                PocketModeHeaderPill(
+                    compact = true,
+                    onClick = { state.host.setPocketModeEnabled(false) },
+                )
+            }
+            if (privacyShield.isActive) {
+                PrivacyShieldHeaderPill(
+                    privacyShield = privacyShield,
+                    compact = true,
+                    onClick = onTapPrivacyShield,
+                )
+            }
             if (leadingContent != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

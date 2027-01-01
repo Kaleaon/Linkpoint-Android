@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.VoiceLipSyncMapper
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -177,6 +178,7 @@ fun LiveFaceHudChip(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     minHeight: Dp = 48.dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val streaming = state.isStreaming
@@ -201,6 +203,7 @@ fun LiveFaceHudChip(
         active = streaming,
         accent = if (streaming) cs.error else cs.primary,
         playInteractionSound = false,
+        scale = scale,
         onClick = onToggle,
         modifier = modifier
             .defaultMinSize(minHeight = minHeight.coerceAtLeast(48.dp))

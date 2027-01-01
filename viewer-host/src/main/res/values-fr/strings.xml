@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">Matrice</string>
     <string name="enum_build_studio_tab_create">Créer</string>
     <string name="enum_build_studio_tab_features">Fonctions</string>
+    <string name="enum_build_studio_tab_particles">Particules</string>
     <string name="enum_build_studio_tab_shape">Forme</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">Caméra SL et Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Stick G : déplacer/tourner, Croix : orbite caméra, LT/RT : zoom, LB : s\'asseoir/debout, RB : vue libre, R3 : réinit. caméra</string>
@@ -200,6 +201,12 @@
     <string name="quick_routine_battery_saver_step_1">Distance de rendu 64 m</string>
     <string name="quick_routine_battery_saver_step_2">Masquer la minicarte</string>
     <string name="quick_routine_battery_saver_summary">Préréglage graphique bas, distance de rendu de 64 m et minicarte masquée</string>
+    <string name="quick_routine_charger_restore_name">Restauration sur chargeur</string>
+    <string name="quick_routine_charger_restore_step_0">Reprendre 3D · FPS auto · Équilibré</string>
+    <string name="quick_routine_charger_restore_step_1">Distance de vue 128 m</string>
+    <string name="quick_routine_charger_restore_step_2">Afficher la minicarte</string>
+    <string name="quick_routine_charger_restore_step_3">Graphismes moyens</string>
+    <string name="quick_routine_charger_restore_summary">Reprendre la 3D, graphismes moyens, FPS auto, économie équilibrée et 128 m</string>
     <string name="quick_routine_club_arrival_name">Arrivée en club</string>
     <string name="quick_routine_club_arrival_step_0">Statut En ligne</string>
     <string name="quick_routine_club_arrival_step_1">Graphismes de lieu</string>
@@ -210,6 +217,16 @@
     <string name="quick_routine_commute_mode_step_1">Graphismes bas</string>
     <string name="quick_routine_commute_mode_step_2">Activer la lecture vocale</string>
     <string name="quick_routine_commute_mode_summary">Statut Absent, graphismes bas et lecture vocale pour la conduite</string>
+    <string name="quick_routine_critical_3d_pause_name">Pause 3D critique</string>
+    <string name="quick_routine_critical_3d_pause_step_0">Pause 3D · 24 FPS · Données ultra</string>
+    <string name="quick_routine_critical_3d_pause_step_1">Distance de vue 32 m</string>
+    <string name="quick_routine_critical_3d_pause_step_2">Masquer la minicarte</string>
+    <string name="quick_routine_critical_3d_pause_summary">Mettre la 3D en pause en mode poche, limite 24 FPS, économie ultra et 32 m</string>
+    <string name="quick_routine_low_battery_endurance_name">Endurance batterie faible</string>
+    <string name="quick_routine_low_battery_endurance_step_0">Graphismes bas · 30 FPS · Données strictes</string>
+    <string name="quick_routine_low_battery_endurance_step_1">Distance de vue 64 m</string>
+    <string name="quick_routine_low_battery_endurance_step_2">Masquer la minicarte</string>
+    <string name="quick_routine_low_battery_endurance_summary">Graphismes bas, distance 64 m, limite 30 FPS et économie de données stricte</string>
     <string name="quick_routine_photo_studio_step_2">Pose éditoriale</string>
     <string name="quick_routine_photo_studio_step_3">Temps dégagé</string>
     <string name="quick_routine_privacy_shield_name">Bouclier de confidentialité</string>
@@ -367,6 +384,7 @@
     <string name="shell_subview_build_contents_short">CONT</string>
     <string name="shell_subview_build_create_short">NOUV</string>
     <string name="shell_subview_build_features_short">FONC</string>
+    <string name="shell_subview_build_particles_short">PART</string>
     <string name="shell_subview_build_perms_short">DROIT</string>
     <string name="shell_subview_build_shape_short">FORM</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
@@ -387,6 +405,7 @@
     <string name="shell_subview_offline_grid_status">Statut</string>
     <string name="shell_subview_outfits_appearance_short">APPA</string>
     <string name="shell_subview_parcel_access_short">ACCÈS</string>
+    <string name="shell_subview_parcel_environment_short">ENVIR</string>
     <string name="shell_subview_parcel_estate_short">DOM</string>
     <string name="shell_subview_parcel_experiences_short">EXPÉR</string>
     <string name="shell_subview_parcel_general_short">GÉN</string>

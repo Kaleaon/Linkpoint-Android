@@ -8,6 +8,16 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/**
+ * Transient local preview override applied by Build Studio's Particles tab so both Filament
+ * and OpenGL ES renderers display live particle edits on a selected prim without mutating
+ * simulator state.
+ */
+data class ParticlePreviewOverride(
+    val localId: Long,
+    val params: ParticleParams,
+)
+
 /** The legacy particle system block (PSBlock) of an object, decoded. */
 data class ParticleParams(
     val partFlags: Long,
@@ -1207,7 +1217,7 @@ class ParticleEmitter(
             dirY = dirY + qw * ty + (qz * tx - qx * tz)
             dirZ = dirZ + qw * tz + (qx * ty - qy * tx)
         }
-        val radius = params.burstRadius
+        val radius = if (params.followSrc) 0f else params.burstRadius
         val slot = liveCount++
         px[slot] = origin.x + dirX * radius
         py[slot] = origin.y + dirY * radius

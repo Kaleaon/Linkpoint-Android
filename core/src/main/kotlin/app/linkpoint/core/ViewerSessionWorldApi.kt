@@ -117,6 +117,13 @@ interface ViewerSessionWorldApi {
      */
     val regionExperiences: StateFlow<RegionExperiencesState>
 
+    /**
+     * Per-group Second Life Experiences owned by a group, synced lazily via the
+     * `GroupExperiences` capability and enriched through the shared session-scoped
+     * `GetExperienceInfo` metadata cache.
+     */
+    val groupExperiences: StateFlow<Map<UUID, GroupExperiencesState>>
+
     /** Aurora-style Do Not Disturb mode: suppresses non-caution popup banners while still queuing into the Notification Center. */
     val doNotDisturb: StateFlow<Boolean>
     val alwaysRun: StateFlow<Boolean>
@@ -294,7 +301,7 @@ interface ViewerSessionWorldApi {
     fun clearRegionDebugConsole()
     fun trimNavigationCaches(tier: MemoryTrimTier)
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null)
-    fun clearFixedEnvironment()
+    fun clearFixedEnvironment(): Boolean
     suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult
 
     /** Switch back to the active/recent multiagent call if one exists. */
@@ -481,6 +488,7 @@ interface ViewerSessionWorldApi {
     ): Result<Unit>
     suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary?
     suspend fun refreshRegionExperiences(force: Boolean = false): Result<Unit>
+    suspend fun refreshGroupExperiences(groupId: UUID, force: Boolean = false): Result<Unit>
     suspend fun updateRegionExperiences(
         keyIds: List<UUID>,
         allowedIds: List<UUID>,
@@ -512,7 +520,14 @@ interface ViewerSessionWorldApi {
         settingsXml: String,
         targetFolderId: UUID? = null,
     ): UploadedAssetResult
-    fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5)
+    fun setPreviewDayCycle(
+        dayCycle: Map<String, Any?>,
+        dayLength: Double = 14400.0,
+        scrubFraction: Double = 0.5,
+        dayOffset: Double = 0.0,
+        trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
+        previewTrack: Int = 1,
+    )
     suspend fun applyEnvironmentToGrid(
         sky: Sky,
         water: Water,
@@ -520,12 +535,14 @@ interface ViewerSessionWorldApi {
         dayLength: Double = 14400.0,
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
-    )
+        trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
+    ): Boolean
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings?
     suspend fun applySettingsAssetToGrid(
         assetId: UUID,
         parcelLocalId: Int? = null,
-    ): ParsedEnvironmentSettings
+    ): ParsedEnvironmentSettings?
+    suspend fun resetEnvironmentOnGrid(parcelLocalId: Int? = null): Boolean
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = this.parcel.value): UUID?
     suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport>
     suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport>
@@ -546,6 +563,13 @@ interface ViewerSessionWorldApi {
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): String
+    suspend fun resolveRemoteParcelId(
+        localX: Float,
+        localY: Float,
+        localZ: Float,
+        regionId: UUID? = null,
+        regionHandle: Long? = null,
+    ): UUID?
     suspend fun requestParcelInfo(parcelId: UUID): ParcelDirectoryInfo?
     suspend fun teleportToParcel(parcelId: UUID): Boolean
     suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean
@@ -614,7 +638,9 @@ interface ViewerSessionWorldApi {
         simAccess: Int,
         restrictPushObject: Boolean,
         allowParcelChanges: Boolean,
+        allowEnvironmentOverride: Boolean? = null,
     )
+    suspend fun setRegionAllowEnvironmentOverride(allow: Boolean): Boolean
     fun setRegionDebug(
         disableScripts: Boolean,
         disableCollisions: Boolean,
@@ -686,11 +712,19 @@ interface ViewerSessionWorldApi {
 
     /** Clears cached Pathfinding state (invoked on region change or disconnect). */
     fun resetPathfindingState()
+    suspend fun preflightLandPurchase(
+        billableArea: Int,
+        currencyBuy: Int = 0,
+        language: String = "en",
+        grid: app.linkpoint.core.login.Grid? = null,
+    ): LandPreflightState
     fun buyCurrentParcel(
         buyForGroup: Boolean = false,
         groupId: UUID? = null,
         covenantLoaded: Boolean = false,
         covenantAccepted: Boolean = false,
+        preflightState: LandPreflightState = LandPreflightState.NotApplicable,
+        tierIncreaseAccepted: Boolean = false,
     ): ParcelPurchaseSubmissionResult
     fun buyParcelPass(): ParcelPurchaseSubmissionResult
     fun reclaimCurrentParcel()
@@ -806,6 +840,7 @@ interface ViewerSessionWorldApi {
     fun clearPointAtTarget(force: Boolean = false): Boolean
     fun updateDrawDistance(meters: Float)
     fun setFlying(enabled: Boolean)
+    fun setAlwaysFlyAfterTeleport(enabled: Boolean)
     fun setMouselook(active: Boolean)
     fun haltMovement()
     fun setMovement(

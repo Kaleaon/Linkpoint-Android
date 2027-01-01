@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.image.evictTextures
 import app.linkpoint.core.model.ConnectionState
@@ -78,8 +79,10 @@ class CacheOperationCoordinator(
             completeAndUnlock(token, CacheOperationState.Idle)
             throw e
         } catch (e: Exception) {
-            val detail = e.message?.takeIf { it.isNotBlank() } ?: failureFallback
-            completeAndUnlock(token, CacheOperationState.Failed(detail))
+            val _ = runCatching {
+                Log.w("CacheOperation", "Cache operation failed (${e::class.java.simpleName}): ${e.message}", e)
+            }
+            completeAndUnlock(token, CacheOperationState.Failed(failureFallback))
         }
     }
 

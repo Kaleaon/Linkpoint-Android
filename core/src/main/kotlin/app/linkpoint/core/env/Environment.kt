@@ -582,6 +582,15 @@ object Env {
         return if (sky != null) normalizeSky(sky) else DEFAULT_SKY
     }
 
+    /** Sky for a specific track index (`1..4`) at [fraction], falling back to [skyAt] if that track is empty. */
+    fun skyAtTrack(cycle: Map<String, Any?>?, track: Int, fraction: Double): Sky {
+        if (cycle == null) return DEFAULT_SKY
+        if (track in 1..4) {
+            bracket(cycle, track, fraction)?.let { return blendSky(normalizeSky(it.a), normalizeSky(it.b), it.t) }
+        }
+        return skyAt(cycle, fraction)
+    }
+
     fun waterAt(cycle: Map<String, Any?>?, fraction: Double): Water {
         if (cycle != null) {
             bracket(cycle, 0, fraction)?.let { return blendWater(normalizeWater(it.a), normalizeWater(it.b), it.t) }

@@ -8,7 +8,7 @@ material {
     shadowMultiplier : true,
     depthWrite : false,
     culling : none,
-    variantFilter : [ skinning, stereo, motionVectors ],
+    variantFilter : [ skinning, stereo, motionVectors, fog ],
     parameters : [
         { type : float, name : uShadowOpacity }
     ]

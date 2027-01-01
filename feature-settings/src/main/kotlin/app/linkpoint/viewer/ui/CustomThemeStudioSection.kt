@@ -48,7 +48,9 @@ import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.OledVoidTokens
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
@@ -57,6 +59,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -288,23 +291,28 @@ fun CustomThemeStudioTabContent(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.theme_studio_name_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("theme_studio_name_counter"),
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.65f,
+                    valueWeight = 0.35f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(FeatureSettingsR.string.theme_studio_name_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                            color = cs.onSurfaceVariant,
+                            modifier = valueModifier.testTag("theme_studio_name_counter"),
+                        )
+                    },
+                )
                 ThemedTextField(
                     value = draftTheme.name,
                     onValueChange = { updated ->
@@ -503,6 +511,7 @@ fun CustomThemeStudioFooter(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         modifier = modifier.fillMaxWidth(),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -793,6 +802,8 @@ fun TokenColorPickerDialog(
         onDismissRequest = handleCancel,
         title = {
             val contentCs = MaterialTheme.colorScheme
+            val rawLabel = stringResource(token.labelRes)
+            val formattedLabel = LookResolver.resolveHeadStyleTitleCasing(LocalLinkpointLayout.current).format(rawLabel)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -810,8 +821,13 @@ fun TokenColorPickerDialog(
                 )
                 Column {
                     Text(
-                        text = stringResource(token.labelRes),
+                        text = formattedLabel,
                         style = MaterialTheme.typography.titleMedium,
+                        modifier = if (formattedLabel != rawLabel) {
+                            Modifier.semantics { contentDescription = rawLabel }
+                        } else {
+                            Modifier
+                        },
                     )
                     Text(
                         text = token.key,

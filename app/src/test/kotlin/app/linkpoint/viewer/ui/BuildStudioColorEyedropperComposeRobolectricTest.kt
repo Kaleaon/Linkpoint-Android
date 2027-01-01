@@ -182,6 +182,10 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_GLOW_OPACITY))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_legacy_tint_color").performScrollTo().assertExists()
         val _ = composeRule.onNodeWithTag("build_legacy_tint_color_viewport_eyedropper").performScrollTo().assertExists()
         val _ = composeRule.onNodeWithTag("build_legacy_tint_color_camera_eyedropper").performScrollTo().assertExists()
@@ -189,6 +193,10 @@ class BuildStudioColorEyedropperComposeRobolectricTest {
 
         // Switch to Features tab and verify Point Light card also exposes eyedroppers + shared recent swatch
         val _ = composeRule.onNodeWithTag("build_tab_features").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_POINT_LIGHT))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("features_light_color").performScrollTo().assertExists()
         val _ = composeRule.onNodeWithTag("features_light_color_viewport_eyedropper").performScrollTo().assertExists()

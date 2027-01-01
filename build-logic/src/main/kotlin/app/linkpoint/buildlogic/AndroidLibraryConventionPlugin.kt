@@ -175,6 +175,8 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             kotlin.compilerOptions.allWarningsAsErrors.set(true)
             kotlin.compilerOptions.freeCompilerArgs.add("-Xreturn-value-checker=check")
         }
+
+        FeatureModuleBoundaryGuard.install(target)
     }
 
     internal companion object {

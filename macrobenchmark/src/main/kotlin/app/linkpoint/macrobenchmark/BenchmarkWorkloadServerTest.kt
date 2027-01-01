@@ -1019,6 +1019,200 @@ class BenchmarkWorkloadServerTest {
         }
     }
 
+    @Test
+    fun beginRegionRezWindowEmitsWindowStartTraceAndConvergenceEmitsConvergedTrace() {
+        val emittedSections = mutableListOf<String>()
+        BenchmarkWorkloadServer(
+            workload = BenchmarkWorkload.TELEPORT_CHURN,
+            traceSectionEmitter = { section ->
+                val _ = emittedSections.add(section)
+            },
+        ).start().use { server ->
+            val region = server.regions.first()
+            server.beginRegionRezWindow(region.index)
+            assertEquals(listOf(BenchmarkWorkloadServer.SECTION_SCENE_REZ_WINDOW_START), emittedSections)
+
+            for (texId in region.primTextureIds + region.terrainTextureIds + listOfNotNull(region.sculptTextureId)) {
+                assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=$texId").first)
+            }
+            for (meshId in region.staticMeshAssetIds + region.riggedMeshAssetIds) {
+                assertEquals(200, httpGet("${server.baseUrl}/mesh?mesh_id=$meshId").first)
+            }
+            for (matId in region.pbrMaterialIds) {
+                assertEquals(200, httpGet("${server.baseUrl}/asset?material_id=$matId").first)
+            }
+            val legacyResp = httpPost(
+                "${server.baseUrl}/materials",
+                LegacyMaterialCodec.encodeRequest(region.legacyMaterialIds),
+                "application/llsd+xml",
+            )
+            assertEquals(200, legacyResp.first)
+
+            assertEquals(
+                listOf(
+                    BenchmarkWorkloadServer.SECTION_SCENE_REZ_WINDOW_START,
+                    BenchmarkWorkloadServer.SECTION_SCENE_REZ_CONVERGED,
+                ),
+                emittedSections,
+            )
+        }
+    }
+
+    @Test
+    fun sceneRezMetricAnchorsTransitionToWindowStartAndExcludesPrewarmAndPreTransitionFrames() {
+        val query = SceneRezMetric.buildSliceQuery("app.linkpoint")
+        assertTrue(query.contains(BenchmarkWorkloadServer.SECTION_SCENE_REZ_WINDOW_START))
+        assertTrue(query.contains("Linkpoint.RegionFirst3DFrame"))
+
+        // Simulate a region-crossing trace:
+        // - trace starts at 1000ms (during source region rendering + child circuit prewarm)
+        // - source region frames render at 1050ms and 1150ms
+        // - Linkpoint.SceneRezWindowStart fires at 1500ms (after prewarm completes)
+        // - destination Linkpoint.RegionFirst3DFrame completes at 1620ms (120ms after window start)
+        // - Linkpoint.SceneRezConverged fires at 2100ms (600ms after window start)
+        val slices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.Frame", 1_050_000_000L, 12_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.Frame", 1_150_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezWindowStart", 1_500_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.Frame", 1_520_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.RegionFirst3DFrame", 1_620_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezConverged", 2_100_000_000L, 0L),
+        )
+        val snapshot = RegionRezConvergenceSnapshot(
+            regionIndex = 1,
+            expectedTotalAssets = 10,
+            fetchedUniqueTextures = 5,
+            expectedTextures = 5,
+            fetchedUniqueMeshes = 3,
+            expectedMeshes = 3,
+            fetchedUniquePbrMaterials = 1,
+            expectedPbrMaterials = 1,
+            fetchedUniqueLegacyMaterials = 1,
+            expectedLegacyMaterials = 1,
+            windowStartNanos = 1_500_000_000L,
+            rez90TimestampNanos = 1_950_000_000L,
+            rez100TimestampNanos = 2_100_000_000L,
+        )
+
+        val result = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slices,
+            traceStartTs = 1_000_000_000L,
+            convergenceSnapshot = snapshot,
+        )
+
+        assertEquals(120.0, result.timeToFirst3DFrameMs, 0.01)
+        assertEquals(450.0, result.sceneRez90Ms, 0.01)
+        assertEquals(600.0, result.sceneRez100Ms, 0.01)
+        assertTrue(result.usedFirst3DFrameSlice)
+        assertTrue(result.usedPerfettoConvergedSlice)
+    }
+
+    @Test
+    fun sceneRezMetricRejectsTransitionWithoutPostWindowRegionFirst3DFrame() {
+        val slices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.Frame", 1_050_000_000L, 12_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.RegionFirst3DFrame", 1_200_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezWindowStart", 1_500_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.Frame", 1_550_000_000L, 12_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezConverged", 2_000_000_000L, 0L),
+        )
+        val failure = runCatching {
+            SceneRezMetric.computeRezResult(
+                pkg = "app.linkpoint",
+                slices = slices,
+                traceStartTs = 1_000_000_000L,
+                convergenceSnapshot = null,
+            )
+        }.exceptionOrNull()
+        assertTrue(
+            "Expected IllegalStateException when Linkpoint.RegionFirst3DFrame is missing after window start, got $failure",
+            failure is IllegalStateException,
+        )
+    }
+
+    @Test
+    fun sceneRezMetricRejectsPartialConvergenceInsteadOfAliasingRez90AsRez100() {
+        val slices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezWindowStart", 1_500_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.RegionFirst3DFrame", 1_650_000_000L, 0L),
+        )
+        val partialSnapshot = RegionRezConvergenceSnapshot(
+            regionIndex = 1,
+            expectedTotalAssets = 20,
+            fetchedUniqueTextures = 10,
+            expectedTextures = 10,
+            fetchedUniqueMeshes = 7,
+            expectedMeshes = 8,
+            fetchedUniquePbrMaterials = 1,
+            expectedPbrMaterials = 1,
+            fetchedUniqueLegacyMaterials = 1,
+            expectedLegacyMaterials = 1,
+            windowStartNanos = 1_500_000_000L,
+            rez90TimestampNanos = 2_100_000_000L,
+            rez100TimestampNanos = null,
+        )
+        val failure = runCatching {
+            SceneRezMetric.computeRezResult(
+                pkg = "app.linkpoint",
+                slices = slices,
+                traceStartTs = 1_000_000_000L,
+                convergenceSnapshot = partialSnapshot,
+            )
+        }.exceptionOrNull()
+        assertTrue(
+            "Expected IllegalStateException when 100% convergence is incomplete, got $failure",
+            failure is IllegalStateException,
+        )
+
+        val warmResult = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slices,
+            traceStartTs = 1_000_000_000L,
+            convergenceSnapshot = partialSnapshot,
+            requireFullConvergence = false,
+        )
+        assertEquals(150.0, warmResult.timeToFirst3DFrameMs, 0.01)
+        assertEquals(600.0, warmResult.sceneRez90Ms, 0.01)
+        assertEquals(600.0, warmResult.sceneRez100Ms, 0.01)
+        assertTrue(warmResult.usedFirst3DFrameSlice)
+        assertFalse(warmResult.usedPerfettoConvergedSlice)
+    }
+
+    @Test
+    fun sceneRezMetricUsesSnapshotRez100DurationWhenConvergedSliceAbsent() {
+        val slices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezWindowStart", 1_500_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.RegionFirst3DFrame", 1_650_000_000L, 0L),
+        )
+        val convergedSnapshot = RegionRezConvergenceSnapshot(
+            regionIndex = 1,
+            expectedTotalAssets = 10,
+            fetchedUniqueTextures = 5,
+            expectedTextures = 5,
+            fetchedUniqueMeshes = 3,
+            expectedMeshes = 3,
+            fetchedUniquePbrMaterials = 1,
+            expectedPbrMaterials = 1,
+            fetchedUniqueLegacyMaterials = 1,
+            expectedLegacyMaterials = 1,
+            windowStartNanos = 1_500_000_000L,
+            rez90TimestampNanos = 1_900_000_000L,
+            rez100TimestampNanos = 2_250_000_000L,
+        )
+        val result = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slices,
+            traceStartTs = 1_000_000_000L,
+            convergenceSnapshot = convergedSnapshot,
+        )
+        assertEquals(150.0, result.timeToFirst3DFrameMs, 0.01)
+        assertEquals(400.0, result.sceneRez90Ms, 0.01)
+        assertEquals(750.0, result.sceneRez100Ms, 0.01)
+        assertTrue(result.usedFirst3DFrameSlice)
+        assertFalse(result.usedPerfettoConvergedSlice)
+    }
+
     private fun extractSimPort(loginXml: String): Int {
         val match = Regex("<name>sim_port</name><value><i4>(\\d+)</i4></value>").find(loginXml)
         assertNotNull("Expected sim_port in login XML", match)
@@ -1035,6 +1229,76 @@ class BenchmarkWorkloadServerTest {
     ) {
         val encoded = PacketCodec.encode(seq, 0, msgId, body)
         socket.send(DatagramPacket(encoded, encoded.size, address, port))
+    }
+
+    @Test
+    fun explicitAssetNamespaceReusesIdenticalAssetUuidsAndWarmHelpersConfirmArrivalWithoutRepeatAssetFetches() {
+        val sharedNamespace = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        BenchmarkWorkloadServer(
+            workload = BenchmarkWorkload.DENSE_PBR,
+            regionCountOverride = 2,
+            assetNamespace = sharedNamespace,
+        ).start().use { first ->
+            BenchmarkWorkloadServer(
+                workload = BenchmarkWorkload.DENSE_PBR,
+                regionCountOverride = 2,
+                assetNamespace = sharedNamespace,
+            ).start().use { second ->
+                assertEquals(sharedNamespace, first.assetNamespace)
+                assertEquals(sharedNamespace, second.assetNamespace)
+                assertEquals(first.regions.first().primTextureIds, second.regions.first().primTextureIds)
+                assertEquals(first.regions.first().staticMeshAssetIds, second.regions.first().staticMeshAssetIds)
+                assertEquals(first.regions.first().pbrMaterialIds, second.regions.first().pbrMaterialIds)
+                assertEquals(first.regions.first().legacyMaterialIds, second.regions.first().legacyMaterialIds)
+
+                // Warm login arrival succeeds via /seed + CompleteAgentMovement with zero HTTP asset fetches.
+                assertEquals(200, httpGet("${second.baseUrl}/seed?region=0").first)
+                val address = InetAddress.getByName("127.0.0.1")
+                DatagramSocket().use { socket ->
+                    val complete = Messages.completeAgentMovement(second.agentId, second.sessionId, second.circuitCode)
+                    sendUdpPacket(socket, address, second.regionUdpPort(0), 1, complete.id, complete.body)
+                    assertTrue(
+                        "Expected warm login arrival without repeat texture/mesh fetches",
+                        second.waitForWarmLoginArrival(expectedRegionIndex = 0, minSeedCount = 1, timeoutMs = 3_000L),
+                    )
+                    assertEquals(0, second.totalAssetFetchCount)
+
+                    // Warm teleport transition confirms seed + teleport completion with zero repeat asset fetches.
+                    val tpReq = Messages.teleportLocationRequest(
+                        second.agentId,
+                        second.sessionId,
+                        second.regions[1].regionHandle,
+                        128f,
+                        128f,
+                        25f,
+                    )
+                    sendUdpPacket(socket, address, second.regionUdpPort(0), 2, tpReq.id, tpReq.body)
+                    assertEquals(200, httpGet("${second.baseUrl}/seed?region=1").first)
+                    sendUdpPacket(socket, address, second.regionUdpPort(1), 3, complete.id, complete.body)
+                    assertTrue(
+                        "Expected warm teleport transition without repeat texture/mesh fetches",
+                        second.waitForWarmRegionTransition(
+                            expectedRegionIndex = 1,
+                            minSeedCount = 2,
+                            minCompletedTeleports = 1,
+                            timeoutMs = 3_000L,
+                        ),
+                    )
+                    assertEquals(0, second.textureFetchCountForRegion(1))
+                    assertEquals(0, second.meshFetchCountForRegion(1))
+                    assertEquals(0, second.assetFetchCountForRegion(1))
+                    assertFalse(
+                        "Cold waitForRegionTransition must still require texture and mesh fetches",
+                        second.waitForRegionTransition(
+                            expectedRegionIndex = 1,
+                            minSeedCount = 2,
+                            minCompletedTeleports = 1,
+                            timeoutMs = 150L,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     private fun httpGet(url: String): Pair<Int, ByteArray> {

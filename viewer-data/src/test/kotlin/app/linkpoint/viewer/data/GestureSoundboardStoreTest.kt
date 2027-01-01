@@ -217,4 +217,49 @@ class GestureSoundboardStoreTest {
         assertFalse(legacyDir.exists())
         assertTrue(store.load(canonicalScope).favoriteIds.isEmpty())
     }
+
+    @Test
+    fun warmReadsHitInMemoryCacheEvictLruAndInvalidateOnClearAndReclaim() {
+        val root = tempFolder.newFolder("soundboard_cache")
+        val store = GestureSoundboardStore(root)
+        val g1 = UUID.randomUUID()
+        val g2 = UUID.randomUUID()
+
+        val _ = store.setFavorite("agni_acc0", g1, true)
+        val readsAfterWrite = store.diskReadCountForTest
+        val warm1 = store.load("agni_acc0")
+        val warm2 = store.load("agni_acc0")
+        assertEquals(listOf(g1), warm1.favoriteIds)
+        assertEquals(warm1, warm2)
+        assertEquals("Warm reads should hit in-memory cache", readsAfterWrite, store.diskReadCountForTest)
+
+        // Populate 16 more accounts so acc0 is evicted from the 16-entry LRU cache.
+        for (i in 1..15) {
+            val _ = store.setFavorite("agni_acc$i", g1, true)
+        }
+        val _ = store.setFavorite("osgrid_acc16", g2, true)
+        val readsBeforeEvictedReload = store.diskReadCountForTest
+        val reloadedAcc0 = store.load("agni_acc0")
+        assertEquals(listOf(g1), reloadedAcc0.favoriteIds)
+        assertEquals(
+            "Evicted account should reload from disk",
+            readsBeforeEvictedReload + 1,
+            store.diskReadCountForTest,
+        )
+
+        // clearAccount invalidates the cached snapshot.
+        assertTrue(store.clearAccount("agni_acc0"))
+        assertTrue(store.load("agni_acc0").favoriteIds.isEmpty())
+
+        // clearGrid invalidates all cached snapshots for that grid while keeping other grids cached.
+        assertEquals(15, store.clearGrid("agni"))
+        assertTrue(store.load("agni_acc1").favoriteIds.isEmpty())
+        assertTrue(store.load("agni_acc15").favoriteIds.isEmpty())
+        assertEquals(listOf(g2), store.load("osgrid_acc16").favoriteIds)
+
+        // reclaimBytes invalidates reclaimed accounts from the cache.
+        val reclaimed = store.reclaimBytes(Long.MAX_VALUE)
+        assertTrue(reclaimed.bytesFreed > 0L)
+        assertTrue(store.load("osgrid_acc16").favoriteIds.isEmpty())
+    }
 }

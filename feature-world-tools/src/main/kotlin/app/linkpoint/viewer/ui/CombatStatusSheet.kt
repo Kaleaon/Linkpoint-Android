@@ -45,6 +45,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -82,6 +83,7 @@ fun CombatHealthHudChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     minHeight: Dp = 48.dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val clamped = if (health.isFinite()) health.coerceIn(0f, 100f) else 100f
@@ -99,6 +101,7 @@ fun CombatHealthHudChip(
         active = active || isLowHealth,
         accent = accentColor,
         contentDescription = cdText,
+        scale = scale,
         onClick = onClick,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = minHeight)

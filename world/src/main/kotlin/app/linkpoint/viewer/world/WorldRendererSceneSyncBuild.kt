@@ -78,6 +78,7 @@ private fun WorldRendererSceneSyncDelegate.buildStaticCandidateFingerprint(
         pbrMaterialVersion = pbrMaterialVersion,
         legacyMaterialVersion = legacyMaterialVersion,
         localProbeId = resolveObjectLocalProbeId(o, hud = false),
+        allowLitRefraction = isLitRefractionAllowed(),
     )
 }
 
@@ -371,8 +372,13 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         pbr = pbr,
                         mediaId = null,
                         allowSecondaryMaps = allowSecondaryMaps,
+                        allowExtendedPbr = fingerprint.allowExtendedPbr,
                     ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
-                    val transmissionId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                    val allowExtendedPbrPasses = resolveExtendedPbrPassesAllowed(o, hud = false)
+                    val allowRefractionMaps = allowSecondaryMaps &&
+                        fingerprint.allowScreenSpaceRefraction &&
+                        allowExtendedPbrPasses
+                    val transmissionId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
                         AvatarAppearanceResolver.resolveSecondaryTexture(
                             pbr.transmissionTextureId,
                             hasOwnerAvatar = false,
@@ -380,7 +386,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     } else {
                         null
                     }
-                    val thicknessId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                    val thicknessId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
                         AvatarAppearanceResolver.resolveSecondaryTexture(
                             pbr.thicknessTextureId,
                             hasOwnerAvatar = false,
@@ -511,6 +517,8 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         staticExtPlan.anisotropyId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceThicknessId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionColorId?.let { referencedTextures += it }
                         val _ = fetchExtendedPbrTextures(
                             plan = staticExtPlan,
                             prioritize = false,
@@ -647,7 +655,6 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                         legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
                     )
-                    val allowExtendedPbrPasses = resolveExtendedPbrPassesAllowed(o, hud = false)
                     val faceShader = WorldRenderOptimization.selectFilamentFaceShader(
                         resolvedAlpha = resolvedAlpha,
                         fullbright = app?.fullbright == true,
@@ -657,7 +664,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         allowLit = litMaterialSupported,
                         isUnlit = pbr?.unlit == true,
                         transmissionFactor = if (allowExtendedPbrPasses) pbr?.transmissionFactor ?: 0f else 0f,
-                        allowLitRefraction = isLitRefractionAllowed() && allowExtendedPbrPasses,
+                        allowLitRefraction = fingerprint.allowScreenSpaceRefraction && allowExtendedPbrPasses,
                         thicknessFactor = if (allowExtendedPbrPasses) pbr?.thicknessFactor ?: 0f else 0f,
                     )
                     if (!StaticInstancingPolicy.isFaceShaderEligibleForStaticInstancing(faceShader)) {

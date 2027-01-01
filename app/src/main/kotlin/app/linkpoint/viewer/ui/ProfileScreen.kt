@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,12 +56,12 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.RezDayReminderSupport
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
@@ -73,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -979,19 +979,25 @@ private fun ProfileHeroHeader(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
             ) {
                 val pack = LocalLinkpointLayout.current
-                val displayNameStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
-                    LayoutPacks.editorialMastheadTitleStyle(pack, MaterialTheme.typography)
-                } else {
-                    MaterialTheme.typography.titleLarge
-                }
+                val cs = MaterialTheme.colorScheme
+                val profileHeaderStyle = LookResolver.resolveScreenHeaderStyle(
+                    layout = pack,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    accentColor = cs.primary,
+                    extra = LocalLinkpoint.current,
+                    highContrast = LocalLinkpointLook.current.highContrast,
+                )
+                val formattedDisplayName = profileHeaderStyle.formatTitle(displayName)
                 Text(
-                    text = displayName,
-                    style = displayNameStyle,
-                    fontWeight = FontWeight.SemiBold,
+                    text = formattedDisplayName,
+                    style = profileHeaderStyle.titleStyle,
                     color = bannerColors.displayNameColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("profile_display_name"),
+                    modifier = Modifier
+                        .testTag("profile_display_name")
+                        .linkpointHeaderTitleSemantics(rawTitle = displayName, formattedTitle = formattedDisplayName),
                 )
                 Text(
                     text = statusLine,
@@ -1007,7 +1013,6 @@ private fun ProfileHeroHeader(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                // guardrail-allow-literal-padding: avatar hero banner overlap offset
                 .padding(
                     start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
                     end = LocalLinkpointDensity.current.screenPadding,
@@ -1039,7 +1044,6 @@ private fun ProfileHeroHeader(
                     identityColumn(
                         Modifier
                             .weight(1f)
-                            // guardrail-allow-literal-padding: align resident name and status below the 158dp hero banner
                             .padding(
                                 top = portraitOverlap + LocalLinkpointDensity.current.rowVerticalPadding,
                                 bottom = LocalLinkpointDensity.current.rowVerticalPadding,

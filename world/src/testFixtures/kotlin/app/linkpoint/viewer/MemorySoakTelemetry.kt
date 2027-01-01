@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import kotlin.math.ceil
 import kotlin.math.roundToLong
 
@@ -35,8 +37,8 @@ data class PssMemorySample(
 }
 
 /**
- * Bounded PSS soak ceilings derived from [MemoryBudgetProfile] with explicit headroom for
- * Android ART/framework overhead and SwiftShader software GPU driver allocations on API 34 ATD.
+ * Bounded PSS soak ceilings derived from [MemoryBudgetProfile] with explicit execution-profile
+ * differentiation between physical Android devices and SwiftShader software emulators on API 34 ATD.
  */
 data class MemorySoakBudgetCeiling(
     val maxTotalPssKb: Long,
@@ -61,6 +63,17 @@ data class MemorySoakBudgetCeiling(
         const val LOOPBACK_RUNTIME_OVERHEAD_KB: Long = 416L * KIB
         const val LOOPBACK_NATIVE_GRAPHICS_OVERHEAD_KB: Long = 160L * KIB
         const val MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB: Long = 512L * KIB
+        const val EMULATOR_MIN_NATIVE_GRAPHICS_PSS_CEILING_KB: Long = 256L * KIB
+        const val EMULATOR_TOTAL_OVER_NATIVE_GRAPHICS_HEADROOM_KB: Long = 128L * KIB
+
+        // Hardware-calibrated overhead and floor constants for physical Android devices where
+        // SwiftShader's software GLES/Vulkan pipeline allocations are absent. Keeps constrained
+        // and standard physical ceilings strictly below the 512 MiB SwiftShader floor.
+        const val PHYSICAL_RUNTIME_OVERHEAD_KB: Long = 192L * KIB
+        const val PHYSICAL_NATIVE_GRAPHICS_OVERHEAD_KB: Long = 96L * KIB
+        const val PHYSICAL_MIN_NATIVE_GRAPHICS_PSS_CEILING_KB: Long = 160L * KIB
+        const val PHYSICAL_MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB: Long = 320L * KIB
+        const val PHYSICAL_TOTAL_OVER_NATIVE_GRAPHICS_HEADROOM_KB: Long = 96L * KIB
 
         // Bounded post-warmup plateau tolerances designed to absorb GC jitter and SwiftShader
         // allocation granularity while failing fast on sustained per-teleport leaks.
@@ -79,6 +92,7 @@ data class MemorySoakBudgetCeiling(
             maxPostWarmupMedianGrowthKb: Long = DEFAULT_MAX_MEDIAN_GROWTH_KB,
             maxPostWarmupCacheSlopeBytesPerCycle: Double = DEFAULT_MAX_CACHE_SLOPE_BYTES_PER_CYCLE,
             maxPostWarmupCacheMedianGrowthBytes: Long = DEFAULT_MAX_CACHE_MEDIAN_GROWTH_BYTES,
+            isSoftwareEmulator: Boolean = true,
         ): MemorySoakBudgetCeiling {
             val scaledJvmCacheKb =
                 (profile.totalJvmHeapCacheBytes / KIB) * LOOPBACK_CACHE_UTILIZATION_NUMERATOR / LOOPBACK_CACHE_UTILIZATION_DENOMINATOR
@@ -90,16 +104,42 @@ data class MemorySoakBudgetCeiling(
             val scaledNativeAndGpuKb =
                 rawNativeAndGpuKb * LOOPBACK_CACHE_UTILIZATION_NUMERATOR / LOOPBACK_CACHE_UTILIZATION_DENOMINATOR
 
+            val runtimeOverheadKb = if (isSoftwareEmulator) {
+                LOOPBACK_RUNTIME_OVERHEAD_KB
+            } else {
+                PHYSICAL_RUNTIME_OVERHEAD_KB
+            }
+            val nativeGraphicsOverheadKb = if (isSoftwareEmulator) {
+                LOOPBACK_NATIVE_GRAPHICS_OVERHEAD_KB
+            } else {
+                PHYSICAL_NATIVE_GRAPHICS_OVERHEAD_KB
+            }
+            val minNativeGraphicsCeilingKb = if (isSoftwareEmulator) {
+                EMULATOR_MIN_NATIVE_GRAPHICS_PSS_CEILING_KB
+            } else {
+                PHYSICAL_MIN_NATIVE_GRAPHICS_PSS_CEILING_KB
+            }
+            val minConstrainedTotalCeilingKb = if (isSoftwareEmulator) {
+                MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB
+            } else {
+                PHYSICAL_MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB
+            }
+            val totalOverNativeGraphicsHeadroomKb = if (isSoftwareEmulator) {
+                EMULATOR_TOTAL_OVER_NATIVE_GRAPHICS_HEADROOM_KB
+            } else {
+                PHYSICAL_TOTAL_OVER_NATIVE_GRAPHICS_HEADROOM_KB
+            }
+
             val nativeAndGraphicsCeilingKb = (
-                scaledNativeAndGpuKb + LOOPBACK_NATIVE_GRAPHICS_OVERHEAD_KB
-                ).coerceAtLeast(256L * KIB)
+                scaledNativeAndGpuKb + nativeGraphicsOverheadKb
+                ).coerceAtLeast(minNativeGraphicsCeilingKb)
 
             val totalCeilingFloorKb = maxOf(
-                nativeAndGraphicsCeilingKb + 128L * KIB,
-                MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB,
+                nativeAndGraphicsCeilingKb + totalOverNativeGraphicsHeadroomKb,
+                minConstrainedTotalCeilingKb,
             )
             val totalCeilingKb = (
-                scaledJvmCacheKb + scaledNativeAndGpuKb + LOOPBACK_RUNTIME_OVERHEAD_KB
+                scaledJvmCacheKb + scaledNativeAndGpuKb + runtimeOverheadKb
                 ).coerceAtLeast(totalCeilingFloorKb)
 
             val effectiveSlope = if (maxPostWarmupSlopeKbPerCycle.isFinite()) {
@@ -346,6 +386,15 @@ object MemorySoakEvaluator {
      */
     const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 512
 
+    /** Minimum fractional cache drop required for `TRIM_MEMORY_UI_HIDDEN` under `MemoryTrimTier.MODERATE` (10%). */
+    const val DEFAULT_UI_HIDDEN_MODERATE_MIN_CACHE_DROP_FRACTION: Double = 0.10
+
+    /** Minimum fractional cache drop required for `TRIM_MEMORY_UI_HIDDEN` under `MemoryTrimTier.NORMAL` (25%). */
+    const val DEFAULT_UI_HIDDEN_NORMAL_MIN_CACHE_DROP_FRACTION: Double = 0.25
+
+    /** Minimum fractional cache drop required for `TRIM_MEMORY_UI_HIDDEN` under `MemoryTrimTier.AGGRESSIVE` (50%). */
+    const val DEFAULT_UI_HIDDEN_AGGRESSIVE_MIN_CACHE_DROP_FRACTION: Double = 0.50
+
     /** Minimum fractional cache drop required for `TRIM_MEMORY_BACKGROUND` (50%). */
     const val DEFAULT_BACKGROUND_MIN_CACHE_DROP_FRACTION: Double = 0.50
 
@@ -355,10 +404,50 @@ object MemorySoakEvaluator {
     const val EVALUATION_MODE_REAL_GRAPHICS_PSS: String = "real_graphics_pss"
     const val EVALUATION_MODE_SOFTWARE_GL_FALLBACK: String = "software_gl_fallback"
 
-    fun defaultMinCacheDropFraction(stageName: String): Double = when {
+    fun defaultMinCacheDropFraction(
+        stageName: String,
+        trimTier: MemoryTrimTier? = null,
+    ): Double = when {
         stageName.equals("onLowMemory", ignoreCase = true) -> DEFAULT_LOW_MEMORY_MIN_CACHE_DROP_FRACTION
+
         stageName.equals("TRIM_MEMORY_BACKGROUND", ignoreCase = true) -> DEFAULT_BACKGROUND_MIN_CACHE_DROP_FRACTION
+
+        stageName.equals("TRIM_MEMORY_UI_HIDDEN", ignoreCase = true) -> when (trimTier) {
+            MemoryTrimTier.AGGRESSIVE -> DEFAULT_UI_HIDDEN_AGGRESSIVE_MIN_CACHE_DROP_FRACTION
+            MemoryTrimTier.MODERATE -> DEFAULT_UI_HIDDEN_MODERATE_MIN_CACHE_DROP_FRACTION
+            MemoryTrimTier.NORMAL, null -> DEFAULT_UI_HIDDEN_NORMAL_MIN_CACHE_DROP_FRACTION
+        }
+
         else -> 0.0
+    }
+
+    fun defaultMinCacheDropFraction(
+        stageName: String,
+        deviceTier: DeviceTier,
+    ): Double {
+        val mappedTrimTier = if (stageName.equals("TRIM_MEMORY_UI_HIDDEN", ignoreCase = true)) {
+            if (deviceTier == DeviceTier.CONSTRAINED) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL
+        } else {
+            null
+        }
+        return defaultMinCacheDropFraction(stageName = stageName, trimTier = mappedTrimTier)
+    }
+
+    /**
+     * Determines whether a trim stage must enforce native or graphics PSS reclamation.
+     *
+     * Stage 1 (`TRIM_MEMORY_UI_HIDDEN`) enforces PSS drop on physical hardware across all tiers
+     * and on emulators when `TRIM_MEMORY_UI_HIDDEN` escalates to [MemoryTrimTier.AGGRESSIVE].
+     */
+    fun requireNativeOrGraphicsPssDropForStage(
+        stageName: String,
+        isSoftwareEmulator: Boolean,
+        trimTier: MemoryTrimTier? = null,
+    ): Boolean = when {
+        stageName.equals("TRIM_MEMORY_UI_HIDDEN", ignoreCase = true) ->
+            !isSoftwareEmulator || trimTier == MemoryTrimTier.AGGRESSIVE
+
+        else -> true
     }
 
     fun evaluatePlateau(

@@ -441,4 +441,184 @@ class ViewportOverlayIsolationPolicyTest {
             }
         }
     }
+
+    @Test
+    fun hudPrecisionLoupeOverlayRespectsModeMatrixIncluding3dHudEditAndPip() {
+        val clearState = ViewportOverlayIsolationState()
+        assertFalse(
+            shouldShowHudPrecisionLoupeOverlay(
+                hudLoupeActive = false,
+                isolationState = clearState,
+            ),
+        )
+        assertTrue(
+            shouldShowHudPrecisionLoupeOverlay(
+                hudLoupeActive = true,
+                isolationState = clearState,
+            ),
+        )
+        for (case in isolatedModeMatrix) {
+            val expected = case.allowsCaptureChrome && !case.state.hudEditLayoutMode && !case.state.isInPip
+            assertEquals(
+                "HudPrecisionLoupeOverlay mismatch for ${case.name}",
+                expected,
+                shouldShowHudPrecisionLoupeOverlay(
+                    hudLoupeActive = true,
+                    isolationState = case.state,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun transientViewportOverlaysRespectModeMatrixAndFeaturePreconditions() {
+        val clearState = ViewportOverlayIsolationState()
+        assertFalse(
+            shouldShowViewportHoverTooltipOverlay(
+                anyOverlayOpen = true,
+                pointerCaptured = false,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportHoverTooltipOverlay(
+                anyOverlayOpen = false,
+                pointerCaptured = true,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowStylusHoverReticleOverlay(
+                anyOverlayOpen = true,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportGizmoOverlay(
+                activeTool = ActiveWorldTool.NONE,
+                anyOverlayOpen = false,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowViewportGizmoOverlay(
+                activeTool = ActiveWorldTool.BUILD_STUDIO,
+                anyOverlayOpen = true,
+                isolationState = clearState,
+            ),
+        )
+        assertTrue(
+            shouldShowViewportGizmoOverlay(
+                activeTool = ActiveWorldTool.POSER,
+                anyOverlayOpen = false,
+                isolationState = clearState,
+            ),
+        )
+        assertTrue(
+            shouldShowViewportGizmoOverlay(
+                activeTool = ActiveWorldTool.TERRAIN_SCULPT,
+                anyOverlayOpen = false,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowTerrainSculptTopStatusPill(
+                activeTool = ActiveWorldTool.BUILD_STUDIO,
+                anyOverlayOpen = false,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowTerrainSculptTopStatusPill(
+                activeTool = ActiveWorldTool.TERRAIN_SCULPT,
+                anyOverlayOpen = true,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowMouselookRecaptureHint(
+                anyOverlayOpen = true,
+                mouselookRecapturePromptVisible = true,
+                pointerCaptured = false,
+                isMouselook = true,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowMouselookRecaptureHint(
+                anyOverlayOpen = false,
+                mouselookRecapturePromptVisible = false,
+                pointerCaptured = false,
+                isMouselook = true,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowMouselookRecaptureHint(
+                anyOverlayOpen = false,
+                mouselookRecapturePromptVisible = true,
+                pointerCaptured = true,
+                isMouselook = true,
+                isolationState = clearState,
+            ),
+        )
+        assertFalse(
+            shouldShowMouselookRecaptureHint(
+                anyOverlayOpen = false,
+                mouselookRecapturePromptVisible = true,
+                pointerCaptured = false,
+                isMouselook = false,
+                isolationState = clearState,
+            ),
+        )
+
+        for (case in isolatedModeMatrix) {
+            assertEquals(
+                "ViewportHoverTooltipOverlay mismatch for ${case.name}",
+                case.allowsCaptureChrome,
+                shouldShowViewportHoverTooltipOverlay(
+                    anyOverlayOpen = false,
+                    pointerCaptured = false,
+                    isolationState = case.state,
+                ),
+            )
+            assertEquals(
+                "StylusHoverReticleOverlay mismatch for ${case.name}",
+                case.allowsCaptureChrome,
+                shouldShowStylusHoverReticleOverlay(
+                    anyOverlayOpen = false,
+                    isolationState = case.state,
+                ),
+            )
+            assertEquals(
+                "ViewportGizmoOverlay mismatch for ${case.name}",
+                case.allowsCaptureChrome,
+                shouldShowViewportGizmoOverlay(
+                    activeTool = ActiveWorldTool.BUILD_STUDIO,
+                    anyOverlayOpen = false,
+                    isolationState = case.state,
+                ),
+            )
+            assertEquals(
+                "TerrainSculptTopStatusPill mismatch for ${case.name}",
+                case.allowsCaptureChrome,
+                shouldShowTerrainSculptTopStatusPill(
+                    activeTool = ActiveWorldTool.TERRAIN_SCULPT,
+                    anyOverlayOpen = false,
+                    isolationState = case.state,
+                ),
+            )
+            assertEquals(
+                "MouselookRecaptureHint mismatch for ${case.name}",
+                case.allowsCaptureChrome,
+                shouldShowMouselookRecaptureHint(
+                    anyOverlayOpen = false,
+                    mouselookRecapturePromptVisible = true,
+                    pointerCaptured = false,
+                    isMouselook = true,
+                    isolationState = case.state,
+                ),
+            )
+        }
+    }
 }

@@ -36,7 +36,7 @@ class ScreenCatalogContractTest {
         val expected = mapOf(
             ScreenSubViewRegistry.SCREEN_PEOPLE to listOf("all", "online", "offline"),
             ScreenSubViewRegistry.SCREEN_INVENTORY to listOf("all", "recent", "worn", "inbox", "marketplace", "library"),
-            ScreenSubViewRegistry.SCREEN_GROUPS to listOf("groups", "roles", "notices"),
+            ScreenSubViewRegistry.SCREEN_GROUPS to listOf("groups", "titles", "roles", "notices"),
             ScreenSubViewRegistry.SCREEN_OUTFITS to listOf("outfits", "saved", "favorites", "starters", "appearance"),
             ScreenSubViewRegistry.SCREEN_PARCEL to listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences"),
             ScreenSubViewRegistry.SCREEN_TRANSACTIONS to listOf("all", "payments", "receipts"),

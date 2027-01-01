@@ -92,6 +92,7 @@ data class PanelChromeStyle(
     val leadingBadge: PanelLeadingBadge = PanelLeadingBadge.NONE,
     val leadingBadgeColor: Color,
     val headerBackground: Color = Color.Transparent,
+    val headerGradientEnd: Color? = null,
     val useMacAquaPinstripeHeader: Boolean = false,
     val headerPadding: PaddingValues,
     val headerSpacing: Dp = 0.dp,
@@ -228,7 +229,19 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val win95TitlebarGradient = if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+        resolveWin95TitlebarGradientColors(
+            colorScheme = colorScheme,
+            highContrast = resolved.highContrast,
+            startColor = accentColor,
+            preferredContent = headerFg,
+        )
+    } else {
+        null
+    }
     val headerBackground = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.start
+
         (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
             look.head == HeadStyle.TITLEBAR -> accentColor
 
@@ -288,10 +301,33 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val translucentHeaderEnvelope = if (
+        (look.card == CardStyle.CHAMFER || look.card == CardStyle.RULE) &&
+        containerColor.alpha < 1f &&
+        headerBackground.alpha < 1f
+    ) {
+        val panelOverBlack = ColorContrast.compositeOver(containerColor, ColorContrast.BLACK)
+        val panelOverWhite = ColorContrast.compositeOver(containerColor, ColorContrast.WHITE)
+        listOf(
+            effectiveHeaderBackground,
+            ColorContrast.compositeOver(headerBackground, panelOverBlack),
+            ColorContrast.compositeOver(headerBackground, panelOverWhite),
+        )
+    } else {
+        emptyList()
+    }
     val titleColor = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.content
+
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        translucentHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            headerFg,
+            translucentHeaderEnvelope,
             resolved.textFloor,
         )
 
@@ -338,7 +374,7 @@ fun panelChromeStyle(
             resolved.textFloor,
         )
 
-        look.head == HeadStyle.TITLEBAR -> headerFg
+        look.head == HeadStyle.TITLEBAR -> win95TitlebarGradient?.content ?: headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> if (isOrbitalFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
@@ -359,6 +395,12 @@ fun panelChromeStyle(
             resolved.textFloor,
         )
 
+        translucentHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            subtitleColor,
+            translucentHeaderEnvelope,
+            resolved.textFloor,
+        )
+
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
             subtitleColor,
             effectiveHeaderBackground,
@@ -369,6 +411,15 @@ fun panelChromeStyle(
     }
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
+
+        translucentHeaderEnvelope.isNotEmpty() -> {
+            val baseTint = if (look.card == CardStyle.CHAMFER) headerFg else colorScheme.onSurfaceVariant
+            ColorContrast.ensureMinContrastAgainstAll(
+                baseTint,
+                translucentHeaderEnvelope,
+                resolved.textFloor,
+            )
+        }
 
         look.head == HeadStyle.SWEEP || look.head == HeadStyle.TITLEBAR ||
             chromeProfile == ChromeProfile.TERMINAL_CRT ||
@@ -382,6 +433,12 @@ fun panelChromeStyle(
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             accentColor,
             orbitalHeaderEnvelope,
+            resolved.chromeFloor,
+        )
+
+        translucentHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            accentColor,
+            translucentHeaderEnvelope,
             resolved.chromeFloor,
         )
 
@@ -420,12 +477,13 @@ fun panelChromeStyle(
         elevatedChrome = elevatedChrome,
         flatOverlayChrome = resolved.flatOverlayChrome,
         suppressTonalElevation = resolved.look.card == CardStyle.TONAL,
-        outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
+        outerPadding = resolveSharpBevelFrameInset(look = resolved, layout = pack),
         topStripHeight = topStripHeight,
         spine = spine,
         leadingBadge = leadingBadge,
         leadingBadgeColor = leadingBadgeColor,
         headerBackground = headerBackground,
+        headerGradientEnd = win95TitlebarGradient?.end,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
         headerPadding = resolved.overlayHeaderPadding.toPaddingValues(),
         headerSpacing = if (leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC) 8.dp else 0.dp,

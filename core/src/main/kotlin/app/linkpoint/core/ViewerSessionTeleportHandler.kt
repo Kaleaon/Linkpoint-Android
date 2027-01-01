@@ -185,6 +185,7 @@ internal fun ViewerSession.failTeleportSessionImpl(
 ) {
     val cur = _teleportSession.value
     if (attemptId != null && cur?.attemptId != attemptId) return
+    pendingFlyAfterTeleportArrival = false
     _teleportSession.value = if (cur == null) {
         TeleportSessionState(
             active = true,
@@ -336,6 +337,7 @@ internal fun ViewerSession.cancelTeleportSessionImpl() {
     teleportDeadlineJob?.cancel()
     cancelFullRegionAutoRetryState(clearPreservedRequest = true)
     teleportCancelled = true
+    pendingFlyAfterTeleportArrival = false
     teleportAskedAt = 0
     lastTeleportRequest = null
     awaitingRetryStart = false
@@ -414,6 +416,7 @@ internal fun ViewerSession.onTeleportFailed(reason: String) {
         _notices.tryEmit(ViewerNotice.Teleport("Continuing with the new teleport request"))
     } else {
         teleportDeadlineJob?.cancel()
+        pendingFlyAfterTeleportArrival = false
         teleportAskedAt = 0
         val savedRequest = lastTeleportRequest
         val currentSession = _teleportSession.value
@@ -506,6 +509,7 @@ internal fun ViewerSession.handleTeleportFinish(
         target = RegionHandoffTarget(ip = ip, port = port, seedCapability = seed),
         onAccepted = {
             teleportDeadlineJob?.cancel()
+            pendingFlyAfterTeleportArrival = alwaysFlyAfterTeleport
             teleportProtocolStage = TeleportProtocolStage.AWAITING_DESTINATION_HANDSHAKE
             _notices.tryEmit(ViewerNotice.Teleport("Arriving at the new region…"))
             updateTeleportProgress(TeleportPhase.ARRIVING, 90, "Arriving at destination...", requireActive = true)
@@ -528,8 +532,10 @@ internal fun ViewerSession.handleTeleportFinish(
             lastTeleportProgressMessage = ""
             true
         } catch (ce: CancellationException) {
+            pendingFlyAfterTeleportArrival = false
             throw ce
         } catch (ex: Exception) {
+            pendingFlyAfterTeleportArrival = false
             // Release the in-flight slot before scheduling/sending any retry so a retry
             // TeleportFinish to the same destination is never suppressed.
             handoff.clearInFlight()

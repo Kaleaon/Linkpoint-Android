@@ -42,7 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.Locale
@@ -174,6 +174,7 @@ fun WearableColorTintCard(
     ThemedSurface(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("appearance_tint_card"),
@@ -199,7 +200,8 @@ fun WearableColorTintCard(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .themedEnabledState(enabled)
                         .semantics { contentDescription = swatchCd }
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             enabled = enabled,
                             role = Role.Button,
                             onClickLabel = swatchCd,
@@ -440,7 +442,8 @@ fun WearableColorTintPickerDialog(
                                 contentDescription = presetHex
                                 selected = isSelected
                             }
-                            .audioClickable(
+                            .themedAudioClickable(
+                                drawBorder = false,
                                 role = Role.Button,
                                 onClickLabel = presetHex,
                             ) {

@@ -1,15 +1,87 @@
 #!/usr/bin/env python3
 """Unit tests for tools/ci/sync_design_release.py."""
 
+import contextlib
 import hashlib
+import io
 import json
+import os
+import re
+import stat
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_helper_tests  # noqa: E402
 import sync_design_release  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DISPATCH_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "dispatch-design-upstream.yml"
+DRIFT_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "design-drift-check.yml"
+SYNC_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "sync-design-tokens.yml"
+AGENTS_MD_PATH = REPO_ROOT / "AGENTS.md"
+EXPECTED_SKIN_CONTROL_PATHS = (
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt",
+)
+
+
+def _load_workflow_yaml(path: Path) -> dict:
+    proc = subprocess.run(
+        [
+            "ruby",
+            "-ryaml",
+            "-rjson",
+            "-e",
+            (
+                'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                "permitted_classes: [Symbol], aliases: true); "
+                "puts JSON.generate(wf)"
+            ),
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    parsed = json.loads(proc.stdout)
+    assert isinstance(parsed, dict)
+    return parsed
+
+
+def _extract_run_blocks(workflow_text: str) -> list[str]:
+    blocks: list[str] = []
+    lines = workflow_text.splitlines()
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        match = re.match(r"^(\s*)run:\s*\|\s*$", line)
+        if not match:
+            idx += 1
+            continue
+        base_indent = len(match.group(1))
+        block_lines: list[str] = []
+        idx += 1
+        while idx < len(lines):
+            candidate = lines[idx]
+            if candidate.strip() == "":
+                block_lines.append("")
+                idx += 1
+                continue
+            indent = len(candidate) - len(candidate.lstrip(" "))
+            if indent <= base_indent:
+                break
+            block_lines.append(candidate)
+            idx += 1
+        blocks.append("\n".join(block_lines))
+    return blocks
 
 
 class SyncDesignReleaseTest(unittest.TestCase):
@@ -19,7 +91,9 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "canonical-tokens.json",
             "icon-registry.v1.json",
             "skin-contracts.v1.json",
+            "skin-contracts.v2.json",
             "navigation-taxonomy.v1.json",
+            "declutter-contracts.v1.json",
             "screen-catalog.json",
         ):
             payload = json.dumps({"schemaVersion": 1, "sourceCommit": commit, "name": name}) + "\n"
@@ -55,9 +129,13 @@ class SyncDesignReleaseTest(unittest.TestCase):
             self.assertTrue((repo_dir / "app/src/main/design-tokens/canonical-tokens.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/icon-registry.v1.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v1.json").is_file())
+            self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v2.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
             self.assertTrue(
                 (repo_dir / "app/src/test/resources/navigation/navigation-taxonomy.v1.json").is_file()
+            )
+            self.assertTrue(
+                (repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json").is_file()
             )
             self.assertTrue((repo_dir / "app/src/test/resources/screen-catalog.json").is_file())
 
@@ -105,6 +183,427 @@ class SyncDesignReleaseTest(unittest.TestCase):
         self.assertFalse(
             sync_design_release.is_echo_loop_commit("Mobile Engineer", "feat(theme): adjust contrast")[0]
         )
+
+    def test_evaluate_drift_and_cli_reject_empty_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "release-manifest.json"
+            tokens_path = root / "canonical-tokens.json"
+            manifest_path.write_text(
+                json.dumps({"releaseTag": "v1.0.0", "sourceCommit": "a" * 40}),
+                encoding="utf-8",
+            )
+
+            with self.assertRaises(ValueError):
+                sync_design_release.evaluate_drift(
+                    manifest_path, tokens_path, latest_tag="", latest_head=""
+                )
+
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                rc = sync_design_release.main(
+                    [
+                        "check-drift",
+                        "--manifest",
+                        str(manifest_path),
+                        "--canonical-tokens",
+                        str(tokens_path),
+                        "--latest-tag",
+                        "",
+                        "--latest-head",
+                        "",
+                    ]
+                )
+            self.assertNotEqual(rc, 0)
+            self.assertNotIn("PASS: `in_sync`", stdout.getvalue())
+            self.assertNotIn("PASS: in_sync", stdout.getvalue())
+            self.assertIn("--latest-head", stderr.getvalue())
+
+    def test_evaluate_drift_and_cli_reject_malformed_tag_and_head_payloads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "release-manifest.json"
+            tokens_path = root / "canonical-tokens.json"
+            manifest_path.write_text(
+                json.dumps({"releaseTag": "v1.0.0", "sourceCommit": "a" * 40}),
+                encoding="utf-8",
+            )
+
+            for bad_tag in (
+                '{"status":"404"}',
+                '{"message":"Not Found"}',
+                "[not-a-tag]",
+                "-leading-dash",
+                "v1.0.0\nextra",
+                "v1.0..v2.0",
+                "tag with spaces",
+            ):
+                with self.subTest(bad_tag=bad_tag):
+                    with self.assertRaises(ValueError):
+                        sync_design_release.evaluate_drift(
+                            manifest_path, tokens_path, latest_tag=bad_tag, latest_head="a" * 40
+                        )
+                    stdout = io.StringIO()
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                        rc = sync_design_release.main(
+                            [
+                                "check-drift",
+                                "--manifest",
+                                str(manifest_path),
+                                "--canonical-tokens",
+                                str(tokens_path),
+                                f"--latest-tag={bad_tag}",
+                                "--latest-head",
+                                "a" * 40,
+                            ]
+                        )
+                    self.assertNotEqual(rc, 0)
+                    self.assertIn("--latest-tag", stderr.getvalue())
+
+            for bad_head in ("", "   ", '{"message":"API rate limit exceeded"}', "not-a-sha", "abc123"):
+                with self.subTest(bad_head=bad_head):
+                    with self.assertRaises(ValueError):
+                        sync_design_release.evaluate_drift(
+                            manifest_path, tokens_path, latest_tag="", latest_head=bad_head
+                        )
+
+    def test_check_drift_fail_on_drift_exits_nonzero_for_all_drift_states(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "release-manifest.json"
+            tokens_path = root / "canonical-tokens.json"
+
+            # 1. behind_main_head (no published release tag yet, newer main HEAD)
+            tokens_path.write_text(json.dumps({"sourceCommit": "a" * 40}), encoding="utf-8")
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                rc = sync_design_release.main(
+                    [
+                        "check-drift",
+                        "--manifest",
+                        str(manifest_path),
+                        "--canonical-tokens",
+                        str(tokens_path),
+                        "--latest-tag",
+                        "",
+                        "--latest-head",
+                        "b" * 40,
+                        "--fail-on-drift",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("`behind_main_head`", stdout.getvalue())
+
+            # 2. in_sync with empty latest_tag and matching sourceCommit
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                rc = sync_design_release.main(
+                    [
+                        "check-drift",
+                        "--manifest",
+                        str(manifest_path),
+                        "--canonical-tokens",
+                        str(tokens_path),
+                        "--latest-tag",
+                        "",
+                        "--latest-head",
+                        "a" * 40,
+                        "--fail-on-drift",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            self.assertIn("`in_sync`", stdout.getvalue())
+
+            # 3. unpinned (no release-manifest.json, published latest_tag exists)
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                rc = sync_design_release.main(
+                    [
+                        "check-drift",
+                        "--manifest",
+                        str(manifest_path),
+                        "--canonical-tokens",
+                        str(tokens_path),
+                        "--latest-tag",
+                        "v1.0.0",
+                        "--latest-head",
+                        "a" * 40,
+                        "--fail-on-drift",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("`unpinned`", stdout.getvalue())
+
+            # 4. stale_release (manifest tag behind latest_tag)
+            manifest_path.write_text(
+                json.dumps({"releaseTag": "v1.0.0", "sourceCommit": "a" * 40}),
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                rc = sync_design_release.main(
+                    [
+                        "check-drift",
+                        "--manifest",
+                        str(manifest_path),
+                        "--canonical-tokens",
+                        str(tokens_path),
+                        "--latest-tag",
+                        "v1.1.0",
+                        "--latest-head",
+                        "b" * 40,
+                        "--fail-on-drift",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("`stale_release`", stdout.getvalue())
+
+            # 5. behind_main_head even when pinned releaseTag matches latest_tag
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                rc = sync_design_release.main(
+                    [
+                        "check-drift",
+                        "--manifest",
+                        str(manifest_path),
+                        "--canonical-tokens",
+                        str(tokens_path),
+                        "--latest-tag",
+                        "v1.0.0",
+                        "--latest-head",
+                        "b" * 40,
+                        "--fail-on-drift",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("`behind_main_head`", stdout.getvalue())
+
+    def test_design_workflows_fail_closed_and_obey_security_guardrails(self):
+        drift_wf = DRIFT_WORKFLOW_PATH.read_text(encoding="utf-8")
+        sync_wf = SYNC_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+        for wf_name, wf_text in (
+            ("design-drift-check.yml", drift_wf),
+            ("sync-design-tokens.yml", sync_wf),
+        ):
+            with self.subTest(workflow=wf_name):
+                self.assertIn("permissions:\n  contents: read\n", wf_text)
+                self.assertNotIn("2>/dev/null || true", wf_text)
+                self.assertNotIn("http.https://github.com/.extraheader", wf_text)
+                self.assertIn("repos/Kaleaon/linkpoint-design/releases/latest", wf_text)
+                self.assertIn('RELEASE_STATUS}" = "404"', wf_text)
+                self.assertIn("::notice::", wf_text)
+                for block in _extract_run_blocks(wf_text):
+                    self.assertNotIn("${{", block)
+
+        # Design drift check fails closed on commits/main and passes --fail-on-drift.
+        self.assertIn("repos/Kaleaon/linkpoint-design/commits/main", drift_wf)
+        self.assertIn("--fail-on-drift", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
+
+        # Sync design tokens formats with Spotless, mints verified PR token, uses GIT_ASKPASS,
+        # and keeps echo-loop prevention trailers intact.
+        self.assertNotIn("-Plinkpoint.enableSpotless=false", sync_wf)
+        self.assertIn(":viewer-theme:spotlessApply", sync_wf)
+        self.assertIn(":wear:spotlessApply", sync_wf)
+        self.assertIn(":viewer-theme:spotlessCheck", sync_wf)
+        self.assertIn(":wear:spotlessCheck", sync_wf)
+        self.assertLess(sync_wf.index("spotlessApply"), sync_wf.index("spotlessCheck"))
+
+        self.assertIn("environment: pr-automation", sync_wf)
+        self.assertIn("uses: ./.github/actions/mint-pr-automation-token", sync_wf)
+        self.assertNotIn("DESIGN_SYNC_PR_TOKEN || github.token", sync_wf)
+        self.assertIn("chmod 700", sync_wf)
+        self.assertIn("GIT_ASKPASS=", sync_wf)
+        self.assertIn("GIT_TERMINAL_PROMPT=0", sync_wf)
+        self.assertIn("http.followRedirects", sync_wf)
+
+        for trailer in sync_design_release.SYNC_TRAILERS:
+            self.assertIn(trailer, sync_wf)
+
+    def test_suite_is_discovered_by_run_helper_tests_and_documented_in_agents_md(self):
+        discovered = run_helper_tests.discover_test_modules(
+            REPO_ROOT, run_helper_tests.DEFAULT_SUITES
+        )
+        rel_paths = {mod.rel_path for mod in discovered}
+        self.assertIn("tools/ci/test_sync_design_release.py", rel_paths)
+        self.assertIn("tools/ci/test_sync_design_release.py", AGENTS_MD_PATH.read_text(encoding="utf-8"))
+
+
+class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.workflow = _load_workflow_yaml(DISPATCH_WORKFLOW_PATH)
+        cls.on_block = cls.workflow.get("on", cls.workflow.get("true"))
+        assert isinstance(cls.on_block, dict)
+
+    def _get_dispatch_step(self) -> dict:
+        steps = self.workflow["jobs"]["dispatch-upstream"]["steps"]
+        for step in steps:
+            if isinstance(step, dict) and "dispatches" in str(step.get("run", "")):
+                return step
+        self.fail("Could not locate dispatch step in dispatch-design-upstream.yml")
+
+    def test_permissions_and_triggers(self) -> None:
+        self.assertEqual(self.workflow.get("permissions"), {"contents": "read"})
+        self.assertIn("push", self.on_block)
+        self.assertIn("main", self.on_block["push"]["branches"])
+
+        wf_dispatch = self.on_block.get("workflow_dispatch")
+        self.assertIsInstance(wf_dispatch, dict, "workflow_dispatch trigger must be configured")
+        ref_input = (wf_dispatch.get("inputs") or {}).get("ref")
+        self.assertIsInstance(ref_input, dict, "workflow_dispatch must define optional 'ref' input")
+        self.assertFalse(ref_input.get("required", False))
+
+    def test_watched_paths_resolve_to_tracked_files_and_include_skin_controls(self) -> None:
+        watched_paths = self.on_block["push"]["paths"]
+        self.assertIsInstance(watched_paths, list)
+        self.assertTrue(watched_paths, "on.push.paths must not be empty")
+
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
+            watched_paths,
+        )
+        for expected_path in EXPECTED_SKIN_CONTROL_PATHS:
+            self.assertIn(expected_path, watched_paths)
+        self.assertIn(
+            "app/src/test/resources/navigation/declutter-contracts.v1.json",
+            watched_paths,
+        )
+
+        for pattern in watched_paths:
+            proc = subprocess.run(
+                ["git", "ls-files", "--", pattern],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            matched = [line for line in proc.stdout.splitlines() if line.strip()]
+            self.assertTrue(
+                matched,
+                f"Watched path '{pattern}' in {DISPATCH_WORKFLOW_PATH.name} does not match any tracked file",
+            )
+
+    def test_dispatch_step_fails_nonzero_when_token_is_empty(self) -> None:
+        step = self._get_dispatch_step()
+        run_script = step["run"]
+        step_env = step.get("env") or {}
+        self.assertEqual(step_env.get("DISPATCH_TOKEN"), "${{ secrets.DESIGN_SYNC_DISPATCH_TOKEN }}")
+        self.assertEqual(step_env.get("COMMIT_SHA"), "${{ github.sha }}")
+        self.assertEqual(step_env.get("INPUT_REF"), "${{ inputs.ref }}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_path = Path(tmp) / "step-summary.md"
+            env = os.environ.copy()
+            env.update(
+                {
+                    "DISPATCH_TOKEN": "",
+                    "COMMIT_SHA": "a" * 40,
+                    "INPUT_REF": "",
+                    "GITHUB_STEP_SUMMARY": str(summary_path),
+                }
+            )
+            proc = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0, "Empty DESIGN_SYNC_DISPATCH_TOKEN must exit non-zero")
+            combined_output = proc.stdout + proc.stderr
+            self.assertIn("::error::", combined_output)
+            self.assertIn("DESIGN_SYNC_DISPATCH_TOKEN", combined_output)
+            self.assertTrue(summary_path.is_file(), "GITHUB_STEP_SUMMARY must be written on missing token")
+            summary_text = summary_path.read_text(encoding="utf-8")
+            self.assertIn("DESIGN_SYNC_DISPATCH_TOKEN", summary_text)
+            self.assertIn("Kaleaon/linkpoint-design", summary_text)
+
+    def test_dispatch_step_posts_android_contracts_updated_with_ref_and_source_repo(self) -> None:
+        step = self._get_dispatch_step()
+        run_script = step["run"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            capture_file = tmp_path / "curl-capture.json"
+            stub_curl = tmp_path / "curl"
+            stub_curl.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "args = sys.argv[1:]\n"
+                "payload = None\n"
+                "url = None\n"
+                "i = 0\n"
+                "while i < len(args):\n"
+                "    if args[i] == '-d' and i + 1 < len(args):\n"
+                "        payload = json.loads(args[i + 1])\n"
+                "        i += 2\n"
+                "    elif args[i].startswith('https://'):\n"
+                "        url = args[i]\n"
+                "        i += 1\n"
+                "    else:\n"
+                "        i += 1\n"
+                "with open(os.environ['CAPTURE_FILE'], 'w', encoding='utf-8') as fh:\n"
+                "    json.dump({'url': url, 'payload': payload}, fh)\n",
+                encoding="utf-8",
+            )
+            stub_curl.chmod(stub_curl.stat().st_mode | stat.S_IXUSR)
+
+            base_env = os.environ.copy()
+            base_env["PATH"] = f"{tmp_path}:{base_env.get('PATH', '')}"
+            base_env["CAPTURE_FILE"] = str(capture_file)
+            base_env["DISPATCH_TOKEN"] = "ghp_test_token_value"
+            base_env["COMMIT_SHA"] = "1" * 40
+
+            # Default push / empty workflow_dispatch ref falls back to COMMIT_SHA
+            env_default = dict(base_env, INPUT_REF="")
+            proc = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env_default,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(proc.returncode, 0)
+            captured = json.loads(capture_file.read_text(encoding="utf-8"))
+            self.assertEqual(
+                captured["url"],
+                "https://api.github.com/repos/Kaleaon/linkpoint-design/dispatches",
+            )
+            self.assertEqual(captured["payload"]["event_type"], "android-contracts-updated")
+            self.assertEqual(
+                captured["payload"]["client_payload"],
+                {
+                    "source_repo": "Kaleaon/Linkpoint-Android",
+                    "ref": "1" * 40,
+                },
+            )
+
+            # Explicit workflow_dispatch ref overrides COMMIT_SHA
+            env_override = dict(base_env, INPUT_REF="  2" + "2" * 39 + "  ")
+            subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env_override,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            captured_override = json.loads(capture_file.read_text(encoding="utf-8"))
+            self.assertEqual(captured_override["payload"]["event_type"], "android-contracts-updated")
+            self.assertEqual(
+                captured_override["payload"]["client_payload"],
+                {
+                    "source_repo": "Kaleaon/Linkpoint-Android",
+                    "ref": "2" * 40,
+                },
+            )
 
 
 if __name__ == "__main__":

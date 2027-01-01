@@ -9,6 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -457,5 +459,62 @@ class GridWebViewStorageManagerTest {
 
         manager.deleteGridStorage("mock")
         assertEquals(3, backend.defaultProfileClearCount)
+    }
+
+    @Test
+    fun computeStorageBreakdownOmitsEmptyAndZeroByteGridProfileDirs() {
+        val tempDir = Files.createTempDirectory("wv-empty-grid-profiles").toFile()
+        try {
+            val agniDir = File(tempDir, "grid_agni").apply { val _ = mkdirs() }
+            File(agniDir, "Cookies").writeBytes(ByteArray(512) { 1 })
+
+            // Empty grid_* directory and grid_* directory containing only a 0-byte file must not emit 0L entries.
+            val _ = File(tempDir, "grid_empty").mkdirs()
+            val zeroFileDir = File(tempDir, "grid_zero_file").apply { val _ = mkdirs() }
+            val _ = File(zeroFileDir, "lock").createNewFile()
+
+            // pref_store mapped profiles: Profile 1 is empty (aditi), Profile 2 has data (osgrid).
+            val _ = File(tempDir, "Profile 1").mkdirs()
+            val profile2Dir = File(tempDir, "Profile 2/Cache").apply { val _ = mkdirs() }
+            File(profile2Dir, "entry").writeBytes(ByteArray(256) { 2 })
+            val prefStore = File(tempDir, "pref_store").apply {
+                writeText(
+                    """
+                    {
+                      "profile": {
+                        "list": [
+                          {"name": "grid_aditi", "path": "Profile 1"},
+                          {"name": "grid_osgrid", "path": "Profile 2"}
+                        ]
+                      }
+                    }
+                    """.trimIndent(),
+                )
+            }
+
+            val defaultDir = File(tempDir, "Default").apply { val _ = mkdirs() }
+            File(defaultDir, "Cache").writeBytes(ByteArray(128) { 3 })
+
+            val snapshot = GridWebViewStorageManager.computeStorageBreakdown(
+                root = tempDir,
+                multiProfileSupported = true,
+            )
+
+            assertEquals(
+                mapOf(
+                    Grid.AGNI.key to 512L,
+                    Grid.OSGRID.key to 256L,
+                ),
+                snapshot.perGridBytes,
+            )
+            assertFalse("empty" in snapshot.perGridBytes)
+            assertFalse("zero_file" in snapshot.perGridBytes)
+            assertFalse(Grid.ADITI.key in snapshot.perGridBytes)
+            val expectedShared = 128L + prefStore.length()
+            assertEquals(expectedShared, snapshot.sharedBytes)
+            assertEquals(expectedShared + 512L + 256L, snapshot.totalBytes)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }

@@ -4,13 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +25,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -47,8 +48,13 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -60,6 +66,10 @@ import kotlin.math.round
 private const val DEFAULT_PIXELS_PER_METER = 22f
 private const val MIN_PIXELS_PER_METER = 6f
 private const val MAX_PIXELS_PER_METER = 96f
+private const val FLOORPLAN_CANVAS_COMPACT_HEIGHT_FRACTION = 0.45f
+private val FLOORPLAN_CANVAS_COMPACT_MIN_HEIGHT = 140.dp
+private val FLOORPLAN_CANVAS_PORTRAIT_MIN_HEIGHT = 260.dp
+private val FLOORPLAN_CANVAS_PORTRAIT_MAX_HEIGHT = 320.dp
 
 /**
  * Interactive 2D touch-first architectural floorplan canvas with pan, pinch-zoom, meter grid
@@ -81,6 +91,7 @@ fun FloorplanCanvas(
     var pixelsPerMeter by remember { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
     var panOffsetPx by remember { mutableStateOf(Offset.Zero) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var isCanvasCaptured by remember { mutableStateOf(false) }
 
     val latestTool by rememberUpdatedState(activeTool)
     val latestOnTap by rememberUpdatedState(onCanvasTapMeters)
@@ -106,10 +117,26 @@ fun FloorplanCanvas(
         baseLabelStyle.copy(color = cs.onSurfaceVariant)
     }
 
+    val ambientLayout = LocalWindowLayoutClass.current
+    val effectiveWindowHeightDp = if (ambientLayout != WindowLayoutClass.DEFAULT) {
+        ambientLayout.heightDp.dp
+    } else {
+        currentLinkpointWindowClass().heightDp.dp
+    }
+    val compactCanvasMaxHeight = resolveViewportBoundedCanvasMaxHeight(
+        windowHeightDp = effectiveWindowHeightDp,
+        compactHeightFraction = FLOORPLAN_CANVAS_COMPACT_HEIGHT_FRACTION,
+        minHeight = FLOORPLAN_CANVAS_COMPACT_MIN_HEIGHT,
+    )
+
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 260.dp, max = 320.dp)
+            .viewportBoundedHeightIn(
+                availableMaxHeight = compactCanvasMaxHeight,
+                minHeight = FLOORPLAN_CANVAS_PORTRAIT_MIN_HEIGHT,
+                maxHeight = FLOORPLAN_CANVAS_PORTRAIT_MAX_HEIGHT,
+            )
             .testTag("floorplan_canvas"),
     ) {
         Box(
@@ -123,6 +150,68 @@ fun FloorplanCanvas(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .linkpointDpadCapture(
+                        shape = MaterialTheme.shapes.small,
+                        onCaptureChanged = { isCanvasCaptured = it },
+                        onCapturedKeyEvent = { event ->
+                            when (classifyKeypadZoomKey(event.key, event.type)) {
+                                KeypadZoomAction.ZOOM_IN -> {
+                                    pixelsPerMeter = (pixelsPerMeter * 1.25f)
+                                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadZoomAction.ZOOM_OUT -> {
+                                    pixelsPerMeter = (pixelsPerMeter / 1.25f)
+                                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
+                            if (classifyKeypadCanvasActionKey(event.key, event.type) == KeypadCanvasAction.PRIMARY_ACTIVATE) {
+                                return@linkpointDpadCapture if (latestTool != FloorplanEditorTool.PAN) {
+                                    val metersX = -panOffsetPx.x / pixelsPerMeter
+                                    val metersY = panOffsetPx.y / pixelsPerMeter
+                                    latestOnTap(FloorplanPoint(metersX, metersY))
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                            val panStepPx = pixelsPerMeter * gridStepMeters
+                            when (event.key) {
+                                Key.DirectionUp -> {
+                                    panOffsetPx += Offset(0f, panStepPx)
+                                    true
+                                }
+
+                                Key.DirectionDown -> {
+                                    panOffsetPx += Offset(0f, -panStepPx)
+                                    true
+                                }
+
+                                Key.DirectionLeft -> {
+                                    panOffsetPx += Offset(panStepPx, 0f)
+                                    true
+                                }
+
+                                Key.DirectionRight -> {
+                                    panOffsetPx += Offset(-panStepPx, 0f)
+                                    true
+                                }
+
+                                Key.Zero, Key.R -> {
+                                    pixelsPerMeter = DEFAULT_PIXELS_PER_METER
+                                    panOffsetPx = Offset.Zero
+                                    true
+                                }
+
+                                else -> false
+                            }
+                        },
+                    )
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val isZooming = zoom != 1f
@@ -313,31 +402,87 @@ fun FloorplanCanvas(
                         center = anchorScreen,
                     )
                 }
+
+                // 5. High-contrast center reticle crosshair while D-pad capture is active.
+                if (isCanvasCaptured) {
+                    val reticleCenter = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val armLengthPx = 12.dp.toPx()
+                    val ringRadiusPx = 5.dp.toPx()
+                    val haloStrokePx = 4.dp.toPx()
+                    val reticleStrokePx = 2.dp.toPx()
+                    drawLine(
+                        color = surfaceColor,
+                        start = Offset(reticleCenter.x - armLengthPx, reticleCenter.y),
+                        end = Offset(reticleCenter.x + armLengthPx, reticleCenter.y),
+                        strokeWidth = haloStrokePx,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = surfaceColor,
+                        start = Offset(reticleCenter.x, reticleCenter.y - armLengthPx),
+                        end = Offset(reticleCenter.x, reticleCenter.y + armLengthPx),
+                        strokeWidth = haloStrokePx,
+                        cap = StrokeCap.Round,
+                    )
+                    drawCircle(
+                        color = surfaceColor,
+                        radius = ringRadiusPx,
+                        center = reticleCenter,
+                        style = Stroke(width = haloStrokePx),
+                    )
+                    drawLine(
+                        color = anchorColor,
+                        start = Offset(reticleCenter.x - armLengthPx, reticleCenter.y),
+                        end = Offset(reticleCenter.x + armLengthPx, reticleCenter.y),
+                        strokeWidth = reticleStrokePx,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = anchorColor,
+                        start = Offset(reticleCenter.x, reticleCenter.y - armLengthPx),
+                        end = Offset(reticleCenter.x, reticleCenter.y + armLengthPx),
+                        strokeWidth = reticleStrokePx,
+                        cap = StrokeCap.Round,
+                    )
+                    drawCircle(
+                        color = anchorColor,
+                        radius = ringRadiusPx,
+                        center = reticleCenter,
+                        style = Stroke(width = reticleStrokePx),
+                    )
+                }
             }
 
             // Top-left grid step badge.
+            val badgeCs = MaterialTheme.colorScheme
             val gridLabel = viewerStringResource(
                 "world_build_floorplan_grid_badge",
                 "Grid %1\$sm",
                 LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2),
             )
-            Text(
-                text = gridLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = badgeCs.surfaceContainerHigh,
+                contentColor = badgeCs.onSurfaceVariant,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(density.listSpacing)
-                    .background(cs.surfaceContainerHigh)
-                    .padding(density.listSpacing)
                     .testTag("floorplan_grid_badge"),
-            )
+            ) {
+                Text(
+                    text = gridLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = badgeCs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(density.listSpacing),
+                )
+            }
 
             // Bottom-right zoom & reset controls with 48dp minimum touch targets.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(density.listSpacing),

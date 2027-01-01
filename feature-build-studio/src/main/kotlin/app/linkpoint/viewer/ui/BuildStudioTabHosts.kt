@@ -265,6 +265,7 @@ fun BuildStudioCreateTabHost(
     foliageSelection: FoliageRezzerSelectionState,
     selectionModes: BuildStudioSelectionModes,
     rezPlatformSizeMeters: Float = 5f,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
     onStatus: (String, Boolean) -> Unit,
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.CREATE)
@@ -291,6 +292,7 @@ fun BuildStudioCreateTabHost(
         foliageSelection = foliageSelection,
         selectionModes = selectionModes,
         rezPlatformSizeMeters = rezPlatformSizeMeters,
+        sectionState = sectionState,
         onStatus = onStatus,
     )
 }
@@ -322,6 +324,7 @@ fun BuildStudioObjectTabHost(
     onBufferedMetadataDirtyChange: (Boolean) -> Unit,
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.OBJECT)
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
@@ -347,6 +350,7 @@ fun BuildStudioObjectTabHost(
         onBufferedMetadataDirtyChange = onBufferedMetadataDirtyChange,
         selectedReferenceLocalId = selectedReferenceLocalId,
         onSelectReferenceLocalId = onSelectReferenceLocalId,
+        sectionState = sectionState,
     )
 }
 
@@ -360,6 +364,7 @@ fun BuildStudioPermissionsTabHost(
     onOpenGroupPicker: () -> Unit,
     onOpenDeedConfirm: () -> Unit,
     onOpenBulkContentPermissions: () -> Unit,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
     onStatus: (String, Boolean) -> Unit,
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.PERMISSIONS)
@@ -375,6 +380,7 @@ fun BuildStudioPermissionsTabHost(
         onOpenGroupPicker = onOpenGroupPicker,
         onOpenDeedConfirm = onOpenDeedConfirm,
         onOpenBulkContentPermissions = onOpenBulkContentPermissions,
+        sectionState = sectionState,
         onStatus = onStatus,
     )
 }
@@ -395,6 +401,7 @@ fun BuildStudioShapeTabHost(
     historyRevision: Int,
     onOpenAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit,
     onRecordShapeEdit: (PrimParams, SculptInfo?) -> Unit,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
     onStatus: (String, Boolean) -> Unit,
     host: ViewerHost,
 ) {
@@ -414,6 +421,7 @@ fun BuildStudioShapeTabHost(
         historyRevision = historyRevision,
         onOpenAssetPicker = onOpenAssetPicker,
         onRecordShapeEdit = onRecordShapeEdit,
+        sectionState = sectionState,
         onStatus = onStatus,
         host = host,
     )
@@ -456,6 +464,7 @@ fun BuildStudioTextureTabHost(
     onClose: () -> Unit,
     materialEnv: BuildMaterialEnvironment,
     colorSampler: BuildStudioColorSamplerState,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.TEXTURE)
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
@@ -483,6 +492,7 @@ fun BuildStudioTextureTabHost(
         onClose = onClose,
         materialEnv = materialEnv,
         colorSampler = colorSampler,
+        sectionState = sectionState,
     )
 }
 
@@ -499,6 +509,7 @@ fun BuildStudioFeaturesTabHost(
     host: ViewerHost,
     onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit,
     colorSampler: BuildStudioColorSamplerState,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.FEATURES)
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
@@ -514,6 +525,7 @@ fun BuildStudioFeaturesTabHost(
         host = host,
         onRecordFeatureEdit = onRecordFeatureEdit,
         colorSampler = colorSampler,
+        sectionState = sectionState,
     )
 }
 
@@ -549,6 +561,7 @@ fun BuildStudioContentsTabHost(
     onViewNotecard: (TaskInventoryItem) -> Unit,
     onRequestDeleteItem: (TaskInventoryItem) -> Unit,
     onOpenBulkContentPermissions: () -> Unit,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
     onStatus: (String, Boolean) -> Unit,
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.CONTENTS)
@@ -603,6 +616,7 @@ fun BuildStudioContentsTabHost(
         onViewNotecard = onViewNotecard,
         onRequestDeleteItem = onRequestDeleteItem,
         onOpenBulkContentPermissions = onOpenBulkContentPermissions,
+        sectionState = sectionState,
         onStatus = onStatus,
     )
 }
@@ -613,6 +627,7 @@ fun BuildStudioAlignTabHost(
     effectiveSelectedIds: List<Long>,
     rootLocalId: Long?,
     isConnected: Boolean,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
     onExecuteAlign: (AlignMode, AlignAxis, AlignEdge, Boolean) -> Unit,
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.ALIGN)
@@ -637,6 +652,7 @@ fun BuildStudioAlignTabHost(
         promotedRoots = promotedAlignRoots,
         anchorRootId = alignAnchorRootId,
         isConnected = isConnected,
+        sectionState = sectionState,
         onExecuteAlign = onExecuteAlign,
     )
 }
@@ -710,6 +726,22 @@ fun BuildStudioScopedBulkContentPermissionsHost(
 ) {
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val linksetMembers = rememberScopedLinksetMembers(session, liveSelectedObject ?: selectedObject)
+    LaunchedEffect(selectedObject.localId, linksetMembers) {
+        val effectiveMembers = linksetMembers.ifEmpty { listOf(selectedObject) }
+        for (prim in effectiveMembers) {
+            val fullId = prim.fullId ?: continue
+            val cached = session.objectProperties.value[fullId]
+            val hasVerified = cached != null &&
+                cached.ownerMask != 0L &&
+                (
+                    cached.ownerId?.let { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } == true ||
+                        cached.groupId?.let { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } == true
+                    )
+            if (!hasVerified) {
+                session.requestObjectProperties(localId = prim.localId, fullId = fullId)
+            }
+        }
+    }
     BuildStudioBulkContentPermissionsHost(
         backend = backend,
         selectedObject = selectedObject,

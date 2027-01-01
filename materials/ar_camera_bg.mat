@@ -9,7 +9,7 @@ material {
     depthWrite : false,
     depthCulling : false,
     culling : none,
-    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
+    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors, fog ],
     parameters : [
         { type : samplerExternal, name : uCameraTexture }
     ],

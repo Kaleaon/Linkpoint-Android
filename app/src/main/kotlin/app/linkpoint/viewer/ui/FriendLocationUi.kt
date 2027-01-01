@@ -29,7 +29,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -107,7 +107,7 @@ internal fun FriendOnlineLocationRow(
             .semantics(mergeDescendants = true) {
                 contentDescription = "$actionLabel, ${location.formattedText}"
             }
-            .audioClickable(role = Role.Button, onClick = onLocateOnMap)
+            .themedAudioClickable(shape = look.chipShape, drawBorder = false, role = Role.Button, onClick = onLocateOnMap)
             .padding(vertical = look.densityTokens.listSpacing)
             .testTag("friend_row_location_${friend.id}")
     } else {

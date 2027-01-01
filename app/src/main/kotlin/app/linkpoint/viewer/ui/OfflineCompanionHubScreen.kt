@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,9 +40,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
@@ -214,25 +211,21 @@ internal fun OfflineCompanionHubScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.onSurfaceVariant,
                                 )
-                                ThemedFlowActionRow(
-                                    modifier = Modifier
-                                        .selectableGroup()
-                                        .testTag("offline_hub_account_selector"),
-                                    horizontalSpacing = 8.dp,
-                                ) {
-                                    for (account in accountOptions) {
-                                        ThemedChip(
+                                ThemedSegmentedSelector(
+                                    options = accountOptions.map { account ->
+                                        ThemedSegmentedOption(
+                                            value = account.canonicalScope,
                                             label = account.displayLabel,
                                             icon = LinkpointIcons.Avatar.SwitchAccount,
-                                            selected = account.canonicalScope == selectedAccount.canonicalScope,
-                                            role = Role.Tab,
-                                            onClick = { selectedScope = account.canonicalScope },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                                            testTag = "offline_hub_account_${account.gridKey}_${account.residentName}",
                                         )
-                                    }
-                                }
+                                    },
+                                    selectedValue = selectedAccount.canonicalScope,
+                                    onSelect = { selectedScope = it },
+                                    scrollable = true,
+                                    compact = true,
+                                    containerTestTag = "offline_hub_account_selector",
+                                )
                             }
                         }
 
@@ -278,69 +271,6 @@ internal fun OfflineCompanionHubScreen(
                         )
 
                         ThemedHorizontalDivider()
-                    }
-                }
-                val movableChatLogsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                    selectedAccount?.let { account ->
-                        OfflineChatLogsTab(
-                            host = host,
-                            account = account,
-                            hubHeaderContent = headerContent,
-                        )
-                    }
-                }
-                val movableLandmarksTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                    selectedAccount?.let { account ->
-                        OfflineLandmarksTab(
-                            host = host,
-                            account = account,
-                            onConnectAndTeleport = { item ->
-                                onConnectAndTeleport(account, item)
-                            },
-                            hubHeaderContent = headerContent,
-                        )
-                    }
-                }
-                val movableOutfitsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                    selectedAccount?.let { account ->
-                        OfflineOutfitsTab(
-                            host = host,
-                            account = account,
-                            hubHeaderContent = headerContent,
-                        )
-                    }
-                }
-                val movableInventoryTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                    selectedAccount?.let { account ->
-                        OfflineInventoryTab(
-                            host = host,
-                            account = account,
-                            onConnectAndTeleport = { item ->
-                                onConnectAndTeleport(account, item)
-                            },
-                            hubHeaderContent = headerContent,
-                        )
-                    }
-                }
-                val movableJournalTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                    selectedAccount?.let { account ->
-                        OfflineTravelJournalTab(
-                            host = host,
-                            account = account,
-                            onConnectAndTeleport = { item ->
-                                onConnectAndTeleport(account, item)
-                            },
-                            hubHeaderContent = headerContent,
-                        )
-                    }
-                }
-                val movableOutboxTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                    selectedAccount?.let { account ->
-                        OfflineOutboxTab(
-                            host = host,
-                            account = account,
-                            hubHeaderContent = headerContent,
-                        )
                     }
                 }
 
@@ -407,6 +337,57 @@ internal fun OfflineCompanionHubScreen(
                                     )
                                 }
                             } else {
+                                val movableChatLogsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                                    OfflineChatLogsTab(
+                                        host = host,
+                                        account = selectedAccount,
+                                        hubHeaderContent = headerContent,
+                                    )
+                                }
+                                val movableLandmarksTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                                    OfflineLandmarksTab(
+                                        host = host,
+                                        account = selectedAccount,
+                                        onConnectAndTeleport = { item ->
+                                            onConnectAndTeleport(selectedAccount, item)
+                                        },
+                                        hubHeaderContent = headerContent,
+                                    )
+                                }
+                                val movableOutfitsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                                    OfflineOutfitsTab(
+                                        host = host,
+                                        account = selectedAccount,
+                                        hubHeaderContent = headerContent,
+                                    )
+                                }
+                                val movableInventoryTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                                    OfflineInventoryTab(
+                                        host = host,
+                                        account = selectedAccount,
+                                        onConnectAndTeleport = { item ->
+                                            onConnectAndTeleport(selectedAccount, item)
+                                        },
+                                        hubHeaderContent = headerContent,
+                                    )
+                                }
+                                val movableJournalTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                                    OfflineTravelJournalTab(
+                                        host = host,
+                                        account = selectedAccount,
+                                        onConnectAndTeleport = { item ->
+                                            onConnectAndTeleport(selectedAccount, item)
+                                        },
+                                        hubHeaderContent = headerContent,
+                                    )
+                                }
+                                val movableOutboxTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                                    OfflineOutboxTab(
+                                        host = host,
+                                        account = selectedAccount,
+                                        hubHeaderContent = headerContent,
+                                    )
+                                }
                                 val foldedHeader = if (useCompactUnifiedHubScroll) hubHeader else null
                                 when (selectedTab) {
                                     OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(foldedHeader)

@@ -638,6 +638,7 @@ private fun GroupInsigniaEditCard(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         ) {
             val contentCs = MaterialTheme.colorScheme
@@ -683,7 +684,7 @@ private fun GroupInsigniaEditCard(
                             onClick = onPick,
                             enabled = enabled,
                             variant = ThemedButtonVariant.TONAL,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag(pickTag),

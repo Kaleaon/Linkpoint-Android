@@ -2,7 +2,9 @@ package app.linkpoint.wear
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -29,6 +32,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -63,8 +70,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WearAccessibilityComposeTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -355,8 +364,10 @@ class WearAccessibilityComposeTest {
     fun `outfits active card and radar rows expose non-interactive merged semantics`() {
         val activeId = "44444444-4444-4444-4444-444444444444"
         var destination by mutableStateOf(WearDestination.OUTFITS)
+        var backDispatcher: OnBackPressedDispatcher? = null
 
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
                 savedOutfits = WearOutfitsSnapshot(
@@ -383,9 +394,7 @@ class WearAccessibilityComposeTest {
             .assertNonInteractiveReadOnlyContainer()
 
         // Navigate back to overview and open Radar.
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
 
         composeRule.onNode(hasScrollAction())
@@ -604,7 +613,71 @@ class WearAccessibilityComposeTest {
 
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}offer-scale"))
-        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}offer-scale").assertIsDisplayed()
-        composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}offer-scale").assertIsDisplayed()
+        val acceptNode = composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}offer-scale")
+            .assertIsDisplayed()
+        val declineNode = composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}offer-scale")
+            .assertIsDisplayed()
+
+        val acceptBounds = acceptNode.getUnclippedBoundsInRoot()
+        val declineBounds = declineNode.getUnclippedBoundsInRoot()
+
+        assertBoundsWithinViewportWidth(acceptBounds, maxViewportWidthDp = 227f, label = "offer accept button")
+        assertBoundsWithinViewportWidth(declineBounds, maxViewportWidthDp = 227f, label = "offer decline button")
+        assertMinimumTouchTarget(acceptNode, label = "offer accept button")
+        assertMinimumTouchTarget(declineNode, label = "offer decline button")
+        assertNoBoundsOverlap(acceptBounds, declineBounds, firstLabel = "accept", secondLabel = "decline")
+        assertTrue(
+            "Expected Accept and Decline to stack vertically at fontScale = 2.0f, " +
+                "but accept=$acceptBounds decline=$declineBounds",
+            declineBounds.top >= acceptBounds.bottom - 0.5.dp,
+        )
+    }
+
+    private fun assertBoundsWithinViewportWidth(
+        bounds: DpRect,
+        maxViewportWidthDp: Float,
+        label: String,
+    ) {
+        assertTrue(
+            "Expected $label left (${bounds.left}) >= 0.dp",
+            bounds.left >= (-0.5).dp,
+        )
+        assertTrue(
+            "Expected $label right (${bounds.right}) <= $maxViewportWidthDp.dp",
+            bounds.right <= (maxViewportWidthDp + 0.5f).dp,
+        )
+    }
+
+    private fun assertMinimumTouchTarget(
+        node: SemanticsNodeInteraction,
+        label: String,
+    ) {
+        val semanticsNode = node.fetchSemanticsNode()
+        val touchBoundsPx = semanticsNode.touchBoundsInRoot
+        val density = semanticsNode.layoutInfo.density
+        val touchHeight = with(density) { touchBoundsPx.height.toDp() }
+        val touchWidth = with(density) { touchBoundsPx.width.toDp() }
+        assertTrue(
+            "Expected $label touch target height ($touchHeight) >= 48.dp",
+            touchHeight >= 47.5.dp,
+        )
+        assertTrue(
+            "Expected $label touch target width ($touchWidth) >= 48.dp",
+            touchWidth >= 47.5.dp,
+        )
+    }
+
+    private fun assertNoBoundsOverlap(
+        first: DpRect,
+        second: DpRect,
+        firstLabel: String,
+        secondLabel: String,
+    ) {
+        val horizontalOverlap = first.left < second.right - 0.5.dp && second.left < first.right - 0.5.dp
+        val verticalOverlap = first.top < second.bottom - 0.5.dp && second.top < first.bottom - 0.5.dp
+        assertTrue(
+            "Expected $firstLabel ($first) and $secondLabel ($second) not to overlap",
+            !(horizontalOverlap && verticalOverlap),
+        )
     }
 }

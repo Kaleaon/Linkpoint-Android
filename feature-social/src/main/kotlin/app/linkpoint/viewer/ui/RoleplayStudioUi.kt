@@ -219,7 +219,7 @@ fun RoleplayChatStrip(
                         .testTag("roleplay_persona_pill"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
@@ -266,7 +266,7 @@ fun RoleplayChatStrip(
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing),
                         ) {
                             Text(
                                 text = label,
@@ -587,7 +587,7 @@ fun PersonaStudioSheet(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                 Text(stringResource(FeatureSocialR.string.roleplay_persona_new_action))
                             }
                         }
@@ -674,7 +674,7 @@ fun PersonaStudioSheet(
                             DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
                         },
                         respectLookMeasure = !adaptiveSpec.twoColumn,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
+                        contentPadding = PaddingValues(),
                         verticalArrangement = Arrangement.spacedBy(
                             if (columnCount == 1) look.cardStackSpacing else look.densityTokens.listSpacing,
                         ),
@@ -802,7 +802,7 @@ private fun PersonaCard(
                             text = stringResource(FeatureSocialR.string.roleplay_persona_active_badge),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                         )
                     }
                 } else {
@@ -919,7 +919,7 @@ fun PersonaMetadataChip(
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
         )
     }
 }
@@ -1375,6 +1375,7 @@ fun <T : Any> PersonaOptionPickerDialog(
         title = title,
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 96.dp,
         modifier = Modifier.testTag(dialogTestTag),
         confirmButton = {
             ThemedButton(

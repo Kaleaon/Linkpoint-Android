@@ -108,4 +108,58 @@ class RlvaImComposerGuardRobolectricTest {
             host.close()
         }
     }
+
+    @Test
+    fun groupComposerGuardHonorsAllGroupsAndGroupNameExceptionsAndDirectionalDenials() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app)
+        try {
+            val collarId = UUID.randomUUID()
+            val buildersId = UUID.randomUUID()
+            val rpId = UUID.randomUUID()
+            val peerId = UUID.randomUUID()
+            val confId = UUID.randomUUID()
+            val rlvaError = app.getString(R.string.core_notice_rlva_im_restricted)
+
+            host.setRlvaEnabled(true)
+
+            // 1. @sendim=n + @sendim:allgroups=add unblocks group composer guard while keeping 1:1 IM and conference blocked.
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:allgroups=add")
+            assertFalse(isRlvaImSendBlocked(host, buildersId, isGroup = true, groupName = "Builders Brewery"))
+            assertTrue(isRlvaImSendBlocked(host, peerId, "Peer Resident"))
+            assertTrue(isRlvaImSendBlocked(host, confId))
+
+            // 2. @sendim=n + @sendim:Builders Brewery=add unblocks Builders Brewery only (case-insensitive) and keeps Roleplay Guild blocked.
+            host.session.rlva.clearAll()
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:Builders Brewery=add")
+            assertFalse(isRlvaImSendBlocked(host, buildersId, isGroup = true, groupName = "builders brewery"))
+            assertTrue(isRlvaImSendBlocked(host, rpId, isGroup = true, groupName = "Roleplay Guild"))
+
+            // 3. Directional @sendimto:allgroups=n blocks dispatchGroupChatWithRlvaGuard and preserves draft even with global @sendim=n off.
+            host.session.rlva.clearAll()
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendimto:allgroups=n")
+            val groupKey = ChatDraftKey.Group(buildersId)
+            host.chatDrafts.setDraft(groupKey, "Blocked by sendimto allgroups")
+            var capturedError: String? = null
+            val sent = dispatchGroupChatWithRlvaGuard(
+                host = host,
+                groupId = buildersId,
+                groupName = "Builders Brewery",
+                outgoingText = "Blocked by sendimto allgroups",
+                payload = "Blocked by sendimto allgroups",
+                draftKey = groupKey,
+                disconnectedMsg = "Disconnected",
+                queueFullMsg = "Queue full",
+                rlvaImRestrictedMsg = rlvaError,
+                onError = { capturedError = it },
+            )
+            assertFalse(sent)
+            assertEquals(rlvaError, capturedError)
+            assertEquals("Blocked by sendimto allgroups", host.chatDrafts.draftFlow(groupKey).value)
+            assertFalse("sendimto:allgroups=n must not block 1:1 IM", isRlvaImSendBlocked(host, peerId, "Peer Resident"))
+            assertFalse("sendimto:allgroups=n must not block conference", isRlvaImSendBlocked(host, confId))
+        } finally {
+            host.close()
+        }
+    }
 }

@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.theme.DensityProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -254,9 +256,9 @@ class WorldHudWindowClassPaneSeparationTest {
         val portrait768 = classifyLinkpointWindowClass(widthDp = 768f, heightDp = 1024f)
         assertFalse(portrait768.useTabletHud)
         assertFalse(portrait768.isCompactPhone)
-        assertFalse(
+        assertTrue(
             defaultTopEssentialsChips(isTabletViewport = portrait768.useTabletHud)
-                .contains(DefaultTopEssentialsChip.AUDIO_MUTE),
+                .contains(DefaultTopEssentialsChip.SOUND),
         )
 
         // 800x1280dp portrait tablet: window-level useTabletHud is true.
@@ -264,7 +266,58 @@ class WorldHudWindowClassPaneSeparationTest {
         assertTrue(portrait800.useTabletHud)
         assertTrue(
             defaultTopEssentialsChips(isTabletViewport = portrait800.useTabletHud)
-                .contains(DefaultTopEssentialsChip.AUDIO_MUTE),
+                .contains(DefaultTopEssentialsChip.SOUND),
+        )
+    }
+
+    @Test
+    fun sltClockEstimatedWidthModelsBothModeAndSwitchesConstrainedTabletsToSingleRow() {
+        assertEquals(56f, DefaultTopEssentialsChip.SLT_CLOCK.estimatedLabelWidthDp(ClockDisplayMode.LOCAL), 1e-3f)
+        assertEquals(56f, DefaultTopEssentialsChip.SLT_CLOCK.estimatedLabelWidthDp(ClockDisplayMode.SLT), 1e-3f)
+        assertEquals(
+            HUD_SLT_CLOCK_BOTH_LABEL_WIDTH_DP,
+            DefaultTopEssentialsChip.SLT_CLOCK.estimatedLabelWidthDp(ClockDisplayMode.BOTH),
+            1e-3f,
+        )
+
+        val sltWidth = DefaultTopEssentialsChip.SLT_CLOCK.estimatedWidthDp(clockDisplayMode = ClockDisplayMode.SLT)
+        val bothWidth = DefaultTopEssentialsChip.SLT_CLOCK.estimatedWidthDp(clockDisplayMode = ClockDisplayMode.BOTH)
+        assertEquals(50f, bothWidth - sltWidth, 1e-3f)
+
+        val sltStripWidth = estimateDefaultTopEssentialsStripWidthDp(
+            isTabletViewport = true,
+            densityProfile = DensityProfile.STANDARD,
+            clockDisplayMode = ClockDisplayMode.SLT,
+        )
+        val bothStripWidth = estimateDefaultTopEssentialsStripWidthDp(
+            isTabletViewport = true,
+            densityProfile = DensityProfile.STANDARD,
+            clockDisplayMode = ClockDisplayMode.BOTH,
+        )
+        assertTrue("BOTH strip ($bothStripWidth) must exceed SLT strip ($sltStripWidth)", bothStripWidth > sltStripWidth)
+
+        // When available tablet top-start width accommodates SLT but not BOTH, BOTH switches to single-row scroll.
+        val constrainedWidth = sltStripWidth + 10.dp
+        assertTrue(constrainedWidth < bothStripWidth)
+        assertFalse(
+            shouldUseSingleRowTopEssentials(
+                viewportWidthDp = 800.dp,
+                viewportHeightDp = 1280.dp,
+                isTabletViewport = true,
+                isCompactPhone = false,
+                clockDisplayMode = ClockDisplayMode.SLT,
+                availableTopStartWidthDp = constrainedWidth,
+            ),
+        )
+        assertTrue(
+            shouldUseSingleRowTopEssentials(
+                viewportWidthDp = 800.dp,
+                viewportHeightDp = 1280.dp,
+                isTabletViewport = true,
+                isCompactPhone = false,
+                clockDisplayMode = ClockDisplayMode.BOTH,
+                availableTopStartWidthDp = constrainedWidth,
+            ),
         )
     }
 }

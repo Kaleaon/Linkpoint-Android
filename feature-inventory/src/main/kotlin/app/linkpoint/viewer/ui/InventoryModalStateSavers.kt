@@ -69,14 +69,15 @@ fun inventoryItemSaver(
 /**
  * Holder for [InventoryUiState] modal/picker state backed by [rememberSaveable] so
  * Photo Picker and SAF launchers inside [ChangeThumbnailSheet], [AssetUploadScreen],
- * [LslScriptEditorDialog], and [InventoryItemTagEditorDialog] stay mounted across
- * Activity recreation.
+ * [InventoryTexturePreviewDialog], [LslScriptEditorDialog], and [InventoryItemTagEditorDialog]
+ * stay mounted across Activity recreation.
  */
 class InventoryModalSaveableStates(
     val changeThumbnailTargetState: MutableState<InventoryTarget?> = mutableStateOf(null),
     val showAssetUploadState: MutableState<Boolean> = mutableStateOf(false),
     val launchBulkPickerOnOpenState: MutableState<Boolean> = mutableStateOf(false),
     val uploadTargetFolderIdState: MutableState<UUID?> = mutableStateOf(null),
+    val previewingTextureState: MutableState<InventoryItem?> = mutableStateOf(null),
     val editingScriptState: MutableState<InventoryItem?> = mutableStateOf(null),
     val editingScriptIsNewState: MutableState<Boolean> = mutableStateOf(false),
     val taggingTargetState: MutableState<InventoryTarget?> = mutableStateOf(null),
@@ -98,10 +99,13 @@ fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryModalSaveab
     val uploadTargetFolderIdState = rememberSaveable(stateSaver = NullableUuidSaver) {
         mutableStateOf<UUID?>(null)
     }
-    val editingScriptSaver = remember(host) {
+    val itemSaver = remember(host) {
         inventoryItemSaver { itemId -> host.session.inventory.value.findItem(itemId) }
     }
-    val editingScriptState = rememberSaveable(stateSaver = editingScriptSaver) {
+    val previewingTextureState = rememberSaveable(stateSaver = itemSaver) {
+        mutableStateOf<InventoryItem?>(null)
+    }
+    val editingScriptState = rememberSaveable(stateSaver = itemSaver) {
         mutableStateOf<InventoryItem?>(null)
     }
     val editingScriptIsNewState = rememberSaveable { mutableStateOf(false) }
@@ -113,6 +117,7 @@ fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryModalSaveab
         showAssetUploadState,
         launchBulkPickerOnOpenState,
         uploadTargetFolderIdState,
+        previewingTextureState,
         editingScriptState,
         editingScriptIsNewState,
         taggingTargetState,
@@ -122,6 +127,7 @@ fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryModalSaveab
             showAssetUploadState = showAssetUploadState,
             launchBulkPickerOnOpenState = launchBulkPickerOnOpenState,
             uploadTargetFolderIdState = uploadTargetFolderIdState,
+            previewingTextureState = previewingTextureState,
             editingScriptState = editingScriptState,
             editingScriptIsNewState = editingScriptIsNewState,
             taggingTargetState = taggingTargetState,

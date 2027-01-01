@@ -7,7 +7,9 @@ import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.HypergridAuditFinding
 import app.linkpoint.core.model.HypergridAuditIssue
 import app.linkpoint.core.model.HypergridSuitcaseAudit
 import app.linkpoint.core.model.InventoryFolder
@@ -28,6 +30,8 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -899,6 +903,579 @@ class HypergridSuitcaseRemediationSessionTest {
                 assertEquals(
                     listOf(copiedJacketId, outerSuitcaseJacket.id),
                     session.wornWearables.value[WearableType.JACKET].orEmpty().map { it.itemId },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `remediateCurrentOutfitForHypergridAsync detaches first at 38-attachment cap without displacing stacked items`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val wardrobeBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Exportable Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val stackedSuitcaseAnklet = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Suitcase Anklet",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        // 36 additional suitcase attachments + stackedSuitcaseAnklet + wardrobeBoots = 38 total worn.
+        val fillerSuitcaseAttachments = (1..36).map { index ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = suitcaseId,
+                name = "Suitcase Attachment $index",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+                ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+                baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            )
+        }
+        fun linkTo(item: InventoryItem) = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = item.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = item.invType,
+            description = "",
+            assetId = item.id,
+        )
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                val ais = RecordingAis()
+                injectRepository(session, ais)
+                val allSuitcaseItems = listOf(stackedSuitcaseAnklet) + fillerSuitcaseAttachments
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to allSuitcaseItems,
+                            wardrobeId to listOf(wardrobeBoots),
+                            cofId to (allSuitcaseItems + wardrobeBoots).map(::linkTo),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                // Seed live SimObjects for all 38 attachments, with wardrobeBoots and stackedSuitcaseAnklet stacked on point 8.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = wardrobeBoots.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(wardrobeBoots.id), attachmentPt = 8)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 201L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = stackedSuitcaseAnklet.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(stackedSuitcaseAnklet.id), attachmentPt = 8)
+                fillerSuitcaseAttachments.forEachIndexed { idx, item ->
+                    val pt = (idx % 30) + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pt,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    session.attachmentStateReconciler.recordAttach(itemIds = setOf(item.id), attachmentPt = pt)
+                }
+
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, session.attachmentOccupancySnapshot().totalWorn)
+
+                val result = session.remediateCurrentOutfitForHypergridAsync("hg.osgrid.org:80")
+                assertEquals(1, result.remediatedCount)
+                assertEquals(0, result.failedCount)
+                assertEquals(0, result.skippedRlvaCount)
+
+                val copiedBootsId = result.itemResults.single().copiedItemId!!
+                val expectedWirePt = 8 or Messages.ATTACHMENT_ADD_FLAG
+                sim.attachmentEvents.awaitCondition(what = "cap-mode detach-before-attach packets") {
+                    "detach:${wardrobeBoots.id}" in sim.events &&
+                        "attach:$copiedBootsId:$expectedWirePt" in sim.events
+                }
+                val detachIdx = sim.events.indexOf("detach:${wardrobeBoots.id}")
+                val attachIdx = sim.events.indexOf("attach:$copiedBootsId:$expectedWirePt")
+                assertTrue("Expected detach before attach at cap, got ${sim.events}", detachIdx >= 0 && attachIdx > detachIdx)
+
+                // Stacked attachment on the same point was never displaced.
+                assertFalse(stackedSuitcaseAnklet.id in sim.detachedAttachments)
+                // Occupancy excludes the recently detached live SimObject and includes both stacked anklet and copied boots.
+                val postOccupancy = session.attachmentOccupancySnapshot()
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, postOccupancy.totalWorn)
+                val point8Ids = postOccupancy.slotsByPointId[8]!!.items.map { it.itemId }.toSet()
+                assertTrue(stackedSuitcaseAnklet.id in point8Ids)
+                assertTrue(copiedBootsId in point8Ids)
+                assertFalse(wardrobeBoots.id in point8Ids)
+
+                val postAudit = HypergridSuitcaseAudit.auditCurrentOutfit(
+                    inventory = session.inventory.value,
+                    targetGridHost = "hg.osgrid.org:80",
+                    gridPlatform = GridPlatform.OPENSIM,
+                )
+                assertFalse("Expected no warnings after cap-mode remediation, got ${postAudit.findings}", postAudit.hasWarnings)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `remediateCopiedAttachmentInPlace rolls back original attachment on cap-mode attach failure and surfaces typed error`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val wardrobeBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Exportable Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val unsupportedCopiedItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Corrupted Copy",
+            assetType = 7, // Notecard: cannot be attached
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val bootsLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = wardrobeBoots.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.id,
+        )
+        val fillerAttachments = (1..37).map { index ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = suitcaseId,
+                name = "Filler Attachment $index",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to (fillerAttachments + unsupportedCopiedItem),
+                            wardrobeId to listOf(wardrobeBoots),
+                            cofId to listOf(bootsLink),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = wardrobeBoots.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(wardrobeBoots.id), attachmentPt = 8)
+                fillerAttachments.forEachIndexed { idx, item ->
+                    val pt = (idx % 30) + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pt,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    session.attachmentStateReconciler.recordAttach(itemIds = setOf(item.id), attachmentPt = pt)
+                }
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, session.attachmentOccupancySnapshot().totalWorn)
+
+                val finding = HypergridAuditFinding(
+                    cofEntry = bootsLink,
+                    resolvedItem = wardrobeBoots,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                )
+                val itemResult = session.remediateCopiedAttachmentInPlace(
+                    finding = finding,
+                    originalPointId = 8,
+                    originalPointName = "Right Foot",
+                    copiedItem = unsupportedCopiedItem,
+                )
+
+                assertFalse(itemResult.succeeded)
+                assertFalse(itemResult.skippedByRlva)
+                assertEquals("\"Corrupted Copy\" cannot be attached.", itemResult.errorMessage)
+
+                val expectedWirePt = 8 or Messages.ATTACHMENT_ADD_FLAG
+                sim.attachmentEvents.awaitCondition(what = "cap-mode rollback re-attach packet") {
+                    "detach:${wardrobeBoots.id}" in sim.events &&
+                        "attach:${wardrobeBoots.id}:$expectedWirePt" in sim.events
+                }
+                val detachIdx = sim.events.indexOf("detach:${wardrobeBoots.id}")
+                val rollbackAttachIdx = sim.events.indexOf("attach:${wardrobeBoots.id}:$expectedWirePt")
+                assertTrue("Expected rollback re-attach after detach, got ${sim.events}", detachIdx >= 0 && rollbackAttachIdx > detachIdx)
+                assertTrue(sim.rezzedAttachments.none { it.first == unsupportedCopiedItem.id })
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, session.attachmentOccupancySnapshot().totalWorn)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `remediateCopiedAttachmentInPlace stops without attaching when cap-mode detach is blocked by RLVa`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val wardrobeBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Locked Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val copiedBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Locked Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.assetId,
+        )
+        val bootsLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = wardrobeBoots.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.id,
+        )
+        val fillerAttachments = (1..37).map { index ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = suitcaseId,
+                name = "Filler Attachment $index",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to (fillerAttachments + copiedBoots),
+                            wardrobeId to listOf(wardrobeBoots),
+                            cofId to listOf(bootsLink),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = wardrobeBoots.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(wardrobeBoots.id), attachmentPt = 8)
+                fillerAttachments.forEachIndexed { idx, item ->
+                    val pt = (idx % 30) + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pt,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    session.attachmentStateReconciler.recordAttach(itemIds = setOf(item.id), attachmentPt = pt)
+                }
+
+                session.rlva.enabled = true
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "HUD", "@detach:right foot=n")
+
+                val finding = HypergridAuditFinding(
+                    cofEntry = bootsLink,
+                    resolvedItem = wardrobeBoots,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                )
+                val itemResult = session.remediateCopiedAttachmentInPlace(
+                    finding = finding,
+                    originalPointId = 8,
+                    originalPointName = "Right Foot",
+                    copiedItem = copiedBoots,
+                )
+
+                assertFalse(itemResult.succeeded)
+                assertTrue(itemResult.skippedByRlva)
+                assertTrue("Expected RLVa error message, got ${itemResult.errorMessage}", !itemResult.errorMessage.isNullOrBlank())
+                assertTrue(sim.rezzedAttachments.isEmpty())
+                assertTrue(sim.detachedAttachments.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `remediateCopiedAttachmentInPlace propagates AttachmentLimitReached text from toUserMessage`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val wardrobeBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Overflow Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val copiedBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Overflow Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.assetId,
+        )
+        val bootsLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = wardrobeBoots.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.id,
+        )
+        val fillerAttachments = (1..37).map { index ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = suitcaseId,
+                name = "Filler Attachment $index",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to (fillerAttachments + copiedBoots),
+                            wardrobeId to listOf(wardrobeBoots),
+                            cofId to listOf(bootsLink),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = wardrobeBoots.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(wardrobeBoots.id), attachmentPt = 8)
+                fillerAttachments.forEachIndexed { idx, item ->
+                    val pt = (idx % 30) + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pt,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    session.attachmentStateReconciler.recordAttach(itemIds = setOf(item.id), attachmentPt = pt)
+                }
+                // Add one temporary attachment (39 total worn), so even after detaching wardrobeBoots,
+                // totalWorn remains 38 and attachInventoryItemResultInternal returns AttachmentLimitReached.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 400L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 1,
+                        attachItemId = null,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                assertEquals(39, session.attachmentOccupancySnapshot().totalWorn)
+
+                val finding = HypergridAuditFinding(
+                    cofEntry = bootsLink,
+                    resolvedItem = wardrobeBoots,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                )
+                val itemResult = session.remediateCopiedAttachmentInPlace(
+                    finding = finding,
+                    originalPointId = 8,
+                    originalPointName = "Right Foot",
+                    copiedItem = copiedBoots,
+                )
+
+                assertFalse(itemResult.succeeded)
+                assertFalse(itemResult.skippedByRlva)
+                assertEquals(
+                    "Attachment limit reached (38 / 38). Detach an item before adding \"Overflow Boots\".",
+                    itemResult.errorMessage,
                 )
             } finally {
                 session.logout()

@@ -3,6 +3,8 @@ package app.linkpoint.viewer.theme
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -229,6 +231,172 @@ class StaticColorSchemeOverridesTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun all64CanonicalPalettesBadgeMeetsContrastFloorAcrossExtendedSurfaces() {
+        assertEquals(64, Palettes.ALL.size)
+        val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
+        val nonVoidLayout = LayoutPacks.M3_EXPRESSIVE
+
+        for (palette in Palettes.ALL) {
+            for (layout in listOf(nonVoidLayout, voidLayout)) {
+                for (highContrast in listOf(false, true)) {
+                    val scheme = buildLinkpointColorScheme(
+                        palette = palette,
+                        layout = layout,
+                        highContrast = highContrast,
+                    )
+                    val extra = buildLinkpointExtraColors(
+                        palette = palette,
+                        layout = layout,
+                        scheme = scheme,
+                        highContrast = highContrast,
+                    )
+                    val textFloor = ColorContrast.textFloor(highContrast)
+                    val badgeFloor = if (highContrast) textFloor else ColorContrast.chromeFloor(false)
+                    val label = "${palette.key} × ${layout.key} (highContrast=$highContrast)"
+
+                    val extendedSurfaces = listOf(
+                        "background" to scheme.background,
+                        "surface" to scheme.surface,
+                        "surfaceContainerLow" to scheme.surfaceContainerLow,
+                        "surfaceContainer" to scheme.surfaceContainer,
+                        "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                        "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+                        "surfaceDim" to scheme.surfaceDim,
+                        "surfaceBright" to scheme.surfaceBright,
+                        "surfaceVariant" to scheme.surfaceVariant,
+                    )
+                    for ((surfaceName, surfaceColor) in extendedSurfaces) {
+                        assertContrast(
+                            "$label badge/$surfaceName",
+                            extra.badge,
+                            surfaceColor,
+                            badgeFloor,
+                        )
+                    }
+                    assertContrast("$label onBadge/badge", extra.onBadge, extra.badge, textFloor)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun mergeWithPalettePreservesUntouchedStaticOverridesAndInvalidatesDependentRoles() {
+        val base = Palettes.requireByKey("material_design_dark").withColorSchemeOverrides(
+            PaletteColorSchemeOverrides(
+                secondaryContainer = 0xFF3A4458,
+                onSecondaryContainer = 0xFFE2E8F8,
+                onTertiary = 0xFF3A1D2B,
+                tertiaryContainer = 0xFF5A3346,
+                onTertiaryContainer = 0xFFFFD8E8,
+                errorContainer = 0xFF8C1D18,
+                onErrorContainer = 0xFFF9DEDC,
+                surfaceVariant = 0xFF43404B,
+                outline = 0xFFB0AAB8,
+                inverseSurface = 0xFFE4DCEB,
+                inverseOnSurface = 0xFF282430,
+                inversePrimary = 0xFF5E43A0,
+            ),
+        )
+        val baseOverrides = requireNotNull(base.colorScheme)
+        val baseDraft = CustomThemeCodec.fallbackColorsForPalette(base)
+
+        fun forkWith(vararg edits: Pair<String, String>): PaletteDef = CustomThemeCodec.mergeWithPalette(
+            base = base,
+            customTheme = CustomTheme(
+                version = CustomThemeCodec.SCHEMA_VERSION,
+                active = true,
+                name = "Static Fork",
+                colors = baseDraft.toMutableMap().apply { putAll(edits) },
+            ),
+        )
+
+        // Editing an unrelated token (ok) preserves all 12 static overrides
+        val unrelatedFork = forkWith("ok" to "#4ADE80")
+        assertEquals(baseOverrides, unrelatedFork.colorScheme)
+
+        // Editing pri clears only inversePrimary
+        val priFork = forkWith("pri" to "#7CC6FE")
+        assertEquals(baseOverrides.copy(inversePrimary = null), priFork.colorScheme)
+        val priScheme = buildLinkpointColorScheme(palette = priFork, layout = LayoutPacks.M3_EXPRESSIVE)
+        assertEquals(Color(0xFF3A4458), priScheme.secondaryContainer)
+        assertEquals(Color(0xFFE2E8F8), priScheme.onSecondaryContainer)
+        assertEquals(Color(0xFF3A1D2B), priScheme.onTertiary)
+        assertEquals(Color(0xFF5A3346), priScheme.tertiaryContainer)
+        assertEquals(Color(0xFFFFD8E8), priScheme.onTertiaryContainer)
+        assertEquals(Color(0xFF8C1D18), priScheme.errorContainer)
+        assertEquals(Color(0xFFF9DEDC), priScheme.onErrorContainer)
+        assertEquals(Color(0xFF43404B), priScheme.surfaceVariant)
+        assertEquals(Color(0xFFB0AAB8), priScheme.outline)
+        assertEquals(Color(0xFFE4DCEB), priScheme.inverseSurface)
+        assertEquals(Color(0xFF282430), priScheme.inverseOnSurface)
+
+        // Selective invalidation per driving token group
+        assertEquals(
+            baseOverrides.copy(secondaryContainer = null, onSecondaryContainer = null),
+            forkWith("sec" to "#99B8D8").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(onTertiary = null, tertiaryContainer = null, onTertiaryContainer = null),
+            forkWith("sec2" to "#F5B8C8").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(errorContainer = null, onErrorContainer = null),
+            forkWith("err" to "#FF7A70").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(surfaceVariant = null),
+            forkWith("surf2" to "#26232E").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(outline = null),
+            forkWith("ink2" to "#C4BED0").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(surfaceVariant = null, inverseSurface = null, inverseOnSurface = null),
+            forkWith("bg" to "#100E14").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(surfaceVariant = null, inverseSurface = null, inverseOnSurface = null),
+            forkWith("surf" to "#191620").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(outline = null, inverseSurface = null, inverseOnSurface = null),
+            forkWith("ink" to "#F3EEF9").colorScheme,
+        )
+
+        // Editing all driving tokens collapses overrides to null
+        val allCleared = forkWith(
+            "pri" to "#7CC6FE",
+            "sec" to "#99B8D8",
+            "sec2" to "#F5B8C8",
+            "err" to "#FF7A70",
+            "bg" to "#100E14",
+            "ink" to "#F3EEF9",
+        )
+        assertNull("Expected all-invalidated overrides to collapse to null", allCleared.colorScheme)
+
+        // Polarity flip clears all overrides and keeps contrast-safe synthesized scheme
+        val polarityFlipped = forkWith(
+            "bg" to "#FAF7FF",
+            "surf" to "#FFFFFF",
+            "surf2" to "#EFEAF7",
+            "ink" to "#1A1622",
+            "ink2" to "#484254",
+        )
+        assertTrue("Expected polarity flip to light", polarityFlipped.light)
+        assertNull("Polarity flip must clear all colorScheme overrides", polarityFlipped.colorScheme)
+        val flippedScheme = buildLinkpointColorScheme(palette = polarityFlipped, layout = LayoutPacks.M3_EXPRESSIVE)
+        assertNotNull(flippedScheme)
+        assertContrast("flipped onSurface/surface", flippedScheme.onSurface, flippedScheme.surface, ColorContrast.WCAG_AA_TEXT)
+        assertContrast(
+            "flipped inverseOnSurface/inverseSurface",
+            flippedScheme.inverseOnSurface,
+            flippedScheme.inverseSurface,
+            ColorContrast.WCAG_AA_TEXT,
+        )
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

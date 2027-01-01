@@ -76,7 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -754,7 +754,7 @@ private fun OwnedParcelCard(
                         text = landType,
                         style = MaterialTheme.typography.labelSmall,
                         color = badgeColor,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             }
@@ -870,7 +870,7 @@ private fun GroupContributionsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 64.dp)
-                        .audioClickable(role = Role.Button, onClick = { onOpenGroup(group) })
+                        .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = { onOpenGroup(group) })
                         .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
                         .testTag("my_land_group_row_$index"),
                     horizontalArrangement = Arrangement.SpaceBetween,

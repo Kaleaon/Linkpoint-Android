@@ -20,7 +20,6 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "alt_monitor_status_online" -> R.string.alt_monitor_status_online
     "alt_monitor_status_with_unread" -> R.string.alt_monitor_status_with_unread
     "alt_monitor_title" -> R.string.alt_monitor_title
-    "alt_monitor_topbar_badge" -> R.string.alt_monitor_topbar_badge
     "alt_monitor_topbar_badge_cd" -> R.string.alt_monitor_topbar_badge_cd
     "appearance_grid_hover_max" -> R.string.appearance_grid_hover_max
     "appearance_grid_hover_min" -> R.string.appearance_grid_hover_min
@@ -438,6 +437,8 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_menu_new_window" -> R.string.inventory_menu_new_window
     "inventory_multi_select_clear" -> R.string.inventory_multi_select_clear
     "inventory_multi_select_toggle" -> R.string.inventory_multi_select_toggle
+    "inventory_mutation_busy_notice" -> R.string.inventory_mutation_busy_notice
+    "inventory_mutation_offline_notice" -> R.string.inventory_mutation_offline_notice
     "inventory_nav_back_cd" -> R.string.inventory_nav_back_cd
     "inventory_nav_forward_cd" -> R.string.inventory_nav_forward_cd
     "inventory_pipboy_cmd_sort_alpha" -> R.string.inventory_pipboy_cmd_sort_alpha
@@ -1753,12 +1754,16 @@ internal fun resolveStringResChunk37(name: String): Int = when (name) {
     "automation_banner_fallback_parcel" -> R.string.automation_banner_fallback_parcel
     "automation_banner_fallback_region" -> R.string.automation_banner_fallback_region
     "automation_banner_trigger_app_background" -> R.string.automation_banner_trigger_app_background
+    "automation_banner_trigger_battery_at_least" -> R.string.automation_banner_trigger_battery_at_least
+    "automation_banner_trigger_battery_below" -> R.string.automation_banner_trigger_battery_below
     "automation_banner_trigger_battery_saver" -> R.string.automation_banner_trigger_battery_saver
     "automation_banner_trigger_bt_connected" -> R.string.automation_banner_trigger_bt_connected
     "automation_banner_trigger_bt_connected_device" -> R.string.automation_banner_trigger_bt_connected_device
     "automation_banner_trigger_bt_disconnected" -> R.string.automation_banner_trigger_bt_disconnected
     "automation_banner_trigger_car_connected" -> R.string.automation_banner_trigger_car_connected
     "automation_banner_trigger_car_disconnected" -> R.string.automation_banner_trigger_car_disconnected
+    "automation_banner_trigger_charger_connected" -> R.string.automation_banner_trigger_charger_connected
+    "automation_banner_trigger_charger_disconnected" -> R.string.automation_banner_trigger_charger_disconnected
     "automation_banner_trigger_friend_nearby" -> R.string.automation_banner_trigger_friend_nearby
     "automation_banner_trigger_friend_online" -> R.string.automation_banner_trigger_friend_online
     "automation_banner_trigger_network_cellular" -> R.string.automation_banner_trigger_network_cellular

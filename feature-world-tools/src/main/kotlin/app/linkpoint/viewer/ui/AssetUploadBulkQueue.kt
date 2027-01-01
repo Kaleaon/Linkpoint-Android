@@ -263,7 +263,7 @@ private fun BulkUploadQueueRow(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
             ) {
                 Text(
                     text = item.assetName.ifBlank { item.fileName },
@@ -666,7 +666,6 @@ fun BulkUploadBottomTray(
             AdaptiveCompactEntityHeader(
                 verticalAlignment = Alignment.Bottom,
                 title = {
-                    // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.upload_bulk_total_fee_label),
@@ -762,7 +761,7 @@ fun BulkUploadBottomTray(
                                 .testTag("bulk_refresh_balance_btn"),
                         ) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(FeatureWorldToolsR.string.commerce_upload_refresh_balance))
                         }
                     },
@@ -780,7 +779,7 @@ fun BulkUploadBottomTray(
                         .testTag("bulk_retry_failed_btn"),
                 ) {
                     Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         pluralStringResource(
                             FeatureWorldToolsR.plurals.upload_bulk_retry_failed,
@@ -866,6 +865,7 @@ fun BulkUploadStudioPane(
     onToggleTransfer: () -> Unit,
     onCopyReceiptUuid: (UUID) -> Unit,
     modifier: Modifier = Modifier,
+    companionLslBanner: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
@@ -890,6 +890,8 @@ fun BulkUploadStudioPane(
             },
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
+            companionLslBanner?.invoke()
+
             BulkUploadQueueSection(
                 items = items,
                 thumbnails = thumbnails,

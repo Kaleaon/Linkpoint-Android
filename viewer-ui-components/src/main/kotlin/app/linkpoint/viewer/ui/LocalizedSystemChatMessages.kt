@@ -663,6 +663,15 @@ fun SystemChatReason.formatLocalized(
     SystemChatReason.FriendRequestSent ->
         context.getString(UiComponentsR.string.core_syschat_friend_request_sent)
 
+    SystemChatReason.CallingCardOffered ->
+        context.getString(UiComponentsR.string.core_syschat_calling_card_offered)
+
+    is SystemChatReason.CallingCardOfferAccepted ->
+        LocalizedStringSpec(UiComponentsR.string.core_syschat_calling_card_accepted, listOf(fromName)).resolve(context)
+
+    is SystemChatReason.CallingCardOfferDeclined ->
+        LocalizedStringSpec(UiComponentsR.string.core_syschat_calling_card_declined, listOf(fromName)).resolve(context)
+
     SystemChatReason.TeleportOfferSent ->
         context.getString(UiComponentsR.string.core_syschat_tp_offer_sent)
 
@@ -726,6 +735,15 @@ fun SystemChatReason.formatLocalized(
                 UiComponentsR.string.core_syschat_applied_eep_parcel
             } else {
                 UiComponentsR.string.core_syschat_applied_eep_region
+            },
+        )
+
+    is SystemChatReason.ResetEepEnvironment ->
+        context.getString(
+            if (fromParcel) {
+                UiComponentsR.string.core_syschat_reset_eep_parcel
+            } else {
+                UiComponentsR.string.core_syschat_reset_eep_region
             },
         )
 

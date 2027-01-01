@@ -366,6 +366,20 @@ class RenderingPrefBindingsTest {
         assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
     }
 
+    @Test
+    fun `ignoreFovZoomForLods defaults to false and persists across ViewerHost rehydration`() {
+        val host = createHost("ignore_fov_zoom")
+        assertFalse(host.ignoreFovZoomForLods.value)
+
+        host.setIgnoreFovZoomForLods(true)
+        assertTrue(host.ignoreFovZoomForLods.value)
+        assertTrue(host.prefs.sp.getBoolean("ignore_fov_zoom_for_lods", false))
+
+        host.setIgnoreFovZoomForLods(false)
+        assertFalse(host.ignoreFovZoomForLods.value)
+        assertFalse(host.prefs.sp.getBoolean("ignore_fov_zoom_for_lods", true))
+    }
+
     private companion object {
         /**
          * Explicit allowlist of `GRAPHICS_PHOTOTOOLS` exact keys in [PrefsKeyRegistry] that are

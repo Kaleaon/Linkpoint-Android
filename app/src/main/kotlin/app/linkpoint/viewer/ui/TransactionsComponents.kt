@@ -17,13 +17,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,139 +40,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
-import java.util.Locale
-
-@Composable
-internal fun LindeXBuyPackageDialog(
-    onSelectPackage: (Int) -> Unit,
-    onSelectCustomAmount: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    val monoFont = look.monoFontFamily
-
-    ThemedDialog(
-        title = stringResource(R.string.transactions_buy_linden_title),
-        subtitle = stringResource(R.string.transactions_buy_linden_subtitle),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("transactions_buy_linden_sheet"),
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("transactions_buy_linden_cancel"),
-            ) {
-                Text(stringResource(R.string.action_cancel), fontWeight = FontWeight.SemiBold)
-            }
-        },
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            TransactionsLogic.LINDEX_PACKAGE_AMOUNTS.forEach { amount ->
-                ThemedButton(
-                    onClick = { onSelectPackage(amount) },
-                    variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(
-                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                        vertical = LocalLinkpointDensity.current.cardPadding,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .testTag("transactions_buy_package_$amount"),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            Text(
-                                text = LocaleFormatters.formatLinden(amount),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = monoFont,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = contentCs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.transactions_buy_linden_package_caption),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentCs.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = null,
-                            tint = contentCs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            ThemedButton(
-                onClick = onSelectCustomAmount,
-                variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(
-                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                    vertical = LocalLinkpointDensity.current.cardPadding,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 56.dp)
-                    .testTag("transactions_buy_custom_amount"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.transactions_buy_linden_custom_option),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = contentCs.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.transactions_buy_linden_custom_caption),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.TilesGrid,
-                        contentDescription = null,
-                        tint = contentCs.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.transactions_buy_linden_handoff_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = contentCs.onSurfaceVariant,
-            )
-        }
-    }
-}
 
 @Composable
 internal fun TransactionsHeroCard(
@@ -187,7 +55,10 @@ internal fun TransactionsHeroCard(
     filteredCount: Int,
     onRefresh: () -> Unit,
     onSendLinden: () -> Unit,
-    onBuyLinden: () -> Unit,
+    onBuyLinden: (() -> Unit)?,
+    onWebHistory: (() -> Unit)?,
+    portalDisclosure: String,
+    hasWebPortal: Boolean,
     onExportCsv: () -> Unit,
     exportEnabled: Boolean,
 ) {
@@ -207,7 +78,7 @@ internal fun TransactionsHeroCard(
             .testTag("transactions_hero_card"),
         contentPadding = PaddingValues(
             horizontal = LocalLinkpointDensity.current.cardPadding,
-            vertical = LocalLinkpointDensity.current.listSpacing,
+            vertical = LocalLinkpointDensity.current.compactSpacing,
         ),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -240,29 +111,27 @@ internal fun TransactionsHeroCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("transactions_balance_amount"),
                     )
-                    if (isConnected && balance != null) {
-                        val currentLocale = Locale.getDefault()
-                        val approxUsd = LocaleFormatters.formatDecimal(
-                            TransactionsLogic.approximateUsd(balance),
-                            decimals = 2,
-                            locale = currentLocale,
-                        )
-                        val benchmarkRate = LocaleFormatters.formatDecimal(
-                            TransactionsLogic.LINDEX_BENCHMARK_LINDEN_PER_USD,
-                            decimals = 1,
-                            locale = currentLocale,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("transactions_portal_disclosure"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Info,
+                            contentDescription = null,
+                            tint = if (hasWebPortal) contentCs.primary else contentCs.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = stringResource(
-                                R.string.transactions_hero_approx_usd_format,
-                                approxUsd,
-                                benchmarkRate,
-                            ),
+                            text = portalDisclosure,
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("transactions_balance_usd_estimate"),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -281,7 +150,7 @@ internal fun TransactionsHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         text = stringResource(R.string.commerce_linden_payment_modal_refresh),
                         maxLines = 1,
@@ -291,37 +160,61 @@ internal fun TransactionsHeroCard(
             }
 
             // Single-row adaptive actions: at compact widths or large font scales,
-            // keep Send L$ inline and collapse Buy L$ / Export CSV into an overflow
-            // menu so the hero stays one 48.dp row high and keeps the Insights toggle
-            // above the fold on a 360x600 viewport.
+            // keep Send L$ inline and collapse secondary actions (Buy L$, Web History,
+            // Export CSV) into an overflow menu so the hero stays one 48.dp row high
+            // and keeps the Insights toggle above the fold on a 360x600 viewport.
+            val sendLabel = stringResource(R.string.transactions_send_linden)
+            val buyLabel = stringResource(R.string.transactions_buy_linden)
+            val webHistoryLabel = stringResource(R.string.transactions_web_history)
+            val exportCsvLabel = stringResource(R.string.transactions_export_csv)
             AdaptiveCardActionBar(
-                actions = listOf(
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_send_linden),
-                        icon = LinkpointIcons.Comms.Send,
-                        onClick = onSendLinden,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        testTag = "transactions_send_linden_button",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_buy_linden),
-                        icon = LinkpointIcons.Inventory.ShoppingCart,
-                        onClick = onBuyLinden,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        testTag = "transactions_buy_linden_button",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_export_csv),
-                        icon = LinkpointIcons.Action.Download,
-                        onClick = onExportCsv,
-                        enabled = exportEnabled,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        testTag = "transactions_export_csv_button",
-                    ),
-                ),
+                actions = buildList {
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = sendLabel,
+                            icon = LinkpointIcons.Comms.Send,
+                            onClick = onSendLinden,
+                            contentPadding = compactButtonPadding,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            testTag = "transactions_send_linden_button",
+                        ),
+                    )
+                    if (onBuyLinden != null) {
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = buyLabel,
+                                icon = LinkpointIcons.Action.OpenExternal,
+                                onClick = onBuyLinden,
+                                contentPadding = compactButtonPadding,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                testTag = "transactions_buy_linden_button",
+                            ),
+                        )
+                    }
+                    if (onWebHistory != null) {
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = webHistoryLabel,
+                                icon = LinkpointIcons.World.PublicGlobe,
+                                onClick = onWebHistory,
+                                contentPadding = compactButtonPadding,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                testTag = "transactions_web_history_button",
+                            ),
+                        )
+                    }
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = exportCsvLabel,
+                            icon = LinkpointIcons.Action.Download,
+                            onClick = onExportCsv,
+                            enabled = exportEnabled,
+                            contentPadding = compactButtonPadding,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            testTag = "transactions_export_csv_button",
+                        ),
+                    )
+                },
                 strategy = AdaptiveCardActionStrategy.OVERFLOW_SECONDARY,
                 horizontalSpacing = 6.dp,
                 overflowButtonTestTag = "transactions_actions_more_button",
@@ -468,7 +361,7 @@ private fun TransactionsMetricTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(

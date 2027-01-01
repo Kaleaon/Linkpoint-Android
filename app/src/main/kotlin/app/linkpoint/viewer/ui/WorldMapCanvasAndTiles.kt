@@ -40,12 +40,17 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
+import app.linkpoint.core.tools.ContiguousRoute
+import app.linkpoint.core.tools.ExplorationContinents
+import app.linkpoint.core.tools.ExplorationProgressSummary
 import app.linkpoint.core.tools.LocalCoordinates
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.RouteGuidance
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -106,6 +111,8 @@ internal fun WorldMapCanvasPanel(
     onDestinationChange: (String) -> Unit,
     onSelectTile: (MapTapResult) -> Unit,
     snack: SnackbarHostState,
+    doubleTapTeleportEnabled: Boolean = true,
+    onDoubleTapTile: (MapTapResult) -> Unit = {},
     isCompactPortrait: Boolean = false,
     showFloatingSearch: Boolean = false,
     isMiniMap: Boolean = false,
@@ -119,6 +126,12 @@ internal fun WorldMapCanvasPanel(
     onUserSearchInputChange: (String) -> Unit = {},
     onTriggerRegionSearch: (String, Boolean, SlurlDestination?) -> Unit = { _, _, _ -> },
     onSelectSearchResult: (MapBlockInfo) -> Unit = {},
+    visitedRegions: Map<Pair<Int, Int>, VisitedRegionRecord> = emptyMap(),
+    recentVisitedTrail: List<VisitedRegionRecord> = emptyList(),
+    explorationSummary: ExplorationProgressSummary = ExplorationContinents.summarize(emptyMap()),
+    activeRoute: ContiguousRoute? = null,
+    routeGuidance: RouteGuidance? = null,
+    suppressExplorationOverlays: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val mod = modifier
@@ -143,6 +156,8 @@ internal fun WorldMapCanvasPanel(
         val latestPhotoMemoryPins by rememberUpdatedState(photoMemoryPins)
         val latestShowPhotoMemories by rememberUpdatedState(overlayLayers.showPhotoMemories)
         val latestPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
+        val latestOnSelectTile by rememberUpdatedState(onSelectTile)
+        val latestOnDoubleTapTile by rememberUpdatedState(onDoubleTapTile)
         val photoPinHitRadiusPx = with(LocalDensity.current) { 28.dp.toPx() }
         val mapClipboard = LocalClipboard.current
         val mapContext = LocalContext.current
@@ -314,29 +329,57 @@ internal fun WorldMapCanvasPanel(
                         }
                     }
                 }
-                .pointerInput(r.handle) {
-                    detectTapGestures { offset ->
-                        selectWorldMapPoint(
-                            xPx = offset.x,
-                            yPx = offset.y,
-                            widthPx = size.width.toFloat(),
-                            heightPx = size.height.toFloat(),
-                            showPhotoMemories = latestShowPhotoMemories,
-                            viewport = latestViewport,
-                            photoMemoryPins = latestPhotoMemoryPins,
-                            photoPinHitRadiusPx = photoPinHitRadiusPx,
-                            blocks = latestMapBlocks,
-                            currentRegion = latestRegion,
-                            onSelectPhotoPin = {
-                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                                selectedPhotoMemoryPin = it
-                            },
-                            onSelectTile = {
-                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                                onSelectTile(it)
-                            },
-                        )
-                    }
+                .pointerInput(r.handle, doubleTapTeleportEnabled) {
+                    detectTapGestures(
+                        onDoubleTap = if (doubleTapTeleportEnabled) {
+                            { offset ->
+                                selectWorldMapPoint(
+                                    xPx = offset.x,
+                                    yPx = offset.y,
+                                    widthPx = size.width.toFloat(),
+                                    heightPx = size.height.toFloat(),
+                                    showPhotoMemories = latestShowPhotoMemories,
+                                    viewport = latestViewport,
+                                    photoMemoryPins = latestPhotoMemoryPins,
+                                    photoPinHitRadiusPx = photoPinHitRadiusPx,
+                                    blocks = latestMapBlocks,
+                                    currentRegion = latestRegion,
+                                    onSelectPhotoPin = {
+                                        latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        selectedPhotoMemoryPin = it
+                                    },
+                                    onSelectTile = {
+                                        latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        latestOnDoubleTapTile(it)
+                                    },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onTap = { offset ->
+                            selectWorldMapPoint(
+                                xPx = offset.x,
+                                yPx = offset.y,
+                                widthPx = size.width.toFloat(),
+                                heightPx = size.height.toFloat(),
+                                showPhotoMemories = latestShowPhotoMemories,
+                                viewport = latestViewport,
+                                photoMemoryPins = latestPhotoMemoryPins,
+                                photoPinHitRadiusPx = photoPinHitRadiusPx,
+                                blocks = latestMapBlocks,
+                                currentRegion = latestRegion,
+                                onSelectPhotoPin = {
+                                    latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                    selectedPhotoMemoryPin = it
+                                },
+                                onSelectTile = {
+                                    latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                    latestOnSelectTile(it)
+                                },
+                            )
+                        },
+                    )
                 },
         ) {
             val visibleTileOutcomes = remember(mapServerUrl, worldZoomLevel) {
@@ -369,6 +412,8 @@ internal fun WorldMapCanvasPanel(
                 localTerrainTile = localTerrainTile,
                 mapTileLoader = host.mapTileLoader,
                 onSelectTile = onSelectTile,
+                doubleTapTeleportEnabled = doubleTapTeleportEnabled,
+                onDoubleTapTile = onDoubleTapTile,
                 worldZoomLevel = worldZoomLevel,
                 tileSpan = tileSpan,
                 displayTileSizePx = viewport.tileSizePx,
@@ -399,6 +444,9 @@ internal fun WorldMapCanvasPanel(
                 overlayLayers = overlayLayers,
                 photoMemoryPins = photoMemoryPins,
                 onSelectPhotoMemoryPin = { selectedPhotoMemoryPin = it },
+                visitedRegions = visitedRegions,
+                activeRoute = activeRoute,
+                suppressExplorationOverlays = suppressExplorationOverlays,
             )
 
             // Live Friend Beacon Pin when a friend has been located via FindAgent
@@ -655,23 +703,34 @@ internal fun WorldMapCanvasPanel(
                     drawDistanceMetersFlow = host.drawDistanceMeters,
                     nearbyFlow = host.visibleNearby,
                     tileStatus = tileStatus,
+                    routeGuidance = routeGuidance,
+                    suppressExplorationOverlays = suppressExplorationOverlays,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(LocalLinkpointDensity.current.listSpacing),
                 )
-            } else if (isCompactPortrait && showFloatingSearch) {
+            } else {
+                val showCompactFloatingSearch = isCompactPortrait && showFloatingSearch
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .padding(
-                            top = floatingSearchTopInset,
-                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            end = floatingSearchEndInset,
+                        .then(
+                            if (showCompactFloatingSearch) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        top = floatingSearchTopInset,
+                                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        end = floatingSearchEndInset,
+                                    )
+                            } else {
+                                Modifier.padding(LocalLinkpointDensity.current.listSpacing)
+                            },
                         ),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    horizontalAlignment = Alignment.Start,
                 ) {
-                    if (placeFloatingSearchAndHudSideBySide) {
+                    if (showCompactFloatingSearch && placeFloatingSearchAndHudSideBySide) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -681,40 +740,40 @@ internal fun WorldMapCanvasPanel(
                             gridHudChip(Modifier)
                         }
                     } else {
-                        floatingSearchBarSlot(Modifier.fillMaxWidth())
+                        if (showCompactFloatingSearch) {
+                            floatingSearchBarSlot(Modifier.fillMaxWidth())
+                        }
                         gridHudChip(Modifier)
                     }
                     WorldMapTileStatusPill(
                         status = tileStatus,
                         zoomLevel = worldZoomLevel,
                     )
-                    val sel = selectedTarget
-                    WorldMapFloatingSearchResultsOverlay(
-                        isSearching = isSearching,
-                        searchError = searchError,
-                        searchResults = searchResults,
-                        lastSearchQuery = lastSearchQuery,
-                        selectedTarget = sel,
-                        onSelectResult = onSelectSearchResult,
-                        parsedLocalCoordinates = parsedLocalCoordinates,
-                        coordinateJumpRegionName = sel?.regionName ?: r.name,
-                        isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
-                        onJumpToCoordinates = onJumpToCoordinates,
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(LocalLinkpointDensity.current.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    gridHudChip(Modifier)
-                    WorldMapTileStatusPill(
-                        status = tileStatus,
-                        zoomLevel = worldZoomLevel,
-                    )
+                    if (!suppressExplorationOverlays && routeGuidance != null) {
+                        val currentContinent = ExplorationContinents.continentFor(r.gridX, r.gridY)
+                        val passportPct = currentContinent?.let { explorationSummary.progressFor(it)?.percent }
+                        WorldMapRouteGuidancePill(
+                            guidance = routeGuidance,
+                            passportBadgePercent = passportPct,
+                            onOpenPassport = { showPassportSheet = true },
+                            modifier = if (showCompactFloatingSearch) Modifier else Modifier.widthIn(max = 360.dp),
+                        )
+                    }
+                    if (showCompactFloatingSearch) {
+                        val sel = selectedTarget
+                        WorldMapFloatingSearchResultsOverlay(
+                            isSearching = isSearching,
+                            searchError = searchError,
+                            searchResults = searchResults,
+                            lastSearchQuery = lastSearchQuery,
+                            selectedTarget = sel,
+                            onSelectResult = onSelectSearchResult,
+                            parsedLocalCoordinates = parsedLocalCoordinates,
+                            coordinateJumpRegionName = sel?.regionName ?: r.name,
+                            isSelectedRegionTarget = sel != null && (sel.gridX != r.gridX || sel.gridY != r.gridY),
+                            onJumpToCoordinates = onJumpToCoordinates,
+                        )
+                    }
                 }
             }
 
@@ -763,6 +822,14 @@ internal fun WorldMapCanvasPanel(
                         showMapControlsSheet = false
                         showLegendSheet = true
                     },
+                    onOpenPassport = if (!suppressExplorationOverlays) {
+                        {
+                            showMapControlsSheet = false
+                            showPassportSheet = true
+                        }
+                    } else {
+                        null
+                    },
                     onPanWest = { viewport = viewport.panByRegions(-tileSpan.toFloat(), 0f) },
                     onPanNorth = { viewport = viewport.panByRegions(0f, tileSpan.toFloat()) },
                     onPanSouth = { viewport = viewport.panByRegions(0f, -tileSpan.toFloat()) },
@@ -777,6 +844,31 @@ internal fun WorldMapCanvasPanel(
                     onUpdateLayers = updateOverlayLayers,
                     onReset = { updateOverlayLayers { WorldMapOverlayLayers.DEFAULT } },
                     onDismiss = { showLegendSheet = false },
+                )
+            }
+            if (showPassportSheet && !suppressExplorationOverlays) {
+                ExplorationPassportSheet(
+                    summary = explorationSummary,
+                    recentTrail = recentVisitedTrail,
+                    onSelectRegion = { record ->
+                        viewport = viewport.copy(
+                            centerGridX = record.gridX + 0.5f,
+                            centerGridY = record.gridY + 0.5f,
+                        )
+                        val block = mapBlocks[record.gridKey]
+                        selectedTarget = MapTapResult.OnlineRegion(
+                            gridX = record.gridX,
+                            gridY = record.gridY,
+                            localX = 128f,
+                            localY = 128f,
+                            regionName = block?.name?.takeIf { it.isNotBlank() } ?: record.regionName,
+                            access = block?.access,
+                            regionHandle = record.regionHandle,
+                        )
+                        onDestinationChange("${record.regionName}/128/128/25")
+                        showPassportSheet = false
+                    },
+                    onDismiss = { showPassportSheet = false },
                 )
             }
             selectedPhotoMemoryPin?.let { pin ->

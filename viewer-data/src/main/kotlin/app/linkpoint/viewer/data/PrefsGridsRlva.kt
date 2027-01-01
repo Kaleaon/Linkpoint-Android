@@ -52,94 +52,103 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
     val cleanExistingKey = existingKey.trim().lowercase(Locale.US)
     require(cleanExistingKey.isNotEmpty()) { "Custom grid key cannot be blank." }
     require(cleanExistingKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
-    val existing = loadCustomGrids()
-    val existingIndex = existing.indexOfFirst { it.key.trim().lowercase(Locale.US) == cleanExistingKey }
-    require(existingIndex >= 0) { "Custom grid not found: $existingKey" }
-    val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(updatedGrid.loginUrl) }.getOrDefault(updatedGrid.loginUrl)
-    val preservedKey = existing[existingIndex].key
-    val replacement = updatedGrid.copy(
-        key = preservedKey,
-        loginUrl = normalizedUrl,
-    )
-    val existingGrid = existing[existingIndex]
-    require(
-        existingGrid.tlsFingerprintSha256 == null || (
-            existingGrid.tlsFingerprintSha256 == replacement.tlsFingerprintSha256 &&
-                existingGrid.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
-                !replacement.allowCleartextCaps && !replacement.allowInsecureTls
-            ),
-    ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
-    val oldScope = GridCacheKey.fromGrid(existingGrid)
-    val incomingScope = GridCacheKey.fromGrid(replacement)
-    val duplicateOther = existing.withIndex().any { (index, other) ->
-        index != existingIndex && (
-            (normalizedUrl.isNotEmpty() && other.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
-                GridCacheKey.fromGrid(other) == incomingScope
-            )
+    return synchronized(blobMigrationLock) {
+        val existing = loadCustomGrids()
+        val existingIndex = existing.indexOfFirst { it.key.trim().lowercase(Locale.US) == cleanExistingKey }
+        require(existingIndex >= 0) { "Custom grid not found: $existingKey" }
+        val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(updatedGrid.loginUrl) }.getOrDefault(updatedGrid.loginUrl)
+        val preservedKey = existing[existingIndex].key
+        val replacement = updatedGrid.copy(
+            key = preservedKey,
+            loginUrl = normalizedUrl,
+        )
+        val existingGrid = existing[existingIndex]
+        require(
+            existingGrid.tlsFingerprintSha256 == null || (
+                existingGrid.tlsFingerprintSha256 == replacement.tlsFingerprintSha256 &&
+                    existingGrid.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
+                    !replacement.allowCleartextCaps && !replacement.allowInsecureTls
+                ),
+        ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
+        val oldScope = GridCacheKey.fromGrid(existingGrid)
+        val incomingScope = GridCacheKey.fromGrid(replacement)
+        val duplicateOther = existing.withIndex().any { (index, other) ->
+            index != existingIndex && (
+                (normalizedUrl.isNotEmpty() && other.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
+                    GridCacheKey.fromGrid(other) == incomingScope
+                )
+        }
+        require(!duplicateOther) { "Another custom grid already uses this login URI." }
+        val updated = existing.toMutableList().apply {
+            this[existingIndex] = replacement
+        }
+        val oldScopeInUse = updated.any { GridCacheKey.fromGrid(it) == oldScope } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldScope }
+        val keysToPurge = if (oldScope != incomingScope && !oldScopeInUse) {
+            val purgeScopes = setOf(oldScope)
+            if (blobStore.isFileBacked) {
+                val _ = blobStore.deleteByGridScopes(purgeScopes)
+            }
+            sp.all.keys.filter { storedKey -> matchesScopedGridPrefKey(storedKey, purgeScopes) }
+        } else {
+            emptyList()
+        }
+        editPrefs {
+            putString("custom_grids", Grid.encodeCustomList(updated))
+            for (storedKey in keysToPurge) {
+                remove(storedKey)
+            }
+        }
+        loadCustomGrids()
     }
-    require(!duplicateOther) { "Another custom grid already uses this login URI." }
-    val updated = existing.toMutableList().apply {
-        this[existingIndex] = replacement
-    }
-    val oldScopeInUse = updated.any { GridCacheKey.fromGrid(it) == oldScope } ||
-        Grid.ALL.any { GridCacheKey.fromGrid(it) == oldScope }
-    val keysToPurge = if (oldScope != incomingScope && !oldScopeInUse) {
-        val purgeScopes = setOf(oldScope)
+}
+
+/**
+ * Removes grid-scoped [android.content.SharedPreferences] keys and [PrefsBlobStore] entries for
+ * [gridCacheKey] under [blobMigrationLock], skipping keys still referenced by preset or custom
+ * grids and preserving saved accounts, encrypted credentials, MFA tokens, and ToS flags.
+ */
+fun Prefs.purgeGridScopedPrefsAndBlobs(gridCacheKey: String) {
+    val cleanScope = gridCacheKey.trim()
+    if (cleanScope.isEmpty()) return
+    synchronized(blobMigrationLock) {
+        val inUse = Grid.ALL.any { GridCacheKey.fromGrid(it) == cleanScope } ||
+            loadCustomGrids().any { GridCacheKey.fromGrid(it) == cleanScope }
+        if (inUse) return
+        val purgeScopes = setOf(cleanScope)
         if (blobStore.isFileBacked) {
             val _ = blobStore.deleteByGridScopes(purgeScopes)
         }
-        sp.all.keys.filter { storedKey -> matchesScopedGridPrefKey(storedKey, purgeScopes) }
-    } else {
-        emptyList()
-    }
-    editPrefs {
-        putString("custom_grids", Grid.encodeCustomList(updated))
-        for (storedKey in keysToPurge) {
-            remove(storedKey)
+        val keysToPurge = sp.all.keys.filter { storedKey ->
+            matchesScopedGridPrefKey(storedKey, purgeScopes)
+        }
+        if (keysToPurge.isNotEmpty()) {
+            editPrefs {
+                for (storedKey in keysToPurge) {
+                    remove(storedKey)
+                }
+            }
         }
     }
-    return loadCustomGrids()
 }
 
-private fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
+internal fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
     if (scopes.isEmpty()) return false
-    return matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
-        matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_PINNED_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_METADATA_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
-        scopes.any { scope ->
-            storedKey == "recent_teleports_$scope" ||
-                storedKey == "avatar_overrides_v2_$scope" ||
-                storedKey == "${Prefs.KEY_CONTACTS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_AUTOMATION_RULES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope"
+    if (PrefsKeyRegistry.GRID_FIXED_SUFFIX_PREFIXES.any { prefix ->
+            matchesFixedSuffixScopedKey(storedKey, prefix, scopes)
         }
+    ) {
+        return true
+    }
+    if (PrefsKeyRegistry.ACCOUNT_SCOPED_PREFIXES.any { prefix ->
+            matchesAccountScopedKey(storedKey, prefix, scopes)
+        }
+    ) {
+        return true
+    }
+    return PrefsKeyRegistry.GRID_SCOPED_PREFIXES.any { prefix ->
+        storedKey.startsWith(prefix) && storedKey.substring(prefix.length) in scopes
+    }
 }
 
 fun Prefs.removeCustomGrid(key: String): List<Grid> {
@@ -356,29 +365,34 @@ fun Prefs.loadRlvaTrustedOwnersForAccount(
     if (sp.contains(canonicalKey)) {
         return decodeRlvaTrustedOwners(sp.getString(canonicalKey, null))
     }
+    val allowLegacyMigration = !isSyntheticAccountScope(accountScope)
     val legacyGridKey = legacyGridScope?.takeIf { it.isNotBlank() }?.let {
         "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}${resolveGridScope(it)}"
     }
     if (legacyGridKey != null && sp.contains(legacyGridKey)) {
         val decoded = decodeRlvaTrustedOwners(sp.getString(legacyGridKey, null))
-        editPrefs {
-            if (decoded.isNotEmpty()) {
-                putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
-            }
-            remove(legacyGridKey)
-            if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
-                remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+        if (allowLegacyMigration) {
+            editPrefs {
+                if (decoded.isNotEmpty()) {
+                    putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+                }
+                remove(legacyGridKey)
+                if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
+                    remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+                }
             }
         }
         return decoded
     }
     if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
         val decoded = decodeRlvaTrustedOwners(sp.getString(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY, null))
-        editPrefs {
-            if (decoded.isNotEmpty()) {
-                putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+        if (allowLegacyMigration) {
+            editPrefs {
+                if (decoded.isNotEmpty()) {
+                    putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+                }
+                remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
             }
-            remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
         }
         return decoded
     }
@@ -392,17 +406,20 @@ fun Prefs.saveRlvaTrustedOwnersForAccount(
     legacyGridScope: String? = activeGridCacheKey,
 ) {
     val canonicalKey = accountScopedStorageKey(Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX, accountScope)
+    val allowLegacyCleanup = !isSyntheticAccountScope(accountScope)
     val legacyGridKey = legacyGridScope?.takeIf { it.isNotBlank() }?.let {
         "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}${resolveGridScope(it)}"
     }
     val encoded = encodeRlvaTrustedOwners(owners)
     editPrefs {
         putString(canonicalKey, encoded)
-        if (legacyGridKey != null && sp.contains(legacyGridKey)) {
-            remove(legacyGridKey)
-        }
-        if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
-            remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+        if (allowLegacyCleanup) {
+            if (legacyGridKey != null && sp.contains(legacyGridKey)) {
+                remove(legacyGridKey)
+            }
+            if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
+                remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+            }
         }
     }
 }

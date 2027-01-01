@@ -46,8 +46,6 @@ data class RenderBackendCapabilities(
     val dynamicSkyIblEnabled: Boolean,
     val dynamicSkyIblBadge: String?,
     val dynamicSkyIblUnsupportedSummary: String?,
-    val auroraWeatherEnabled: Boolean,
-    val auroraWeatherBadge: String?,
     val cinematicLookEnabled: Boolean,
     val cinematicLookBadge: String?,
     val phototoolsGlesNotice: String?,
@@ -107,8 +105,6 @@ fun resolveRenderBackendCapabilities(
         } else {
             null
         },
-        auroraWeatherEnabled = true,
-        auroraWeatherBadge = null,
         cinematicLookEnabled = !isEs2Only,
         cinematicLookBadge = if (isEs2Only) "ES 3.0+" else null,
         phototoolsGlesNotice = when {

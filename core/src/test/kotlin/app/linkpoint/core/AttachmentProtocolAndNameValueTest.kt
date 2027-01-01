@@ -1249,19 +1249,26 @@ class AttachmentProtocolAndNameValueTest {
                     "Legacy attachWorldObject must also enforce 38-attachment cap",
                     session.attachWorldObject(localId = worldLocalId, attachmentPt = 39, add = true),
                 )
-                val nonDisplacingReplace = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 0, add = false)
+                val explicitEmptyReplace = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 39, add = false)
                 assertTrue(
-                    "Replace without a displaced attachment at 38/38 must return AttachmentLimitReached, got $nonDisplacingReplace",
-                    nonDisplacingReplace is OutfitActionResult.AttachmentLimitReached,
+                    "Replace on an explicit empty slot at 38/38 must return AttachmentLimitReached, got $explicitEmptyReplace",
+                    explicitEmptyReplace is OutfitActionResult.AttachmentLimitReached,
                 )
                 assertTrue("No ObjectAttach packets may be sent when blocked by 38-attachment cap", sim.objectAttaches.isEmpty())
+
+                val defaultPointReplace = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 0, add = false)
+                assertTrue("Default-point replace at 38/38 must defer to simulator and succeed, got $defaultPointReplace", defaultPointReplace.isSuccess)
+                sim.activitySignal.awaitCondition(what = "ObjectAttach for default-point replace") {
+                    sim.objectAttaches.isNotEmpty()
+                }
+                assertEquals(Pair(0, listOf(worldLocalId)), sim.objectAttaches[0])
 
                 val displacingReplace = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 2, add = false)
                 assertTrue("Replacing occupied point 2 at 38/38 must succeed, got $displacingReplace", displacingReplace.isSuccess)
                 sim.activitySignal.awaitCondition(what = "ObjectAttach for displacing replace") {
-                    sim.objectAttaches.isNotEmpty()
+                    sim.objectAttaches.size >= 2
                 }
-                assertEquals(Pair(2, listOf(worldLocalId)), sim.objectAttaches[0])
+                assertEquals(Pair(2, listOf(worldLocalId)), sim.objectAttaches[1])
             } finally {
                 noticeJob.cancel()
                 session.logout()

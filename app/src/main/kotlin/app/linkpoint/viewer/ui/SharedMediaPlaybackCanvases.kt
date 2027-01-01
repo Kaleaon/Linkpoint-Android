@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -59,12 +60,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,7 +75,9 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.WorldTextInputFocusViewBinding
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
+import app.linkpoint.viewer.ui.components.attachWorldTextInputFocusLease
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import okhttp3.Dns
@@ -252,6 +257,7 @@ internal class SharedMediaWebViewClient(
     private val onDomainPromptRequired: ((String) -> Unit)? = null,
     private val isMutedProvider: () -> Boolean = { false },
     private val currentUrlProvider: () -> String? = { null },
+    private val canInteractProvider: () -> Boolean = { true },
     private val onNavStateChanged: (canGoBack: Boolean, canGoForward: Boolean, currentUrl: String) -> Unit = { _, _, _ -> },
     private val onInterceptNavigation: (String) -> Boolean = { false },
     private val onError: (SharedMediaStatus) -> Unit = {},
@@ -274,6 +280,10 @@ internal class SharedMediaWebViewClient(
             return true
         }
         if (!req.isForMainFrame) return false
+        if (!canInteractProvider()) {
+            onError(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_disabled))
+            return true
+        }
         if (!SharedMediaLogic.isAboutBlank(candidate)) {
             when (domainFilterCheck?.invoke(candidate)) {
                 MediaDomainEvaluation.BLOCKED -> {
@@ -349,6 +359,24 @@ internal fun WebView.loadUrlWithAppLocale(url: String, host: ViewerHost) {
     loadUrl(url, headers)
 }
 
+@SuppressLint("ClickableViewAccessibility")
+internal fun applySharedMediaWebViewInteractivity(view: WebView, canInteract: Boolean) {
+    view.isClickable = canInteract
+    view.isLongClickable = canInteract
+    view.isFocusable = canInteract
+    view.isFocusableInTouchMode = canInteract
+    if (canInteract) {
+        view.setOnTouchListener(null)
+        view.setOnKeyListener(null)
+    } else {
+        if (view.hasFocus()) {
+            view.clearFocus()
+        }
+        view.setOnTouchListener { _, _ -> true }
+        view.setOnKeyListener { _, _, _ -> true }
+    }
+}
+
 @Composable
 internal fun SharedMediaWebViewCanvas(
     url: String,
@@ -362,6 +390,7 @@ internal fun SharedMediaWebViewCanvas(
     onNavStateChanged: (canGoBack: Boolean, canGoForward: Boolean, currentUrl: String) -> Unit,
     onInterceptNavigation: (String) -> Boolean,
     onError: (SharedMediaStatus) -> Unit,
+    canInteract: Boolean = true,
     appLanguageTag: String = "",
     audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     isPlaybackActive: Boolean = true,
@@ -369,7 +398,14 @@ internal fun SharedMediaWebViewCanvas(
     onDomainPromptRequired: ((String) -> Unit)? = null,
     onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
+    val worldInput = LocalWorldInputController.current
     var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
+    var focusLeaseBinding by remember(gridCacheKey, generation, appLanguageTag) {
+        mutableStateOf<WorldTextInputFocusViewBinding?>(null)
+    }
+    var boundWorldInput by remember(gridCacheKey, generation, appLanguageTag) {
+        mutableStateOf<TextInputFocusController?>(null)
+    }
     val effectiveMuted = bindWebViewOverlayAudio(
         webView = createdWebView,
         isPlaybackActive = isPlaybackActive,
@@ -379,6 +415,7 @@ internal fun SharedMediaWebViewCanvas(
     )
     val latestMuted by rememberUpdatedState(effectiveMuted)
     val latestUrl by rememberUpdatedState(url)
+    val latestCanInteract by rememberUpdatedState(canInteract)
     val latestDomainFilterCheck by rememberUpdatedState(domainFilterCheck)
     val latestOnDomainPromptRequired by rememberUpdatedState(onDomainPromptRequired)
     val latestOnNavStateChanged by rememberUpdatedState(onNavStateChanged)
@@ -389,6 +426,9 @@ internal fun SharedMediaWebViewCanvas(
 
     DisposableEffect(gridCacheKey, generation, appLanguageTag) {
         onDispose {
+            focusLeaseBinding?.release()
+            focusLeaseBinding = null
+            boundWorldInput = null
             createdWebView?.let { wv ->
                 wv.stopLoading()
                 wv.onPause()
@@ -415,6 +455,15 @@ internal fun SharedMediaWebViewCanvas(
                     val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                     configureSharedMediaWebView(this)
                     applyThemedWebViewSurface(this, surfaceColor, isDark)
+                    applySharedMediaWebViewInteractivity(this, canInteract)
+                    focusLeaseBinding?.release()
+                    if (canInteract) {
+                        boundWorldInput = worldInput
+                        focusLeaseBinding = worldInput?.let { attachWorldTextInputFocusLease(it) }
+                    } else {
+                        boundWorldInput = null
+                        focusLeaseBinding = null
+                    }
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView?, title: String?) {
                             onPageTitleChanged(title)
@@ -425,10 +474,16 @@ internal fun SharedMediaWebViewCanvas(
                         onDomainPromptRequired = { candidate -> latestOnDomainPromptRequired?.invoke(candidate) },
                         isMutedProvider = { latestMuted },
                         currentUrlProvider = { latestUrl },
+                        canInteractProvider = { latestCanInteract },
                         onNavStateChanged = { back, fwd, current -> latestOnNavStateChanged(back, fwd, current) },
                         onInterceptNavigation = { candidate -> latestOnInterceptNavigation(candidate) },
                         onError = onError,
                         onRenderProcessGoneCallback = { view ->
+                            if (view == null || createdWebView === view) {
+                                focusLeaseBinding?.release()
+                                focusLeaseBinding = null
+                                boundWorldInput = null
+                            }
                             if (view != null) {
                                 (view.parent as? ViewGroup)?.removeView(view)
                                 val _ = runCatching { view.destroy() }
@@ -458,6 +513,21 @@ internal fun SharedMediaWebViewCanvas(
                     view.contentDescription = webViewCd
                 }
                 applyThemedWebViewSurface(view, surfaceColor, isDark)
+                applySharedMediaWebViewInteractivity(view, canInteract)
+                if (!canInteract) {
+                    focusLeaseBinding?.release()
+                    focusLeaseBinding = null
+                    boundWorldInput = null
+                } else if (boundWorldInput !== worldInput) {
+                    focusLeaseBinding?.release()
+                    boundWorldInput = worldInput
+                    focusLeaseBinding = worldInput?.let { view.attachWorldTextInputFocusLease(it) }
+                }
+            },
+            onRelease = {
+                focusLeaseBinding?.release()
+                focusLeaseBinding = null
+                boundWorldInput = null
             },
             modifier = Modifier
                 .fillMaxSize()

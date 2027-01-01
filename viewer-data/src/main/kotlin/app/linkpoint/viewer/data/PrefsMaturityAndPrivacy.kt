@@ -57,6 +57,12 @@ interface PrefsMaturityAndPrivacy : PrefsGridScope {
      */
     var autoBackupSettingsEnabled: Boolean
 
+    /**
+     * Opt-in toggle controlling whether bounded allowlisted resident data stores (within 20 MiB)
+     * are staged for encrypted Android Auto Backup and Device-to-Device Transfer.
+     */
+    var autoBackupResidentStoresEnabled: Boolean
+
     var mediaAutoPlayEnable: Boolean
     var mediaTentativeAutoPlay: Boolean
 
@@ -80,6 +86,12 @@ interface PrefsMaturityAndPrivacy : PrefsGridScope {
 
     /** World Map overlay: show Photo Memories pins from the local snapshot journal (default on). */
     var worldMapShowPhotoMemories: Boolean
+
+    /** World Map overlay: show Exploration Passport visited-region heatmap shading (default on). */
+    var worldMapShowVisitedRegions: Boolean
+
+    /** World Map overlay: show active contiguous route polyline and waypoints (default on). */
+    var worldMapShowActiveRoute: Boolean
 }
 
 internal class PrefsMaturityAndPrivacyDelegate(
@@ -184,8 +196,12 @@ internal class PrefsMaturityAndPrivacyDelegate(
         get() = host.sp.getBoolean(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, true)
         set(v) = host.editPrefs { putBoolean(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, v) }
 
+    override var autoBackupResidentStoresEnabled: Boolean
+        get() = host.sp.getBoolean(Prefs.KEY_AUTO_BACKUP_RESIDENT_STORES_ENABLED, false)
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_AUTO_BACKUP_RESIDENT_STORES_ENABLED, v) }
+
     override var mediaAutoPlayEnable: Boolean
-        get() = host.sp.getBoolean("media_auto_play_enable", true)
+        get() = host.sp.getBoolean("media_auto_play_enable", host.deviceTierDefaults.mediaAutoPlayEnable)
         set(v) = host.editPrefs { putBoolean("media_auto_play_enable", v) }
 
     override var mediaTentativeAutoPlay: Boolean
@@ -219,4 +235,12 @@ internal class PrefsMaturityAndPrivacyDelegate(
     override var worldMapShowPhotoMemories: Boolean
         get() = host.sp.getBoolean(Prefs.KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, true)
         set(v) = host.editPrefs { putBoolean(Prefs.KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, v) }
+
+    override var worldMapShowVisitedRegions: Boolean
+        get() = host.sp.getBoolean(Prefs.KEY_WORLD_MAP_SHOW_VISITED_REGIONS, true)
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_WORLD_MAP_SHOW_VISITED_REGIONS, v) }
+
+    override var worldMapShowActiveRoute: Boolean
+        get() = host.sp.getBoolean(Prefs.KEY_WORLD_MAP_SHOW_ACTIVE_ROUTE, true)
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_WORLD_MAP_SHOW_ACTIVE_ROUTE, v) }
 }

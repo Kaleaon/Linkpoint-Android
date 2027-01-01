@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -533,8 +534,22 @@ internal fun CustomSnapshotDimensionsRow(
     val clamped = remember(customSize, deviceTier) {
         SnapshotCapture.clampCustomSizeForTier(customSize, deviceTier)
     }
-    var widthText by remember(clamped.width) { mutableStateOf(clamped.width.toString()) }
-    var heightText by remember(clamped.height) { mutableStateOf(clamped.height.toString()) }
+    var widthText by remember { mutableStateOf(clamped.width.toString()) }
+    var heightText by remember { mutableStateOf(clamped.height.toString()) }
+    var widthFocused by remember { mutableStateOf(false) }
+    var heightFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(clamped.width, widthFocused) {
+        if (!widthFocused) {
+            widthText = clamped.width.toString()
+        }
+    }
+
+    LaunchedEffect(clamped.height, heightFocused) {
+        if (!heightFocused) {
+            heightText = clamped.height.toString()
+        }
+    }
 
     fun commitWidthText() {
         val parsed = widthText.toIntOrNull()
@@ -585,27 +600,18 @@ internal fun CustomSnapshotDimensionsRow(
             ThemedTextField(
                 value = widthText,
                 onValueChange = { raw ->
-                    val digits = raw.filter(Char::isDigit).take(4)
-                    widthText = digits
-                    val parsed = digits.toIntOrNull()
-                    if (parsed != null && (parsed >= SnapshotCapture.MIN_CUSTOM_DIMENSION_PX || parsed == 0)) {
-                        val next = SnapshotCapture.constrainCustomDimension(
-                            current = clamped,
-                            editedWidth = parsed,
-                            deviceTier = deviceTier,
-                        )
-                        if (next != clamped) {
-                            onCustomSizeChange(next)
-                        }
-                        if (parsed > SnapshotCapture.maxCustomDimensionForTier(deviceTier) || parsed == 0) {
-                            widthText = next.width.toString()
-                        }
-                    }
+                    widthText = raw.filter(Char::isDigit).take(4)
                 },
                 modifier = Modifier
                     .weight(1f)
                     .then(fieldModifierBase)
-                    .onFocusChanged { if (!it.isFocused) commitWidthText() }
+                    .onFocusChanged { focusState ->
+                        val wasFocused = widthFocused
+                        widthFocused = focusState.isFocused
+                        if (wasFocused && !focusState.isFocused) {
+                            commitWidthText()
+                        }
+                    }
                     .testTag("${testTagPrefix}_custom_width"),
                 enabled = enabled,
                 label = { Text(stringResource(R.string.snapshot_custom_width_label)) },
@@ -623,27 +629,18 @@ internal fun CustomSnapshotDimensionsRow(
             ThemedTextField(
                 value = heightText,
                 onValueChange = { raw ->
-                    val digits = raw.filter(Char::isDigit).take(4)
-                    heightText = digits
-                    val parsed = digits.toIntOrNull()
-                    if (parsed != null && (parsed >= SnapshotCapture.MIN_CUSTOM_DIMENSION_PX || parsed == 0)) {
-                        val next = SnapshotCapture.constrainCustomDimension(
-                            current = clamped,
-                            editedHeight = parsed,
-                            deviceTier = deviceTier,
-                        )
-                        if (next != clamped) {
-                            onCustomSizeChange(next)
-                        }
-                        if (parsed > SnapshotCapture.maxCustomDimensionForTier(deviceTier) || parsed == 0) {
-                            heightText = next.height.toString()
-                        }
-                    }
+                    heightText = raw.filter(Char::isDigit).take(4)
                 },
                 modifier = Modifier
                     .weight(1f)
                     .then(fieldModifierBase)
-                    .onFocusChanged { if (!it.isFocused) commitHeightText() }
+                    .onFocusChanged { focusState ->
+                        val wasFocused = heightFocused
+                        heightFocused = focusState.isFocused
+                        if (wasFocused && !focusState.isFocused) {
+                            commitHeightText()
+                        }
+                    }
                     .testTag("${testTagPrefix}_custom_height"),
                 enabled = enabled,
                 label = { Text(stringResource(R.string.snapshot_custom_height_label)) },
@@ -673,6 +670,8 @@ internal fun CustomSnapshotDimensionsRow(
                     cs.surfaceContainerLow
                 },
                 borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else null,
+                bevelRaised = !clamped.lockAspectRatio,
+                enabled = enabled,
                 modifier = Modifier.size(48.dp),
             ) {
                 val contentCs = MaterialTheme.colorScheme
@@ -700,6 +699,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerLow,
+                enabled = enabled,
                 modifier = Modifier.size(48.dp),
             ) {
                 val frostedCs = MaterialTheme.colorScheme

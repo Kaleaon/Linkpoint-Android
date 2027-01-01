@@ -527,6 +527,19 @@ class BuildTransformGridSolverTest {
         assertEquals(BuildGridSettings.MAX_GRID_UNIT_METERS, enabled.gridUnitMeters, 1e-6f)
     }
 
+    @Test
+    fun editAxisAtRootDefaultsOffAndSurvivesSanitization() {
+        val defaults = BuildGridSettings()
+        assertFalse(defaults.editAxisAtRoot)
+
+        val enabled = defaults.copy(
+            editAxisAtRoot = true,
+            gridUnitMeters = 99f,
+        ).sanitized()
+        assertTrue(enabled.editAxisAtRoot)
+        assertEquals(BuildGridSettings.MAX_GRID_UNIT_METERS, enabled.gridUnitMeters, 1e-6f)
+    }
+
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
         assertEquals("x mismatch", expected.x, actual.x, eps)
         assertEquals("y mismatch", expected.y, actual.y, eps)

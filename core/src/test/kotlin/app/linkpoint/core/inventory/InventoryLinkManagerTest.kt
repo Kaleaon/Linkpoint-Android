@@ -2605,4 +2605,189 @@ class InventoryLinkManagerTest {
         assertEquals(BrokenLinkReason.SELF_OR_CYCLE, broken[1].reason)
         assertEquals(BrokenLinkReason.TARGET_MISSING, broken[2].reason)
     }
+
+    @Test
+    fun replaceLinksPreservesUncreatedAisChunkOriginalsWhenLaterChunkFallsBackToUdp() = runTest {
+        val links = (0 until 55).map { i ->
+            makeLink(
+                id = UUID(0x00000000000a0000L, i.toLong() + 1L),
+                parentId = outfitSummerId,
+                targetId = sourceBody.id,
+                name = "Link $i",
+            )
+        }
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(sourceBody, replacementBody),
+                outfitSummerId to links,
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        var chunkCalls = 0
+        val fakeAis = object : FakeAis() {
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                chunkCalls++
+                if (chunkCalls == 1) {
+                    val ids = links.indices.map { idx ->
+                        when (idx) {
+                            0 -> null
+                            1 -> "   "
+                            2 -> Messages.NULL_UUID.toString()
+                            3 -> outfitSummerId.toString()
+                            4 -> replacementBody.id.toString()
+                            else -> UUID.randomUUID().toString()
+                        }
+                    }
+                    return AisMutationResult(
+                        value = ids,
+                        categoryVersions = mapOf(folderId to 12),
+                        usedAis = true,
+                    )
+                }
+                throw AisHttpException(410, "Capability gone")
+            }
+        }
+        val udpDeletedIds = mutableListOf<UUID>()
+        val udpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) {
+                udpDeletedIds += itemId
+            }
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? = null
+        }
+
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource(packetSender = udpSender)),
+        )
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = links,
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(2, chunkCalls)
+        assertEquals(50, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(5, result.failedCount)
+        val deletedAll = fakeAis.deletedIds.map(UUID::fromString).toSet() + udpDeletedIds.toSet()
+        for (i in 0..4) {
+            assertFalse("Uncreated AIS link $i must NOT be deleted when chunk 2 falls back to UDP", links[i].id in deletedAll)
+        }
+        for (i in 5 until 55) {
+            assertTrue("Confirmed link $i must be deleted", links[i].id in deletedAll)
+        }
+    }
+
+    @Test
+    fun replaceLinksPreservesUncreatedAisChunkOriginalsWhenMixedBatchThrowsPartialError() = runTest {
+        val links = (0 until 55).map { i ->
+            makeLink(
+                id = UUID(0x00000000000b0000L, i.toLong() + 1L),
+                parentId = outfitSummerId,
+                targetId = sourceBody.id,
+                name = "Link $i",
+            )
+        }
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(sourceBody, replacementBody),
+                outfitSummerId to links,
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        var chunkCalls = 0
+        val fakeAis = object : FakeAis() {
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                chunkCalls++
+                if (chunkCalls == 1) {
+                    val ids = links.indices.map { idx ->
+                        when (idx) {
+                            0 -> null
+                            1 -> "not-a-uuid"
+                            else -> UUID.randomUUID().toString()
+                        }
+                    }
+                    return AisMutationResult(
+                        value = ids,
+                        categoryVersions = mapOf(folderId to 15),
+                        usedAis = true,
+                    )
+                }
+                throw AisHttpException(410, "Capability gone")
+            }
+        }
+        var udpLinkCalls = 0
+        val udpDeletedIds = mutableListOf<UUID>()
+        val udpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) {
+                udpDeletedIds += itemId
+            }
+            override suspend fun linkItem(
+                folderId: UUID,
+                targetId: UUID,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String? {
+                udpLinkCalls++
+                if (udpLinkCalls == 3) {
+                    throw java.io.IOException("UDP link rejected mid-chunk")
+                }
+                return null
+            }
+        }
+
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource(packetSender = udpSender)),
+        )
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = links,
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(2, chunkCalls)
+        assertEquals(50, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(5, result.failedCount)
+        assertEquals(listOf(LinkBulkFailureKind.PARTIAL_CREATE), result.errors.map { it.kind })
+        val deletedAll = fakeAis.deletedIds.map(UUID::fromString).toSet() + udpDeletedIds.toSet()
+        for (i in listOf(0, 1, 52, 53, 54)) {
+            assertFalse("Uncreated link $i must NOT be deleted on partial failure", links[i].id in deletedAll)
+        }
+        for (i in 2 until 52) {
+            assertTrue("Confirmed link $i must be deleted on partial failure", links[i].id in deletedAll)
+        }
+    }
 }

@@ -675,188 +675,80 @@ fun Prefs.upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountPro
     return updated
 }
 
+/**
+ * Updates visual identity and per-account notification preferences for the saved account matching
+ * [gridKey] and [residentName], preserving its login metadata and saved credentials.
+ */
+fun Prefs.updateSavedAccountIdentity(
+    gridKey: String,
+    residentName: String,
+    accentColorKey: String?,
+    roleBadge: String?,
+    notificationToneUri: String?,
+    useDistinctNotificationGroup: Boolean,
+): List<SavedAccountProfile> {
+    val targetId = SavedAccountProfile.normalizedIdentity(gridKey, residentName)
+    val existing = loadSavedAccounts()
+    val cleanAccent = AccountAccentColor.fromKey(accentColorKey)?.key
+    val cleanBadge = SavedAccountProfile.normalizeRoleBadge(roleBadge)
+    val cleanTone = Prefs.normalizeNotificationToneUri(notificationToneUri)
+    if (cleanTone != null) SafReadGrantOwnership.process.retainForOtherConsumer(cleanTone)
+    var matched = false
+    val updated = existing.map { profile ->
+        if (profile.normalizedIdentity() == targetId) {
+            matched = true
+            profile.copy(
+                accentColorKey = cleanAccent,
+                roleBadge = cleanBadge,
+                notificationToneUri = cleanTone,
+                useDistinctNotificationGroup = useDistinctNotificationGroup,
+            )
+        } else {
+            profile
+        }
+    }
+    if (!matched) return existing
+    editPrefs { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
+    return updated
+}
+
 fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> = synchronized(blobMigrationLock) {
     val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
     val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
-    val favKey = cachedFavoritesStorageKey(gridKey, residentName)
-    val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
-    val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
-    val protectedFoldersKey = protectedFoldersStorageKey(gridKey, residentName)
-    val vipFriendsKey = vipFriendsStorageKey(gridKey, residentName)
-    val lastLogoffKey = lastLogoffEpochSecStorageKey(gridKey, residentName)
-    val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
-    val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
-    val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
-    val favoriteLandmarkOrderKey = favoriteLandmarkOrderStorageKey(gridKey, residentName)
-    val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
-    val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
-    val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
-    val assetBlacklistKey = assetBlacklistStorageKey(gridKey, residentName)
-    val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
-    val mediaFilterKey = mediaFilterStorageKey(gridKey, residentName)
-    val legacyMediaFilterKey = legacyMediaFilterStorageKey(gridKey, residentName)
-    if (blobStore.isFileBacked) {
-        val cleanGrid = gridKey.trim().lowercase(Locale.US)
-        val cleanName = residentName.trim()
-        if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
-            val canonicalScope = ChatLogStore.sanitizeKey(canonicalAccountScope(cleanGrid, cleanName))
-            val legacyScope = ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")
-            val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope)
-            val _ = blobStore.delete(PrefsBlobNamespace.CONTACT_SETS, canonicalScope)
-            if (legacyScope != canonicalScope) {
-                val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, legacyScope)
-                val _ = blobStore.delete(PrefsBlobNamespace.CONTACT_SETS, legacyScope)
+    val cleanGrid = gridKey.trim().lowercase(Locale.US)
+    val cleanName = residentName.trim()
+    val keysToRemove = LinkedHashSet<String>()
+    if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+        val rawCanonicalScope = canonicalAccountScope(cleanGrid, cleanName)
+        val canonicalScope = ChatLogStore.sanitizeKey(rawCanonicalScope)
+        val legacyScope = ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")
+        if (blobStore.isFileBacked) {
+            for (namespace in PrefsBlobNamespace.entries) {
+                if (!namespace.isAccountScoped) continue
+                val _ = blobStore.delete(namespace, canonicalScope)
+                if (legacyScope != canonicalScope) {
+                    val _ = blobStore.delete(namespace, legacyScope)
+                }
             }
         }
+        for (prefix in PrefsKeyRegistry.ACCOUNT_SCOPED_PREFIXES) {
+            val _ = keysToRemove.add("$prefix$canonicalScope")
+            if (rawCanonicalScope != canonicalScope) {
+                val _ = keysToRemove.add("$prefix$rawCanonicalScope")
+            }
+            if (legacyScope != canonicalScope) {
+                val _ = keysToRemove.add("$prefix$legacyScope")
+            }
+        }
+        legacyCachedFavoritesStorageKey(gridKey, residentName)?.let { val _ = keysToRemove.add(it) }
     }
     editPrefs {
         putString("saved_account_profiles", SavedAccountCodec.encode(updated))
-        if (favKey != null) {
-            remove(favKey)
-        }
-        if (legacyFavKey != null && legacyFavKey != favKey) {
-            remove(legacyFavKey)
-        }
-        if (pinnedOutfitsKey != null) {
-            remove(pinnedOutfitsKey)
-        }
-        if (protectedFoldersKey != null) {
-            remove(protectedFoldersKey)
-        }
-        if (vipFriendsKey != null) {
-            remove(vipFriendsKey)
-        }
-        if (lastLogoffKey != null) {
-            remove(lastLogoffKey)
-        }
-        if (contactSetsKey != null) {
-            remove(contactSetsKey)
-        }
-        if (recentPeopleKey != null) {
-            remove(recentPeopleKey)
-        }
-        if (outfitMetadataKey != null) {
-            remove(outfitMetadataKey)
-        }
-        if (favoriteLandmarkOrderKey != null) {
-            remove(favoriteLandmarkOrderKey)
-        }
-        if (spendGuardrailsKey != null) {
-            remove(spendGuardrailsKey)
-        }
-        if (aoProfileKey != null) {
-            remove(aoProfileKey)
-        }
-        if (legacyAoProfileKey != null && legacyAoProfileKey != aoProfileKey) {
-            remove(legacyAoProfileKey)
-        }
-        if (assetBlacklistKey != null) {
-            remove(assetBlacklistKey)
-        }
-        if (legacyAssetBlacklistKey != null && legacyAssetBlacklistKey != assetBlacklistKey) {
-            remove(legacyAssetBlacklistKey)
-        }
-        if (mediaFilterKey != null) {
-            remove(mediaFilterKey)
-        }
-        if (legacyMediaFilterKey != null && legacyMediaFilterKey != mediaFilterKey) {
-            remove(legacyMediaFilterKey)
+        for (key in keysToRemove) {
+            remove(key)
         }
     }
     updated
-}
-
-private fun Prefs.aoProfileStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "ao_profile_${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.legacyAoProfileStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    return "ao_profile_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
-}
-
-private fun Prefs.assetBlacklistStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "asset_blacklist_v1_${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.legacyAssetBlacklistStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    return "asset_blacklist_v1_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
-}
-
-private fun Prefs.mediaFilterStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.legacyMediaFilterStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    return "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
-}
-
-private fun Prefs.lindenSpendGuardrailsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.ROOT)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$scope"
-}
-
-private fun Prefs.pinnedOutfitsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_OUTFIT_PINNED_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.protectedFoldersStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.vipFriendsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_VIP_FRIENDS_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.lastLogoffEpochSecStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.outfitMetadataStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_OUTFIT_METADATA_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
 }
 
 /** Per-account pinned favorite outfit folder UUIDs. */
@@ -933,14 +825,6 @@ fun Prefs.clearProtectedFolderIds(accountScope: String) {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
     editPrefs { remove("${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}$safeScope") }
-}
-
-private fun Prefs.contactSetsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_CONTACT_SETS_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
 }
 
 /** Per-account Contact Sets store (named sets, colors, presence alert flags, and private aliases). */
@@ -1044,14 +928,6 @@ fun Prefs.saveVipFriendIds(accountScope: String, ids: Set<UUID>) {
             putString(key, cleaned.joinToString(",") { it.toString() })
         }
     }
-}
-
-private fun Prefs.recentPeopleStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
 }
 
 /** Per-account bounded snapshot of recently encountered residents (capped at 200 entries). */

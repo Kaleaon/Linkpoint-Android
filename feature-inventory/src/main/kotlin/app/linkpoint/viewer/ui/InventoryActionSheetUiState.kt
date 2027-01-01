@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.FavoriteWearablesSnapshot
 import app.linkpoint.core.model.InventoryItem
@@ -31,8 +32,11 @@ import java.util.UUID
 internal class InventoryActionSheetUiState(
     val sheetCtx: Context,
     val isConnected: Boolean,
+    val mutationGate: InventoryMutationGateState,
     val isOpenSimGrid: Boolean,
     val suitcaseFolderId: UUID?,
+    val marketplaceListingsFolderId: UUID?,
+    val isMarketplaceMerchantEligible: Boolean,
     val wornWearables: Map<WearableType, List<WornWearable>>,
     val wornAttachmentIds: Set<UUID>,
     val activeGestures: List<ActiveGesture>,
@@ -91,12 +95,25 @@ internal fun rememberInventoryActionSheetUiState(
 ): InventoryActionSheetUiState {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val mutationGate = remember(isConnected, mutationBusy) {
+        InventoryMutationGateState(
+            isConnected = isConnected,
+            isBusy = mutationBusy,
+        )
+    }
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
         gridCapabilityProfile.platform == GridPlatform.LOCAL
     val suitcaseFolderId = remember(inv, isOpenSimGrid) {
         if (isOpenSimGrid) inv.suitcaseFolderId() else null
     }
+    val marketplaceListingsState by host.session.marketplaceListings.collectAsStateWithLifecycle()
+    val marketplaceListingsFolderId = remember(inv, isOpenSimGrid) {
+        if (!isOpenSimGrid) inv.marketplaceListingsFolderId() else null
+    }
+    val isMarketplaceMerchantEligible = !isOpenSimGrid &&
+        marketplaceListingsFolderId != null &&
+        marketplaceListingsState.merchantStatus != MarketplaceMerchantStatus.NOT_MERCHANT
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
@@ -214,6 +231,8 @@ internal fun rememberInventoryActionSheetUiState(
         is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
             InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
+            InventoryActionLogic.ASSET_CALLING_CARD -> LinkpointIcons.Avatar.Badge
+
             InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
             InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
@@ -244,8 +263,11 @@ internal fun rememberInventoryActionSheetUiState(
     return InventoryActionSheetUiState(
         sheetCtx = sheetCtx,
         isConnected = isConnected,
+        mutationGate = mutationGate,
         isOpenSimGrid = isOpenSimGrid,
         suitcaseFolderId = suitcaseFolderId,
+        marketplaceListingsFolderId = marketplaceListingsFolderId,
+        isMarketplaceMerchantEligible = isMarketplaceMerchantEligible,
         wornWearables = wornWearables,
         wornAttachmentIds = wornAttachmentIds,
         activeGestures = activeGestures,

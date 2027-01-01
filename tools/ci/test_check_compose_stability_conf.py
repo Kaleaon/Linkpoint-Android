@@ -28,6 +28,7 @@ from check_compose_stability_conf import (  # noqa: E402
     mask_kotlin_strings_and_comments,
 )
 from kotlin_lexing_helpers import (  # noqa: E402
+    load_compose_stability_configs,
     strip_kotlin_comments_preserving_strings,
 )
 
@@ -521,7 +522,7 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
         self.assertEqual(code, 0, msg=stderr_buf.getvalue())
         self.assertIn("[check_compose_stability_conf] OK:", stdout_buf.getvalue())
 
-        entries = {e for _, e in load_compose_stability_config(REPO_ROOT / "compose_stability.conf")}
+        entries = {e for _, _, e in load_compose_stability_configs(REPO_ROOT)}
         for key_model in (
             "app.linkpoint.core.model.StarterOutfitEntry",
             "app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState",
@@ -872,6 +873,35 @@ class CheckComposeStabilityConfTest(unittest.TestCase):
         )
         for module_name, expected_rel_path in expected_compose_consumers.items():
             self.assertEqual(registered[module_name], expected_rel_path)
+
+    def test_split_layout_enforces_module_ownership_and_cross_file_duplicates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_file(
+                root,
+                "core/src/main/kotlin/app/linkpoint/core/model/CoreModel.kt",
+                "package app.linkpoint.core.model\ndata class CoreModel(val id: Int)\n",
+            )
+            _write_file(
+                root,
+                "world/src/main/kotlin/app/linkpoint/viewer/world/WorldModel.kt",
+                "package app.linkpoint.viewer.world\ndata class WorldModel(val label: String)\n",
+            )
+            _write_file(
+                root,
+                "config/compose-stability/core.conf",
+                "app.linkpoint.core.model.CoreModel\napp.linkpoint.viewer.world.WorldModel\n",
+            )
+            _write_file(
+                root,
+                "config/compose-stability/world.conf",
+                "app.linkpoint.viewer.world.WorldModel\n",
+            )
+            violations, _ = check_compose_stability(root, consumer_sources={})
+            joined = "\n".join(violations)
+            self.assertIn("module ownership mismatch", joined)
+            self.assertIn("config/compose-stability/world.conf", joined)
+            self.assertIn("duplicate entry 'app.linkpoint.viewer.world.WorldModel'", joined)
 
 
 if __name__ == "__main__":

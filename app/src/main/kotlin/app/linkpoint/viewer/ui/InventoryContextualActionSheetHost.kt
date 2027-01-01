@@ -329,6 +329,13 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onNewScript = { folderId ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("create script") {
                         val created = host.session.createScriptAsync(folderId = folderId)
@@ -633,6 +640,64 @@ internal fun InventoryContextualActionSheetHost(
                         }
                     }
                 },
+                onCopyToMarketplace = { item, marketplaceId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        runMutation("copy to Marketplace Listings") {
+                            val _ = host.session.copyInventoryItemAsync(item.id, marketplaceId)
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_copied_to_marketplace_notice,
+                                LocaleFormatters.isolateBidi(item.name),
+                            )
+                        }
+                    }
+                },
+                onMoveToMarketplace = { item, marketplaceId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        val noticeMessage = ctx.getString(
+                            R.string.inventory_moved_to_marketplace_notice,
+                            LocaleFormatters.isolateBidi(item.name),
+                        )
+                        val canUndoMove = item.parentId != marketplaceId && inv.isValidDestinationFolder(
+                            destinationFolderId = item.parentId,
+                            movingFolderId = null,
+                            allowTrash = false,
+                        )
+                        if (canUndoMove) {
+                            val destinationName = inv.folders[marketplaceId]?.name
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "Marketplace Listings"
+                            runReversibleMutation(
+                                "move to Marketplace Listings",
+                                InventoryUndoCommand.Move(
+                                    entries = listOf(
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = item.id,
+                                            isFolder = false,
+                                            name = item.name,
+                                            previousParentId = item.parentId,
+                                        ),
+                                    ),
+                                    destinationFolderId = marketplaceId,
+                                    destinationName = destinationName,
+                                ),
+                                noticeMessage,
+                            ) {
+                                host.session.moveInventoryItemAsync(item.id, marketplaceId)
+                            }
+                        } else {
+                            runMutation("move to Marketplace Listings") {
+                                host.session.moveInventoryItemAsync(item.id, marketplaceId)
+                                outfitNotice = noticeMessage
+                            }
+                        }
+                    }
+                },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null
                     val clipboardItem = InventoryClipboardItem.from(
@@ -726,6 +791,13 @@ internal fun InventoryContextualActionSheetHost(
                     linkingTarget = item
                 },
                 onRestoreFromTrash = { t ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("restore from Trash") {
                         val destId = when (t) {
@@ -825,7 +897,11 @@ internal fun InventoryContextualActionSheetHost(
                 },
                 onApplySettingsToParcelRequest = { item ->
                     activeSheetTarget = null
-                    confirmApplySettingsParcel = item
+                    if (!host.session.rlva.canSetEnvironment()) {
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                    } else {
+                        confirmApplySettingsParcel = item
+                    }
                 },
                 onOpenSettingsInEepEditor = { item ->
                     activeSheetTarget = null
@@ -839,9 +915,50 @@ internal fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
-                    } else {
-                        host.auroraWeather.useSharedEnvironment()
+                    } else if (host.auroraWeather.useSharedEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
+                    } else {
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                    }
+                },
+                onCallingCardViewProfile = { creatorId, displayName ->
+                    activeSheetTarget = null
+                    host.openProfile(creatorId, displayName)
+                },
+                onCallingCardSendIm = { creatorId, displayName ->
+                    activeSheetTarget = null
+                    host.imTarget.value = creatorId to displayName
+                },
+                onCallingCardOfferTeleport = { creatorId, _ ->
+                    activeSheetTarget = null
+                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, { outfitNotice = it }) {
+                        host.session.offerTeleport(creatorId, "")
+                    }
+                },
+                onCallingCardRequestTeleport = { creatorId, _ ->
+                    activeSheetTarget = null
+                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, { outfitNotice = it }) {
+                        host.session.requestTeleport(creatorId, "")
+                    }
+                },
+                onFolderConferenceChat = { folder, participantIds ->
+                    activeSheetTarget = null
+                    if (participantIds.isEmpty()) {
+                        outfitNotice = ctx.getString(R.string.inventory_calling_card_conference_unavailable)
+                    } else {
+                        var startedId: java.util.UUID? = null
+                        val ran = runConnectedSessionAction(host.session, disconnectedMsg, { outfitNotice = it }) {
+                            startedId = host.session.startConferenceSession(participantIds)
+                        }
+                        if (ran) {
+                            val sid = startedId
+                            if (sid != null) {
+                                val title = host.session.conferenceSessions.value[sid]?.title?.ifBlank { folder.name } ?: folder.name
+                                host.conferenceTarget.value = sid to title
+                            } else {
+                                outfitNotice = ctx.getString(R.string.inventory_calling_card_conference_unavailable)
+                            }
+                        }
                     }
                 },
                 onChangeThumbnail = { t ->

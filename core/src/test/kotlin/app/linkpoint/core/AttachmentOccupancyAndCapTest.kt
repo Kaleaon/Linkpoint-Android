@@ -31,6 +31,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class AttachmentOccupancyAndCapTest {
@@ -396,9 +397,244 @@ class AttachmentOccupancyAndCapTest {
         assertEquals(8, hudCount)
     }
 
+    @Test
+    fun `immediate detach-then-attach at 38 cap succeeds before KillObject for persistent and temporary null-attachItemId objects`(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val permanentItems = (1..37).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Permanent #$idx", 6, 6, "", UUID.randomUUID())
+        }
+        val replacementForTemp = InventoryItem(UUID.randomUUID(), rootId, "Replacement For Temp", 6, 6, "", UUID.randomUUID())
+        val replacementForPerm = InventoryItem(UUID.randomUUID(), rootId, "Replacement For Perm", 6, 6, "", UUID.randomUUID())
+        val tempFullId = UUID.randomUUID()
+
+        val agentId = UUID.randomUUID()
+        TestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                setInventory(
+                    session,
+                    items = mapOf(rootId to (permanentItems + replacementForTemp + replacementForPerm), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                // Put all 37 permanent items as live SceneStore objects + 1 temporary object with null attachItemId (38/38).
+                for ((idx, item) in permanentItems.withIndex()) {
+                    val pointId = idx + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pointId,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    assertTrue(session.attachInventoryItemResult(item, attachmentPt = pointId, add = true).isSuccess)
+                }
+                val tempLocalId = 400L
+                session.scene.putForTest(
+                    SimObject(
+                        localId = tempLocalId,
+                        fullId = tempFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 38,
+                        attachItemId = null,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+                assertTrue(session.previewAttachConflict(replacementForTemp, attachmentPt = 39, add = true).exceedsAttachmentCap)
+
+                // Detach the temporary null-attachItemId scene object without sending KillObject.
+                val detachTempRes = session.detachSceneObjectInternal(tempLocalId, attachmentPointName = "")
+                assertTrue("Expected temp detach success, got $detachTempRes", detachTempRes.isSuccess)
+                assertTrue("SceneStore must retain temp object until KillObject", session.scene.get(tempLocalId) != null)
+                assertEquals(37, session.attachmentOccupancySnapshot().totalWorn)
+
+                val previewAfterTempDetach = session.previewAttachConflict(replacementForTemp, attachmentPt = 39, add = true)
+                assertEquals(37, previewAfterTempDetach.currentWornCount)
+                assertFalse(previewAfterTempDetach.exceedsAttachmentCap)
+                val attachAfterTempDetach = session.attachInventoryItemResult(replacementForTemp, attachmentPt = 39, add = true)
+                assertTrue("Attach after temp detach should succeed immediately, got $attachAfterTempDetach", attachAfterTempDetach.isSuccess)
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+
+                // Detach a live persistent SceneStore attachment without sending KillObject.
+                val detachedPerm = permanentItems.first()
+                val detachPermRes = session.detachInventoryItemInternal(detachedPerm.id, attachmentPointName = "", syncCof = true)
+                assertTrue("Expected persistent detach success, got $detachPermRes", detachPermRes.isSuccess)
+                assertTrue("SceneStore must retain persistent object until KillObject", session.scene.get(300L) != null)
+                assertEquals(37, session.attachmentOccupancySnapshot().totalWorn)
+
+                val previewAfterPermDetach = session.previewAttachConflict(replacementForPerm, attachmentPt = 40, add = true)
+                assertEquals(37, previewAfterPermDetach.currentWornCount)
+                assertFalse(previewAfterPermDetach.exceedsAttachmentCap)
+                val attachAfterPermDetach = session.attachInventoryItemResult(replacementForPerm, attachmentPt = 40, add = true)
+                assertTrue("Attach after persistent detach should succeed immediately, got $attachAfterPermDetach", attachAfterPermDetach.isSuccess)
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `default-point inventory Wear and Replace at 38 attachments defer cap to simulator while Add and empty-slot Replace block`(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val wornItems = (1..38).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Worn #$idx", 6, 6, "", UUID.randomUUID())
+        }
+        val unseenHair = InventoryItem(UUID.randomUUID(), rootId, "Unseen Hair", 6, 6, "", UUID.randomUUID())
+        val unseenMesh = InventoryItem(UUID.randomUUID(), rootId, "Unseen Mesh", 49, 6, "", UUID.randomUUID())
+
+        val agentId = UUID.randomUUID()
+        TestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                setInventory(
+                    session,
+                    items = mapOf(rootId to (wornItems + unseenHair + unseenMesh), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                for ((index, item) in wornItems.withIndex()) {
+                    val res = session.attachInventoryItemResult(item, attachmentPt = index + 1, add = true)
+                    assertTrue("Item ${index + 1} should attach cleanly, got $res", res.isSuccess)
+                }
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "38 RezSingleAttachmentFromInv packets") {
+                    sim.rezSingleAttachmentCount.get() >= 38
+                }
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+
+                // Default-point Replace preview for an unseen item defers cap to simulator.
+                val defaultReplacePreview = session.previewAttachConflict(unseenHair, attachmentPt = 0, add = false)
+                assertEquals(0, defaultReplacePreview.targetPointId)
+                assertFalse(defaultReplacePreview.exceedsAttachmentCap)
+                assertFalse(defaultReplacePreview.hasReplacementConflict)
+                assertFalse(defaultReplacePreview.requiresResolution)
+
+                // Add and explicit empty-slot Replace previews still enforce the 38-attachment cap locally.
+                val addPreview = session.previewAttachConflict(unseenHair, attachmentPt = 0, add = true)
+                assertTrue(addPreview.exceedsAttachmentCap)
+                assertTrue(addPreview.requiresResolution)
+
+                val emptySlotReplacePreview = session.previewAttachConflict(unseenHair, attachmentPt = 39, add = false)
+                assertTrue(emptySlotReplacePreview.exceedsAttachmentCap)
+                assertTrue(emptySlotReplacePreview.requiresResolution)
+
+                val sentBeforeBlocked = sim.rezSingleAttachmentCount.get()
+                val blockedAdd = session.attachInventoryItemResult(unseenHair, attachmentPt = 0, add = true)
+                assertTrue("Add at 38/38 must return AttachmentLimitReached, got $blockedAdd", blockedAdd is OutfitActionResult.AttachmentLimitReached)
+                val blockedEmptyReplace = session.attachInventoryItemResult(unseenHair, attachmentPt = 39, add = false)
+                assertTrue(
+                    "Explicit empty-slot Replace at 38/38 must return AttachmentLimitReached, got $blockedEmptyReplace",
+                    blockedEmptyReplace is OutfitActionResult.AttachmentLimitReached,
+                )
+                assertEquals("Blocked requests must not send RezSingleAttachmentFromInv", sentBeforeBlocked, sim.rezSingleAttachmentCount.get())
+
+                // Standard Wear (replace = true) on an unseen inventory object transmits RezSingleAttachmentFromInv with attachmentPt = 0.
+                val wearResult = session.wearItemResult(unseenHair, replace = true)
+                assertTrue("Default-point Wear at 38/38 should succeed, got $wearResult", wearResult.isSuccess)
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "default-point Wear RezSingleAttachmentFromInv") {
+                    sim.rezSingleAttachments.any { it.first == unseenHair.id }
+                }
+                assertEquals(0, sim.rezSingleAttachments.last { it.first == unseenHair.id }.second)
+
+                // Direct default-point Replace on an unseen mesh attachment also transmits RezSingleAttachmentFromInv with attachmentPt = 0.
+                val replaceResult = session.attachInventoryItemResult(unseenMesh, attachmentPt = 0, add = false)
+                assertTrue("Default-point Replace at 38/38 should succeed, got $replaceResult", replaceResult.isSuccess)
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "default-point Replace RezSingleAttachmentFromInv") {
+                    sim.rezSingleAttachments.any { it.first == unseenMesh.id }
+                }
+                assertEquals(0, sim.rezSingleAttachments.last { it.first == unseenMesh.id }.second)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `default-point world object Replace at 38 attachments defers cap to simulator while Add and empty-slot Replace block`(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val wornItems = (1..38).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Worn #$idx", 6, 6, "", UUID.randomUUID())
+        }
+
+        val agentId = UUID.randomUUID()
+        TestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                setInventory(
+                    session,
+                    items = mapOf(rootId to wornItems, cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                val selfLocalId = 100L
+                val worldObjectLocalId = 5001L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = worldObjectLocalId,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        attachmentPoint = 0,
+                    ),
+                )
+
+                for ((index, item) in wornItems.withIndex()) {
+                    val res = session.attachInventoryItemResult(item, attachmentPt = index + 1, add = true)
+                    assertTrue("Item ${index + 1} should attach cleanly, got $res", res.isSuccess)
+                }
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "38 RezSingleAttachmentFromInv packets") {
+                    sim.rezSingleAttachmentCount.get() >= 38
+                }
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+
+                // Add and explicit empty-slot Replace still block without sending ObjectAttach.
+                val blockedAdd = session.attachWorldObjectResult(worldObjectLocalId, attachmentPt = 0, add = true)
+                assertTrue("World Add at 38/38 must return AttachmentLimitReached, got $blockedAdd", blockedAdd is OutfitActionResult.AttachmentLimitReached)
+                val blockedEmptyReplace = session.attachWorldObjectResult(worldObjectLocalId, attachmentPt = 39, add = false)
+                assertTrue(
+                    "World explicit empty-slot Replace at 38/38 must return AttachmentLimitReached, got $blockedEmptyReplace",
+                    blockedEmptyReplace is OutfitActionResult.AttachmentLimitReached,
+                )
+                assertTrue("No ObjectAttach packets may be sent for blocked requests", sim.objectAttaches.isEmpty())
+
+                // Default-point Replace for a rezzed world object transmits ObjectAttach with attachmentPt = 0.
+                val defaultReplace = session.attachWorldObjectResult(worldObjectLocalId, attachmentPt = 0, add = false)
+                assertTrue("Default-point world Replace at 38/38 should succeed, got $defaultReplace", defaultReplace.isSuccess)
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "default-point ObjectAttach") {
+                    sim.objectAttaches.isNotEmpty()
+                }
+                assertEquals(Pair(0, listOf(worldObjectLocalId)), sim.objectAttaches.single())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     private class TestSim(val agent: UUID) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val rezSingleAttachmentCount = AtomicInteger(0)
+        val rezSingleAttachments = CopyOnWriteArrayList<Pair<UUID, Int>>()
+        val objectAttaches = CopyOnWriteArrayList<Pair<Int, List<Long>>>()
         val activitySignal = TestSignal()
 
         @Volatile var running = true
@@ -422,7 +658,31 @@ class AttachmentOccupancyAndCapTest {
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.RezSingleAttachmentFromInv -> {
+                        val r = WireReader(p.body)
+                        val _ = r.uuid()
+                        val _ = r.uuid()
+                        val itemId = r.uuid()
+                        val _ = r.uuid() // OwnerID
+                        val pt = r.u8()
+                        val _ = rezSingleAttachments.add(itemId to pt)
                         val _ = rezSingleAttachmentCount.incrementAndGet()
+                        activitySignal.signal()
+                    }
+
+                    Msg.ObjectAttach -> {
+                        val r = WireReader(p.body)
+                        val _ = r.uuid()
+                        val _ = r.uuid()
+                        val pt = r.u8()
+                        val count = r.u8()
+                        val ids = List(count) {
+                            val id = r.u32()
+                            val _ = r.f32()
+                            val _ = r.f32()
+                            val _ = r.f32()
+                            id
+                        }
+                        val _ = objectAttaches.add(pt to ids)
                         activitySignal.signal()
                     }
 

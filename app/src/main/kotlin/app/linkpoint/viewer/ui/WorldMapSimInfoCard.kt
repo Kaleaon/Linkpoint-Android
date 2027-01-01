@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,8 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
+import app.linkpoint.core.tools.ContiguousRoute
+import app.linkpoint.core.tools.ExplorationContinentProgress
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionFlagKind
 import app.linkpoint.core.tools.RegionRatingKind
@@ -44,7 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 /** Aggregated display snapshot for a simulator selected on the World Map. */
 internal data class WorldMapSimInfoSnapshot(
@@ -222,6 +225,14 @@ internal fun WorldMapSimInfoCard(
     onRefreshInfo: () -> Unit,
     onSelectMapItem: (MapItemInfo) -> Unit,
     modifier: Modifier = Modifier,
+    visitCount: Int = 0,
+    continentProgress: ExplorationContinentProgress? = null,
+    activeRoute: ContiguousRoute? = null,
+    isPlanningRoute: Boolean = false,
+    suppressExplorationOverlays: Boolean = false,
+    onPlanRoute: (() -> Unit)? = null,
+    onClearRoute: (() -> Unit)? = null,
+    onOpenPassport: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -301,6 +312,68 @@ internal fun WorldMapSimInfoCard(
                     containerColor = contentCs.surfaceContainerHigh,
                     contentColor = contentCs.onSurfaceVariant,
                 )
+                if (!suppressExplorationOverlays && visitCount > 0) {
+                    SimInfoBadge(
+                        label = stringResource(R.string.world_map_sim_visited_count, visitCount),
+                        containerColor = contentCs.secondaryContainer,
+                        contentColor = contentCs.onSecondaryContainer,
+                        modifier = Modifier.testTag("sim_info_visited_badge"),
+                    )
+                }
+            }
+
+            if (!suppressExplorationOverlays && continentProgress != null) {
+                ContinentCompletionBar(
+                    progress = continentProgress,
+                    modifier = Modifier.testTag("sim_info_continent_progress"),
+                )
+            }
+
+            if (!suppressExplorationOverlays && activeRoute != null && activeRoute.totalCrossings > 0) {
+                val crossingsLabel = pluralStringResource(
+                    R.plurals.world_map_route_crossings_count,
+                    activeRoute.totalCrossings,
+                    activeRoute.totalCrossings,
+                )
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.chipShape,
+                    containerColor = contentCs.surfaceContainerHigh,
+                    contentColor = contentCs.onSurface,
+                    borderColor = contentCs.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sim_info_active_route_summary"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = look.densityTokens.listSpacing,
+                                vertical = look.densityTokens.microSpacing,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.Navigation,
+                            contentDescription = null,
+                            tint = contentCs.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.world_map_route_summary_line,
+                                crossingsLabel,
+                                activeRoute.estimatedDistanceMeters,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
 
             // Decoded region flags
@@ -347,8 +420,8 @@ internal fun WorldMapSimInfoCard(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .minimumInteractiveComponentSize()
-                                .audioClickable(role = Role.Button) { onSelectMapItem(item) }
-                                .padding(vertical = 4.dp),
+                                .themedAudioClickable(drawBorder = false, role = Role.Button) { onSelectMapItem(item) }
+                                .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -371,12 +444,42 @@ internal fun WorldMapSimInfoCard(
                 }
             }
 
-            // Actions: Teleport, Set/Clear Beacon, Copy SLurl
+            // Actions: Plan/Clear Route, Teleport, Passport, Set/Clear Beacon, Copy SLurl
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalSpacing = 8.dp,
                 verticalSpacing = 8.dp,
             ) {
+                if (!suppressExplorationOverlays && (activeRoute != null && onClearRoute != null)) {
+                    ThemedButton(
+                        onClick = onClearRoute,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sim_info_clear_route_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(look.densityTokens.microSpacing))
+                        Text(stringResource(R.string.world_map_route_clear))
+                    }
+                } else if (!suppressExplorationOverlays && onPlanRoute != null && !snapshot.isCurrentRegion) {
+                    ThemedButton(
+                        enabled = snapshot.isOnline && !isPlanningRoute,
+                        onClick = onPlanRoute,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sim_info_plan_route_button"),
+                    ) {
+                        Icon(LinkpointIcons.World.Navigation, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(look.densityTokens.microSpacing))
+                        Text(
+                            stringResource(
+                                if (isPlanningRoute) R.string.world_map_route_planning else R.string.world_map_route_plan,
+                            ),
+                        )
+                    }
+                }
                 ThemedButton(
                     enabled = snapshot.isOnline,
                     onClick = onTeleport,
@@ -385,8 +488,21 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_teleport_button"),
                 ) {
                     Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_map_landmarks_teleport))
+                }
+                if (!suppressExplorationOverlays && onOpenPassport != null) {
+                    ThemedButton(
+                        onClick = onOpenPassport,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sim_info_passport_button"),
+                    ) {
+                        Icon(LinkpointIcons.World.TravelExplore, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(look.densityTokens.microSpacing))
+                        Text(stringResource(R.string.world_map_passport_button))
+                    }
                 }
                 ThemedButton(
                     onClick = onToggleBeacon,
@@ -396,7 +512,7 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_beacon_button"),
                 ) {
                     Icon(LinkpointIcons.World.LocationPlace, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         stringResource(
                             if (isBeaconActive) R.string.world_map_sim_clear_beacon else R.string.world_map_sim_set_beacon,
@@ -411,7 +527,7 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_copy_slurl_button"),
                 ) {
                     Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_map_sim_copy_slurl))
                 }
             }
@@ -424,19 +540,22 @@ private fun SimInfoBadge(
     label: String,
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
+        modifier = modifier,
         shape = look.chipShape,
         containerColor = containerColor,
         contentColor = contentColor,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

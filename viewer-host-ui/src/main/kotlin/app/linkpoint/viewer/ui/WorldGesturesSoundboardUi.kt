@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +75,8 @@ import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedInteractiveState
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -492,7 +495,7 @@ private fun GestureSoundboardTile(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(end = 36.dp),
+                        .padding(end = density.minTouchTarget - density.listSpacing),
                     horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -820,8 +823,14 @@ fun WorldQuickSoundboardStripHost(
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val revision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
     val accountScope = host.activeAccountKey()
-    val soundboardState = remember(accountScope, revision) {
-        host.gestureSoundboardStore.load(accountScope)
+    val soundboardState by produceState(
+        initialValue = GestureSoundboardState(),
+        key1 = accountScope,
+        key2 = revision,
+    ) {
+        value = withContext(GestureSoundboardIo.dispatcher) {
+            host.gestureSoundboardStore.load(accountScope)
+        }
     }
     if (!soundboardState.quickStripVisible || !gesturesEnabled || activeGestures.isEmpty()) return
 
@@ -844,14 +853,19 @@ fun WorldQuickSoundboardStripHost(
         soundboardState = soundboardState,
         onPlayActive = { gesture ->
             val _ = runCatching { host.session.playGesture(gesture) }
-            val _ = host.gestureSoundboardStore.recordUsage(
-                accountScope = accountScope,
-                gestureId = gesture.itemId,
-                usedAtMs = System.currentTimeMillis(),
-            )
+            val usedAtMs = System.currentTimeMillis()
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.recordUsage(
+                    accountScope = accountScope,
+                    gestureId = gesture.itemId,
+                    usedAtMs = usedAtMs,
+                )
+            }
         },
         onHide = {
-            val _ = host.gestureSoundboardStore.setQuickStripVisible(accountScope, false)
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.setQuickStripVisible(accountScope, false)
+            }
         },
         barMinHeight = barMinHeight,
         recessed = recessed,

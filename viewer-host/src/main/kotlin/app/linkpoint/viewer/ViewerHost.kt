@@ -71,6 +71,7 @@ class ViewerHost private constructor(
     private val socialPresenceDomain: ViewerHostSocialPresenceDomainImpl,
     private val notificationsDomain: ViewerHostNotificationsDomainImpl,
     private val worldNavigationDomain: ViewerHostWorldNavigationDomainImpl,
+    private val explorationDomain: ViewerHostExplorationDomainImpl,
     internal val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
     private val accountGridDomain: ViewerHostAccountGridDomainImpl,
     private val settingsDiagnosticsDomain: ViewerHostSettingsDiagnosticsDomainImpl,
@@ -84,6 +85,7 @@ class ViewerHost private constructor(
     ViewerHostSocialPresenceDomain by socialPresenceDomain,
     ViewerHostNotificationsDomain by notificationsDomain,
     ViewerHostWorldNavigationDomain by worldNavigationDomain,
+    ViewerHostExplorationDomain by explorationDomain,
     ViewerHostInventoryAppearanceDomain by inventoryAppearanceDomain,
     ViewerHostAccountGridDomain by accountGridDomain,
     ViewerHostSettingsDiagnosticsDomain by settingsDiagnosticsDomain {
@@ -98,6 +100,7 @@ class ViewerHost private constructor(
         ViewerHostSocialPresenceDomainImpl(runtime),
         ViewerHostNotificationsDomainImpl(runtime),
         ViewerHostWorldNavigationDomainImpl(runtime),
+        ViewerHostExplorationDomainImpl(runtime.app),
         ViewerHostInventoryAppearanceDomainImpl(runtime),
         ViewerHostAccountGridDomainImpl(runtime),
         ViewerHostSettingsDiagnosticsDomainImpl(runtime),
@@ -524,6 +527,7 @@ class ViewerHost private constructor(
     internal val _oxpBackupTrimEvent get() = chatDomain._oxpBackupTrimEvent
     internal val _creativeToolTrimEvent get() = chatDomain._creativeToolTrimEvent
     internal val _scriptEditorTrimEvent get() = chatDomain._scriptEditorTrimEvent
+    internal val _notecardEditorTrimEvent get() = chatDomain._notecardEditorTrimEvent
     internal var criticalMessageSeenGridKey: String?
         get() = chatDomain.criticalMessageSeenGridKey
         set(value) {
@@ -815,7 +819,52 @@ class ViewerHost private constructor(
         val position: Vec3? = null,
         val regionName: String? = null,
         val regionId: UUID? = null,
-    )
+        val dossierId: String? = null,
+        val preCapturedScreenshotJ2kBytes: ByteArray? = null,
+        val initialCategory: app.linkpoint.core.model.AbuseReportCategory? = null,
+        val initialSummary: String = "",
+        val initialDetails: String = "",
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is AbuseReportTarget) return false
+            return abuserId == other.abuserId &&
+                abuserName == other.abuserName &&
+                objectId == other.objectId &&
+                objectName == other.objectName &&
+                position == other.position &&
+                regionName == other.regionName &&
+                regionId == other.regionId &&
+                dossierId == other.dossierId &&
+                (
+                    (preCapturedScreenshotJ2kBytes == null && other.preCapturedScreenshotJ2kBytes == null) ||
+                        (
+                            preCapturedScreenshotJ2kBytes != null &&
+                                other.preCapturedScreenshotJ2kBytes != null &&
+                                preCapturedScreenshotJ2kBytes.contentEquals(other.preCapturedScreenshotJ2kBytes)
+                            )
+                    ) &&
+                initialCategory == other.initialCategory &&
+                initialSummary == other.initialSummary &&
+                initialDetails == other.initialDetails
+        }
+
+        override fun hashCode(): Int {
+            var result = abuserId?.hashCode() ?: 0
+            result = 31 * result + (abuserName?.hashCode() ?: 0)
+            result = 31 * result + (objectId?.hashCode() ?: 0)
+            result = 31 * result + (objectName?.hashCode() ?: 0)
+            result = 31 * result + (position?.hashCode() ?: 0)
+            result = 31 * result + (regionName?.hashCode() ?: 0)
+            result = 31 * result + (regionId?.hashCode() ?: 0)
+            result = 31 * result + (dossierId?.hashCode() ?: 0)
+            result = 31 * result + (preCapturedScreenshotJ2kBytes?.contentHashCode() ?: 0)
+            result = 31 * result + (initialCategory?.hashCode() ?: 0)
+            result = 31 * result + initialSummary.hashCode()
+            result = 31 * result + initialDetails.hashCode()
+            return result
+        }
+    }
 
     data class CapturedWorldSceneBundle(
         val sceneReportMarkdown: String = "",

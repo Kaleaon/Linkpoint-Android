@@ -76,6 +76,74 @@ fun computeLiquidGlassInsetRimGeometry(
     )
 }
 
+/**
+ * Inset outer rim and inner specular highlight geometry for [drawLiquidGlassCanvasFrame].
+ *
+ * All coordinates are expressed in frame-local space (`[0, size.width] x [0, size.height]`)
+ * so callers translate `topLeft` by the canvas frame origin before stroking.
+ */
+data class LiquidGlassCanvasFrameRimGeometry(
+    val outerRim: LiquidGlassInsetRimGeometry,
+    val innerHighlight: LiquidGlassInsetRimGeometry?,
+)
+
+/**
+ * Computes inset outer rim and inner specular highlight geometry for a Liquid Glass canvas frame
+ * of [size] and uniform [cornerRadius].
+ *
+ * - Treats non-finite, zero, or negative [borderWidthPx] as `0f`.
+ * - Reuses [computeLiquidGlassInsetRimGeometry] so the centered outer rim stays strictly inside
+ *   `[0, size.width] x [0, size.height]`, falling back to un-inset bounds when [size] cannot fit
+ *   [borderWidthPx].
+ * - Places the centered inner specular highlight centerline at `borderWidthPx + highlightStrokePx / 2f`
+ *   so its stroke spans `[borderWidthPx, borderWidthPx + highlightStrokePx]` with zero overlap
+ *   against the outer rim, clamping corner radii to `>= 0f` and returning `null` when [size]
+ *   cannot fit `2 * (borderWidthPx + highlightStrokePx / 2f)` or [highlightStrokePx] is not positive.
+ */
+fun computeLiquidGlassCanvasFrameRimGeometry(
+    size: Size,
+    cornerRadius: CornerRadius,
+    borderWidthPx: Float,
+    highlightStrokePx: Float,
+): LiquidGlassCanvasFrameRimGeometry {
+    val safeCornerRadius = CornerRadius(
+        x = if (cornerRadius.x.isFinite()) cornerRadius.x.coerceAtLeast(0f) else 0f,
+        y = if (cornerRadius.y.isFinite()) cornerRadius.y.coerceAtLeast(0f) else 0f,
+    )
+    val safeBorderWidthPx = if (borderWidthPx.isFinite() && borderWidthPx > 0f) borderWidthPx else 0f
+    val outerRim = computeLiquidGlassInsetRimGeometry(
+        size = size,
+        cornerRadius = safeCornerRadius,
+        strokeWidthPx = safeBorderWidthPx,
+    )
+    val innerHighlight = if (highlightStrokePx.isFinite() && highlightStrokePx > 0f) {
+        val innerInsetPx = safeBorderWidthPx + highlightStrokePx / 2f
+        val safeInnerInsetPx = resolveSafeLiquidGlassRimInsetPx(size = size, insetPx = innerInsetPx)
+        if (safeInnerInsetPx > 0f) {
+            LiquidGlassInsetRimGeometry(
+                topLeft = Offset(safeInnerInsetPx, safeInnerInsetPx),
+                size = Size(
+                    width = size.width - safeInnerInsetPx * 2f,
+                    height = size.height - safeInnerInsetPx * 2f,
+                ),
+                cornerRadius = CornerRadius(
+                    x = (safeCornerRadius.x - safeInnerInsetPx).coerceAtLeast(0f),
+                    y = (safeCornerRadius.y - safeInnerInsetPx).coerceAtLeast(0f),
+                ),
+                insetPx = safeInnerInsetPx,
+            )
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+    return LiquidGlassCanvasFrameRimGeometry(
+        outerRim = outerRim,
+        innerHighlight = innerHighlight,
+    )
+}
+
 internal fun asymmetricRoundRectPath(
     size: Size,
     topLeftRadiusPx: Float,

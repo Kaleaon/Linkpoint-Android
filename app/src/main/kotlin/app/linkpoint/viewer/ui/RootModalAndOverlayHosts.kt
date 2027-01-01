@@ -194,6 +194,13 @@ internal fun RootModalDialogs(
             onDismiss = host::dismissAbuseReport,
         )
     }
+    val evidenceLockerOpen by host.evidenceLockerOpen.collectAsStateWithLifecycle()
+    if (evidenceLockerOpen) {
+        IncidentEvidenceLockerSheet(
+            host = host,
+            onDismiss = host::dismissEvidenceLocker,
+        )
+    }
     inventoryShareTarget?.let { target ->
         InventorySharePickerSheet(
             host = host,
@@ -269,6 +276,7 @@ internal fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -292,6 +300,7 @@ internal fun RootZenExitChromePreview(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
