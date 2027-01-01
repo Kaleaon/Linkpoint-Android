@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,6 +50,13 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -382,6 +393,68 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         val _ = composeRule.onNodeWithTag("parcel_admin_loading_state").assertIsDisplayed()
         // When connected with a circuit, requestParcelProperties succeeds without error banner
         composeRule.onNodeWithTag("parcel_admin_status_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun nullParcelLoadingRetryButtonScrollsClearOfFloatingBottomDockInPolishedGlassShell() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(app.host.session, ConnectionState.DISCONNECTED, parcel = null)
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        val viewportWidth = 360.dp
+        val viewportHeight = 560.dp
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = ShellChromeState(
+                            title = "Parcel",
+                            subtitle = "Ahern · 128,128",
+                            balance = "L$1,250",
+                            isWide = false,
+                            viewportWidthDp = viewportWidth,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                            packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+                        ),
+                    ) {
+                        ParcelAdminScreen(host = app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val loadingColumn = composeRule.onNodeWithTag("parcel_admin_loading_state")
+        val _ = loadingColumn.assertIsDisplayed()
+        val retryBtn = composeRule.onNodeWithTag("parcel_admin_retry_btn")
+        val _ = retryBtn.performScrollTo()
+        // Scroll the container to its bottom edge so the dock overlay padding below the Retry button
+        // lifts the button clear of the floating bottom dock.
+        val _ = loadingColumn.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+            val _ = scrollBy(0f, 10_000f)
+        }
+        composeRule.waitForIdle()
+        val _ = retryBtn.assertIsDisplayed()
+        val retryBounds = retryBtn.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Parcel loading Retry button bottom (${retryBounds.bottom}) must clear floating dock top (${dockBounds.top})",
+            retryBounds.bottom <= dockBounds.top,
+        )
     }
 
     @Test

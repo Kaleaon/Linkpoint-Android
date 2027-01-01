@@ -488,6 +488,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .compactChromeAdaptiveVerticalScroll(columnScope = this, fill = true)
+                            .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
+                            .shellOverlayBottomPadding()
                             .testTag("parcel_admin_loading_state"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
