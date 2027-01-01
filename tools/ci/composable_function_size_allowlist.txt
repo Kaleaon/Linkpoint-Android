@@ -34,7 +34,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LindenSpendGuardrailUi.kt::Transacti
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt::LslScriptEditorDialogContent 978
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 1001
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadImageIngestion.kt::AssetUploadScreen 510
-app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt::ObjectBuySheet 569
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineChatLogsTab.kt::OfflineChatLogsTab 559
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridScreen.kt::OfflineGridScreen 545
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt::ParcelAdminScreen 616

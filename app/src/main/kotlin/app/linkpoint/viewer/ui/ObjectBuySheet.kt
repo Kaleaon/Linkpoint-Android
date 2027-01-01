@@ -235,7 +235,7 @@ private fun taskItemIcon(assetType: Int): ImageVector = when (assetType) {
 }
 
 /**
- * Dedicated Material 3 purchase preview modal shared by [WorldActionSheet] and [ObjectDetailsDialog].
+ * Dedicated Material 3 purchase preview modal shared by viewport and list/inspector purchase flows.
  * Requests task inventory and live L$ balance on open, displays contained items with next-owner
  * permissions, blocks unaffordable purchases, and dispatches `ObjectBuy` via `buyObjectAsync`.
  */
@@ -250,12 +250,42 @@ fun ObjectBuySheet(
     modifier: Modifier = Modifier,
     requestTaskInventory: (Long) -> Unit = { host.session.requestTaskInventory(it) },
 ) {
+    ObjectBuySheet(
+        host = host,
+        localId = hit.obj.localId,
+        props = props,
+        displayName = displayName,
+        onDismiss = onDismiss,
+        onPurchased = onPurchased,
+        modifier = modifier,
+        fallbackFullId = hit.obj.fullId,
+        requestTaskInventory = requestTaskInventory,
+    )
+}
+
+/**
+ * Target-based overload of [ObjectBuySheet] for callers without a 3D raycast [PickHit],
+ * such as [ObjectsDetailInspector] and [AreaSearchPanel].
+ */
+@Composable
+fun ObjectBuySheet(
+    host: ViewerHost,
+    localId: Long,
+    props: ObjectInspectInfo,
+    displayName: String,
+    onDismiss: () -> Unit,
+    onPurchased: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    fallbackFullId: UUID? = null,
+    requestTaskInventory: (Long) -> Unit = { host.session.requestTaskInventory(it) },
+) {
     val session = host.session
     val context = LocalContext.current
     val resources = context.resources
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val balance by session.balance.collectAsStateWithLifecycle()
+    val sceneRevision by session.scene.structuralRevision.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
@@ -268,30 +298,33 @@ fun ObjectBuySheet(
     val buyCurrencyUrl = remember(activeGrid.buyCurrencyUrl) {
         BuyLandModalDefaults.validatedHttpsUrl(activeGrid.buyCurrencyUrl)
     }
-    val obj = session.scene.get(hit.obj.localId) ?: hit.obj
+    val liveObj = remember(session, localId, sceneRevision) {
+        session.scene.get(localId)
+    }
+    val resolvedFullId = liveObj?.fullId ?: fallbackFullId
     // The inspected sale is bound to its original UUID, not a recycled local prim ID.
     val targetId = props.objectId
 
-    var submitting by remember(obj.localId) { mutableStateOf(false) }
-    var feedbackError by remember(obj.localId) { mutableStateOf<String?>(null) }
-    var insufficientBalanceError by remember(obj.localId) { mutableStateOf(false) }
-    var loadAttempt by remember(obj.localId, targetId) { mutableIntStateOf(0) }
-    var loadedContents by remember(obj.localId, targetId) { mutableStateOf<List<TaskInventoryItem>?>(null) }
-    var contentsError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
-    var balanceError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
-    var guardrailAcknowledged by remember(obj.localId, targetId, props.salePrice) { mutableStateOf(false) }
-    var showGuardrailsDialog by remember(obj.localId, targetId) { mutableStateOf(false) }
-    var showBuyLindenSheet by remember(obj.localId, targetId) { mutableStateOf(false) }
+    var submitting by remember(localId) { mutableStateOf(false) }
+    var feedbackError by remember(localId) { mutableStateOf<String?>(null) }
+    var insufficientBalanceError by remember(localId) { mutableStateOf(false) }
+    var loadAttempt by remember(localId, targetId) { mutableIntStateOf(0) }
+    var loadedContents by remember(localId, targetId) { mutableStateOf<List<TaskInventoryItem>?>(null) }
+    var contentsError by remember(localId, targetId) { mutableStateOf<String?>(null) }
+    var balanceError by remember(localId, targetId) { mutableStateOf<String?>(null) }
+    var guardrailAcknowledged by remember(localId, targetId, props.salePrice) { mutableStateOf(false) }
+    var showGuardrailsDialog by remember(localId, targetId) { mutableStateOf(false) }
+    var showBuyLindenSheet by remember(localId, targetId) { mutableStateOf(false) }
     val contents = loadedContents
 
     LaunchedEffect(balance != null) {
         if (balance != null) balanceError = null
     }
 
-    LaunchedEffect(obj.localId, targetId, loadAttempt) {
+    LaunchedEffect(localId, targetId, resolvedFullId, loadAttempt) {
         loadedContents = null
         contentsError = null
-        if (targetId == UUID(0L, 0L) || obj.fullId != targetId) {
+        if (targetId == UUID(0L, 0L) || resolvedFullId != targetId) {
             contentsError = resources.getString(R.string.world_object_buy_error_missing_id)
             return@LaunchedEffect
         }
@@ -301,7 +334,7 @@ fun ObjectBuySheet(
                 targetId = targetId,
                 timeoutMs = ObjectBuySheetLogic.LOAD_TIMEOUT_MS,
             ) {
-                requestTaskInventory(obj.localId)
+                requestTaskInventory(localId)
             }
         } catch (e: CancellationException) {
             throw e
@@ -329,7 +362,7 @@ fun ObjectBuySheet(
         }
     }
 
-    LaunchedEffect(obj.localId, loadAttempt) {
+    LaunchedEffect(localId, loadAttempt) {
         balanceError = null
         try {
             session.refreshBalance()
@@ -373,7 +406,7 @@ fun ObjectBuySheet(
             insufficientBalanceError = false
         }
     }
-    val canConfirm = obj.fullId == targetId && ObjectBuySheetLogic.canConfirmPurchase(
+    val canConfirm = resolvedFullId == targetId && ObjectBuySheetLogic.canConfirmPurchase(
         price = price,
         saleType = props.saleType,
         balance = balance,
@@ -475,101 +508,12 @@ fun ObjectBuySheet(
             Column(
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val countLabel = when {
-                    contents != null -> pluralStringResource(R.plurals.commerce_object_buy_contents_count, contents.size, contents.size)
-                    contentsError != null -> stringResource(R.string.commerce_object_buy_contents_unavailable)
-                    else -> stringResource(R.string.commerce_object_buy_contents_loading)
-                }
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .linkpointHeading(),
+                ObjectBuyContentsPreview(
+                    contents = contents,
+                    contentsError = contentsError,
+                    saleType = props.saleType,
+                    onRetry = { loadAttempt++ },
                 )
-
-                ThemedHorizontalDivider()
-                when {
-                    contents == null && contentsError != null -> {
-                        ThemedInlineStatusBanner(
-                            message = contentsError!!,
-                            tone = StatusBadgeTone.ERROR,
-                            icon = LinkpointIcons.Status.Warning,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .padding(vertical = LocalLinkpointDensity.current.cardPadding)
-                                .testTag("object_buy_contents_error"),
-                            bottomAction = {
-                                ThemedButton(
-                                    onClick = { loadAttempt++ },
-                                    border = LocalLinkpointLook.current.borderStroke(cs.primary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("object_buy_contents_retry"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.action_retry),
-                                        color = cs.primary,
-                                    )
-                                }
-                            },
-                        )
-                    }
-
-                    contents == null -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
-                        ) {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                size = 18.dp,
-                                label = stringResource(R.string.commerce_object_buy_loading_contents),
-                            )
-                        }
-                    }
-
-                    contents.isEmpty() -> {
-                        Text(
-                            text = if (props.saleType == 3) {
-                                stringResource(R.string.commerce_object_buy_no_contained_items)
-                            } else {
-                                stringResource(R.string.commerce_object_buy_no_extra_items)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                        )
-                    }
-
-                    else -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .adaptiveViewportMaxHeight(
-                                    viewportFraction = 0.38f,
-                                    fallbackMaxHeight = 260.dp,
-                                )
-                                .compactChromeAdaptiveVerticalScroll(),
-                        ) {
-                            contents.forEachIndexed { index, item ->
-                                ObjectBuyTaskItemRow(
-                                    name = item.name,
-                                    assetType = item.assetType,
-                                    nextOwnerMask = item.nextOwnerMask,
-                                )
-                                if (index < contents.lastIndex) {
-                                    ThemedHorizontalDivider()
-                                }
-                            }
-                        }
-                    }
-                }
-                ThemedHorizontalDivider()
 
                 // Delivery Info Line
                 Row(
@@ -706,7 +650,7 @@ fun ObjectBuySheet(
                             try {
                                 when (
                                     val result = session.buyObjectAsync(
-                                        localId = obj.localId,
+                                        localId = localId,
                                         saleType = props.saleType,
                                         salePrice = price,
                                         objectName = props.name.ifBlank { displayName },
@@ -808,6 +752,111 @@ fun ObjectBuySheet(
             },
         )
     }
+}
+
+@Composable
+private fun ObjectBuyContentsPreview(
+    contents: List<TaskInventoryItem>?,
+    contentsError: String?,
+    saleType: Int,
+    onRetry: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val countLabel = when {
+        contents != null -> pluralStringResource(R.plurals.commerce_object_buy_contents_count, contents.size, contents.size)
+        contentsError != null -> stringResource(R.string.commerce_object_buy_contents_unavailable)
+        else -> stringResource(R.string.commerce_object_buy_contents_loading)
+    }
+    Text(
+        text = countLabel,
+        style = MaterialTheme.typography.labelMedium,
+        color = cs.onSurfaceVariant,
+        modifier = Modifier
+            .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+            .linkpointHeading(),
+    )
+
+    ThemedHorizontalDivider()
+    when {
+        contents == null && contentsError != null -> {
+            ThemedInlineStatusBanner(
+                message = contentsError,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .padding(vertical = LocalLinkpointDensity.current.cardPadding)
+                    .testTag("object_buy_contents_error"),
+                bottomAction = {
+                    ThemedButton(
+                        onClick = onRetry,
+                        border = LocalLinkpointLook.current.borderStroke(cs.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("object_buy_contents_retry"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_retry),
+                            color = cs.primary,
+                        )
+                    }
+                },
+            )
+        }
+
+        contents == null -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
+            ) {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 18.dp,
+                    label = stringResource(R.string.commerce_object_buy_loading_contents),
+                )
+            }
+        }
+
+        contents.isEmpty() -> {
+            Text(
+                text = if (saleType == 3) {
+                    stringResource(R.string.commerce_object_buy_no_contained_items)
+                } else {
+                    stringResource(R.string.commerce_object_buy_no_extra_items)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
+            )
+        }
+
+        else -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.38f,
+                        fallbackMaxHeight = 260.dp,
+                    )
+                    .compactChromeAdaptiveVerticalScroll(),
+            ) {
+                contents.forEachIndexed { index, item ->
+                    ObjectBuyTaskItemRow(
+                        name = item.name,
+                        assetType = item.assetType,
+                        nextOwnerMask = item.nextOwnerMask,
+                    )
+                    if (index < contents.lastIndex) {
+                        ThemedHorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+    ThemedHorizontalDivider()
 }
 
 @Composable
