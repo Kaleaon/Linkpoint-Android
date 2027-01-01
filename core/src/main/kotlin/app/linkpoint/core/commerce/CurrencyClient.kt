@@ -48,6 +48,8 @@ sealed interface CurrencyPurchaseResult {
  *   `Grid.allowCleartextCaps`) is explicitly enabled or when targeting a loopback host.
  * - Validates every endpoint against [EndpointPolicy] and sanitizes any returned `errorURI` to a
  *   strict public `https://` URL before surfacing it to the UI.
+ * - Rejects HTTP 3xx redirects via [Http.requestNoRedirect] so `secureSessionId` is never
+ *   forwarded across domains or downgraded to cleartext.
  * - Caps HTTP response size ([MAX_RESPONSE_BYTES]) and timeout ([DEFAULT_TIMEOUT_MS]).
  * - Never logs `secureSessionId`, billing messages, or payment tokens.
  */
@@ -155,7 +157,8 @@ class CurrencyClient(
 
     private suspend fun executeXmlRpc(endpoint: String, requestXml: String): RpcCallOutcome {
         val response = try {
-            http.post(
+            http.requestNoRedirect(
+                method = "POST",
                 url = endpoint,
                 body = requestXml.toByteArray(Charsets.UTF_8),
                 contentType = "text/xml",
@@ -173,6 +176,9 @@ class CurrencyClient(
             return RpcCallOutcome.Failure(e.message ?: "Could not reach currency helper service.")
         }
 
+        if (response.status in 300..399) {
+            return RpcCallOutcome.Failure("Blocked redirect from currency helper endpoint (HTTP ${response.status}).")
+        }
         if (!response.ok) {
             return RpcCallOutcome.Failure("Currency helper returned HTTP ${response.status}.")
         }

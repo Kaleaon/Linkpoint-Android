@@ -576,6 +576,8 @@ internal fun resolveHud2dDragPreview(
                 trailingDrawerClearanceDp = context.trailingDrawerClearanceDp,
                 imeBottomInsetDp = context.imeBottomInsetDp,
                 fixedObstacles = context.fixedObstacles,
+                sideToolbarStartClearanceDp = context.sideToolbarStartClearanceDp,
+                sideToolbarEndClearanceDp = context.sideToolbarEndClearanceDp,
                 isRtl = context.isRtl,
             )
             solved[clusterId]?.let { fallbackPlacement ->
@@ -619,6 +621,8 @@ internal fun resolveHud2dDragPreview(
     trailingDrawerClearanceDp: Float = 0f,
     imeBottomInsetDp: Float = 0f,
     fixedObstacles: List<HudRect> = emptyList(),
+    sideToolbarStartClearanceDp: Float = 0f,
+    sideToolbarEndClearanceDp: Float = 0f,
     isRtl: Boolean = false,
 ): WorldHudSlotLayout.Hud2dDragPreviewResult {
     val safeArea = WorldHudSlotLayout.compute2dSafeArea(
@@ -627,6 +631,8 @@ internal fun resolveHud2dDragPreview(
         layoutSettings = layoutSettings,
         trailingDrawerClearanceDp = trailingDrawerClearanceDp,
         imeBottomInsetDp = imeBottomInsetDp,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         isRtl = isRtl,
     )
     val currentPlacements = solveHud2dClusterLayout(
@@ -640,6 +646,8 @@ internal fun resolveHud2dDragPreview(
         trailingDrawerClearanceDp = trailingDrawerClearanceDp,
         imeBottomInsetDp = imeBottomInsetDp,
         fixedObstacles = fixedObstacles,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         isRtl = isRtl,
     )
     val context = WorldHudSlotLayout.Hud2dDragPreviewContext(
@@ -655,6 +663,8 @@ internal fun resolveHud2dDragPreview(
         trailingDrawerClearanceDp = trailingDrawerClearanceDp,
         imeBottomInsetDp = imeBottomInsetDp,
         fixedObstacles = fixedObstacles,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         isRtl = isRtl,
     )
     return resolveHud2dDragPreview(

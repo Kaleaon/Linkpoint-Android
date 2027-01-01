@@ -3,7 +3,10 @@ package app.linkpoint.viewer.ui.components
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -299,6 +303,179 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
             errorBadgeBgArgb,
             bitmap.getPixel(badgeFillX, badgeMidY),
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressExpandedAccordionBodyContainerAlignsFlushAt0dpWithoutDuplicateBottomRule() {
+        var resolvedLook: ResolvedLook? = null
+        var colorSchemeSnapshot: ColorScheme? = null
+        var surfaceBgArgb = 0
+        var rootView: View? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.PRESS) {
+                val cs = MaterialTheme.colorScheme
+                val currentLook = LocalLinkpointLook.current
+                resolvedLook = currentLook
+                colorSchemeSnapshot = cs
+                surfaceBgArgb = cs.background.toArgb()
+                Surface(color = cs.background) {
+                    ThemedAccordionSection(
+                        title = "Quiet Hours",
+                        expanded = true,
+                        onToggle = {},
+                        modifier = Modifier.testTag("press_body_container_header"),
+                        containerModifier = Modifier.width(320.dp),
+                    ) {
+                        ThemedAccordionBodyContainer(
+                            containerColor = currentLook.cardSurface,
+                            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("press_body_container"),
+                        ) { contentPadding ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(contentPadding),
+                            ) {
+                                Text(
+                                    text = "Quiet Hours Schedule",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("press_body_container_text"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(resolvedLook)
+        val cs = requireNotNull(colorSchemeSnapshot)
+        val view = requireNotNull(rootView)
+        val headerNode = composeRule.onNodeWithTag("press_body_container_header")
+        val bodyContainerNode = composeRule.onNodeWithTag("press_body_container")
+        val bodyTextNode = composeRule.onNodeWithTag("press_body_container_text")
+
+        val headerBounds = headerNode.getUnclippedBoundsInRoot()
+        val bodyContainerBounds = bodyContainerNode.getUnclippedBoundsInRoot()
+        val bodyTextBounds = bodyTextNode.getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Press expanded ThemedAccordionBodyContainer must align flush at 0.dp with header left edge",
+            0f,
+            (bodyContainerBounds.left - headerBounds.left).value,
+            1f,
+        )
+        assertEquals(
+            "Press expanded ThemedAccordionBodyContainer content must align flush at 0.dp horizontal inset",
+            0f,
+            (bodyTextBounds.left - headerBounds.left).value,
+            1.5f,
+        )
+
+        val ruleStyle = resolveThemedSurfaceRuleStyle(
+            look = look,
+            role = ThemedSurfaceRole.CARD,
+            useDefaultBorder = true,
+            border = null,
+            borderColor = cs.outlineVariant,
+            containerColor = look.cardSurface,
+            colorScheme = cs,
+        )
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val headerRectPx = headerNode.fetchSemanticsNode().boundsInRoot
+        val headerMidX = ((headerRectPx.left + headerRectPx.right) / 2f).roundToInt().coerceIn(0, bitmap.width - 1)
+        val headerBottomY = (headerRectPx.bottom.roundToInt() - 1).coerceIn(0, bitmap.height - 1)
+        assertEquals(
+            "Press accordion header must render the single bottom hairline rule",
+            ruleStyle.ruleColor.toArgb(),
+            bitmap.getPixel(headerMidX, headerBottomY),
+        )
+
+        val bodyRectPx = bodyContainerNode.fetchSemanticsNode().boundsInRoot
+        val bodyMidX = ((bodyRectPx.left + bodyRectPx.right) / 2f).roundToInt().coerceIn(0, bitmap.width - 1)
+        val bodyBottomY = (bodyRectPx.bottom.roundToInt() - 1).coerceIn(0, bitmap.height - 1)
+        assertEquals(
+            "Press flat accordion body container must not draw a duplicate bottom hairline rule",
+            surfaceBgArgb,
+            bitmap.getPixel(bodyMidX, bodyBottomY),
+        )
+    }
+
+    @Test
+    fun boxedPacksPreserveAccordionBodyContainerFramingAndCardPadding() {
+        val boxedPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+        )
+        var activePack by mutableStateOf(boxedPacks.first())
+        var resolvedLook: ResolvedLook? = null
+        var cardPaddingDp = 0.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("material_design"), layout = activePack) {
+                resolvedLook = LocalLinkpointLook.current
+                cardPaddingDp = LocalLinkpointDensity.current.cardPadding
+                ThemedAccordionSection(
+                    title = "Settings",
+                    expanded = true,
+                    onToggle = {},
+                    modifier = Modifier.testTag("boxed_press_parity_header"),
+                    containerModifier = Modifier.width(320.dp),
+                ) {
+                    ThemedAccordionBodyContainer(
+                        boxedContentPadding = PaddingValues(cardPaddingDp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("boxed_press_parity_body_container"),
+                    ) { contentPadding ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(contentPadding),
+                        ) {
+                            Text(
+                                text = "Boxed Control",
+                                modifier = Modifier.testTag("boxed_press_parity_body_text"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in boxedPacks) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(resolvedLook)
+            val headerBounds = composeRule.onNodeWithTag("boxed_press_parity_header").getUnclippedBoundsInRoot()
+            val bodyContainerBounds = composeRule.onNodeWithTag("boxed_press_parity_body_container").getUnclippedBoundsInRoot()
+            val bodyTextBounds = composeRule.onNodeWithTag("boxed_press_parity_body_text").getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "${pack.key}: boxed pack must preserve compactSpacing body start indent",
+                look.densityTokens.compactSpacing.value,
+                (bodyContainerBounds.left - headerBounds.left).value,
+                1.5f,
+            )
+            assertEquals(
+                "${pack.key}: boxed pack must preserve cardPadding inside ThemedAccordionBodyContainer",
+                cardPaddingDp.value,
+                (bodyTextBounds.left - bodyContainerBounds.left).value,
+                1.5f,
+            )
+        }
     }
 
     @Test

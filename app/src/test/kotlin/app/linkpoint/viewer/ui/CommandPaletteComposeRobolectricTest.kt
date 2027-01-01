@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.LocaleList
 import android.speech.SpeechRecognizer
+import android.view.View
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -19,6 +22,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -78,6 +82,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -102,6 +107,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Behavioral Robolectric Compose UI tests for [CommandPaletteSheetContent] and the `Ctrl+K`
@@ -1746,6 +1752,93 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("command_palette_badge_off_tool:rez_prim").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("command_palette_run_tool:rez_prim").assertIsNotEnabled()
+    }
+
+    @Test
+    fun voiceListeningPulseUsesStaticScaleFallbackWhenDecorativeMotionDisallowed() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val recognizer = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(
+            clientFactory = { recognizer },
+            voiceMicCoordinator = FakeVoiceMicCoordinator(sessionActive = false),
+        )
+        var capturedView: View? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    CommandPaletteSheetContent(
+                        routines = BuiltInRoutines.ALL,
+                        toolPermissions = perms,
+                        killSwitchEngaged = killed,
+                        pendingApprovals = pending,
+                        recentIds = emptyList(),
+                        canUndo = false,
+                        dictationController = controller,
+                        onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                        onStartRoutine = { QuickRoutineStartResult.Started },
+                        onDispatchShortcut = {},
+                        onRecordRecent = {},
+                        onResolveApproval = { _, _ -> },
+                        onUndo = {},
+                        onDismissSheet = {},
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val _ = composeRule.onNodeWithTag("command_palette_voice_button").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertTrue("Expected voice capture to start", recognizer.listening)
+
+        val rootView = requireNotNull(capturedView)
+        val initialBitmap = renderNodeBitmap(rootView, "command_palette_voice_button")
+        try {
+            // Advance halfway through the 1200ms micPulse period; static 1f fallback must not shift pixels.
+            composeRule.mainClock.advanceTimeBy(600L)
+            composeRule.mainClock.advanceTimeByFrame()
+            val laterBitmap = renderNodeBitmap(rootView, "command_palette_voice_button")
+            try {
+                assertTrue(
+                    "CommandPaletteSearchBar micPulse must stay static when LocalDecorativeMotionAllowed is false",
+                    initialBitmap.sameAs(laterBitmap),
+                )
+            } finally {
+                laterBitmap.recycle()
+            }
+        } finally {
+            initialBitmap.recycle()
+        }
+    }
+
+    private fun renderNodeBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
     }
 
     @Test

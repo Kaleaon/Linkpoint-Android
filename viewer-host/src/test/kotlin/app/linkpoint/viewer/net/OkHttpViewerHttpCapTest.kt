@@ -234,4 +234,112 @@ class OkHttpViewerHttpCapTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun okHttpViewerHttpBlocksCrossPortPostRedirectsAndPreservesSamePortPostAndCrossPortGet() = runBlocking {
+        val targetHits = java.util.concurrent.atomic.AtomicInteger(0)
+        val receivedRange = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val samePortPostMethod = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val samePortPostBody = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val samePortPostContentType = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+        val targetServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val originServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        try {
+            targetServer.createContext("/target-post") { ex ->
+                val _ = targetHits.incrementAndGet()
+                val _ = ex.requestBody.use { it.readBytes() }
+                val body = "unexpected".toByteArray()
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            targetServer.createContext("/target-get") { ex ->
+                receivedRange.set(ex.requestHeaders.getFirst("Range"))
+                val body = "asset-slice".toByteArray()
+                ex.sendResponseHeaders(206, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            targetServer.start()
+            val targetPort = targetServer.address.port
+
+            for (status in listOf(301, 302, 303, 307, 308)) {
+                originServer.createContext("/cross-port-$status") { ex ->
+                    val _ = ex.requestBody.use { it.readBytes() }
+                    ex.responseHeaders.add("Location", "http://127.0.0.1:$targetPort/target-post")
+                    ex.sendResponseHeaders(status, -1)
+                    ex.close()
+                }
+                originServer.createContext("/same-port-$status") { ex ->
+                    val _ = ex.requestBody.use { it.readBytes() }
+                    ex.responseHeaders.add("Location", "/same-port-final")
+                    ex.sendResponseHeaders(status, -1)
+                    ex.close()
+                }
+            }
+            originServer.createContext("/same-port-final") { ex ->
+                samePortPostMethod.set(ex.requestMethod)
+                samePortPostContentType.set(ex.requestHeaders.getFirst("Content-Type"))
+                samePortPostBody.set(ex.requestBody.use { it.readBytes().toString(Charsets.UTF_8) })
+                val body = "preserved".toByteArray()
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            originServer.createContext("/cross-port-get") { ex ->
+                ex.responseHeaders.add("Location", "http://127.0.0.1:$targetPort/target-get")
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+            }
+            originServer.start()
+            val originPort = originServer.address.port
+
+            val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val llsdPayload = "<llsd><map><key>ok</key><boolean>1</boolean></map></llsd>"
+
+            // Cross-port POST redirects must be blocked and send zero requests to the target port
+            for (status in listOf(301, 302, 303, 307, 308)) {
+                val _ = assertThrowsSuspend<app.linkpoint.core.net.EndpointBlockedException>(
+                    "cross-port POST redirect HTTP $status",
+                ) {
+                    val _ = http.post(
+                        url = "http://127.0.0.1:$originPort/cross-port-$status",
+                        body = llsdPayload.toByteArray(Charsets.UTF_8),
+                        contentType = "application/llsd+xml",
+                    )
+                }
+            }
+            assertEquals("Expected zero requests on target port for blocked cross-port POST redirects", 0, targetHits.get())
+
+            // Same-port POST redirects preserve method, body, and Content-Type (301/302/303/307/308)
+            for (status in listOf(301, 302, 303, 307, 308)) {
+                samePortPostMethod.set(null)
+                samePortPostBody.set(null)
+                samePortPostContentType.set(null)
+                val res = http.post(
+                    url = "http://127.0.0.1:$originPort/same-port-$status",
+                    body = llsdPayload.toByteArray(Charsets.UTF_8),
+                    contentType = "application/llsd+xml",
+                )
+                assertEquals(200, res.status)
+                assertEquals("preserved", res.text)
+                assertEquals("POST", samePortPostMethod.get())
+                assertEquals(llsdPayload, samePortPostBody.get())
+                assertTrue(
+                    "Expected Content-Type to preserve application/llsd+xml, got ${samePortPostContentType.get()}",
+                    samePortPostContentType.get().orEmpty().startsWith("application/llsd+xml"),
+                )
+            }
+
+            // Cross-port GET redirects remain allowed and preserve Range headers
+            val getRes = http.get(
+                url = "http://127.0.0.1:$originPort/cross-port-get",
+                headers = mapOf("Range" to "bytes=0-4095"),
+            )
+            assertEquals(206, getRes.status)
+            assertEquals("asset-slice", getRes.text)
+            assertEquals("bytes=0-4095", receivedRange.get())
+        } finally {
+            originServer.stop(0)
+            targetServer.stop(0)
+        }
+    }
 }

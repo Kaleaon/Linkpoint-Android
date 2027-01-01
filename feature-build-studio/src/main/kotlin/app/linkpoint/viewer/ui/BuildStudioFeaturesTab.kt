@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,10 +55,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -894,6 +895,7 @@ fun BuildStudioFeaturesTab(
                         testTagPrefix = "features_light_color",
                         colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
                         colorSampler = colorSampler,
+                        embeddedInAccordion = true,
                         onApplySampledColor = { rgb ->
                             lightR = rgb[0]
                             lightG = rgb[1]
@@ -1084,14 +1086,12 @@ fun BuildStudioFeaturesTab(
             onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_FLEXIBLE_PATH) },
             hasActiveOverride = !flexibleExpanded && flexibleEnabled,
             activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_FLEXIBLE_PATH),
-            containerModifier = Modifier
-                .fillMaxWidth()
-                .testTag("features_flexible_card"),
+            containerModifier = Modifier.fillMaxWidth().testTag("features_flexible_card"),
             modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_FLEXIBLE_PATH)),
         ) {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            ThemedAccordionBodyContainer(containerColor = LocalLinkpointLook.current.cardSurface, modifier = Modifier.fillMaxWidth()) { contentPadding ->
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(contentPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     ThemedSwitchRow(
