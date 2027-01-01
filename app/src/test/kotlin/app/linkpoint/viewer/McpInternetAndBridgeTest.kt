@@ -21,6 +21,8 @@ import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.data.savePassword
 import app.linkpoint.viewer.data.savedPasswordCount
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
@@ -865,5 +867,54 @@ class McpInternetAndBridgeTest {
             listOf("position (x/y/z)", "rotation (rotationX/Y/Z)", "scale (scaleX/Y/Z)"),
             incompleteTransformGroups(1, 2, 1),
         )
+    }
+
+    @Test
+    fun `configure_viewer_settings applies pocketModeEnabled, frameRateCap, and cellularDataSaverPreset and rejects unknown keys`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(McpTestSharedPreferences()))
+        val bridge = McpSessionBridgeImpl(host)
+
+        runBlocking {
+            val applyResult = bridge.executeTool(
+                "configure_viewer_settings",
+                buildJsonObject {
+                    put("pocketModeEnabled", true)
+                    put("frameRateCap", "30")
+                    put("cellularDataSaverPreset", "strict")
+                },
+            )
+            assertFalse("Expected valid endurance settings to succeed, got: ${applyResult.text}", applyResult.isError)
+            assertTrue(host.pocketModeEnabled.value)
+            assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
+            assertEquals(CellularDataSaverPreset.STRICT, host.cellularDataSaverPreset.value)
+
+            val restoreResult = bridge.executeTool(
+                "configure_viewer_settings",
+                buildJsonObject {
+                    put("pocketModeEnabled", false)
+                    put("frameRateCap", "auto")
+                    put("cellularDataSaverPreset", "balanced")
+                },
+            )
+            assertFalse("Expected restore settings to succeed, got: ${restoreResult.text}", restoreResult.isError)
+            assertFalse(host.pocketModeEnabled.value)
+            assertEquals(FrameRateCap.AUTO, host.frameRateCap.value)
+            assertEquals(CellularDataSaverPreset.BALANCED, host.cellularDataSaverPreset.value)
+
+            val badFps = bridge.executeTool(
+                "configure_viewer_settings",
+                buildJsonObject { put("frameRateCap", "120") },
+            )
+            assertTrue("Unknown frameRateCap must return isError=true", badFps.isError)
+            assertEquals(FrameRateCap.AUTO, host.frameRateCap.value)
+
+            val badDataSaver = bridge.executeTool(
+                "configure_viewer_settings",
+                buildJsonObject { put("cellularDataSaverPreset", "turbo") },
+            )
+            assertTrue("Unknown cellularDataSaverPreset must return isError=true", badDataSaver.isError)
+            assertEquals(CellularDataSaverPreset.BALANCED, host.cellularDataSaverPreset.value)
+        }
     }
 }

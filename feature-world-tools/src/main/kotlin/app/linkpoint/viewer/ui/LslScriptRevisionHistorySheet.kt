@@ -207,6 +207,7 @@ fun LslScriptRevisionHistoryDialog(
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 180.dp,
         closeTestTag = "lsl_history_close_button",
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -265,8 +266,10 @@ fun LslScriptRevisionHistoryDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.42f, fill = false)
-                        .heightIn(min = 72.dp)
+                        .adaptiveDialogListHeight(
+                            columnScope = this,
+                            unifiedScrollMaxHeight = 200.dp,
+                        )
                         .testTag("lsl_revision_list"),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                 ) {
@@ -384,8 +387,12 @@ fun LslScriptRevisionHistoryDialog(
                 ThemedSurface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.58f, fill = false)
-                        .heightIn(min = 96.dp)
+                        .adaptiveDialogListHeight(
+                            columnScope = this,
+                            unifiedScrollMinHeight = 120.dp,
+                            unifiedScrollMaxHeight = 240.dp,
+                        )
+                        .heightIn(min = 120.dp)
                         .testTag("lsl_revision_diff_preview"),
                     containerColor = cs.surfaceContainerLowest,
                 ) {

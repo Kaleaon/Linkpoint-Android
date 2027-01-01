@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -285,6 +286,26 @@ fun Modifier.drawBottomHairlineRule(
                 color = color,
                 topLeft = Offset(0f, size.height - rulePx),
                 size = Size(size.width, rulePx),
+            )
+        }
+    }
+} else {
+    this
+}
+
+fun Modifier.drawStartAccentBar(
+    width: Dp,
+    color: Color,
+): Modifier = if (width > 0.dp && color != Color.Transparent && color != Color.Unspecified && color.alpha > 0f) {
+    drawWithContent {
+        drawContent()
+        val barPx = width.toPx()
+        if (barPx > 0f) {
+            val xOffset = if (layoutDirection == LayoutDirection.Rtl) size.width - barPx else 0f
+            drawRect(
+                color = color,
+                topLeft = Offset(xOffset, 0f),
+                size = Size(barPx, size.height),
             )
         }
     }

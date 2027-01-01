@@ -395,6 +395,7 @@ fun ThemedRadioRow(
     enabled: Boolean = true,
     leadingPreview: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -471,6 +472,7 @@ fun ThemedRadioRow(
                     )
                 }
             }
+            trailingContent?.invoke(this)
         }
     }
 }

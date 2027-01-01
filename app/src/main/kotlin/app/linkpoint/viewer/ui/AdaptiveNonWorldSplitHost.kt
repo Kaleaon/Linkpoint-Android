@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -628,12 +629,13 @@ internal fun NonWorldSplitHost(
         glassEnabled = glassEnabled,
         highContrast = look.highContrast,
     )
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
-            highContrast = look.highContrast,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -722,6 +724,7 @@ internal fun NonWorldSplitHost(
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = toggleFrameStyle.chamferSize,
                 showChevronNotches = false,
+                highContrast = effectiveHighContrast,
             )
 
             isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -835,6 +838,7 @@ internal fun NonWorldSplitHost(
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = toggleFrameStyle.chamferSize,
                 showChevronNotches = false,
+                highContrast = effectiveHighContrast,
             )
 
             isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -930,6 +934,7 @@ internal fun NonWorldSplitHost(
             chevronColor = stargateColors.chevronActive,
             chamferSize = 4.dp,
             showChevronNotches = false,
+            highContrast = effectiveHighContrast,
         )
 
         isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -1603,13 +1608,14 @@ internal fun PersistentRadarMapPane(
     }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val lp = LocalLinkpoint.current
     val typography = MaterialTheme.typography
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFrostedHeader = resolveFrostedSplitChrome(
         pack = pack,
         glassEnabled = glassEnabled,
-        highContrast = look.highContrast,
+        highContrast = effectiveHighContrast,
     )
     val panelStyle = remember(pack, cs, typography, lp, look, glassEnabled) {
         panelChromeStyle(
@@ -1627,7 +1633,7 @@ internal fun PersistentRadarMapPane(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
-            highContrast = look.highContrast,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -1659,6 +1665,7 @@ internal fun PersistentRadarMapPane(
                     chevronColor = stargateColors.chevronActive,
                     chamferSize = 6.dp,
                     showChevronNotches = false,
+                    highContrast = effectiveHighContrast,
                 )
 
         else -> Modifier.background(cs.surfaceContainer)

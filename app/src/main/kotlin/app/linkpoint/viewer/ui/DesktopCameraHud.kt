@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,6 +34,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -536,70 +539,73 @@ internal fun DesktopCameraHud(
                     }
                 }
 
-                // Row 2: Orbit Left | Reset View | Orbit Right
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedFilledTonalIconButton(
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onAction(DesktopCameraHudAction.ORBIT_LEFT)
-                        },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_orbit_left"),
+                // Row 2: Orbit Left | Reset View | Orbit Right (forced LTR so physical left/right
+                // positions and chevron glyphs never mirror in RTL locales)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronLeft,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
+                        ThemedFilledTonalIconButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onAction(DesktopCameraHudAction.ORBIT_LEFT)
+                            },
+                            shape = buttonShape,
                             modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_orbit_left_icon"),
-                        )
-                    }
+                                .weight(1f)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                .testTag("desktop_camera_hud_orbit_left"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronLeft,
+                                contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
+                                modifier = Modifier
+                                    .size(gridIconSize)
+                                    .testTag("desktop_camera_hud_orbit_left_icon"),
+                            )
+                        }
 
-                    ThemedFilledTonalIconButton(
-                        onClick = {
-                            performHaptic(HapticEffect.CONFIRM)
-                            onAction(DesktopCameraHudAction.RESET)
-                        },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_reset"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Restart,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
+                        ThemedFilledTonalIconButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CONFIRM)
+                                onAction(DesktopCameraHudAction.RESET)
+                            },
+                            shape = buttonShape,
                             modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_reset_icon"),
-                        )
-                    }
+                                .weight(1f)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                .testTag("desktop_camera_hud_reset"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Restart,
+                                contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
+                                modifier = Modifier
+                                    .size(gridIconSize)
+                                    .testTag("desktop_camera_hud_reset_icon"),
+                            )
+                        }
 
-                    ThemedFilledTonalIconButton(
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onAction(DesktopCameraHudAction.ORBIT_RIGHT)
-                        },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_orbit_right"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
+                        ThemedFilledTonalIconButton(
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onAction(DesktopCameraHudAction.ORBIT_RIGHT)
+                            },
+                            shape = buttonShape,
                             modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_orbit_right_icon"),
-                        )
+                                .weight(1f)
+                                .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                .testTag("desktop_camera_hud_orbit_right"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
+                                modifier = Modifier
+                                    .size(gridIconSize)
+                                    .testTag("desktop_camera_hud_orbit_right_icon"),
+                            )
+                        }
                     }
                 }
             }
