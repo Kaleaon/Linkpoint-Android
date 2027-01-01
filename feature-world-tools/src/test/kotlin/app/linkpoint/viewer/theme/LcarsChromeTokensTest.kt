@@ -1360,29 +1360,37 @@ class LcarsChromeTokensTest {
 
     @Test
     fun canonicalLcarsShapeAndFloaterTokensPreserveGeometry() {
-        val lcars = LayoutPacks.LCARS
+        val lcarsStandard = LayoutPacks.LCARS.copy(densityProfile = DensityProfile.STANDARD)
+        val lcarsCompact = LayoutPacks.LCARS
         val defaults = LcarsChromeTokens.Default
 
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 24.dp, bottomEnd = 10.dp),
-            LookResolver.panelShapeFor(lcars),
+            LookResolver.panelShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.panelShape, LookResolver.panelShapeFor(lcars))
+        assertEquals(defaults.panelShape, LookResolver.panelShapeFor(lcarsStandard))
+        assertEquals(LookResolver.lcarsTokensFor(lcarsCompact).panelShape, LookResolver.panelShapeFor(lcarsCompact))
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
-            LookResolver.sheetTopShapeFor(lcars),
+            LookResolver.sheetTopShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.sheetTopShape, LookResolver.sheetTopShapeFor(lcars))
+        assertEquals(defaults.sheetTopShape, LookResolver.sheetTopShapeFor(lcarsStandard))
+        assertEquals(LookResolver.lcarsTokensFor(lcarsCompact).sheetTopShape, LookResolver.sheetTopShapeFor(lcarsCompact))
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
-            LookResolver.sheetLeadingEdgeShapeFor(lcars),
+            LookResolver.sheetLeadingEdgeShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(lcars))
+        assertEquals(defaults.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(lcarsStandard))
+        assertEquals(
+            LookResolver.lcarsTokensFor(lcarsCompact).sheetLeadingEdgeShape,
+            LookResolver.sheetLeadingEdgeShapeFor(lcarsCompact),
+        )
         assertEquals(
             RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 999.dp, bottomEnd = 999.dp),
-            LookResolver.inputShapeFor(lcars),
+            LookResolver.inputShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.inputShape, LookResolver.inputShapeFor(lcars))
+        assertEquals(defaults.inputShape, LookResolver.inputShapeFor(lcarsStandard))
+        assertEquals(LookResolver.lcarsTokensFor(lcarsCompact).inputShape, LookResolver.inputShapeFor(lcarsCompact))
 
         assertEquals(8.dp, defaults.sweepDeskBottomCornerDelta)
         assertEquals(24.dp, defaults.floaterElbowBadgeMaxCapRadius)

@@ -1095,10 +1095,13 @@ fun resolveCardShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves panel shape for floating [ThemedToolPanel] containers. */
-fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolvePanelShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.panelShape
+    CardStyle.CAP -> lcars.panelShape
 
     CardStyle.CHAMFER -> resolveChamferShape(
         layout = layout,
@@ -1118,10 +1121,13 @@ fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves pack-matched top sheet corner geometry for bottom sheets across all 21 packs. */
-fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveSheetTopShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.sheetTopShape
+    CardStyle.CAP -> lcars.sheetTopShape
 
     CardStyle.CHAMFER -> resolveTopEdgeChamferShape(layout.chamferMode)
 
@@ -1171,10 +1177,13 @@ fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves leading-edge sheet corner geometry (`topStart`/`bottomStart` shaped, trailing flat) for trailing side sheets. */
-fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveSheetLeadingEdgeShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.sheetLeadingEdgeShape
+    CardStyle.CAP -> lcars.sheetLeadingEdgeShape
 
     CardStyle.CHAMFER -> resolveLeadingEdgeChamferShape(layout.chamferMode)
 
@@ -1227,10 +1236,13 @@ fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.
 fun resolveSheetChamferDragHandleShape(resolvedLook: ResolvedLook): CutCornerShape = resolveMicroChromeChamferShape(resolvedLook.chamferMode)
 
 /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
-fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveInputShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.inputShape
+    CardStyle.CAP -> lcars.inputShape
 
     CardStyle.CHAMFER -> {
         val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
