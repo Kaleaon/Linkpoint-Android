@@ -1719,25 +1719,25 @@ object LookResolver {
             colorScheme.surfaceContainer,
             colorScheme.background,
         )
-        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
-            1.0f
-        } else {
-            ColorContrast.resolveInteractiveBorderColor(
-                borderColor = colorScheme.outlineVariant.copy(alpha = 0.85f),
-                backgrounds = hudBorderSurfaces,
-                minRatio = chromeFloor,
-            ).alpha
+        val hudBannerBorderAlpha = resolveHudBorderAlpha(
+            forceOpaque = isBrutalist || isCyberpunkOrWireframeHud || highContrast,
+            outlineVariant = colorScheme.outlineVariant,
+            preferredAlpha = 0.85f,
+            backgrounds = hudBorderSurfaces,
+            chromeFloor = chromeFloor,
+        )
+        val hudOverlayBorderAlpha = resolveHudBorderAlpha(
+            forceOpaque = isBrutalist || isCyberpunkOrWireframeHud || highContrast,
+            outlineVariant = colorScheme.outlineVariant,
+            preferredAlpha = 0.55f,
+            backgrounds = hudBorderSurfaces,
+            chromeFloor = chromeFloor,
+        )
+        val statusDotShape = when {
+            layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
+            layout.cornerProfile == CornerProfile.SHARP -> RectangleShape
+            else -> CircleShape
         }
-        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
-            1.0f
-        } else {
-            ColorContrast.resolveInteractiveBorderColor(
-                borderColor = colorScheme.outlineVariant.copy(alpha = 0.55f),
-                backgrounds = hudBorderSurfaces,
-                minRatio = chromeFloor,
-            ).alpha
-        }
-        val statusDotShape = statusDotShapeFor(layout)
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)
 
@@ -1899,6 +1899,22 @@ object LookResolver {
         )
     }
 
+    private fun resolveHudBorderAlpha(
+        forceOpaque: Boolean,
+        outlineVariant: Color,
+        preferredAlpha: Float,
+        backgrounds: List<Color>,
+        chromeFloor: Double,
+    ): Float = if (forceOpaque) {
+        1.0f
+    } else {
+        ColorContrast.resolveInteractiveBorderColor(
+            borderColor = outlineVariant.copy(alpha = preferredAlpha),
+            backgrounds = backgrounds,
+            minRatio = chromeFloor,
+        ).alpha
+    }
+
     /** Default fallback [ResolvedLook] for [LocalLinkpointLook] outside [LinkpointTheme]. */
     fun default(): ResolvedLook {
         val palette = Palettes.ALL.first()
@@ -1906,11 +1922,5 @@ object LookResolver {
         val scheme = buildLinkpointColorScheme(palette, layout)
         val extra = buildLinkpointExtraColors(palette, layout)
         return resolve(layout, scheme, extra, palette.effects, palette.desktopAdaptation)
-    }
-
-    private fun statusDotShapeFor(layout: LayoutPack): Shape = when {
-        layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
-        layout.cornerProfile == CornerProfile.SHARP -> RectangleShape
-        else -> CircleShape
     }
 }

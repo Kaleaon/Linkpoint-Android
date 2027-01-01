@@ -462,7 +462,7 @@ private fun GestureSoundboardTile(
             .themedInteractiveState(
                 interactionSource = tileInteractionSource,
                 enabled = playEnabled,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
             )
             .semantics(mergeDescendants = true) {
                 contentDescription = tileCd

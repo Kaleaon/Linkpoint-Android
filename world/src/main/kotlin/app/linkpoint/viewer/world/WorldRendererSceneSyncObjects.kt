@@ -30,11 +30,21 @@ internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(
     now: Long,
     dt: Float = 0f,
     preUploadedTextures: Set<UUID> = emptySet(),
+    activeWidth: Int = host.viewportWidth,
+    activeHeight: Int = host.viewportHeight,
+    activeAspect: Double = host.aspect,
 ) {
     with(host) {
         try {
             batchScope.withLocalTransformTransaction {
-                syncObjectsBody(now, dt, preUploadedTextures)
+                syncObjectsBody(
+                    now = now,
+                    dt = dt,
+                    preUploadedTextures = preUploadedTextures,
+                    activeWidth = activeWidth,
+                    activeHeight = activeHeight,
+                    activeAspect = activeAspect,
+                )
             }
         } finally {
             sceneAddBatch.flush { entities -> scene.addEntities(entities) }
@@ -92,16 +102,32 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
     now: Long,
     dt: Float = 0f,
     preUploadedTextures: Set<UUID> = emptySet(),
+    activeWidth: Int = host.viewportWidth,
+    activeHeight: Int = host.viewportHeight,
+    activeAspect: Double = host.aspect,
 ) {
-    val state = prepareSyncObjectsFrame(now, dt)
+    val state = prepareSyncObjectsFrame(
+        now = now,
+        dt = dt,
+        activeWidth = activeWidth,
+        activeHeight = activeHeight,
+    )
     syncBudgetedCandidates(state, now)
     val newlyUploaded = flushStaticSingletonsAndEvict(state, now)
-    applyVisibilityMaintenanceAndStats(state, now, preUploadedTextures, newlyUploaded)
+    applyVisibilityMaintenanceAndStats(
+        state = state,
+        now = now,
+        preUploadedTextures = preUploadedTextures,
+        newlyUploaded = newlyUploaded,
+        activeAspect = activeAspect,
+    )
 }
 
 private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
     now: Long,
     dt: Float,
+    activeWidth: Int = host.viewportWidth,
+    activeHeight: Int = host.viewportHeight,
 ): SyncObjectsFrameState = with(host) {
     val budget = currentBudget
     // Pump any completed/pending async texture streams into RAM & GPU before creating or binding visible objects.
@@ -140,10 +166,10 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
     }
     lastSyncedMouselook = isMouselook
     updateWornHuds()
-    syncWaterPrims(now / 1_000_000L)
+    syncWaterPrims(now / 1_000_000L, activeHeight = activeHeight)
 
     val activeCubemapPose = activeFrameCubemapToken.pose
-    val cullingPose = activeCubemapPose ?: if (stereoPreviewEnabled && viewportWidth >= 2) {
+    val cullingPose = activeCubemapPose ?: if (stereoPreviewEnabled && activeWidth >= 2) {
         lastStereoEyes?.first ?: lastCameraPose
     } else {
         lastCameraPose
@@ -155,8 +181,8 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
         monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
         stereoEyes = lastStereoEyes,
         stereoPreviewEnabled = stereoPreviewEnabled,
-        viewportWidth = viewportWidth,
-        viewportHeight = viewportHeight,
+        viewportWidth = activeWidth,
+        viewportHeight = activeHeight,
         fovDegrees = fovDegrees,
     )
     val camVec = cullingParams.camPos
@@ -1202,6 +1228,7 @@ private fun WorldRendererSceneSyncDelegate.applyVisibilityMaintenanceAndStats(
     now: Long,
     preUploadedTextures: Set<UUID>,
     newlyUploaded: Set<UUID>,
+    activeAspect: Double = host.aspect,
 ) {
     with(host) {
         with(state) {
@@ -1275,7 +1302,7 @@ private fun WorldRendererSceneSyncDelegate.applyVisibilityMaintenanceAndStats(
             }
             // Schedule off-thread predictive mipmap preloading and warm ready preview mipmaps on the UI thread.
             if (budget.predictivePreloadsAllowed) {
-                runPredictiveTexturePreload(now)
+                runPredictiveTexturePreload(now, activeAspect = activeAspect)
             } else {
                 predictivePreloadCoordinator.clearAll()
             }
@@ -1394,7 +1421,10 @@ private fun WorldRenderer.buildPredictivePreloadPolicy(
     isAvatarJellyDolled = avatarRenderer::isJellyDolled,
 )
 
-internal fun WorldRendererSceneSyncDelegate.schedulePredictiveTexturePreloadAsync(nowNanos: Long) = with(host) {
+internal fun WorldRendererSceneSyncDelegate.schedulePredictiveTexturePreloadAsync(
+    nowNanos: Long,
+    activeAspect: Double = host.aspect,
+) = with(host) {
     val budget = currentBudget
     val allowed = budget.predictivePreloadsAllowed
     val enabled = predictiveTexturePreloadingEnabled
@@ -1404,7 +1434,7 @@ internal fun WorldRendererSceneSyncDelegate.schedulePredictiveTexturePreloadAsyn
         allowed = allowed,
         enabled = enabled,
         pose = lastCameraPose,
-        aspect = aspect.toFloat(),
+        aspect = activeAspect.toFloat(),
         fovDegrees = fovDegrees,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         batterySaver = effectiveBatterySaver,
@@ -1413,7 +1443,10 @@ internal fun WorldRendererSceneSyncDelegate.schedulePredictiveTexturePreloadAsyn
     )
 }
 
-private fun WorldRendererSceneSyncDelegate.runPredictiveTexturePreload(nowNanos: Long) {
+private fun WorldRendererSceneSyncDelegate.runPredictiveTexturePreload(
+    nowNanos: Long,
+    activeAspect: Double = host.aspect,
+) {
     with(host) {
         val budget = currentBudget
         val allowed = budget.predictivePreloadsAllowed
@@ -1424,7 +1457,7 @@ private fun WorldRendererSceneSyncDelegate.runPredictiveTexturePreload(nowNanos:
             allowed = allowed,
             enabled = enabled,
             pose = lastCameraPose,
-            aspect = aspect.toFloat(),
+            aspect = activeAspect.toFloat(),
             fovDegrees = fovDegrees,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             batterySaver = effectiveBatterySaver,

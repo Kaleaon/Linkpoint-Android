@@ -1007,8 +1007,6 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_BLEND = "prim_lit_blend"
     const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
-    const val SHADER_PATH_PRIM_LIT_REFRACT = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
-    const val SHADER_PATH_PRIM_LIT_REFRACT_THIN = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
@@ -1030,8 +1028,6 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT_FL3_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND
     const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS
-    const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
-    const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
     /**
      * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted

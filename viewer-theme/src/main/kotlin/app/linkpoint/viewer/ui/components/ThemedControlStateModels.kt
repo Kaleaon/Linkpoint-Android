@@ -541,17 +541,25 @@ data class ThemedControlStateTokens(
                 minRatio = disabledContentFloor,
             )
 
-            val boundaryTokens = resolveActiveInactiveControlBoundaryTokens(
-                look = look,
+            // Active-inactive control boundary tokens: opaque, muted toward surface, and clamped
+            // to WCAG 2.1 SC 1.4.11 (>= 3.0:1, or >= 4.5:1 in high contrast) against all adjacent control backgrounds.
+            val activeInactiveControlBackgrounds = listOfNotNull(
+                surfaceOpaque,
+                opaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
+                opaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
+                opaqueOverSurface(look.cardContrastSurface, surfaceOpaque),
+                opaqueOverSurface(colorScheme.background, surfaceOpaque),
+                trackFill?.let { opaqueOverSurface(it, surfaceOpaque) },
+            ) + frostedBackdropEnvelope
+            val uncheckedColors = resolveUncheckedControlColors(
                 colorScheme = colorScheme,
                 surfaceOpaque = surfaceOpaque,
-                trackFill = trackFill,
-                frostedBackdropEnvelope = frostedBackdropEnvelope,
+                backgrounds = activeInactiveControlBackgrounds,
                 chromeFloor = chromeFloor,
             )
-            val pointerTokens = resolveInteractivePointerStateTokens(
+            val pointerColors = resolveInteractivePointerStateColors(
                 colorScheme = colorScheme,
-                calibratedBackgrounds = listRowDisabledCalibratedBackgrounds,
+                backgrounds = listRowDisabledCalibratedBackgrounds,
                 chromeFloor = chromeFloor,
             )
 
@@ -605,18 +613,18 @@ data class ThemedControlStateTokens(
                 destructiveDisabledBorderColor = destructiveDisabledBorderColor,
                 listRowDisabledTitleColor = listRowDisabledTitleColor,
                 listRowDisabledIconColor = listRowDisabledIconColor,
-                switchUncheckedAccentBorderColor = boundaryTokens.switchUncheckedAccentBorderColor,
-                switchUncheckedLedIndicatorColor = boundaryTokens.switchUncheckedLedIndicatorColor,
-                switchUncheckedOutlineColor = boundaryTokens.switchUncheckedOutlineColor,
-                switchUncheckedTrackColor = boundaryTokens.switchUncheckedTrackColor,
-                radioUnselectedAccentBorderColor = boundaryTokens.radioUnselectedAccentBorderColor,
-                sliderUnfilledSegmentBorderColor = boundaryTokens.sliderUnfilledSegmentBorderColor,
-                hoveredSurfaceOverlayColor = pointerTokens.hoveredSurfaceOverlayColor,
-                pressedSurfaceOverlayColor = pointerTokens.pressedSurfaceOverlayColor,
-                draggedSurfaceOverlayColor = pointerTokens.draggedSurfaceOverlayColor,
-                hoveredBorderColor = pointerTokens.hoveredBorderColor,
-                pressedBorderColor = pointerTokens.pressedBorderColor,
-                draggedBorderColor = pointerTokens.draggedBorderColor,
+                switchUncheckedAccentBorderColor = uncheckedColors.switchUncheckedAccentBorderColor,
+                switchUncheckedLedIndicatorColor = uncheckedColors.switchUncheckedLedIndicatorColor,
+                switchUncheckedOutlineColor = uncheckedColors.switchUncheckedOutlineColor,
+                switchUncheckedTrackColor = uncheckedColors.switchUncheckedTrackColor,
+                radioUnselectedAccentBorderColor = uncheckedColors.radioUnselectedAccentBorderColor,
+                sliderUnfilledSegmentBorderColor = uncheckedColors.sliderUnfilledSegmentBorderColor,
+                hoveredSurfaceOverlayColor = pointerColors.hoveredSurfaceOverlayColor,
+                pressedSurfaceOverlayColor = pointerColors.pressedSurfaceOverlayColor,
+                draggedSurfaceOverlayColor = pointerColors.draggedSurfaceOverlayColor,
+                hoveredBorderColor = pointerColors.hoveredBorderColor,
+                pressedBorderColor = pointerColors.pressedBorderColor,
+                draggedBorderColor = pointerColors.draggedBorderColor,
                 dragElevationDelta = when (look.overlayShadowPolicy) {
                     ShadowPolicy.ELEVATED -> DRAG_ELEVATION_DELTA
                     ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
@@ -626,110 +634,96 @@ data class ThemedControlStateTokens(
             )
         }
 
-        private data class ActiveInactiveControlBoundaryTokens(
-            val switchUncheckedAccentBorderColor: Color,
-            val switchUncheckedLedIndicatorColor: Color,
-            val switchUncheckedOutlineColor: Color,
-            val switchUncheckedTrackColor: Color,
-            val radioUnselectedAccentBorderColor: Color,
-            val sliderUnfilledSegmentBorderColor: Color,
-        )
-
-        private data class InteractivePointerStateTokens(
-            val hoveredBorderColor: Color,
-            val pressedBorderColor: Color,
-            val draggedBorderColor: Color,
-            val hoveredSurfaceOverlayColor: Color,
-            val pressedSurfaceOverlayColor: Color,
-            val draggedSurfaceOverlayColor: Color,
-        )
-
-        private fun resolveActiveInactiveControlBoundaryTokens(
-            look: ResolvedLook,
+        private fun resolveUncheckedControlColors(
             colorScheme: ColorScheme,
             surfaceOpaque: Color,
-            trackFill: Color?,
-            frostedBackdropEnvelope: List<Color>,
+            backgrounds: List<Color>,
             chromeFloor: Double,
-        ): ActiveInactiveControlBoundaryTokens {
-            // Active-inactive control boundary tokens: opaque, muted toward surface, and clamped
-            // to WCAG 2.1 SC 1.4.11 (>= 3.0:1, or >= 4.5:1 in high contrast) against all adjacent control backgrounds.
-            val activeInactiveControlBackgrounds = listOfNotNull(
-                surfaceOpaque,
-                opaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
-                opaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
-                opaqueOverSurface(look.cardContrastSurface, surfaceOpaque),
-                opaqueOverSurface(colorScheme.background, surfaceOpaque),
-                trackFill?.let { opaqueOverSurface(it, surfaceOpaque) },
-            ) + frostedBackdropEnvelope
-            return ActiveInactiveControlBoundaryTokens(
-                switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                    fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
-                    backgrounds = activeInactiveControlBackgrounds,
-                    minRatio = chromeFloor,
-                ),
-                switchUncheckedLedIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
-                    fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.50f),
-                    backgrounds = activeInactiveControlBackgrounds,
-                    minRatio = chromeFloor,
-                ),
-                switchUncheckedOutlineColor = ColorContrast.ensureMinContrastAgainstAll(
-                    fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.35f),
-                    backgrounds = activeInactiveControlBackgrounds,
-                    minRatio = chromeFloor,
-                ),
-                switchUncheckedTrackColor = ColorContrast.ensureMinContrastAgainstAll(
-                    fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.40f),
-                    backgrounds = activeInactiveControlBackgrounds,
-                    minRatio = chromeFloor,
-                ),
-                radioUnselectedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                    fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
-                    backgrounds = activeInactiveControlBackgrounds,
-                    minRatio = chromeFloor,
-                ),
-                sliderUnfilledSegmentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                    fg = ColorContrast.blend(colorScheme.secondary, surfaceOpaque, 0.45f),
-                    backgrounds = activeInactiveControlBackgrounds,
-                    minRatio = chromeFloor,
-                ),
-            )
-        }
+        ): UncheckedControlColors = UncheckedControlColors(
+            switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            switchUncheckedLedIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.50f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            switchUncheckedOutlineColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.35f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            switchUncheckedTrackColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.40f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            radioUnselectedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            sliderUnfilledSegmentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.secondary, surfaceOpaque, 0.45f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+        )
 
-        private fun resolveInteractivePointerStateTokens(
+        private fun resolveInteractivePointerStateColors(
             colorScheme: ColorScheme,
-            calibratedBackgrounds: List<Color>,
+            backgrounds: List<Color>,
             chromeFloor: Double,
-        ): InteractivePointerStateTokens {
+        ): InteractivePointerStateColors {
             // Interactive pointer hover, pressed, and dragged state tokens: base tints and border
             // accents are contrast-verified (>= 3.0:1 WCAG AA chrome, or >= 4.5:1 in high contrast)
             // against panel, card, and surface containers across all 64 palettes x 21 layout packs.
             val hoveredBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, colorScheme.onSurface, 0.25f),
-                backgrounds = calibratedBackgrounds,
+                backgrounds = backgrounds,
                 minRatio = chromeFloor,
             )
             val pressedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.primary,
-                backgrounds = calibratedBackgrounds,
+                backgrounds = backgrounds,
                 minRatio = chromeFloor,
             )
             val draggedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.primary, colorScheme.tertiary, 0.30f),
-                backgrounds = calibratedBackgrounds,
+                backgrounds = backgrounds,
                 minRatio = chromeFloor,
             )
-            return InteractivePointerStateTokens(
-                hoveredBorderColor = hoveredBorderColor,
-                pressedBorderColor = pressedBorderColor,
-                draggedBorderColor = draggedBorderColor,
+            return InteractivePointerStateColors(
                 hoveredSurfaceOverlayColor = hoveredBorderColor.copy(alpha = HOVER_OVERLAY_ALPHA),
                 pressedSurfaceOverlayColor = pressedBorderColor.copy(alpha = PRESSED_OVERLAY_ALPHA),
                 draggedSurfaceOverlayColor = draggedBorderColor.copy(alpha = DRAGGED_OVERLAY_ALPHA),
+                hoveredBorderColor = hoveredBorderColor,
+                pressedBorderColor = pressedBorderColor,
+                draggedBorderColor = draggedBorderColor,
             )
         }
     }
 }
+
+private data class UncheckedControlColors(
+    val switchUncheckedAccentBorderColor: Color,
+    val switchUncheckedLedIndicatorColor: Color,
+    val switchUncheckedOutlineColor: Color,
+    val switchUncheckedTrackColor: Color,
+    val radioUnselectedAccentBorderColor: Color,
+    val sliderUnfilledSegmentBorderColor: Color,
+)
+
+private data class InteractivePointerStateColors(
+    val hoveredSurfaceOverlayColor: Color,
+    val pressedSurfaceOverlayColor: Color,
+    val draggedSurfaceOverlayColor: Color,
+    val hoveredBorderColor: Color,
+    val pressedBorderColor: Color,
+    val draggedBorderColor: Color,
+)
 
 fun Modifier.themedEnabledState(
     enabled: Boolean,
