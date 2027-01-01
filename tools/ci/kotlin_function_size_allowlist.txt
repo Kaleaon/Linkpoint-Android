@@ -25,7 +25,7 @@ core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandDispatcher.kt::processC
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt::drawProjectedWorldLabels 816
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 687
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693
-viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 738
+viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 726
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 520
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt::resolve 509
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt::toSpec 635
