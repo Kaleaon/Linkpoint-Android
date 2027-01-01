@@ -1013,4 +1013,132 @@ class LiquidGlassShaderContractTest {
         )
         assertNotNull("Tiny asymmetric container must safely fall back to un-inset Path", tinyRim)
     }
+
+    @Test
+    fun computeLiquidGlassCanvasFrameRimGeometryContainsOuterRimAndAvoidsInnerHighlightOverlap() {
+        val borderWidthsDp = listOf(1.dp, 1.25.dp, 1.5.dp, 2.dp)
+        val densities = listOf(Density(1f), Density(2f), Density(3f))
+        val frameSize = Size(240f, 96f)
+        val corner = CornerRadius(24f, 24f)
+
+        for (density in densities) {
+            val highlightStrokePx = with(density) { 1.dp.toPx() }
+            for (borderWidthDp in borderWidthsDp) {
+                val borderWidthPx = with(density) { borderWidthDp.toPx() }
+                val geometry = computeLiquidGlassCanvasFrameRimGeometry(
+                    size = frameSize,
+                    cornerRadius = corner,
+                    borderWidthPx = borderWidthPx,
+                    highlightStrokePx = highlightStrokePx,
+                )
+
+                // Full outer rim stroke stays strictly inside [0, frameSize]
+                val outer = geometry.outerRim
+                val halfBorder = borderWidthPx / 2f
+                assertEquals(Offset(halfBorder, halfBorder), outer.topLeft)
+                assertEquals(Size(frameSize.width - borderWidthPx, frameSize.height - borderWidthPx), outer.size)
+                assertEquals(halfBorder, outer.insetPx, 0.0001f)
+                assertEquals(0f, outer.topLeft.x - halfBorder, 0.0001f)
+                assertEquals(0f, outer.topLeft.y - halfBorder, 0.0001f)
+                assertEquals(frameSize.width, outer.topLeft.x + outer.size.width + halfBorder, 0.0001f)
+                assertEquals(frameSize.height, outer.topLeft.y + outer.size.height + halfBorder, 0.0001f)
+
+                // Inner specular highlight starts cleanly at the inner edge of the outer rim
+                val inner = requireNotNull(geometry.innerHighlight) {
+                    "Expected inner highlight for borderWidthDp=$borderWidthDp density=${density.density}"
+                }
+                val expectedInnerInset = borderWidthPx + highlightStrokePx / 2f
+                assertEquals(Offset(expectedInnerInset, expectedInnerInset), inner.topLeft)
+                assertEquals(
+                    Size(
+                        frameSize.width - expectedInnerInset * 2f,
+                        frameSize.height - expectedInnerInset * 2f,
+                    ),
+                    inner.size,
+                )
+                assertEquals(expectedInnerInset, inner.insetPx, 0.0001f)
+
+                val outerRimInnerEdgeLeft = outer.topLeft.x + halfBorder
+                val highlightOuterEdgeLeft = inner.topLeft.x - highlightStrokePx / 2f
+                assertEquals(outerRimInnerEdgeLeft, highlightOuterEdgeLeft, 0.0001f)
+
+                val outerRimInnerEdgeRight = outer.topLeft.x + outer.size.width - halfBorder
+                val highlightOuterEdgeRight = inner.topLeft.x + inner.size.width + highlightStrokePx / 2f
+                assertEquals(outerRimInnerEdgeRight, highlightOuterEdgeRight, 0.0001f)
+
+                val outerRimInnerEdgeBottom = outer.topLeft.y + outer.size.height - halfBorder
+                val highlightOuterEdgeBottom = inner.topLeft.y + inner.size.height + highlightStrokePx / 2f
+                assertEquals(outerRimInnerEdgeBottom, highlightOuterEdgeBottom, 0.0001f)
+            }
+        }
+    }
+
+    @Test
+    fun computeLiquidGlassCanvasFrameRimGeometryClampsCornerRadiiAndGuardsDegenerateBounds() {
+        // Small corner radii clamp to >= 0f for both outer rim and inner highlight
+        val clamped = computeLiquidGlassCanvasFrameRimGeometry(
+            size = Size(120f, 48f),
+            cornerRadius = CornerRadius(2f, 5f),
+            borderWidthPx = 6f,
+            highlightStrokePx = 3f,
+        )
+        assertEquals(CornerRadius(0f, 2f), clamped.outerRim.cornerRadius)
+        val clampedInner = requireNotNull(clamped.innerHighlight)
+        assertEquals(CornerRadius(0f, 0f), clampedInner.cornerRadius)
+
+        // Frame fits outer rim (width 10 > 4) but not inner highlight (width 10 <= 2 * (4 + 1) = 10)
+        val omitsHighlight = computeLiquidGlassCanvasFrameRimGeometry(
+            size = Size(10f, 40f),
+            cornerRadius = CornerRadius(4f, 4f),
+            borderWidthPx = 4f,
+            highlightStrokePx = 2f,
+        )
+        assertEquals(2f, omitsHighlight.outerRim.insetPx, 0.0001f)
+        assertEquals(Size(6f, 36f), omitsHighlight.outerRim.size)
+        assertNull(omitsHighlight.innerHighlight)
+
+        // Frame too small for outer rim falls back to un-inset outer rim and omits inner highlight
+        val tinyFrame = computeLiquidGlassCanvasFrameRimGeometry(
+            size = Size(4f, 40f),
+            cornerRadius = CornerRadius(4f, 4f),
+            borderWidthPx = 4f,
+            highlightStrokePx = 2f,
+        )
+        assertEquals(Offset.Zero, tinyFrame.outerRim.topLeft)
+        assertEquals(Size(4f, 40f), tinyFrame.outerRim.size)
+        assertEquals(0f, tinyFrame.outerRim.insetPx, 0.0001f)
+        assertNull(tinyFrame.innerHighlight)
+
+        // Zero, negative, and non-finite borderWidthPx are treated as 0f while highlight remains inset by half stroke
+        for (degenerateBorder in listOf(0f, -3f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val result = computeLiquidGlassCanvasFrameRimGeometry(
+                size = Size(80f, 40f),
+                cornerRadius = CornerRadius(8f, 8f),
+                borderWidthPx = degenerateBorder,
+                highlightStrokePx = 2f,
+            )
+            assertEquals(Offset.Zero, result.outerRim.topLeft)
+            assertEquals(Size(80f, 40f), result.outerRim.size)
+            assertEquals(0f, result.outerRim.insetPx, 0.0001f)
+            val inner = requireNotNull(result.innerHighlight) {
+                "Expected inner highlight for degenerate border=$degenerateBorder"
+            }
+            assertEquals(Offset(1f, 1f), inner.topLeft)
+            assertEquals(Size(78f, 38f), inner.size)
+            assertEquals(CornerRadius(7f, 7f), inner.cornerRadius)
+            assertEquals(1f, inner.insetPx, 0.0001f)
+        }
+
+        // Non-positive or non-finite highlightStrokePx omits inner highlight
+        for (degenerateHighlight in listOf(0f, -1f, Float.NaN)) {
+            val result = computeLiquidGlassCanvasFrameRimGeometry(
+                size = Size(80f, 40f),
+                cornerRadius = CornerRadius(8f, 8f),
+                borderWidthPx = 2f,
+                highlightStrokePx = degenerateHighlight,
+            )
+            assertEquals(1f, result.outerRim.insetPx, 0.0001f)
+            assertNull(result.innerHighlight)
+        }
+    }
 }

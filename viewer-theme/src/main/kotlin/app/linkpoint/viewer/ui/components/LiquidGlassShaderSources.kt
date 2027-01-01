@@ -1626,6 +1626,17 @@ fun DrawScope.drawLiquidGlassCanvasFrame(
     val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
     val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
     val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+    val highlightStrokePx = 1.dp.toPx()
+    val rimGeometry = if (drawRim) {
+        computeLiquidGlassCanvasFrameRimGeometry(
+            size = size,
+            cornerRadius = corner,
+            borderWidthPx = borderWidthPx,
+            highlightStrokePx = highlightStrokePx,
+        )
+    } else {
+        null
+    }
     val frameOutline = Outline.Rounded(
         RoundRect(
             left = topLeft.x,
@@ -1674,30 +1685,46 @@ fun DrawScope.drawLiquidGlassCanvasFrame(
             brush = specularBrush,
         )
 
-        if (drawRim) {
-            val insetPx = 1.dp.toPx()
-            if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
-                val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-                val innerOutline = Outline.Rounded(
-                    RoundRect(
-                        left = topLeft.x + insetPx,
-                        top = topLeft.y + insetPx,
-                        right = topLeft.x + size.width - insetPx,
-                        bottom = topLeft.y + size.height - insetPx,
-                        cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
-                    ),
-                )
-                drawOutline(
-                    outline = innerOutline,
-                    color = highlight.copy(alpha = innerStrokeAlpha),
-                    style = Stroke(width = insetPx),
-                )
-            }
+        val inner = rimGeometry?.innerHighlight
+        if (inner != null) {
+            val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
+            val innerLeft = topLeft.x + inner.topLeft.x
+            val innerTop = topLeft.y + inner.topLeft.y
+            val innerOutline = Outline.Rounded(
+                RoundRect(
+                    left = innerLeft,
+                    top = innerTop,
+                    right = innerLeft + inner.size.width,
+                    bottom = innerTop + inner.size.height,
+                    cornerRadius = inner.cornerRadius,
+                ),
+            )
+            drawOutline(
+                outline = innerOutline,
+                color = highlight.copy(alpha = innerStrokeAlpha),
+                style = Stroke(width = highlightStrokePx),
+            )
         }
     }
-    if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
+    if (drawRim && borderWidthPx.isFinite() && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
+        val outer = rimGeometry?.outerRim
+        val outerOutline = if (outer != null && outer.insetPx > 0f) {
+            val outerLeft = topLeft.x + outer.topLeft.x
+            val outerTop = topLeft.y + outer.topLeft.y
+            Outline.Rounded(
+                RoundRect(
+                    left = outerLeft,
+                    top = outerTop,
+                    right = outerLeft + outer.size.width,
+                    bottom = outerTop + outer.size.height,
+                    cornerRadius = outer.cornerRadius,
+                ),
+            )
+        } else {
+            frameOutline
+        }
         drawOutline(
-            outline = frameOutline,
+            outline = outerOutline,
             color = effectiveBorder,
             style = Stroke(width = borderWidthPx),
         )
