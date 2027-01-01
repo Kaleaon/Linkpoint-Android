@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -102,6 +104,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.stepDesktopFloaterRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -4770,6 +4773,74 @@ class DesktopFloatersHostTest {
         assertTrue(
             "Closing hoisted docked tool with no visible floaters must return focus to viewport",
             returnFocusCount > returnFocusBefore,
+        )
+    }
+
+    @Test
+    fun stargateDesktopOverlayModalDrawsTacticalBracketsAndChevronNotchesWithOverlaySemantics() {
+        var hostView: View? = null
+        var density: Density? = null
+        var expectedBracketColor: Color? = null
+        var expectedContainerColor: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+            ) {
+                hostView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                expectedContainerColor = look.panelSurface
+                expectedBracketColor = resolveStargateTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = look.panelSurface,
+                    colorScheme = cs,
+                    highContrast = look.highContrast,
+                ).topBorderColor
+
+                DesktopOverlayModalContainer(paneTitle = "Login") {
+                    Text("Stargate login modal")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val modalNode = composeRule.onNodeWithTag("desktop_login_modal_container")
+        val _ = modalNode.assertIsDisplayed()
+        val modalConfig = modalNode.fetchSemanticsNode().config
+        assertEquals("Login", modalConfig.getOrNull(SemanticsProperties.PaneTitle))
+        assertEquals(true, modalConfig.getOrNull(SemanticsProperties.IsTraversalGroup))
+
+        val view = requireNotNull(hostView)
+        val currentDensity = requireNotNull(density)
+        val expectedBracket = requireNotNull(expectedBracketColor)
+        val expectedContainer = requireNotNull(expectedContainerColor)
+
+        val bitmap = createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val bounds = modalNode.fetchSemanticsNode().boundsInRoot
+        val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { LayoutPacks.STARGATE.cornerLarge.toPx() }
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topEdgeY = (bounds.top + halfPx).toInt()
+        val centerX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+
+        val sampledBracket = Color(bitmap.getPixel(bracketX, topEdgeY))
+        val sampledTopCenter = Color(bitmap.getPixel(centerX, topEdgeY))
+        assertEquals(
+            "Stargate DesktopOverlayModalContainer must draw contrast-clamped tactical top bracket",
+            expectedBracket.toArgb(),
+            sampledBracket.toArgb(),
+        )
+        assertNotEquals(
+            "Stargate DesktopOverlayModalContainer with showTacticalChevronNotches=true must draw top-center chevron accent",
+            expectedContainer.toArgb(),
+            sampledTopCenter.toArgb(),
         )
     }
 }
