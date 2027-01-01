@@ -601,6 +601,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">게임 모드(배터리)가 활성화되어 있습니다 — 배터리 모드를 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS 절전 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · 미리보기 밉 %1$d개 선로드, %2$d개 업그레이드"</item>
     </plurals>

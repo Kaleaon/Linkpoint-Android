@@ -635,6 +635,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Eingeschränkte Geräteklasse aktiv — Lichtstrahlen, Polarlicht und Bloom sind zum Schutz der Bildrate deaktiviert.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Überhitzungsschutz aktiv — Lichtstrahlen, Polarlicht und Bloom sind pausiert, bis das Gerät abgekühlt ist.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Eingeschränkte Geräteklasse aktiv — TAA, 4x MSAA, SSAO und SSR sind deaktiviert; Aus und FXAA bleiben mit Filament verfügbar.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Energiesparmodus deaktiviert wird.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Eingeschränkte Geräteklasse aktiv — Wettersteuerungen bleiben verfügbar, der Niederschlag ist zum Schutz der Bildrate auf %1$d Tropfen begrenzt.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Spielmodus (Akku) aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Spielmodus den Akkumodus verlässt.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">System-Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der System-Energiesparmodus deaktiviert wird.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Überhitzungsschutz aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis das Gerät abgekühlt ist.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d Vorschau-Mip vorgeladen, %2$d aktualisiert"</item>
         <item quantity="other">" · %1$d Vorschau-Mips vorgeladen, %2$d aktualisiert"</item>
