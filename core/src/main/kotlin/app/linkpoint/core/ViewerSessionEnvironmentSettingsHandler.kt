@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -40,13 +41,25 @@ internal suspend fun ViewerSession.saveSettingsAssetImpl(
  * mutating region/parcel environment on the grid. Installs the sampled sky/water as the local
  * fixed environment so [environment] reflects `isFixed == true` until [clearFixedEnvironment].
  */
-internal fun ViewerSession.setPreviewDayCycleImpl(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5) {
-    val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = 0.0)
-    val parsed = RegionEnvironment.fromLlsd(payload)
-    val sample = parsed?.sample(scrubFraction.coerceIn(0.0, 1.0) * dayLength)
-    if (sample != null) {
-        setFixedEnvironment(sample.sky, sample.water, null)
-    }
+internal fun ViewerSession.setPreviewDayCycleImpl(
+    dayCycle: Map<String, Any?>,
+    dayLength: Double = 14400.0,
+    scrubFraction: Double = 0.5,
+    dayOffset: Double = 0.0,
+    trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
+    previewTrack: Int = 1,
+) {
+    val payload = EnvironmentSerializer.extEnvironmentPayload(
+        dayCycle = dayCycle,
+        dayLength = dayLength,
+        dayOffset = dayOffset,
+        trackAltitudes = trackAltitudes,
+    )
+    val parsed = RegionEnvironment.fromLlsd(payload) ?: return
+    val clampedFraction = scrubFraction.coerceIn(0.0, 1.0)
+    val sky = Env.skyAtTrack(parsed.dayCycleMap(), previewTrack, clampedFraction)
+    val water = Env.waterAt(parsed.dayCycleMap(), clampedFraction)
+    setFixedEnvironment(sky, water, null)
 }
 
 /**
@@ -60,6 +73,7 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
     dayLength: Double = 14400.0,
     dayCycleOverride: Map<String, Any?>? = null,
     dayOffset: Double = 0.0,
+    trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
 ) {
     requireConnected()
     val cap = _capabilities.value["ExtEnvironment"]
@@ -70,7 +84,12 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
     endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(cap)
     val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
     val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
-    val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = dayOffset)
+    val payload = EnvironmentSerializer.extEnvironmentPayload(
+        dayCycle = dayCycle,
+        dayLength = dayLength,
+        dayOffset = dayOffset,
+        trackAltitudes = trackAltitudes,
+    )
     val xmlBytes = EnvironmentSerializer.toSettingsAssetXml(payload).toByteArray(Charsets.UTF_8)
     val resp = http.put(targetUrl, xmlBytes, "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
     if (!resp.ok) throw java.io.IOException("ExtEnvironment update failed (HTTP ${resp.status})")
@@ -81,7 +100,7 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
         _fixedSkyAssetId.value = null
         _environment.value = updated
     }
-    system(if (parcelLocalId != null) "Applied EEP environment to parcel" else "Applied EEP environment to region")
+    system(SystemChatReason.AppliedEepEnvironment(toParcel = parcelLocalId != null))
 }
 
 /**
@@ -119,6 +138,7 @@ internal suspend fun ViewerSession.applySettingsAssetLocallyImpl(assetId: UUID):
                 dayOffset = parsed.dayOffset,
                 fixed = null,
                 fixedAssetId = assetId,
+                trackAltitudes = parsed.trackAltitudes,
             )
             localEnvironment = localDay
             _environmentSelection.value = EnvironmentSelection.LOCAL
@@ -165,6 +185,7 @@ internal suspend fun ViewerSession.applySettingsAssetToGridImpl(
                 dayLength = parsed.dayLength,
                 dayCycleOverride = parsed.dayCycle,
                 dayOffset = parsed.dayOffset,
+                trackAltitudes = parsed.trackAltitudes,
             )
         }
     }

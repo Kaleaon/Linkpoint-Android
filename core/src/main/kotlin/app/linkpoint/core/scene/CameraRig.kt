@@ -1295,6 +1295,7 @@ class CameraRig {
         const val UNCONSTRAINED_MAX_DISTANCE = 496f
         const val MOUSELOOK_LOCK_MAX_DISTANCE = 0.05f
         const val MIN_FOV_DEGREES = 10f
+        const val DEFAULT_FOV_DEGREES = 60f
         const val MAX_FOV_DEGREES = 150f
         const val MIN_ROLL_DEGREES = -180f
         const val MAX_ROLL_DEGREES = 180f
@@ -1305,7 +1306,7 @@ class CameraRig {
         const val MAX_PASSTHROUGH_VERTICAL_OFFSET_METERS = 2.0f
 
         /** Wrap an angle in radians into `(-PI, PI]`. */
-        fun clampFovDegrees(degrees: Float): Float = if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else 60f
+        fun clampFovDegrees(degrees: Float): Float = if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else DEFAULT_FOV_DEGREES
 
         /** Extract horizontal facing yaw (radians, +X = 0, +Y = +PI/2) from [rotation], or [fallbackYaw]. */
         fun yawFromRotation(rotation: Quat?, fallbackYaw: Float): Float {

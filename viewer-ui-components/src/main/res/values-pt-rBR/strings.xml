@@ -456,8 +456,16 @@
     <string name="automation_trigger_desc_bt_disconnected_device">Gatilho: Quando o áudio Bluetooth desconectar (%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Quando o Android Auto conectar</string>
     <string name="automation_trigger_desc_car_disconnected">Quando o Android Auto desconectar</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Gatilho: Multidão atinge %1$d+ avatares</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Gatilho: Multidão cai para %1$d avatares ou menos</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="one">Gatilho: Multidão atinge %1$d+ avatar</item>
+        <item quantity="many">Gatilho: Multidão atinge %1$d+ avatares</item>
+        <item quantity="other">Gatilho: Multidão atinge %1$d+ avatares</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="one">Gatilho: Multidão cai para %1$d avatar ou menos</item>
+        <item quantity="many">Gatilho: Multidão cai para %1$d avatares ou menos</item>
+        <item quantity="other">Gatilho: Multidão cai para %1$d avatares ou menos</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">Gatilho: Quando qualquer amigo chegar por perto</string>
     <string name="automation_trigger_desc_friend_nearby_target">Gatilho: Quando %1$s chegar por perto</string>
     <string name="automation_trigger_desc_friend_online_any">Gatilho: Quando qualquer amigo ficar online</string>
@@ -806,6 +814,7 @@
     <string name="commerce_grid_search_clear">Limpar busca</string>
     <string name="commerce_grid_search_confirm_join_l">Confirmar entrada (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">Não foi possível entrar em %1$s</string>
+    <string name="commerce_grid_search_create_landmark">Criar marco</string>
     <string name="commerce_grid_search_creator_profile">Perfil do Criador</string>
     <string name="commerce_grid_search_duration_minutes">%1$s minutos</string>
     <string name="commerce_grid_search_fallback_classified">Classificado</string>
@@ -821,6 +830,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">Entrar em %1$s tem uma taxa de adesão de L$%2$s. Toque em Confirmar entrada para continuar.</string>
     <string name="commerce_grid_search_land_type_estate">Domínio</string>
     <string name="commerce_grid_search_land_type_mainland">Continente</string>
+    <string name="commerce_grid_search_landmark_offline_hint">Conecte-se à grade para criar um marco.</string>
     <string name="commerce_grid_search_meta_auction">Leilão nº %1$s</string>
     <string name="commerce_grid_search_meta_cover">Entrada: %1$s</string>
     <string name="commerce_grid_search_meta_fee">Taxa: %1$s</string>
@@ -830,6 +840,9 @@
     <string name="commerce_grid_search_no_description">Sem descrição.</string>
     <string name="commerce_grid_search_no_group_charter">Nenhum estatuto do grupo fornecido.</string>
     <string name="commerce_grid_search_open_enrollment">Inscrição aberta</string>
+    <string name="commerce_grid_search_reminder_local_status">Lembrete ativo (%1$d min antes)</string>
+    <string name="commerce_grid_search_reminder_synced_short">Lembrete ativo · Sincronizado com a grade</string>
+    <string name="commerce_grid_search_reminder_synced_status">Lembrete ativo · Sincronizado com a grade (%1$d min antes)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="one">%1$s função</item>
         <item quantity="many">%1$s funções</item>
@@ -1134,6 +1147,356 @@
     <string name="core_notice_worn_item_cannot_trash_generic">Itens vestidos não podem ser movidos para a Lixeira. Remova-os ou desanexe-os primeiro.</string>
     <string name="core_recovery_custom_error">Erro de recuperação (%1$s) após atingir o limite de tentativas (%2$d)</string>
     <string name="core_recovery_retries_exhausted">A operação falhou após atingir o limite de tentativas (%1$d)</string>
+    <string name="core_syschat_activated_gesture">Gesto \"%1$s\" ativado</string>
+    <string name="core_syschat_active_group_changed">Grupo ativo: %1$s</string>
+    <string name="core_syschat_added_item_to_object">\"%1$s\" adicionado ao objeto #%2$s</string>
+    <string name="core_syschat_adding_item">Adicionando %1$s…</string>
+    <string name="core_syschat_already_copying_library_item">Já copiando \"%1$s\" para Meu inventário…</string>
+    <string name="core_syschat_already_loading_linked_item">Já carregando o item vinculado \"%1$s\"…</string>
+    <string name="core_syschat_anim_explorer_stopped_not_revoked">[Explorador de Animações] Animação (%1$s) interrompida</string>
+    <string name="core_syschat_anim_explorer_stopped_revoked">[Explorador de Animações] Animação (%1$s) interrompida e origem revogada</string>
+    <string name="core_syschat_anim_explorer_stopped_single">[Explorador de Animações] 1 animação interrompida no seu avatar (%1$s)</string>
+    <string name="core_syschat_applied_eep_parcel">Ambiente EEP aplicado ao terreno</string>
+    <string name="core_syschat_applied_eep_region">Ambiente EEP aplicado à região</string>
+    <plurals name="core_syschat_applied_outfit">
+        <item quantity="one">Traje \"%1$s\" aplicado (%2$d item)</item>
+        <item quantity="many">Traje \"%1$s\" aplicado (%2$d itens)</item>
+        <item quantity="other">Traje \"%1$s\" aplicado (%2$d itens)</item>
+    </plurals>
+    <string name="core_syschat_applied_outfit_short">Traje \"%1$s\" aplicado</string>
+    <string name="core_syschat_attaching_item">Anexando %1$s…</string>
+    <string name="core_syschat_attaching_world_object">Anexando objeto do mundo #%1$s…</string>
+    <string name="core_syschat_auto_accepted_tp_offer">Oferta de teleporte de %1$s aceita automaticamente</string>
+    <string name="core_syschat_auto_accepted_tp_offer_rlva">Oferta de teleporte de %1$s aceita automaticamente (RLVa)</string>
+    <string name="core_syschat_auto_accepted_tp_request_rlva">Solicitação de teleporte de %1$s aceita automaticamente (RLVa)</string>
+    <string name="core_syschat_auto_declined_inv_offer_busy">Oferta de inventário de %1$s recusada automaticamente no modo Ocupado</string>
+    <string name="core_syschat_auto_declined_inv_offer_dnd">Oferta de inventário de %1$s recusada automaticamente no modo Não perturbe</string>
+    <string name="core_syschat_auto_declined_inv_offer_muted">Oferta de inventário de %1$s recusada automaticamente (Silenciado)</string>
+    <string name="core_syschat_auto_declined_inv_offer_rlva">Oferta de inventário de %1$s recusada automaticamente (RLVa)</string>
+    <string name="core_syschat_auto_declined_tp_offer_busy">Oferta de teleporte de %1$s recusada automaticamente no modo Ocupado</string>
+    <string name="core_syschat_autopilot_arrived_at">Chegou a %1$s</string>
+    <string name="core_syschat_autopilot_unable_to_reach">Piloto automático interrompido: não foi possível alcançar %1$s</string>
+    <string name="core_syschat_autopilot_walking_to">Piloto automático caminhando até %1$s</string>
+    <string name="core_syschat_avatar_health_char_test_applied">[Saúde do Avatar] Teste de personagem (%1$s) aplicou o inicial \"%2$s\"</string>
+    <string name="core_syschat_avatar_health_char_test_applied_backup">[Saúde do Avatar] Teste de personagem (%1$s) aplicou o inicial \"%2$s\" (backup: \"%3$s\")</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed">[Saúde do Avatar] Teste de personagem (%1$s) cancelado: falha no backup do traje</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed_detail">[Saúde do Avatar] Teste de personagem (%1$s) cancelado: falha no backup do traje (%2$s)</string>
+    <string name="core_syschat_avatar_health_char_test_failed">[Saúde do Avatar] Teste de personagem (%1$s) falhou: %2$s</string>
+    <string name="core_syschat_avatar_health_char_test_no_starter">[Saúde do Avatar] Teste de personagem (%1$s) falhou: nenhuma pasta inicial correspondente encontrada na Biblioteca</string>
+    <string name="core_syschat_avatar_health_char_test_rlva">[Saúde do Avatar] Teste de personagem (%1$s) bloqueado por RLVa: %2$s</string>
+    <string name="core_syschat_avatar_health_full_reset">[Saúde do Avatar] Redefinição completa do avatar concluída</string>
+    <plurals name="core_syschat_avatar_health_resync_attachments">
+        <item quantity="one">[Saúde do Avatar] Ressincronização solicitada para %1$d anexo</item>
+        <item quantity="many">[Saúde do Avatar] Ressincronização solicitada para %1$d anexos</item>
+        <item quantity="other">[Saúde do Avatar] Ressincronização solicitada para %1$d anexos</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_revoked_objects_part">
+        <item quantity="one">%1$d objeto</item>
+        <item quantity="many">%1$d objetos</item>
+        <item quantity="other">%1$d objetos</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations">
+        <item quantity="one">[Saúde do Avatar] %1$d animação ativa interrompida</item>
+        <item quantity="many">[Saúde do Avatar] %1$d animações ativas interrompidas</item>
+        <item quantity="other">[Saúde do Avatar] %1$d animações ativas interrompidas</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations_revoked">
+        <item quantity="one">[Saúde do Avatar] %1$d animação interrompida e %2$s revogados</item>
+        <item quantity="many">[Saúde do Avatar] %1$d animações interrompidas e %2$s revogados</item>
+        <item quantity="other">[Saúde do Avatar] %1$d animações interrompidas e %2$s revogados</item>
+    </plurals>
+    <string name="core_syschat_bought_parcel_access_pass">Passe de acesso comprado para o terreno \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">%1$s aceitou seu cartão de visita.</string>
+    <string name="core_syschat_calling_card_declined">%1$s recusou seu cartão de visita.</string>
+    <string name="core_syschat_calling_card_offered">Cartão de visita oferecido</string>
+    <string name="core_syschat_canceled_parcel_sale">Venda cancelada para o terreno \"%1$s\"</string>
+    <string name="core_syschat_cof_sync_failed">Falha ao sincronizar a pasta Traje atual para \"%1$s\".</string>
+    <string name="core_syschat_conference_closed">Conferência \"%1$s\" encerrada</string>
+    <string name="core_syschat_conference_closed_reason">Conferência \"%1$s\" encerrada (%2$s)</string>
+    <string name="core_syschat_conference_invite_received">%1$s convidou você para a conferência %2$s</string>
+    <plurals name="core_syschat_copied_library_outfit_added">
+        <item quantity="one">\"%1$s\" copiado para Meu inventário e %2$d item adicionado.</item>
+        <item quantity="many">\"%1$s\" copiado para Meu inventário e %2$d itens adicionados.</item>
+        <item quantity="other">\"%1$s\" copiado para Meu inventário e %2$d itens adicionados.</item>
+    </plurals>
+    <plurals name="core_syschat_copied_library_outfit_wore">
+        <item quantity="one">\"%1$s\" copiado para Meu inventário e %2$d item vestido.</item>
+        <item quantity="many">\"%1$s\" copiado para Meu inventário e %2$d itens vestidos.</item>
+        <item quantity="other">\"%1$s\" copiado para Meu inventário e %2$d itens vestidos.</item>
+    </plurals>
+    <plurals name="core_syschat_copied_objects_surface">
+        <item quantity="one">%1$d objeto copiado sobre a superfície</item>
+        <item quantity="many">%1$d objetos copiados sobre a superfície</item>
+        <item quantity="other">%1$d objetos copiados sobre a superfície</item>
+    </plurals>
+    <string name="core_syschat_copied_single_object_surface">Objeto #%1$s copiado sobre a superfície</string>
+    <string name="core_syschat_copying_library_item_add">Copiando \"%1$s\" para Meu inventário para adicionar…</string>
+    <string name="core_syschat_copying_library_item_attach">Copiando \"%1$s\" para Meu inventário para anexar…</string>
+    <string name="core_syschat_copying_library_item_rez">Copiando \"%1$s\" para Meu inventário para rezzar…</string>
+    <string name="core_syschat_copying_library_item_wear">Copiando \"%1$s\" para Meu inventário para vestir…</string>
+    <string name="core_syschat_could_not_load_gesture">Não foi possível carregar o gesto \"%1$s\"</string>
+    <string name="core_syschat_created_group">Grupo \"%1$s\" criado</string>
+    <string name="core_syschat_created_group_role">Cargo \"%1$s\" criado</string>
+    <string name="core_syschat_created_landmark">Marco \"%1$s\" criado</string>
+    <string name="core_syschat_created_landmark_pinned">Marco \"%1$s\" criado e fixado nos Favoritos</string>
+    <string name="core_syschat_created_script_in_object">Script \"%1$s\" criado no objeto #%2$s</string>
+    <string name="core_syschat_deeded_parcel_to_group">Terreno transferido para o grupo</string>
+    <string name="core_syschat_default_classified_name">Anúncio classificado</string>
+    <string name="core_syschat_default_parcel_name">Terreno</string>
+    <string name="core_syschat_default_pick_name">Meu destaque</string>
+    <string name="core_syschat_default_scripted_object">Objeto com script</string>
+    <string name="core_syschat_default_unknown_owner">Desconhecido</string>
+    <string name="core_syschat_deleted_classified">Classificado excluído</string>
+    <string name="core_syschat_deleted_folder">Pasta excluída</string>
+    <string name="core_syschat_deleted_group_role">Cargo do grupo excluído</string>
+    <string name="core_syschat_deleted_pick">Destaque excluído</string>
+    <plurals name="core_syschat_delinked_objects">
+        <item quantity="one">%1$d objeto desvinculado</item>
+        <item quantity="many">%1$d objetos desvinculados</item>
+        <item quantity="other">%1$d objetos desvinculados</item>
+    </plurals>
+    <string name="core_syschat_derez_rejected_generic">Não foi possível remover o objeto do mundo: o simulador rejeitou a solicitação.</string>
+    <string name="core_syschat_derez_rejected_return">Não foi possível devolver o objeto: o simulador rejeitou a solicitação.</string>
+    <string name="core_syschat_derez_rejected_take">Não foi possível pegar o objeto: o simulador rejeitou a solicitação.</string>
+    <string name="core_syschat_derez_rejected_trash">Não foi possível mover o objeto para a lixeira: o simulador rejeitou a solicitação.</string>
+    <string name="core_syschat_detached_attachment">Anexo removido</string>
+    <plurals name="core_syschat_detached_attachments">
+        <item quantity="one">%1$d anexo removido</item>
+        <item quantity="many">%1$d anexos removidos</item>
+        <item quantity="other">%1$d anexos removidos</item>
+    </plurals>
+    <plurals name="core_syschat_detached_body_attachments">
+        <item quantity="one">%1$d anexo corporal removido</item>
+        <item quantity="many">%1$d anexos corporais removidos</item>
+        <item quantity="other">%1$d anexos corporais removidos</item>
+    </plurals>
+    <plurals name="core_syschat_detached_huds">
+        <item quantity="one">%1$d HUD removido</item>
+        <item quantity="many">%1$d HUDs removidos</item>
+        <item quantity="other">%1$d HUDs removidos</item>
+    </plurals>
+    <string name="core_syschat_detached_worn_object">Objeto vestido #%1$s desanexado</string>
+    <string name="core_syschat_detaching_scene_object">Desanexando objeto de cena #%1$s…</string>
+    <string name="core_syschat_drop_requested_worn_object">Solicitação para soltar o objeto vestido #%1$s enviada</string>
+    <string name="core_syschat_dropping_scene_object">Soltando objeto de cena #%1$s…</string>
+    <plurals name="core_syschat_duplicated_objects">
+        <item quantity="one">%1$d objeto duplicado</item>
+        <item quantity="many">%1$d objetos duplicados</item>
+        <item quantity="other">%1$d objetos duplicados</item>
+    </plurals>
+    <string name="core_syschat_duplicated_single_object">Objeto #%1$s duplicado</string>
+    <plurals name="core_syschat_ejected_group_members">
+        <item quantity="one">%1$d membro expulso do grupo</item>
+        <item quantity="many">%1$d membros expulsos do grupo</item>
+        <item quantity="other">%1$d membros expulsos do grupo</item>
+    </plurals>
+    <string name="core_syschat_ejected_resident_group">%1$s expulso do grupo</string>
+    <string name="core_syschat_emptied_folder">Pasta esvaziada</string>
+    <string name="core_syschat_exp_perm_allowed">[Permissões de experiência] %1$s permitida</string>
+    <string name="core_syschat_exp_perm_blocked">[Permissões de experiência] %1$s bloqueada</string>
+    <string name="core_syschat_exp_perm_forgot">[Permissões de experiência] %1$s esquecida</string>
+    <string name="core_syschat_exp_perm_ignored">[Permissões de experiência] %1$s ignorada</string>
+    <string name="core_syschat_exp_perm_object_detail">Objeto: %1$s</string>
+    <string name="core_syschat_exp_perm_owner_detail">Proprietário: %1$s</string>
+    <string name="core_syschat_failed_save_outfit">Falha ao salvar o traje \"%1$s\": %2$s</string>
+    <string name="core_syschat_following_resident">Seguindo %1$s</string>
+    <string name="core_syschat_friend_request_sent">Pedido de amizade enviado</string>
+    <string name="core_syschat_friendship_accepted">%1$s aceitou seu pedido de amizade</string>
+    <string name="core_syschat_friendship_declined">%1$s recusou seu pedido de amizade</string>
+    <string name="core_syschat_friendship_ended">Amizade com %1$s encerrada</string>
+    <string name="core_syschat_friendship_offer_received">%1$s enviou um pedido de amizade: %2$s</string>
+    <string name="core_syschat_gender_female">Feminino</string>
+    <string name="core_syschat_gender_male">Masculino</string>
+    <string name="core_syschat_gesture_preview">[Prévia do gesto] %1$s</string>
+    <string name="core_syschat_group_invite_received">%1$s convidou você para entrar no grupo %2$s</string>
+    <string name="core_syschat_home_location_set">Local de início definido para %1$s (%2$s)</string>
+    <string name="core_syschat_inventory_offered">%1$s ofereceu um item para você: %2$s</string>
+    <string name="core_syschat_invited_resident_group">%1$s convidado para o grupo</string>
+    <string name="core_syschat_joined_group">Você entrou em %1$s</string>
+    <string name="core_syschat_left_group">Você saiu do grupo</string>
+    <plurals name="core_syschat_linked_objects">
+        <item quantity="one">%1$d objeto vinculado (raiz #%2$s)</item>
+        <item quantity="many">%1$d objetos vinculados (raiz #%2$s)</item>
+        <item quantity="other">%1$d objetos vinculados (raiz #%2$s)</item>
+    </plurals>
+    <string name="core_syschat_loading_linked_item">Carregando o item vinculado \"%1$s\"…</string>
+    <plurals name="core_syschat_locked_by_rlva_note">
+        <item quantity="one">%1$d bloqueado por RLVa</item>
+        <item quantity="many">%1$d bloqueados por RLVa</item>
+        <item quantity="other">%1$d bloqueados por RLVa</item>
+    </plurals>
+    <string name="core_syschat_moved_item_to_object">\"%1$s\" movido para o objeto #%2$s</string>
+    <string name="core_syschat_muted_target">%1$s silenciado</string>
+    <string name="core_syschat_obj_alert_prefix">[Alerta de objeto] %1$s</string>
+    <string name="core_syschat_obj_alert_subtitle_prefix">[Alerta de objeto · %1$s] %2$s</string>
+    <string name="core_syschat_object_purchase_sent">Solicitação de compra enviada para %1$s (%2$s)</string>
+    <string name="core_syschat_offered_folder_resident">Pasta \"%1$s\" oferecida a %2$s</string>
+    <string name="core_syschat_offered_item_resident">\"%1$s\" oferecido a %2$s</string>
+    <string name="core_syschat_paid_linden">Pago %1$s para %2$s</string>
+    <string name="core_syschat_paid_linden_note">Pago %1$s para %2$s (%3$s)</string>
+    <string name="core_syschat_partially_saved_outfit">Traje \"%1$s\" salvo parcialmente (%2$s vinculados, %3$s falharam)</string>
+    <string name="core_syschat_payment_failed">Falha no pagamento em L$</string>
+    <string name="core_syschat_posted_snapshot_feed">Captura publicada no feed do perfil</string>
+    <string name="core_syschat_presence_auto_away">Status definido como %1$s após inatividade.</string>
+    <string name="core_syschat_presence_manual">Status definido como %1$s.</string>
+    <string name="core_syschat_presence_reconnected">Status restaurado para %1$s após reconexão.</string>
+    <string name="core_syschat_presence_returned_activity">Status definido como %1$s após atividade.</string>
+    <string name="core_syschat_presence_status_away">Ausente</string>
+    <string name="core_syschat_presence_status_busy">Ocupado</string>
+    <string name="core_syschat_presence_status_dnd">Não perturbe</string>
+    <string name="core_syschat_presence_status_online">Conectado</string>
+    <plurals name="core_syschat_prims_count_part">
+        <item quantity="one">%1$d primitiva</item>
+        <item quantity="many">%1$d primitivas</item>
+        <item quantity="other">%1$d primitivas</item>
+    </plurals>
+    <string name="core_syschat_published_classified">Classificado \"%1$s\" publicado</string>
+    <string name="core_syschat_region_restart_canceled">A reinicialização da região foi cancelada.</string>
+    <string name="core_syschat_region_restart_canceled_named">A reinicialização de %1$s foi cancelada.</string>
+    <string name="core_syschat_region_restarting">Esta região está reiniciando.</string>
+    <string name="core_syschat_region_restarting_countdown">Esta região será reiniciada em %1$s.</string>
+    <string name="core_syschat_region_restarting_named">%1$s está reiniciando.</string>
+    <string name="core_syschat_region_restarting_named_countdown">%1$s será reiniciada em %2$s.</string>
+    <string name="core_syschat_released_script_controls">[Permissões de script] Todos os controles capturados por scripts foram liberados</string>
+    <plurals name="core_syschat_removed_clothing_items">
+        <item quantity="one">%1$d peça de roupa removida</item>
+        <item quantity="many">%1$d peças de roupa removidas</item>
+        <item quantity="other">%1$d peças de roupa removidas</item>
+    </plurals>
+    <string name="core_syschat_removed_friend">%1$s removido dos amigos</string>
+    <plurals name="core_syschat_removed_group_ban_list">
+        <item quantity="one">%1$d residente removido da lista de banidos do grupo</item>
+        <item quantity="many">%1$d residentes removidos da lista de banidos do grupo</item>
+        <item quantity="other">%1$d residentes removidos da lista de banidos do grupo</item>
+    </plurals>
+    <plurals name="core_syschat_removed_items_from_folder">
+        <item quantity="one">%1$d item removido de \"%2$s\"</item>
+        <item quantity="many">%1$d itens removidos de \"%2$s\"</item>
+        <item quantity="other">%1$d itens removidos de \"%2$s\"</item>
+    </plurals>
+    <string name="core_syschat_renamed_folder">Pasta renomeada</string>
+    <string name="core_syschat_requested_appearance_rebake">Reprocessamento de Bakes on Mesh e vestuário solicitado</string>
+    <string name="core_syschat_requested_estate_return_id">Devolução solicitada do objeto da propriedade %1$s</string>
+    <string name="core_syschat_requested_estate_return_local">Devolução solicitada do objeto da propriedade #%1$s</string>
+    <string name="core_syschat_requested_object_item_perm_update">Atualização de permissões solicitada para \"%1$s\" no objeto #%2$s; verifique o conteúdo atualizado</string>
+    <string name="core_syschat_requested_parcel_object_return">Devolução de objetos no terreno solicitada</string>
+    <string name="core_syschat_requested_sim_wide_return">Devolução de objetos em toda a região solicitada para %1$s</string>
+    <string name="core_syschat_requested_terrain_undo">Desfazer última edição de terreno solicitado</string>
+    <string name="core_syschat_reset_script">Script redefinido</string>
+    <string name="core_syschat_restored_item_last_pos">%1$s restaurado para a última posição</string>
+    <string name="core_syschat_restoring_item_last_pos">Restaurando %1$s para a última posição…</string>
+    <string name="core_syschat_rezzed_item_front">%1$s rezzado à frente do avatar</string>
+    <string name="core_syschat_rezzed_item_world">%1$s rezzado no mundo</string>
+    <string name="core_syschat_rezzed_object">%1$s rezzado</string>
+    <string name="core_syschat_rezzed_sky_platform">Plataforma de %1$s m rezzada sob o avatar</string>
+    <string name="core_syschat_rezzing_item">Rezzando %1$s…</string>
+    <string name="core_syschat_saved_body_shape">Forma corporal salva e sincronizada com a grade</string>
+    <string name="core_syschat_saved_copy_equipped">Cópia \"%1$s\" salva e equipada</string>
+    <string name="core_syschat_saved_equipped_new_shape">Nova forma \"%1$s\" salva e equipada</string>
+    <string name="core_syschat_saved_new_shape">Nova forma \"%1$s\" salva e sincronizada com a grade</string>
+    <plurals name="core_syschat_saved_outfit">
+        <item quantity="one">Traje \"%1$s\" salvo (%2$d item vinculado)</item>
+        <item quantity="many">Traje \"%1$s\" salvo (%2$d itens vinculados)</item>
+        <item quantity="other">Traje \"%1$s\" salvo (%2$d itens vinculados)</item>
+    </plurals>
+    <plurals name="core_syschat_saved_outfit_with_notes">
+        <item quantity="one">Traje \"%1$s\" salvo (%2$d item vinculado; %3$s)</item>
+        <item quantity="many">Traje \"%1$s\" salvo (%2$d itens vinculados; %3$s)</item>
+        <item quantity="other">Traje \"%1$s\" salvo (%2$d itens vinculados; %3$s)</item>
+    </plurals>
+    <string name="core_syschat_saved_pick">Destaque \"%1$s\" salvo</string>
+    <string name="core_syschat_saved_private_notes">Notas privadas do residente salvas</string>
+    <string name="core_syschat_saved_wearable">%1$s \"%2$s\" salvo</string>
+    <string name="core_syschat_script_audit_denied">[Auditoria de segurança de script] Negado %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="core_syschat_script_audit_granted">[Auditoria de segurança de script] Concedido %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="core_syschat_script_audit_ignored">[Auditoria de segurança de script] Ignorado %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="core_syschat_script_perm_denied">[Permissões de script] Negado %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="core_syschat_script_perm_granted">[Permissões de script] Concedido %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="core_syschat_script_perm_ignored">[Permissões de script] Ignorado %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="core_syschat_sent_estate_command">Comando da propriedade enviado: %1$s</string>
+    <string name="core_syschat_sent_group_notice">Aviso de grupo enviado: %1$s</string>
+    <string name="core_syschat_sent_parcel_eject">Expulsão do terreno enviada para %1$s</string>
+    <string name="core_syschat_sent_parcel_eject_ban">Expulsão e banimento do terreno enviados para %1$s</string>
+    <string name="core_syschat_sent_parcel_freeze">Congelamento no terreno enviado para %1$s</string>
+    <string name="core_syschat_sent_parcel_join">Solicitação de união de terrenos enviada (%1$s)</string>
+    <string name="core_syschat_sent_parcel_purchase">Solicitação de compra enviada para o terreno \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_sent_parcel_reclaim">Solicitação de retomada do terreno enviada</string>
+    <string name="core_syschat_sent_parcel_release">Solicitação de abandono enviada para o terreno \"%1$s\"</string>
+    <string name="core_syschat_sent_parcel_subdivide">Solicitação de subdivisão de terreno enviada (%1$s)</string>
+    <string name="core_syschat_sent_parcel_unfreeze">Descongelamento no terreno enviado para %1$s</string>
+    <string name="core_syschat_sent_snapshot_postcard">Cartão-postal da captura enviado</string>
+    <string name="core_syschat_sim_alert_prefix">[Alerta do simulador] %1$s</string>
+    <string name="core_syschat_sim_alert_subtitle_prefix">[Alerta do simulador · %1$s] %2$s</string>
+    <plurals name="core_syschat_skipped_broken_links_note">
+        <item quantity="one">%1$d link quebrado ignorado no traje.</item>
+        <item quantity="many">%1$d links quebrados ignorados no traje.</item>
+        <item quantity="other">%1$d links quebrados ignorados no traje.</item>
+    </plurals>
+    <plurals name="core_syschat_skipped_library_items_note">
+        <item quantity="one">%1$d item da Biblioteca ignorado pois não pode ser vinculado a um traje.</item>
+        <item quantity="many">%1$d itens da Biblioteca ignorados pois não podem ser vinculados a um traje.</item>
+        <item quantity="other">%1$d itens da Biblioteca ignorados pois não podem ser vinculados a um traje.</item>
+    </plurals>
+    <string name="core_syschat_target_no_longer_nearby">%1$s não está mais por perto</string>
+    <string name="core_syschat_teleporting_to">Teleportando para %1$s (%2$s)</string>
+    <string name="core_syschat_terraformed_land">Terreno modelado (%1$s)</string>
+    <string name="core_syschat_took_off_wearable">%1$s removido</string>
+    <plurals name="core_syschat_took_off_wearable_layers">
+        <item quantity="one">%1$d camada de %2$s removida</item>
+        <item quantity="many">%1$d camadas de %2$s removidas</item>
+        <item quantity="other">%1$d camadas de %2$s removidas</item>
+    </plurals>
+    <string name="core_syschat_tp_offer_received">%1$s ofereceu um teleporte para você: %2$s</string>
+    <string name="core_syschat_tp_offer_sent">Oferta de teleporte enviada</string>
+    <string name="core_syschat_tp_request_received">%1$s solicitou um teleporte: %2$s</string>
+    <string name="core_syschat_tp_request_sent">Solicitação de teleporte enviada</string>
+    <string name="core_syschat_unmuted_target">%1$s removido dos silenciados</string>
+    <plurals name="core_syschat_unresolved_attachments_skipped_note">
+        <item quantity="one">%1$d anexo não resolvido ignorado</item>
+        <item quantity="many">%1$d anexos não resolvidos ignorados</item>
+        <item quantity="other">%1$d anexos não resolvidos ignorados</item>
+    </plurals>
+    <plurals name="core_syschat_updated_bulk_content_perms">
+        <item quantity="one">Permissões de conteúdo atualizadas para %1$d item em %2$s</item>
+        <item quantity="many">Permissões de conteúdo atualizadas para %1$d itens em %2$s</item>
+        <item quantity="other">Permissões de conteúdo atualizadas para %1$d itens em %2$s</item>
+    </plurals>
+    <string name="core_syschat_updated_estate_settings">Configurações da propriedade atualizadas via EstateChangeInfo</string>
+    <plurals name="core_syschat_updated_group_ban_list">
+        <item quantity="one">Lista de banidos do grupo atualizada (%1$d banido)</item>
+        <item quantity="many">Lista de banidos do grupo atualizada (%1$d banidos)</item>
+        <item quantity="other">Lista de banidos do grupo atualizada (%1$d banidos)</item>
+    </plurals>
+    <string name="core_syschat_updated_group_info">Informações do grupo atualizadas</string>
+    <string name="core_syschat_updated_group_land_contribution">Contribuição de terreno do grupo atualizada para %1$s m²</string>
+    <string name="core_syschat_updated_group_role">Cargo \"%1$s\" atualizado</string>
+    <string name="core_syschat_updated_object_metadata">Metadados do objeto atualizados</string>
+    <string name="core_syschat_updated_object_sale_info">Informações de venda do objeto atualizadas</string>
+    <plurals name="core_syschat_updated_outfit">
+        <item quantity="one">\"%1$s\" atualizado (%2$d item vinculado)</item>
+        <item quantity="many">\"%1$s\" atualizado (%2$d itens vinculados)</item>
+        <item quantity="other">\"%1$s\" atualizado (%2$d itens vinculados)</item>
+    </plurals>
+    <plurals name="core_syschat_updated_outfit_with_notes">
+        <item quantity="one">\"%1$s\" atualizado (%2$d item vinculado; %3$s)</item>
+        <item quantity="many">\"%1$s\" atualizado (%2$d itens vinculados; %3$s)</item>
+        <item quantity="other">\"%1$s\" atualizado (%2$d itens vinculados; %3$s)</item>
+    </plurals>
+    <string name="core_syschat_updated_parcel_sale">Venda atualizada para o terreno \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_updated_pbr_terrain">Materiais de terreno PBR da região atualizados via ModifyRegion</string>
+    <string name="core_syschat_updated_region_combat">Configurações de combate da região atualizadas via DispatchRegionInfo</string>
+    <string name="core_syschat_updated_resident_profile">Perfil do residente atualizado</string>
+    <string name="core_syschat_updated_wearable_layer_order">Ordem de camadas atualizada para %1$s</string>
+    <string name="core_syschat_uploaded_asset">%1$s \"%2$s\" enviado</string>
+    <plurals name="core_syschat_wearing_folder_items">
+        <item quantity="one">Vestindo %1$d item de %2$s…</item>
+        <item quantity="many">Vestindo %1$d itens de %2$s…</item>
+        <item quantity="other">Vestindo %1$d itens de %2$s…</item>
+    </plurals>
+    <string name="core_syschat_wearing_item_in_slot">Vestindo %1$s (%2$s)</string>
+    <string name="core_syschat_web_link">[Link da web] %1$s enviou um link: %2$s</string>
+    <string name="core_syschat_web_link_host">[Link da web] %1$s enviou um link (%2$s): %3$s</string>
+    <string name="core_syschat_with_parenthetical_note">%1$s (%2$s)</string>
     <string name="desktop_floater_geometry_done">Concluído</string>
     <string name="desktop_floater_geometry_popover_title">Controles da janela %1$s</string>
     <string name="desktop_floater_geometry_reset">Redefinir</string>
@@ -1895,6 +2258,9 @@
     <string name="link_manager_error_unexpected_delete">Erro inesperado ao excluir os links.</string>
     <string name="link_manager_error_unexpected_replace">Erro inesperado ao substituir os links.</string>
     <string name="link_manager_error_unknown_folder">pasta desconhecida</string>
+    <string name="manual_uuid_disclosure_hide">Ocultar UUID manual</string>
+    <string name="manual_uuid_disclosure_show">Inserir UUID manualmente</string>
+    <string name="manual_uuid_error_invalid">Insira um UUID válido de 36 caracteres.</string>
     <string name="mic_permission_recovery_cancel">Cancelar</string>
     <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
     <string name="mic_permission_recovery_sound_upload_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e gravar clipes de som para envio.</string>
@@ -1927,6 +2293,9 @@
     <string name="outfits_action_wear_count">Vestir (%1$d)</string>
     <string name="outfits_arc_above_limit">Acima do limite de %1$s</string>
     <string name="outfits_arc_ceiling_tris">Limite de %1$s · %2$s triângulos</string>
+    <string name="outfits_arc_meter_cd">Complexidade do avatar</string>
+    <string name="outfits_arc_meter_state_above">%1$s de %2$s, acima do limite</string>
+    <string name="outfits_arc_meter_state_within">%1$s de %2$s, dentro do limite</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s acima do limite · %2$s triângulos</string>
     <string name="outfits_arc_tris_only">%1$s triângulos</string>
     <string name="outfits_arc_unavailable">A complexidade do avatar fica indisponível até que a cena da região seja carregada.</string>
@@ -2706,6 +3075,7 @@
     <string name="social_chat_announce_sender_header">%1$s — %2$s</string>
     <string name="social_chat_announce_shouts_body">(grita) %1$s</string>
     <string name="social_chat_announce_system_notice">Aviso do sistema: %1$s</string>
+    <string name="social_chat_announce_system_sender">Sistema</string>
     <string name="social_chat_announce_unknown_sender">Desconhecido</string>
     <string name="social_chat_announce_whispers_body">(sussurra) %1$s</string>
     <string name="social_chat_announce_you_sender">Você</string>
@@ -3045,6 +3415,9 @@
     <string name="social_texture_picker_search_label">Procure texturas de inventário.</string>
     <string name="social_texture_picker_title_fl">Escolha a foto da primeira vida.</string>
     <string name="social_texture_picker_title_sl">Escolha Second Life Retrato</string>
+    <string name="technical_details_hide">Ocultar detalhes técnicos</string>
+    <string name="technical_details_missing_capability">Capacidade ausente: %1$s</string>
+    <string name="technical_details_show">Detalhes técnicos</string>
     <string name="teleport_keypad_backspace_cd">Apagar</string>
     <string name="teleport_keypad_bounds_error">A coordenada deve ser %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Limpar coordenada</string>
@@ -3125,19 +3498,19 @@
         <item quantity="other">%1$d prims têm texto flutuante que não pode ser sincronizado via protocolo e será omitido.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
-        <item quantity="one">%1$d prim usa materiais legados, mas esta região não anuncia RenderMaterials; materiais legados serão omitidos.</item>
-        <item quantity="many">%1$d prims usam materiais legados, mas esta região não anuncia RenderMaterials; materiais legados serão omitidos.</item>
-        <item quantity="other">%1$d prims usam materiais legados, mas esta região não anuncia RenderMaterials; materiais legados serão omitidos.</item>
+        <item quantity="one">%1$d prim usa materiais legados, mas esta região não anuncia edição de materiais legados; materiais legados serão omitidos.</item>
+        <item quantity="many">%1$d prims usam materiais legados, mas esta região não anuncia edição de materiais legados; materiais legados serão omitidos.</item>
+        <item quantity="other">%1$d prims usam materiais legados, mas esta região não anuncia edição de materiais legados; materiais legados serão omitidos.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
-        <item quantity="one">%1$d prim usa mídia em prim, mas esta região não anuncia ObjectMedia; a mídia em prim será omitida.</item>
-        <item quantity="many">%1$d prims usam mídia em prim, mas esta região não anuncia ObjectMedia; a mídia em prim será omitida.</item>
-        <item quantity="other">%1$d prims usam mídia em prim, mas esta região não anuncia ObjectMedia; a mídia em prim será omitida.</item>
+        <item quantity="one">%1$d prim usa mídia em prim, mas esta região não anuncia mídia compartilhada; a mídia em prim será omitida.</item>
+        <item quantity="many">%1$d prims usam mídia em prim, mas esta região não anuncia mídia compartilhada; a mídia em prim será omitida.</item>
+        <item quantity="other">%1$d prims usam mídia em prim, mas esta região não anuncia mídia compartilhada; a mídia em prim será omitida.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
-        <item quantity="one">%1$d prim usa materiais ou substituições PBR, mas esta região não anuncia ModifyMaterialParams; materiais PBR serão omitidos.</item>
-        <item quantity="many">%1$d prims usam materiais ou substituições PBR, mas esta região não anuncia ModifyMaterialParams; materiais PBR serão omitidos.</item>
-        <item quantity="other">%1$d prims usam materiais ou substituições PBR, mas esta região não anuncia ModifyMaterialParams; materiais PBR serão omitidos.</item>
+        <item quantity="one">%1$d prim usa materiais ou substituições PBR, mas esta região não anuncia edição de materiais PBR; materiais PBR serão omitidos.</item>
+        <item quantity="many">%1$d prims usam materiais ou substituições PBR, mas esta região não anuncia edição de materiais PBR; materiais PBR serão omitidos.</item>
+        <item quantity="other">%1$d prims usam materiais ou substituições PBR, mas esta região não anuncia edição de materiais PBR; materiais PBR serão omitidos.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim tem sistema de partículas que não pode ser sincronizado via protocolo e será omitido.</item>

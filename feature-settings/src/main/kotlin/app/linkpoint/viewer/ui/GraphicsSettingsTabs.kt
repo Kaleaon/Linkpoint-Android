@@ -260,88 +260,6 @@ internal fun GraphicsPowerAndFramePacingSection(
 }
 
 @Composable
-internal fun GraphicsQualityPresetSection(
-    host: ViewerHost,
-    state: GraphicsSettingsState,
-    panelAccent: Color,
-    detectedTierLabel: String,
-    recommendedPreset: GraphicsPreset,
-    exactPreset: GraphicsPreset?,
-    worldPreset: GraphicsPreset?,
-    sliderLevel: Int,
-    presetApplyScope: GraphicsPresetApplyScope,
-) {
-    val cs = MaterialTheme.colorScheme
-
-    ThemedSectionTitle(viewerStringResource("settings_graphics_section_quality_speed", "Quality and Speed (Low to Ultra)"))
-    Text(
-        text = viewerStringResource(
-            "settings_graphics_settings_detected_tier",
-            "Detected device tier: %1\$s · Recommended: %2\$s",
-            detectedTierLabel,
-            stringResource(recommendedPreset.labelRes),
-        ),
-        style = MaterialTheme.typography.labelSmall,
-        color = cs.onSurfaceVariant,
-        modifier = Modifier.testTag("settings_graphics_detected_tier"),
-    )
-
-    GraphicsQualityMasterSlider(
-        exactPreset = if (state.preserveAvatarSettings) worldPreset else exactPreset,
-        sliderLevel = sliderLevel,
-        onApplyPreset = { preset -> host.applyGraphicsPreset(preset, scope = presetApplyScope) },
-    )
-
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        for (preset in GraphicsPreset.entries) {
-            val chipSelected = if (state.preserveAvatarSettings) {
-                worldPreset == preset
-            } else {
-                exactPreset == preset
-            }
-            ThemedChip(
-                label = stringResource(preset.shortLabelRes),
-                selected = chipSelected,
-                accent = panelAccent,
-                role = Role.RadioButton,
-                onClick = { host.applyGraphicsPreset(preset, scope = presetApplyScope) },
-                modifier = Modifier.testTag("settings_graphics_preset_${preset.key}"),
-            )
-        }
-    }
-
-    if (worldPreset != null && exactPreset == null) {
-        Text(
-            text = viewerStringResource(
-                "settings_graphics_avatar_differs_from_tier",
-                "Avatar settings differ from %1\$s tier.",
-                stringResource(worldPreset.labelRes),
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("settings_graphics_avatar_differs_notice"),
-        )
-    }
-
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_preserve_avatar_title", "Keep custom avatar settings"),
-        summary = stringResource(
-            if (state.preserveAvatarSettings) {
-                FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_on
-            } else {
-                FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_off
-            },
-        ),
-        checked = state.preserveAvatarSettings,
-        onCheckedChange = { state.preserveAvatarSettings = it },
-        modifier = Modifier.testTag("settings_graphics_preserve_avatar_toggle"),
-    )
-}
-
-@Composable
 internal fun GraphicsSavedPresetsSection(
     host: ViewerHost,
     state: GraphicsSettingsState,
@@ -701,6 +619,7 @@ internal fun GraphicsMeshAvatarsTabSection(
     onOpenAvatarRenderSettings: () -> Unit,
 ) {
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
     val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
@@ -767,6 +686,13 @@ internal fun GraphicsMeshAvatarsTabSection(
             }
         },
         sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_title),
+        summary = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_summary),
+        checked = ignoreFovZoomForLods,
+        onCheckedChange = { host.setIgnoreFovZoomForLods(it) },
+        modifier = Modifier.testTag("settings_ignore_fov_zoom_for_lods_switch"),
     )
     val clampedMaxArc = RenderSettingBounds.clampMaxAvatarComplexity(maxArc)
     val maxArcUnlimitedLabel = viewerStringResource(
@@ -950,7 +876,6 @@ private fun LocalAndAttachedLightsBlock(
     onRenderAttachedLightsChange: (Boolean) -> Unit,
     onMaxLocalLightsChange: (Int) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val clampedMaxLocalLights = RenderSettingBounds.clampMaxLocalLights(maxLocalLights)
     val autoLabel = viewerStringResource("settings_graphics_max_local_lights_auto", "Auto")
@@ -962,6 +887,7 @@ private fun LocalAndAttachedLightsBlock(
             .fillMaxWidth()
             .testTag("settings_local_attached_lights_card"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()

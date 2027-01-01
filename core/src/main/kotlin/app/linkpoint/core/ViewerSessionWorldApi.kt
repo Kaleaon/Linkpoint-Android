@@ -6,6 +6,7 @@ import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.model.ParcelOverlayGrid
@@ -31,12 +32,21 @@ interface ViewerSessionWorldApi {
     /** True while Pocket 3D-Off mode is active, decoupling 3D throttle clamping from OS background state. */
     val pocketModeEnabled: StateFlow<Boolean>
 
+    /** True while biometric-locked Guest Handoff Mode is active, blocking all session mutations. */
+    val guestHandoffActive: StateFlow<Boolean>
+
     /** User-selected foreground simulator UDP bandwidth cap in kbps (`500..10000`). */
     val maxBandwidthKbps: StateFlow<Int>
 
     /** Latest measured EventQueueGet poll latency in milliseconds, or `null` when unmeasured. */
     val eventQueueLatencyMs: Long?
     val state: StateFlow<ConnectionState>
+
+    /** Directory events subscribed for grid-level notifications (seeded at login and updated on add/remove). */
+    val subscribedEventNotifications: StateFlow<List<LoginEventNotification>>
+
+    /** True when the active grid included `event_notifications` in its login response. */
+    val eventNotificationsSupported: StateFlow<Boolean>
 
     /** Per-session unread incoming 1-to-1 IM counts keyed by IM session UUID. */
     val unreadImCounts: StateFlow<Map<UUID, Int>>
@@ -502,7 +512,14 @@ interface ViewerSessionWorldApi {
         settingsXml: String,
         targetFolderId: UUID? = null,
     ): UploadedAssetResult
-    fun setPreviewDayCycle(dayCycle: Map<String, Any?>, dayLength: Double = 14400.0, scrubFraction: Double = 0.5)
+    fun setPreviewDayCycle(
+        dayCycle: Map<String, Any?>,
+        dayLength: Double = 14400.0,
+        scrubFraction: Double = 0.5,
+        dayOffset: Double = 0.0,
+        trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
+        previewTrack: Int = 1,
+    )
     suspend fun applyEnvironmentToGrid(
         sky: Sky,
         water: Water,
@@ -510,6 +527,7 @@ interface ViewerSessionWorldApi {
         dayLength: Double = 14400.0,
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
+        trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
     )
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings?
     suspend fun applySettingsAssetToGrid(
@@ -540,6 +558,18 @@ interface ViewerSessionWorldApi {
     suspend fun teleportToParcel(parcelId: UUID): Boolean
     suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean
     suspend fun requestEventInfo(eventId: Long): EventDirectoryInfo?
+    fun subscribeEventNotification(
+        eventId: Long,
+        eventName: String = "",
+        eventDateUtc: Long = 0L,
+        eventDate: String = "",
+    ): Boolean
+    fun unsubscribeEventNotification(eventId: Long): Boolean
+    fun createLandmarkForEvent(
+        eventId: Long,
+        name: String,
+        targetFolderId: UUID? = null,
+    ): Boolean
     suspend fun resolveRegionNameByGridCoords(gridX: Int, gridY: Int, timeoutMs: Long = 3_000L): String?
 
     /**
@@ -800,6 +830,7 @@ interface ViewerSessionWorldApi {
         cameraHeadingOnly: Boolean = false,
     )
     fun setPocketModeEnabled(enabled: Boolean)
+    fun setGuestHandoffActive(active: Boolean)
     fun onBackgroundHeartbeat()
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = ViewerSession.DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,

@@ -189,6 +189,30 @@ var Prefs.radarAlertSound: Boolean
     get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_SOUND, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_SOUND, v) }
 
+/** Emit a radar alert when a resident arrives whose account age is at or below [radarAlertYoungAvatarMaxDays]. */
+var Prefs.radarAlertYoungAvatarEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED, false)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED, v) }
+
+/** Maximum account age in days that triggers young-avatar radar alerts and red card highlights. */
+var Prefs.radarAlertYoungAvatarMaxDays: Int
+    get() = sp.getInt(
+        Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+        Prefs.DEFAULT_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+    ).coerceIn(
+        Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+        Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+    )
+    set(v) = editPrefs {
+        putInt(
+            Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+            v.coerceIn(
+                Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+            ),
+        )
+    }
+
 /** Show non-modal floating toasts when friends come online or go offline. */
 var Prefs.friendPresenceToast: Boolean
     get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_TOAST, true)
