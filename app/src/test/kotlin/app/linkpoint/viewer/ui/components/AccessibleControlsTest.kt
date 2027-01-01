@@ -3503,6 +3503,62 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun dpadCaptureCanvasesDoNotBindPrimaryActionOnlyToSpacebar() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val moduleUiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot).map { dir ->
+            val module = repoRoot.toPath().relativize(dir.toPath()).first().toString()
+            module to dir
+        }
+
+        val requiredHandlers = setOf(
+            "FloorplanCanvas.kt",
+            "EepStudioTimelineAndPickers.kt",
+        )
+        val standaloneSpacebarBranchRegex = Regex("""^\s*Key\.Spacebar\s*->""")
+        val foundHandlers = mutableSetOf<String>()
+        val violations = mutableListOf<String>()
+
+        for ((module, dir) in moduleUiDirs) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    if (file.name == "KeypadCanvasAction.kt") return@forEach
+                    val src = file.readText()
+                    if (file.name in requiredHandlers) {
+                        val _ = foundHandlers.add(file.name)
+                        if (!src.contains("classifyKeypadCanvasActionKey(")) {
+                            violations += ":$module/${file.name} must delegate primary canvas actions to classifyKeypadCanvasActionKey()"
+                        }
+                    }
+                    if (src.contains(".linkpointDpadCapture(")) {
+                        val lines = src.lines()
+                        lines.forEachIndexed { idx, line ->
+                            if (standaloneSpacebarBranchRegex.containsMatchIn(line)) {
+                                val prevNonBlank = (idx - 1 downTo 0)
+                                    .map { lines[it].trim() }
+                                    .firstOrNull { it.isNotEmpty() }
+                                if (prevNonBlank == null || !prevNonBlank.endsWith(",")) {
+                                    violations +=
+                                        ":$module/${file.name}:${idx + 1} binds primary canvas action only to Key.Spacebar; delegate to classifyKeypadCanvasActionKey()"
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+
+        assertEquals(
+            "All required studio canvas handlers must be discovered by the source-audit guardrail",
+            requiredHandlers,
+            foundHandlers,
+        )
+        assertTrue(
+            "Captured linkpointDpadCapture canvases must not bind primary actions only to Key.Spacebar:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     fun voiceCockpitPillHoldToTalkDelegatesToThemedHoldActionButtonAndUpdatesPttState() {
         assertTrue(
             shouldUseDirectHoldToTalkPill(
