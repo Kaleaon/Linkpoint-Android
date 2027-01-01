@@ -69,6 +69,8 @@ data class RenderTierPolicy(
     val allowTwoPassBlend: Boolean = true,
     /** Whether Filament screen-space refraction (`prim_lit_refract`) is permitted on this tier. */
     val allowScreenSpaceRefraction: Boolean = true,
+    /** Whether extended glTF PBR shaders (`prim_lit_ext*`) and their extended maps / ORM repacks are permitted on this tier. */
+    val allowExtendedPbr: Boolean = true,
     /** Maximum cached refractive lit `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
     val maxLitRefractMaterialInstances: Int = if (allowScreenSpaceRefraction) STANDARD_MAX_LIT_REFRACT_INSTANCES else CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
     /** Whether dedicated Filament subsurface avatar skin materials (`avatar_skin_sss` / `avatar_skin_sss_mask`) are permitted on this tier. */
@@ -386,24 +388,27 @@ data class RenderTierPolicy(
         MATERIAL_PRIM_LIT_EXT_MASK,
         MATERIAL_PRIM_LIT_EXT_PROBE,
         MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+        MATERIAL_PRIM_LIT_EXT_PROJ,
+        MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
         MATERIAL_PRIM_LIT_EXT_FL2,
         MATERIAL_PRIM_LIT_EXT_FL2_MASK,
         MATERIAL_PRIM_LIT_EXT_FL3,
         MATERIAL_PRIM_LIT_EXT_FL3_MASK,
-        -> tier != DeviceTier.CONSTRAINED
+        -> allowExtendedPbr
 
         MATERIAL_PRIM_LIT_EXT_BLEND,
         MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+        MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
         MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
         MATERIAL_PRIM_LIT_EXT_FL3_BLEND,
-        -> allowLitBlend && tier != DeviceTier.CONSTRAINED
+        -> allowLitBlend && allowExtendedPbr
 
         MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
         MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS,
-        -> allowLitBlend && allowTwoPassBlend && tier != DeviceTier.CONSTRAINED
+        -> allowLitBlend && allowTwoPassBlend && allowExtendedPbr
 
         MATERIAL_PRIM_LIT_REFRACT,
         MATERIAL_PRIM_LIT_REFRACT_THIN,
@@ -659,6 +664,7 @@ data class RenderTierPolicy(
             allowLitBlend = false,
             allowTwoPassBlend = false,
             allowScreenSpaceRefraction = false,
+            allowExtendedPbr = false,
             maxLitRefractMaterialInstances = CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
             allowAvatarSkinSubsurface = false,
             maxAvatarSkinSssMaterialInstances = CONSTRAINED_MAX_AVATAR_SKIN_SSS_INSTANCES,
@@ -707,6 +713,7 @@ data class RenderTierPolicy(
             allowLitBlend = true,
             allowTwoPassBlend = true,
             allowScreenSpaceRefraction = true,
+            allowExtendedPbr = true,
             maxLitRefractMaterialInstances = STANDARD_MAX_LIT_REFRACT_INSTANCES,
             allowAvatarSkinSubsurface = true,
             maxAvatarSkinSssMaterialInstances = STANDARD_MAX_AVATAR_SKIN_SSS_INSTANCES,
