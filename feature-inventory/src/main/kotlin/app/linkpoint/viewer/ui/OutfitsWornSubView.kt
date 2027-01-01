@@ -43,6 +43,7 @@ import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitsInventorySnapshot
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.Vec3
@@ -402,101 +403,41 @@ fun OutfitsWornSubView(
             }
 
             item(key = "worn_group_body_shape", span = { GridItemSpan(maxLineSpan) }) {
-                val bodyExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
-                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_BODY,
-                    hasMatchingSearchResults = wornGroups.bodyAndShape.isNotEmpty(),
-                    searchQuery = searchQuery,
-                    manualOverrides = manualSectionOverrides,
-                )
-                WornGroupPanel(
+                OutfitsWornWearableGroupSection(
                     title = stringResource(FeatureInventoryR.string.settings_outfits_group_body_shape),
-                    count = wornGroups.bodyAndShape.size,
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_BODY,
                     testTag = "worn_group_body_shape",
-                    expanded = bodyExpanded,
-                    onToggle = {
-                        manualSectionOverrides =
-                            manualSectionOverrides + (AppearanceEditorsDeclutterLogic.SECTION_WORN_BODY to !bodyExpanded)
-                    },
-                ) {
-                    wornGroups.bodyAndShape.forEach { worn ->
-                        val label = worn.name.ifBlank { stringResource(worn.wearableType.labelRes()) }
-                        CurrentlyWornWearableRow(
-                            worn = worn,
-                            label = label,
-                            slotLayers = wornWearables[worn.wearableType].orEmpty(),
-                            isConnected = isConnected,
-                            isOutfitMutationBusy = isOutfitMutationBusy,
-                            isSelected = isSplitDetailPaneActive && selectedWornWearableId == worn.itemId,
-                            onSelect = if (isSplitDetailPaneActive) {
-                                { splitSelection.selectWornWearable(worn.itemId, worn.wearableType) }
-                            } else {
-                                null
-                            },
-                            onEdit = { host.requestWearableEdit(worn.wearableType, worn.itemId) },
-                            onFindOriginal = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
-                            onTakeOff = {
-                                val res = host.session.takeOffWearableItemResult(worn.itemId)
-                                onStatus(
-                                    OutfitStatusMessage(
-                                        text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                            ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off", "Took off %1\$s"), label)
-                                        },
-                                        isError = !res.isSuccess,
-                                    ),
-                                )
-                            },
-                        )
-                    }
-                }
+                    items = wornGroups.bodyAndShape,
+                    searchQuery = searchQuery,
+                    manualSectionOverrides = manualSectionOverrides,
+                    onManualOverridesChange = { manualSectionOverrides = it },
+                    host = host,
+                    wornWearables = wornWearables,
+                    isConnected = isConnected,
+                    isOutfitMutationBusy = isOutfitMutationBusy,
+                    isSplitDetailPaneActive = isSplitDetailPaneActive,
+                    selectedWornWearableId = selectedWornWearableId,
+                    onStatus = onStatus,
+                )
             }
 
             item(key = "worn_group_clothing_layers", span = { GridItemSpan(maxLineSpan) }) {
-                val clothingExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
-                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_CLOTHING,
-                    hasMatchingSearchResults = wornGroups.clothingAndLayers.isNotEmpty(),
-                    searchQuery = searchQuery,
-                    manualOverrides = manualSectionOverrides,
-                )
-                WornGroupPanel(
+                OutfitsWornWearableGroupSection(
                     title = stringResource(FeatureInventoryR.string.settings_outfits_group_clothing_layers),
-                    count = wornGroups.clothingAndLayers.size,
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_CLOTHING,
                     testTag = "worn_group_clothing_layers",
-                    expanded = clothingExpanded,
-                    onToggle = {
-                        manualSectionOverrides =
-                            manualSectionOverrides + (AppearanceEditorsDeclutterLogic.SECTION_WORN_CLOTHING to !clothingExpanded)
-                    },
-                ) {
-                    wornGroups.clothingAndLayers.forEach { worn ->
-                        val label = worn.name.ifBlank { stringResource(worn.wearableType.labelRes()) }
-                        CurrentlyWornWearableRow(
-                            worn = worn,
-                            label = label,
-                            slotLayers = wornWearables[worn.wearableType].orEmpty(),
-                            isConnected = isConnected,
-                            isOutfitMutationBusy = isOutfitMutationBusy,
-                            isSelected = isSplitDetailPaneActive && selectedWornWearableId == worn.itemId,
-                            onSelect = if (isSplitDetailPaneActive) {
-                                { splitSelection.selectWornWearable(worn.itemId, worn.wearableType) }
-                            } else {
-                                null
-                            },
-                            onEdit = { host.requestWearableEdit(worn.wearableType, worn.itemId) },
-                            onFindOriginal = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
-                            onTakeOff = {
-                                val res = host.session.takeOffWearableItemResult(worn.itemId)
-                                onStatus(
-                                    OutfitStatusMessage(
-                                        text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                            ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off", "Took off %1\$s"), label)
-                                        },
-                                        isError = !res.isSuccess,
-                                    ),
-                                )
-                            },
-                        )
-                    }
-                }
+                    items = wornGroups.clothingAndLayers,
+                    searchQuery = searchQuery,
+                    manualSectionOverrides = manualSectionOverrides,
+                    onManualOverridesChange = { manualSectionOverrides = it },
+                    host = host,
+                    wornWearables = wornWearables,
+                    isConnected = isConnected,
+                    isOutfitMutationBusy = isOutfitMutationBusy,
+                    isSplitDetailPaneActive = isSplitDetailPaneActive,
+                    selectedWornWearableId = selectedWornWearableId,
+                    onStatus = onStatus,
+                )
             }
 
             item(key = "worn_group_attachments_huds", span = { GridItemSpan(maxLineSpan) }) {
@@ -876,6 +817,72 @@ fun OutfitsWornSubView(
         onSetPendingAttachConflict = { pendingAttachConflict = it },
         onStatus = onStatus,
     )
+}
+
+@Composable
+private fun OutfitsWornWearableGroupSection(
+    title: String,
+    sectionId: String,
+    testTag: String,
+    items: List<WornWearable>,
+    searchQuery: String,
+    manualSectionOverrides: Map<String, Boolean>,
+    onManualOverridesChange: (Map<String, Boolean>) -> Unit,
+    host: ViewerHost,
+    wornWearables: Map<WearableType, List<WornWearable>>,
+    isConnected: Boolean,
+    isOutfitMutationBusy: Boolean,
+    isSplitDetailPaneActive: Boolean,
+    selectedWornWearableId: java.util.UUID?,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val expanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+        sectionId = sectionId,
+        hasMatchingSearchResults = items.isNotEmpty(),
+        searchQuery = searchQuery,
+        manualOverrides = manualSectionOverrides,
+    )
+    WornGroupPanel(
+        title = title,
+        count = items.size,
+        testTag = testTag,
+        expanded = expanded,
+        onToggle = {
+            onManualOverridesChange(manualSectionOverrides + (sectionId to !expanded))
+        },
+    ) {
+        items.forEach { worn ->
+            val label = worn.name.ifBlank { stringResource(worn.wearableType.labelRes()) }
+            CurrentlyWornWearableRow(
+                worn = worn,
+                label = label,
+                slotLayers = wornWearables[worn.wearableType].orEmpty(),
+                isConnected = isConnected,
+                isOutfitMutationBusy = isOutfitMutationBusy,
+                isSelected = isSplitDetailPaneActive && selectedWornWearableId == worn.itemId,
+                onSelect = if (isSplitDetailPaneActive && splitSelection != null) {
+                    { splitSelection.selectWornWearable(worn.itemId, worn.wearableType) }
+                } else {
+                    null
+                },
+                onEdit = { host.requestWearableEdit(worn.wearableType, worn.itemId) },
+                onFindOriginal = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
+                onTakeOff = {
+                    val res = host.session.takeOffWearableItemResult(worn.itemId)
+                    onStatus(
+                        OutfitStatusMessage(
+                            text = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_took_off", "Took off %1\$s"), label)
+                            },
+                            isError = !res.isSuccess,
+                        ),
+                    )
+                },
+            )
+        }
+    }
 }
 
 @Composable

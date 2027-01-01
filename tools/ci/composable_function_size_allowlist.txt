@@ -95,8 +95,8 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioS
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 514
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OxpImportWizardDialog.kt::OxpImportWizardDialog 506
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 835
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 874
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 833
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 867
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 947
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 601
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626
@@ -109,7 +109,7 @@ feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/NotecardEditorDialog.k
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OfflineInventoryTab.kt::OfflineInventoryTab 662
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt::OutfitLookbookSheet 725
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt::OutfitsSavedSubView 508
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt::OutfitsWornSubView 769
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt::OutfitsWornSubView 747
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt::PipBoyInventoryCommandBar 543
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt::AddCustomGridDialog 774
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt::LiveDesignPreviewCard 567

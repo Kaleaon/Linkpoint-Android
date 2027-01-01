@@ -46,6 +46,8 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearableTextureSlotSpec
+import app.linkpoint.core.scene.WearableTintSpec
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -633,30 +635,13 @@ fun AppearanceEditorTab(
             }
 
             if (selectedSlot == WearableType.SHAPE) {
-                val hoverHeightExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
-                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT,
-                    hoverHeightMeters = hoverHeight,
-                    manualOverrides = uiState.manualSectionOverrides,
-                )
                 item(key = "shape_hover_height") {
-                    ThemedAccordionSection(
-                        title = stringResource(FeatureInventoryR.string.appearance_grid_hover_title),
-                        summary = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
-                        expanded = hoverHeightExpanded,
-                        onToggle = {
-                            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (
-                                AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT to !hoverHeightExpanded
-                                )
-                        },
-                        hasActiveOverride = abs(hoverHeight) > 0.004f,
-                        modifier = Modifier.testTag("appearance_hover_height_accordion"),
-                    ) {
-                        AppearanceShapeHoverHeightPanel(
-                            host = host,
-                            hoverHeight = hoverHeight,
-                            activeLocale = activeLocale,
-                        )
-                    }
+                    AppearanceHoverHeightAccordion(
+                        host = host,
+                        uiState = uiState,
+                        hoverHeight = hoverHeight,
+                        activeLocale = activeLocale,
+                    )
                 }
                 item(key = "shape_history_bar_item") {
                     BodyShapeHistoryBar(
@@ -853,115 +838,57 @@ fun AppearanceEditorTab(
                 }
             } else {
                 if (tintSpec != null) {
-                    val tintSectionId = AppearanceEditorsDeclutterLogic.SECTION_WEARABLE_TINT
-                    val tintExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
-                        sectionId = tintSectionId,
-                        manualOverrides = uiState.manualSectionOverrides,
-                    )
                     item(key = "appearance_tint_card_${selectedSlot.code}") {
-                        ThemedAccordionSection(
-                            title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_tint_section),
-                            expanded = tintExpanded,
-                            onToggle = {
-                                uiState.manualSectionOverrides = uiState.manualSectionOverrides + (tintSectionId to !tintExpanded)
-                            },
-                            hasActiveOverride = canResetTint,
-                            modifier = Modifier.testTag("appearance_tint_accordion"),
-                        ) {
-                            AppearanceWearableTintSection(
-                                host = host,
-                                selfId = selfId,
-                                selectedSlot = selectedSlot,
-                                selectedSlotLabel = selectedSlotLabel,
-                                wornItemId = wornItemId,
-                                tintSpec = tintSpec,
-                                activeTint = activeTint,
-                                canEditSliders = canEditSliders,
-                                canResetTint = canResetTint,
-                                scope = scope,
-                                snack = snack,
-                                onPickColor = { uiState.showTintPickerDialog = true },
-                                onStatusChanged = { uiState.statusMessage = it },
-                                onErrorCleared = { uiState.errorMessage = null },
-                            )
-                        }
+                        AppearanceWearableTintAccordion(
+                            host = host,
+                            uiState = uiState,
+                            selfId = selfId,
+                            selectedSlot = selectedSlot,
+                            selectedSlotLabel = selectedSlotLabel,
+                            wornItemId = wornItemId,
+                            tintSpec = tintSpec,
+                            activeTint = activeTint,
+                            canEditSliders = canEditSliders,
+                            canResetTint = canResetTint,
+                            scope = scope,
+                            snack = snack,
+                        )
                     }
                 }
                 val groupedEntries = groupedSliders.entries.toList()
                 groupedEntries.forEachIndexed { categoryIndex, (category, sliders) ->
-                    val sectionId = "wearable_${selectedSlot.code}_$category"
-                    val isCategoryExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
-                        sectionId = sectionId,
-                        isActiveCategory = categoryIndex == 0,
-                        manualOverrides = uiState.manualSectionOverrides,
-                    )
-                    val modifiedCount = sliders.count { editorState.isSliderModifiedFromBaseline(it) }
                     item(key = "appearance_group_${selectedSlot.code}_$category") {
-                        ThemedAccordionSection(
-                            title = shapeCategoryLabel(category),
-                            expanded = isCategoryExpanded,
-                            onToggle = {
-                                uiState.manualSectionOverrides = uiState.manualSectionOverrides + (sectionId to !isCategoryExpanded)
-                            },
-                            count = sliders.size,
-                            activeCount = modifiedCount,
-                            activeBadgeText = if (modifiedCount > 0) {
-                                stringResource(
-                                    ViewerResourceBridge.stringResByName("world_poser_modified_badge_legend", "%1\$d modified"),
-                                    modifiedCount,
-                                )
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.testTag("appearance_cat_accordion_${selectedSlot.code}_$category"),
-                        ) {
-                            AppearanceWearableCategorySlidersCard(
-                                host = host,
-                                selfId = selfId,
-                                selectedSlot = selectedSlot,
-                                wornItemId = wornItemId,
-                                editorState = editorState,
-                                activeWearable = activeWearable,
-                                params = params,
-                                sliders = sliders,
-                                canEditSliders = canEditSliders,
-                                onStatusChanged = { uiState.statusMessage = it },
-                                onErrorCleared = { uiState.errorMessage = null },
-                            )
-                        }
+                        AppearanceWearableCategoryAccordion(
+                            host = host,
+                            uiState = uiState,
+                            selfId = selfId,
+                            selectedSlot = selectedSlot,
+                            wornItemId = wornItemId,
+                            editorState = editorState,
+                            activeWearable = activeWearable,
+                            params = params,
+                            category = category,
+                            isFirstCategory = categoryIndex == 0,
+                            sliders = sliders,
+                            canEditSliders = canEditSliders,
+                        )
                     }
                 }
             }
 
             if (textureSlots.isNotEmpty()) {
-                val texSectionId = AppearanceEditorsDeclutterLogic.SECTION_TEXTURE_SLOTS
-                val texExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
-                    sectionId = texSectionId,
-                    manualOverrides = uiState.manualSectionOverrides,
-                )
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
-                    ThemedAccordionSection(
-                        title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
-                        expanded = texExpanded,
-                        onToggle = {
-                            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (texSectionId to !texExpanded)
-                        },
-                        count = textureSlots.size,
-                        modifier = Modifier.testTag("appearance_tex_accordion_${selectedSlot.code}"),
-                    ) {
-                        AppearanceTextureSlotsCard(
-                            host = host,
-                            textureSlots = textureSlots,
-                            activeWearable = activeWearable,
-                            textureNameByAssetId = textureNameByAssetId,
-                            loadingPreviewSlots = loadingPreviewSlots,
-                            canEditTextures = canEditTextures,
-                            onPickTexture = { slotSpec, initialUuid ->
-                                uiState.manualTextureUuid = initialUuid
-                                uiState.pickingTextureSlot = slotSpec
-                            },
-                        )
-                    }
+                    AppearanceTextureSlotsAccordion(
+                        host = host,
+                        uiState = uiState,
+                        selectedSlot = selectedSlot,
+                        selectedSlotLabel = selectedSlotLabel,
+                        textureSlots = textureSlots,
+                        activeWearable = activeWearable,
+                        textureNameByAssetId = textureNameByAssetId,
+                        loadingPreviewSlots = loadingPreviewSlots,
+                        canEditTextures = canEditTextures,
+                    )
                 }
             }
         }
@@ -993,6 +920,183 @@ fun AppearanceEditorTab(
         onLaunchWearableCopySave = ::launchWearableCopySave,
         onApplyPreview = { wearable, nextParams -> applyPreview(wearable, nextParams) },
     )
+}
+
+@Composable
+private fun AppearanceHoverHeightAccordion(
+    host: ViewerHost,
+    uiState: AppearanceEditorUiState,
+    hoverHeight: Float,
+    activeLocale: java.util.Locale,
+) {
+    val hoverHeightExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+        sectionId = AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT,
+        hoverHeightMeters = hoverHeight,
+        manualOverrides = uiState.manualSectionOverrides,
+    )
+    ThemedAccordionSection(
+        title = stringResource(FeatureInventoryR.string.appearance_grid_hover_title),
+        summary = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
+        expanded = hoverHeightExpanded,
+        onToggle = {
+            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (
+                AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT to !hoverHeightExpanded
+                )
+        },
+        hasActiveOverride = abs(hoverHeight) > 0.004f,
+        modifier = Modifier.testTag("appearance_hover_height_accordion"),
+    ) {
+        AppearanceShapeHoverHeightPanel(
+            host = host,
+            hoverHeight = hoverHeight,
+            activeLocale = activeLocale,
+        )
+    }
+}
+
+@Composable
+private fun AppearanceWearableTintAccordion(
+    host: ViewerHost,
+    uiState: AppearanceEditorUiState,
+    selfId: UUID?,
+    selectedSlot: WearableType,
+    selectedSlotLabel: String,
+    wornItemId: UUID?,
+    tintSpec: WearableTintSpec,
+    activeTint: Triple<Float, Float, Float>,
+    canEditSliders: Boolean,
+    canResetTint: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    snack: SnackbarHostState,
+) {
+    val tintSectionId = AppearanceEditorsDeclutterLogic.SECTION_WEARABLE_TINT
+    val tintExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+        sectionId = tintSectionId,
+        manualOverrides = uiState.manualSectionOverrides,
+    )
+    ThemedAccordionSection(
+        title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_tint_section),
+        expanded = tintExpanded,
+        onToggle = {
+            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (tintSectionId to !tintExpanded)
+        },
+        hasActiveOverride = canResetTint,
+        modifier = Modifier.testTag("appearance_tint_accordion"),
+    ) {
+        AppearanceWearableTintSection(
+            host = host,
+            selfId = selfId,
+            selectedSlot = selectedSlot,
+            selectedSlotLabel = selectedSlotLabel,
+            wornItemId = wornItemId,
+            tintSpec = tintSpec,
+            activeTint = activeTint,
+            canEditSliders = canEditSliders,
+            canResetTint = canResetTint,
+            scope = scope,
+            snack = snack,
+            onPickColor = { uiState.showTintPickerDialog = true },
+            onStatusChanged = { uiState.statusMessage = it },
+            onErrorCleared = { uiState.errorMessage = null },
+        )
+    }
+}
+
+@Composable
+private fun AppearanceWearableCategoryAccordion(
+    host: ViewerHost,
+    uiState: AppearanceEditorUiState,
+    selfId: UUID?,
+    selectedSlot: WearableType,
+    wornItemId: UUID?,
+    editorState: BodyShapeEditorState,
+    activeWearable: LLWearable?,
+    params: ByteArray,
+    category: String,
+    isFirstCategory: Boolean,
+    sliders: List<ShapeSliderSpec>,
+    canEditSliders: Boolean,
+) {
+    val sectionId = "wearable_${selectedSlot.code}_$category"
+    val isCategoryExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+        sectionId = sectionId,
+        isActiveCategory = isFirstCategory,
+        manualOverrides = uiState.manualSectionOverrides,
+    )
+    val modifiedCount = sliders.count { editorState.isSliderModifiedFromBaseline(it) }
+    ThemedAccordionSection(
+        title = shapeCategoryLabel(category),
+        expanded = isCategoryExpanded,
+        onToggle = {
+            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (sectionId to !isCategoryExpanded)
+        },
+        count = sliders.size,
+        activeCount = modifiedCount,
+        activeBadgeText = if (modifiedCount > 0) {
+            stringResource(
+                ViewerResourceBridge.stringResByName("world_poser_modified_badge_legend", "%1\$d modified"),
+                modifiedCount,
+            )
+        } else {
+            null
+        },
+        modifier = Modifier.testTag("appearance_cat_accordion_${selectedSlot.code}_$category"),
+    ) {
+        AppearanceWearableCategorySlidersCard(
+            host = host,
+            selfId = selfId,
+            selectedSlot = selectedSlot,
+            wornItemId = wornItemId,
+            editorState = editorState,
+            activeWearable = activeWearable,
+            params = params,
+            sliders = sliders,
+            canEditSliders = canEditSliders,
+            onStatusChanged = { uiState.statusMessage = it },
+            onErrorCleared = { uiState.errorMessage = null },
+        )
+    }
+}
+
+@Composable
+private fun AppearanceTextureSlotsAccordion(
+    host: ViewerHost,
+    uiState: AppearanceEditorUiState,
+    selectedSlot: WearableType,
+    selectedSlotLabel: String,
+    textureSlots: List<WearableTextureSlotSpec>,
+    activeWearable: LLWearable?,
+    textureNameByAssetId: Map<UUID, String>,
+    loadingPreviewSlots: Set<Int>,
+    canEditTextures: Boolean,
+) {
+    val texSectionId = AppearanceEditorsDeclutterLogic.SECTION_TEXTURE_SLOTS
+    val texExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+        sectionId = texSectionId,
+        manualOverrides = uiState.manualSectionOverrides,
+    )
+    ThemedAccordionSection(
+        title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
+        expanded = texExpanded,
+        onToggle = {
+            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (texSectionId to !texExpanded)
+        },
+        count = textureSlots.size,
+        modifier = Modifier.testTag("appearance_tex_accordion_${selectedSlot.code}"),
+    ) {
+        AppearanceTextureSlotsCard(
+            host = host,
+            textureSlots = textureSlots,
+            activeWearable = activeWearable,
+            textureNameByAssetId = textureNameByAssetId,
+            loadingPreviewSlots = loadingPreviewSlots,
+            canEditTextures = canEditTextures,
+            onPickTexture = { slotSpec, initialUuid ->
+                uiState.manualTextureUuid = initialUuid
+                uiState.pickingTextureSlot = slotSpec
+            },
+        )
+    }
 }
 
 @Composable

@@ -45,6 +45,7 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.AvatarHeightMetrics
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WearableTextureSlotSpec
@@ -611,54 +612,22 @@ fun BodyShapeStudioContent(
                         onApply = ::handleApplyMorphBlend,
                     )
                 }
-                ThemedAccordionSection(
-                    title = stringResource(ViewerResourceBridge.stringResByName("world_quick_prefs_section_pose_stand", "Pose Stand")),
+                BodyShapeUtilitiesAccordion(
+                    host = host,
+                    editorState = editorState,
+                    isSyncInProgress = isSyncInProgress,
+                    poseStandActive = poseStandState.active,
+                    liveHeightMetrics = liveHeightMetrics,
+                    selectedPresetId = selectedPresetId,
                     expanded = utilitiesExpanded,
                     onToggle = {
                         manualSectionOverrides = manualSectionOverrides + (
                             AppearanceEditorsDeclutterLogic.SECTION_UTILITIES to !utilitiesExpanded
                             )
                     },
-                    hasActiveOverride = poseStandState.active || editorState.morphBlend.active,
-                    modifier = Modifier.testTag("shape_utilities_accordion"),
-                ) {
-                    PoseStandControlCard(
-                        host = host,
-                        tagPrefix = "shape_studio",
-                        showAutoStandToggle = true,
-                    )
-                    BodyShapeHeightCalibrationCard(metrics = liveHeightMetrics)
-                    BodyShapePresetChipsRow(
-                        selectedPresetId = selectedPresetId,
-                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
-                            hydrated = editorState.hydrated,
-                            isSyncInProgress = isSyncInProgress,
-                        ),
-                        onSelectPreset = ::handleApplyPreset,
-                    )
-                    val blendStateDesc = if (editorState.morphBlend.active) {
-                        stringResource(UiComponentsR.string.settings_outfits_appearance_blend_active_state)
-                    } else {
-                        stringResource(UiComponentsR.string.settings_outfits_appearance_blend_inactive_state)
-                    }
-                    ThemedButton(
-                        onClick = ::handleToggleMorphBlend,
-                        variant = if (editorState.morphBlend.active) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-                        enabled = editorState.hydrated && !isSyncInProgress,
-                        contentPadding = PaddingValues(
-                            horizontal = LocalLinkpointDensity.current.listSpacing,
-                            vertical = LocalLinkpointDensity.current.compactSpacing,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { stateDescription = blendStateDesc }
-                            .testTag("shape_blend"),
-                    ) {
-                        Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-                        Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_blend))
-                    }
-                }
+                    onSelectPreset = ::handleApplyPreset,
+                    onToggleMorphBlend = ::handleToggleMorphBlend,
+                )
             }
             if (compactHeader) {
                 Column(
@@ -1004,6 +973,65 @@ fun BodyShapeStudioContent(
                 onDismiss = xmlTransfer.onDismissPreview,
                 onApply = xmlTransfer.onApplyPreview,
             )
+        }
+    }
+}
+
+@Composable
+private fun BodyShapeUtilitiesAccordion(
+    host: ViewerHost,
+    editorState: BodyShapeEditorState,
+    isSyncInProgress: Boolean,
+    poseStandActive: Boolean,
+    liveHeightMetrics: AvatarHeightMetrics,
+    selectedPresetId: BodyShapePresetId?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSelectPreset: (BodyShapePresetId) -> Unit,
+    onToggleMorphBlend: () -> Unit,
+) {
+    ThemedAccordionSection(
+        title = stringResource(ViewerResourceBridge.stringResByName("world_quick_prefs_section_pose_stand", "Pose Stand")),
+        expanded = expanded,
+        onToggle = onToggle,
+        hasActiveOverride = poseStandActive || editorState.morphBlend.active,
+        modifier = Modifier.testTag("shape_utilities_accordion"),
+    ) {
+        PoseStandControlCard(
+            host = host,
+            tagPrefix = "shape_studio",
+            showAutoStandToggle = true,
+        )
+        BodyShapeHeightCalibrationCard(metrics = liveHeightMetrics)
+        BodyShapePresetChipsRow(
+            selectedPresetId = selectedPresetId,
+            enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                hydrated = editorState.hydrated,
+                isSyncInProgress = isSyncInProgress,
+            ),
+            onSelectPreset = onSelectPreset,
+        )
+        val blendStateDesc = if (editorState.morphBlend.active) {
+            stringResource(UiComponentsR.string.settings_outfits_appearance_blend_active_state)
+        } else {
+            stringResource(UiComponentsR.string.settings_outfits_appearance_blend_inactive_state)
+        }
+        ThemedButton(
+            onClick = onToggleMorphBlend,
+            variant = if (editorState.morphBlend.active) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+            enabled = editorState.hydrated && !isSyncInProgress,
+            contentPadding = PaddingValues(
+                horizontal = LocalLinkpointDensity.current.listSpacing,
+                vertical = LocalLinkpointDensity.current.compactSpacing,
+            ),
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { stateDescription = blendStateDesc }
+                .testTag("shape_blend"),
+        ) {
+            Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+            Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_blend))
         }
     }
 }
