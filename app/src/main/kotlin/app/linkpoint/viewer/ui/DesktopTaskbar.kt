@@ -240,7 +240,7 @@ internal fun DesktopTaskbar(
     }
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,
-        cardElevation = state.look.cardElevation,
+        cardElevation = state.look.chromeShadowElevation,
         surfaceTreatment = state.look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
@@ -273,7 +273,7 @@ internal fun DesktopTaskbar(
             .safeBottomBarOrImePadding()
     }
     val taskbarShadowElevation = when {
-        useMacAquaFloatingDock -> state.look.cardElevation
+        useMacAquaFloatingDock -> state.look.chromeShadowElevation
         useFrostedCapsuleChrome -> chromeElevation
         else -> 0.dp
     }
