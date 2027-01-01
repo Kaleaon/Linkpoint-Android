@@ -1385,7 +1385,7 @@
         <item quantity="other">「%1$s」を更新しました（リンク項目%2$d点；%3$s）</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">パーセル「%1$s」（%2$s）の販売設定を更新しました</string>
-    <string name="core_syschat_updated_pbr_terrain">ModifyRegion経由でリージョンのPBR地形マテリアルを更新しました</string>
+    <string name="core_syschat_updated_pbr_terrain">リージョンのPBR地形マテリアルを更新しました</string>
     <string name="core_syschat_updated_region_combat">DispatchRegionInfo経由でリージョンの戦闘設定を更新しました</string>
     <string name="core_syschat_updated_resident_profile">住人プロフィールを更新しました</string>
     <string name="core_syschat_updated_wearable_layer_order">%1$sのレイヤー順を更新しました</string>

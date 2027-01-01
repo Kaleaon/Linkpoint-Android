@@ -45,13 +45,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      families (Default, Outlined, Rounded, Sharp, TwoTone) under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing RTL mirroring and
      single-family consistency via LinkpointIcons).
- 13. Legacy raw Icons.* references under
-     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the sharded
-     allowlist in tools/ci/raw_material_icons_allowlist/ (allowlisted files
-     are exempt regardless of reference count; no count ceiling, slack, or
-     stale-shard failure), registry-mapped raw icons anywhere, or any raw
-     Icons.* reference under
-     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
+ 13. Raw Icons.* references under any configured UI Kotlin source root
+     (including app/src/main/kotlin/app/linkpoint/viewer/ui/ and
+     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/): unconditionally
+     forbidden (zero allowed; registry-mapped icons report their canonical
+     LinkpointIcons.* replacement from icon-registry.v1.json).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
      package-level wildcards, forbids excluded mutable, Bitmap-backed, or
@@ -292,7 +290,6 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
 _UI_MODULE_SUBPATH = Path("src/main/kotlin/app/linkpoint/viewer/ui")
-RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = COMPOSE_STABILITY_CONF_DIR_REL_PATH
 
@@ -1499,111 +1496,6 @@ def find_material_icon_family_and_direction_violations(source: str, rel_ui_path:
     return violations
 
 
-def raw_material_icons_allowlist_shard_name(repo_rel_path: str) -> str:
-    """Return the deterministic lowercase ASCII shard filename for an allowlisted UI Kotlin file."""
-    ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/"
-    trimmed = repo_rel_path.removeprefix(ui_prefix)
-    if trimmed.endswith(".kt"):
-        trimmed = trimmed[:-3]
-    normalized = trimmed.replace("/", "__").lower()
-    sanitized = re.sub(r"[^a-z0-9_-]+", "_", normalized).strip("_")
-    return f"{sanitized}.txt"
-
-
-def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse tools/ci/raw_material_icons_allowlist/ shards into ({repo_rel_path: max_sites}, errors)."""
-    allowlist: dict[str, int] = {}
-    errors: list[str] = []
-    if not allowlist_path.exists():
-        return allowlist, errors
-
-    rel_dir_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
-    if not allowlist_path.is_dir():
-        errors.append(
-            f"{rel_dir_display}: expected a directory of per-file allowlist shards"
-        )
-        return allowlist, errors
-
-    shard_entries = sorted(allowlist_path.iterdir(), key=lambda p: p.name)
-    for shard_path in shard_entries:
-        shard_display = f"{rel_dir_display}/{shard_path.name}"
-        if not shard_path.is_file():
-            errors.append(
-                f"{shard_display}: unexpected subdirectory inside {rel_dir_display}/ "
-                f"(store flat '<shard>.txt' files directly in {rel_dir_display}/)"
-            )
-            continue
-        if shard_path.suffix != ".txt":
-            errors.append(
-                f"{shard_display}: unexpected non-.txt allowlist shard file"
-            )
-            continue
-
-        file_entries: list[tuple[int, str, int]] = []
-        has_parse_error = False
-        for line_no, raw_line in enumerate(
-            shard_path.read_text(encoding="utf-8").splitlines(), start=1
-        ):
-            stripped = raw_line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            parts = stripped.split()
-            if len(parts) != 2:
-                errors.append(
-                    f"{shard_display}:{line_no}: malformed allowlist entry '{stripped}' "
-                    f"(expected '<repo-relative-path> <positive-int>')"
-                )
-                has_parse_error = True
-                continue
-            file_path, budget_str = parts
-            try:
-                budget = int(budget_str)
-            except ValueError:
-                errors.append(
-                    f"{shard_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
-                    f"(expected a positive integer)"
-                )
-                has_parse_error = True
-                continue
-            if budget <= 0:
-                errors.append(
-                    f"{shard_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
-                    f"(got {budget}); delete {shard_display} instead"
-                )
-                has_parse_error = True
-                continue
-            file_entries.append((line_no, file_path, budget))
-
-        if not file_entries:
-            if not has_parse_error:
-                errors.append(
-                    f"{shard_display}: empty allowlist shard file; delete {shard_display}"
-                )
-            continue
-
-        if len(file_entries) > 1:
-            errors.append(
-                f"{shard_display}: allowlist shard must contain exactly 1 entry "
-                f"(found {len(file_entries)}); split entries into separate shard files"
-            )
-
-        for line_no, file_path, budget in file_entries:
-            expected_shard = raw_material_icons_allowlist_shard_name(file_path)
-            if shard_path.name != expected_shard:
-                errors.append(
-                    f"{shard_display}:{line_no}: shard filename '{shard_path.name}' does not match "
-                    f"expected '{expected_shard}' for '{file_path}'"
-                )
-            if file_path in allowlist:
-                errors.append(
-                    f"{shard_display}:{line_no}: duplicate allowlist entry '{file_path}'"
-                )
-                continue
-            allowlist[file_path] = budget
-
-    return allowlist, errors
-
-
 def _to_pascal_case(slug: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in slug.split("_") if part)
 
@@ -1647,59 +1539,32 @@ def load_icon_registry_material_names(
 def find_raw_material_icons_violations(
     source: str,
     repo_rel_path: str,
-    allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
-) -> tuple[list[str], int]:
-    """Find forbidden, registry-mapped, or over-budget raw Icons.* references in a UI Kotlin file.
-
-    Returns (violations, observed_ref_count).
-    """
+) -> list[str]:
+    """Find forbidden raw Icons.* references in a UI Kotlin file."""
     masked = mask_kotlin_strings_and_comments(source)
     matches = list(_RAW_MATERIAL_ICON_REF_RE.finditer(masked))
-    count = len(matches)
-    if count == 0:
-        return [], 0
+    if not matches:
+        return []
 
     violations: list[str] = []
-    mapped_match_starts: set[int] = set()
-    if registry_material_names:
-        for match in matches:
-            icon_name = match.group(3)
-            targets = registry_material_names.get(icon_name)
-            if targets is not None:
-                mapped_match_starts.add(match.start())
-                line = source.count("\n", 0, match.start()) + 1
-                suggestion = " or ".join(targets) if targets else "LinkpointIcons"
-                violations.append(
-                    f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
-                    f"icon-registry.v1.json; use {suggestion} instead"
-                )
-
-    budget = allowlist.get(repo_rel_path) if allowlist is not None else None
-    if budget is None:
-        for match in matches:
-            if match.start() in mapped_match_starts:
-                continue
-            line = source.count("\n", 0, match.start()) + 1
+    for match in matches:
+        line = source.count("\n", 0, match.start()) + 1
+        icon_name = match.group(3)
+        targets = registry_material_names.get(icon_name) if registry_material_names else None
+        if targets is not None:
+            suggestion = " or ".join(targets) if targets else "LinkpointIcons"
+            violations.append(
+                f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
+                f"icon-registry.v1.json; use {suggestion} instead"
+            )
+        else:
             violations.append(
                 f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
                 f"'{match.group(0)}'"
             )
-        return violations, count
 
-    # Allowlisted file: exempt regardless of count (no ceiling).
-    _ = budget
-
-    return violations, count
-
-
-def find_stale_raw_material_icons_allowlist_entries(
-    observed_counts: Mapping[str, int],
-    allowlist: Mapping[str, int],
-) -> list[str]:
-    '''Stale/slack raw-icons entries are informational only (no count ceiling).'''
-    _ = (observed_counts, allowlist)
-    return []
+    return violations
 
 
 _PARAMETERLESS_HUD_OVERLAY_SURFACE_RE = re.compile(r"\bhudOverlaySurface\s*\(\s*\)")
@@ -2560,7 +2425,6 @@ def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
 def check_repo(
     repo_root: Path,
     *,
-    raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
     ui_token_manifest: UiTokenExemptionManifest | None = None,
 ) -> tuple[list[str], int, int]:
@@ -2583,20 +2447,6 @@ def check_repo(
         for rel_path in MAIN_KOTLIN_REL_PATHS
         if (repo_root / rel_path).is_dir()
     ]
-
-    effective_raw_icons_allowlist: Mapping[str, int]
-    if raw_material_icons_allowlist is not None:
-        effective_raw_icons_allowlist = raw_material_icons_allowlist
-    else:
-        raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-        if raw_icons_allowlist_path.exists():
-            parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
-                raw_icons_allowlist_path
-            )
-            violations.extend(raw_icons_errors)
-            effective_raw_icons_allowlist = parsed_raw_icons
-        else:
-            effective_raw_icons_allowlist = {}
 
     effective_registry_material_names: Mapping[str, tuple[str, ...]]
     if registry_material_names is not None:
@@ -2656,7 +2506,6 @@ def check_repo(
             key=lambda p: p.relative_to(ui_root).as_posix(),
         )
     ]
-    observed_raw_icon_counts: dict[str, int] = {}
     ui_sources: dict[str, str] = {}
     ui_display_paths: dict[str, str] = {}
     for ui_rel_path, ui_root, kt_file in ui_files:
@@ -2678,15 +2527,13 @@ def check_repo(
             violations.extend(
                 find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
             )
-        raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
-            source,
-            rel_repo,
-            effective_raw_icons_allowlist,
-            registry_material_names=effective_registry_material_names,
+        violations.extend(
+            find_raw_material_icons_violations(
+                source,
+                rel_repo,
+                registry_material_names=effective_registry_material_names,
+            )
         )
-        violations.extend(raw_icon_violations)
-        if raw_icon_count > 0:
-            observed_raw_icon_counts[rel_repo] = raw_icon_count
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
                 f"{rel_repo}:{line}: "
@@ -2700,11 +2547,6 @@ def check_repo(
                 f"(use Modifier.cappedFractionalWidth(fraction, maxWidth) instead): {snippet}"
             )
 
-    violations.extend(
-        find_stale_raw_material_icons_allowlist_entries(
-            observed_raw_icon_counts, effective_raw_icons_allowlist
-        )
-    )
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
     violations.extend(

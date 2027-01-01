@@ -1518,7 +1518,11 @@
     <string name="snapshot_preview_name_label">Nome istantanea</string>
     <string name="snapshot_preview_outfit_credits_empty">Nessun abito o accessorio indossato rilevato per questa istantanea.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Nascondi HUD (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%1$d di %2$d elementi selezionati</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">%1$d di %2$d elementi selezionati</item>
+        <item quantity="many">%1$d di %2$d elementi selezionati</item>
+        <item quantity="other">%1$d di %2$d elementi selezionati</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">Mostra HUD (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Creatore sconosciuto</string>

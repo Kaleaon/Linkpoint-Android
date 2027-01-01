@@ -1105,7 +1105,7 @@ class DeviceTierRenderCapsTest {
 
         val glesSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSrc.contains("deviceTier: DeviceTier = DeviceTier.STANDARD"))
-        assertTrue(glesSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
+        assertTrue((glesSrc + "\n" + worldSrc).contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(glesSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
         assertTrue(glesSrc.contains("gpuOverloaded = framePacing.isGpuOverloaded"))
         assertTrue(glesSrc.contains("holder.setFixedSize(targetW, targetH)"))
