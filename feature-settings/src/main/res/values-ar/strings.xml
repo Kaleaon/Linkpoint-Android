@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">لون التمييز</string>
+    <string name="account_identity_customize_cd">تخصيص هوية %1$s</string>
+    <string name="account_identity_distinct_group_summary">إنشاء مجموعة إشعارات Android منفصلة لهذا الحساب</string>
+    <string name="account_identity_distinct_group_title">مجموعة إشعارات منفصلة</string>
+    <string name="account_identity_role_tag_label">وسم الدور</string>
+    <string name="account_identity_role_tag_placeholder">مثال: أساسي، متجر، RP</string>
+    <string name="account_identity_tone_choose">اختيار النغمة</string>
+    <string name="account_identity_tone_default">افتراضي النظام</string>
+    <string name="account_identity_tone_label">نغمة الإشعار</string>
+    <string name="account_identity_tone_picker_title">نغمة الإشعار لـ %1$s</string>
+    <string name="account_identity_tone_silent">صامت</string>
     <string name="avatar_render_settings_add_resident">+ إضافة مقيم</string>
     <string name="avatar_render_settings_add_resident_dialog_title">إضافة استثناء عرض أفاتار</string>
     <string name="avatar_render_settings_clear_all">مسح الكل</string>

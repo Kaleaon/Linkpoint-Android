@@ -58,6 +58,8 @@
     <string name="chat_composer_hint_shout">리전에 외치기 (/tp, /home…도 가능)</string>
     <string name="chat_composer_hint_whisper">근처에 속삭이기 (/tp, /home…도 가능)</string>
     <string name="chat_composer_send_cd">보내기</string>
+    <string name="chat_composer_sending_as">%1$s(으)로 보내기</string>
+    <string name="chat_composer_sending_as_with_role">%1$s(%2$s)(으)로 보내기</string>
     <string name="chat_im_switcher_more_cd">더 많은 대화 (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">키워드 알림 일치</string>
     <string name="chat_link_clipboard_link_label">팟캐스트</string>
@@ -69,6 +71,7 @@
     <string name="chat_link_open_link">링크 열기</string>
     <string name="chat_link_open_specific_link">링크 열기: %1$s</string>
     <string name="combat_settings_validation_error">적용하기 전에 허용된 범위 내의 유효한 숫자 값을 입력하세요.</string>
+    <string name="commerce_linden_payment_paying_from">결제 계정</string>
     <string name="contact_sheet_action_confirm_upload_sl">업로드 확인 (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="other">전체 %1$d프레임 저장</item>
@@ -1636,6 +1639,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">L$%1$d에 업로드</string>
     <string name="thumbnail_upload_confirm_btn_free">업로드 (무료)</string>
     <string name="thumbnail_upload_confirm_insufficient">L$ 잔액이 부족합니다(L$%1$d 부족).</string>
+    <string name="topbar_account_identity_cd">활성 계정: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">L$ 구매</string>
     <string name="transactions_buy_lindex_error">LindeX 결제 페이지를 열 수 없습니다.</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>

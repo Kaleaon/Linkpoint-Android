@@ -40,6 +40,7 @@ import app.linkpoint.viewer.data.loadChatAutoReplaceLists
 import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.loadMediaFilterRules
 import app.linkpoint.viewer.data.loadRlvaTrustedOwnersForAccount
+import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.mfaHash
 import app.linkpoint.viewer.data.rlvaEnabledForAccount
 import app.linkpoint.viewer.data.rlvaOwnerVerificationModeForAccount
@@ -428,15 +429,28 @@ internal fun ViewerHost.loginImpl(
                 }
             }
             if (remember && name.trim().isNotEmpty()) {
+                val trimmedName = name.trim()
+                val targetIdentity = SavedAccountProfile(
+                    gridKey = grid.key,
+                    gridLabel = grid.label,
+                    residentName = trimmedName,
+                ).normalizedIdentity()
+                val existingProfile = prefs.loadSavedAccounts()
+                    .firstOrNull { it.normalizedIdentity() == targetIdentity }
                 savedAccounts.value = prefs.upsertSavedAccount(
                     SavedAccountProfile(
                         gridKey = grid.key,
                         gridLabel = grid.label,
-                        residentName = name.trim(),
+                        residentName = trimmedName,
                         startLocation = start.ifBlank { "last" },
                         lastLoginMs = System.currentTimeMillis(),
+                        accentColorKey = existingProfile?.accentColorKey,
+                        roleBadge = existingProfile?.roleBadge,
+                        notificationToneUri = existingProfile?.notificationToneUri,
+                        useDistinctNotificationGroup = existingProfile?.useDistinctNotificationGroup ?: true,
                     ),
                 )
+                syncAccountNotificationGroupsImpl()
             }
             savedPasswordCount.value = prefs.savedPasswordCount()
             val priorSessionGridKey = OutboundChatQueue.normalizeGridKey(activeSessionGridKey)

@@ -58,6 +58,8 @@
     <string name="chat_composer_hint_shout">向区域喊话（或 /tp、/home…）</string>
     <string name="chat_composer_hint_whisper">在附近低语（或 /tp、/home…）</string>
     <string name="chat_composer_send_cd">发送</string>
+    <string name="chat_composer_sending_as">以 %1$s 身份发送</string>
+    <string name="chat_composer_sending_as_with_role">以 %1$s (%2$s) 身份发送</string>
     <string name="chat_im_switcher_more_cd">更多会话 (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">已匹配关键词提醒</string>
     <string name="chat_link_clipboard_link_label">链接</string>
@@ -69,6 +71,7 @@
     <string name="chat_link_open_link">打开链接</string>
     <string name="chat_link_open_specific_link">打开链接：%1$s</string>
     <string name="combat_settings_validation_error">应用前请输入允许范围内的有效数值。</string>
+    <string name="commerce_linden_payment_paying_from">付款账号</string>
     <string name="contact_sheet_action_confirm_upload_sl">确认上传 (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="other">保存全部 %1$d 帧</item>
@@ -1636,6 +1639,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">支付 L$%1$d 上传</string>
     <string name="thumbnail_upload_confirm_btn_free">上传（免费）</string>
     <string name="thumbnail_upload_confirm_insufficient">L$ 余额不足（还差 L$%1$d）。</string>
+    <string name="topbar_account_identity_cd">当前账号：%1$s (%2$s)</string>
     <string name="transactions_buy_linden">购买 L$</string>
     <string name="transactions_buy_lindex_error">无法打开 LindeX 计费页面。</string>
     <string name="transactions_no_matches">没有符合当前筛选条件的交易。</string>

@@ -60,6 +60,8 @@
     <string name="chat_composer_hint_shout">Shout to region (or /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Whisper nearby (or /tp, /home…)</string>
     <string name="chat_composer_send_cd">Send</string>
+    <string name="chat_composer_sending_as">Sending as %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Sending as %1$s (%2$s)</string>
     <string name="chat_im_switcher_more_cd">More conversations (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">Keyword alert matched</string>
     <string name="chat_link_clipboard_link_label">Link</string>
@@ -71,6 +73,7 @@
     <string name="chat_link_open_link">Open link</string>
     <string name="chat_link_open_specific_link">Open link: %1$s</string>
     <string name="combat_settings_validation_error">Enter valid numeric values within the allowed ranges before applying.</string>
+    <string name="commerce_linden_payment_paying_from">Paying from</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirm Upload (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="one">Save %1$d Frame</item>
@@ -1694,6 +1697,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">Upload for L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Upload (Free)</string>
     <string name="thumbnail_upload_confirm_insufficient">Insufficient L$ balance (short L$%1$d).</string>
+    <string name="topbar_account_identity_cd">Active account: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">Buy L$</string>
     <string name="transactions_buy_lindex_error">Could not open LindeX billing page.</string>
     <string name="transactions_no_matches">No transfers match your current filter.</string>

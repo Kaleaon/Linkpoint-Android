@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AccountRoleBadgePill
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -88,7 +89,9 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveAccountAccentContainerColor
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
@@ -109,6 +112,7 @@ fun AltMonitorBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val alts by host.companionAlts.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
     val selectedScope by host.selectedCompanionAccountScope.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -123,6 +127,7 @@ fun AltMonitorBottomSheet(
     ) {
         AltMonitorSheetContent(
             alts = alts,
+            savedAccounts = savedAccounts,
             selectedAccountScope = selectedScope,
             onSelectAlt = host::selectCompanionAlt,
             onManageAlts = {
@@ -165,6 +170,7 @@ fun AltMonitorSheetContent(
     onSelectReplyPeer: (accountScope: String, peerId: UUID, peerName: String) -> Unit,
     onSendReply: (accountScope: String, peerId: UUID, text: String, peerName: String?) -> Boolean,
     modifier: Modifier = Modifier,
+    savedAccounts: List<SavedAccountProfile> = emptyList(),
     onReconnect: (profile: SavedAccountProfile, onResult: (CompanionStartResult) -> Unit) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
@@ -199,6 +205,15 @@ fun AltMonitorSheetContent(
             ) {
                 alts.forEach { alt ->
                     val isSelected = alt.accountScope == selectedAlt.accountScope
+                    val resolvedProfile = savedAccounts.firstOrNull {
+                        it.normalizedIdentity() == alt.accountScope
+                    } ?: alt.profile
+                    val tabBaseSurface = if (isSelected) cs.surfaceContainerHigh else cs.surfaceContainer
+                    val accentColor = rememberResolvedAccountAccentColor(
+                        accent = resolvedProfile.resolvedAccentColor(),
+                        surfaceColor = tabBaseSurface,
+                    )
+                    val roleBadge = resolvedProfile.sanitizedRoleBadge()
                     val statusLabel = altConnectionLabel(alt.connectionState)
                     val statusSummary = if (alt.unreadCount > 0) {
                         val unreadText = pluralStringResource(
@@ -266,8 +281,15 @@ fun AltMonitorSheetContent(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(LocalLinkpointLook.current.badgeShape)
+                                                .background(accentColor, LocalLinkpointLook.current.badgeShape),
+                                        )
+                                        Spacer(Modifier.width(density.microSpacing))
                                         Text(
-                                            text = alt.profile.residentName,
+                                            text = resolvedProfile.residentName,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                             color = hairlineTokens.contentColor,
@@ -283,6 +305,15 @@ fun AltMonitorSheetContent(
                                                 .background(dotColor),
                                         )
                                     }
+                                    if (roleBadge != null) {
+                                        Spacer(Modifier.height(2.dp))
+                                        AccountRoleBadgePill(
+                                            label = roleBadge,
+                                            accentColor = accentColor,
+                                            surfaceColor = hairlineTokens.containerColor,
+                                            modifier = Modifier.testTag("alt_monitor_role_badge_${alt.accountScope}"),
+                                        )
+                                    }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = statusSummary,
@@ -295,14 +326,15 @@ fun AltMonitorSheetContent(
                             }
                         }
                     } else {
+                        val chipContainerColor = if (isSelected) {
+                            resolveAccountAccentContainerColor(accentColor, cs.surfaceContainer, alpha = 0.16f)
+                        } else {
+                            cs.surfaceContainer
+                        }
                         ThemedSurface(
                             onClick = { onSelectAlt(alt.accountScope) },
-                            containerColor = if (isSelected) {
-                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                            } else {
-                                cs.surfaceContainer
-                            },
-                            borderColor = if (isSelected) cs.primary else null,
+                            containerColor = chipContainerColor,
+                            borderColor = if (isSelected) accentColor else null,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 52.dp)
@@ -325,11 +357,18 @@ fun AltMonitorSheetContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(LocalLinkpointLook.current.badgeShape)
+                                            .background(accentColor, LocalLinkpointLook.current.badgeShape),
+                                    )
+                                    Spacer(Modifier.width(density.microSpacing))
                                     Text(
-                                        text = alt.profile.residentName,
+                                        text = resolvedProfile.residentName,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) contentCs.primary else contentCs.onSurface,
+                                        color = if (isSelected) accentColor else contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -342,11 +381,20 @@ fun AltMonitorSheetContent(
                                             .background(dotColor),
                                     )
                                 }
+                                if (roleBadge != null) {
+                                    Spacer(Modifier.height(2.dp))
+                                    AccountRoleBadgePill(
+                                        label = roleBadge,
+                                        accentColor = accentColor,
+                                        surfaceColor = chipContainerColor,
+                                        modifier = Modifier.testTag("alt_monitor_role_badge_${alt.accountScope}"),
+                                    )
+                                }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = statusSummary,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
+                                    color = if (isSelected) accentColor else contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

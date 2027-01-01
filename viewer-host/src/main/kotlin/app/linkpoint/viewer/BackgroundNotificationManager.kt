@@ -164,6 +164,16 @@ data class UnreadConversationSnapshot(
     val catchUpSummary: app.linkpoint.core.chat.NotificationCatchUpSummary? = null,
     val burstMessageCount: Int = messages.size,
     val allowReply: Boolean = true,
+    val accountScope: String? = null,
+)
+
+/** Specification for an account-scoped Android `NotificationChannelGroup` and its high-signal channels. */
+data class AccountNotificationGroupSpec(
+    val accountScope: String,
+    val displayName: String,
+    val toneUri: String? = null,
+    val useDistinctGroup: Boolean = true,
+    val channelRevisions: Map<BackgroundNotificationChannel, Int> = emptyMap(),
 )
 
 /** Immutable snapshot of the grouped summary card across all active background conversations. */
@@ -214,6 +224,16 @@ interface BackgroundNotificationPoster {
         newRevision: Int,
         toneUri: String?,
     ) = Unit
+    fun syncAccountNotificationGroups(specs: List<AccountNotificationGroupSpec>) = Unit
+    fun rotateAccountChannel(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+        displayName: String,
+    ) = Unit
+    fun retireAccountChannels(accountScope: String) = Unit
     fun currentChannelSoundMatches(
         channel: BackgroundNotificationChannel,
         revision: Int,
@@ -304,6 +324,8 @@ class BackgroundNotificationManager constructor(
     internal val isGroupUntilRelogSnoozed: (UUID) -> Boolean = { false },
     internal val localTimeProvider: (Long) -> LocalWallClockTime = { LocalWallClockTime.fromEpochMs(it) },
     internal val selfNameProvider: () -> String? = { session.selfName },
+    internal val activeAccountScopeProvider: () -> String? = { null },
+    internal val companionNotificationScopeResolver: (String) -> String = { it },
 ) {
     constructor(
         context: Context,
@@ -363,6 +385,8 @@ class BackgroundNotificationManager constructor(
         isGroupUntilRelogSnoozed: (UUID) -> Boolean = { false },
         localTimeProvider: (Long) -> LocalWallClockTime = { LocalWallClockTime.fromEpochMs(it) },
         selfNameProvider: () -> String? = { session.selfName },
+        activeAccountScopeProvider: () -> String? = { null },
+        companionNotificationScopeResolver: (String) -> String = { it },
     ) : this(
         session = session,
         scope = scope,
@@ -406,6 +430,8 @@ class BackgroundNotificationManager constructor(
         isGroupUntilRelogSnoozed = isGroupUntilRelogSnoozed,
         localTimeProvider = localTimeProvider,
         selfNameProvider = selfNameProvider,
+        activeAccountScopeProvider = activeAccountScopeProvider,
+        companionNotificationScopeResolver = companionNotificationScopeResolver,
     )
 
     private data class TrackedQueuedDirectReply(
@@ -495,6 +521,35 @@ class BackgroundNotificationManager constructor(
             newRevision = newRevision,
             toneUri = toneUri,
         )
+    }
+
+    /** Synchronizes per-account Android `NotificationChannelGroup`s and scoped high-signal channels. */
+    fun syncAccountNotificationGroups(specs: List<AccountNotificationGroupSpec>) {
+        poster.syncAccountNotificationGroups(specs)
+    }
+
+    /** Rotates a single account-scoped high-signal channel to [newRevision] with [toneUri]. */
+    fun rotateAccountChannelTone(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+        displayName: String,
+    ) {
+        poster.rotateAccountChannel(
+            accountScope = accountScope,
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = newRevision,
+            toneUri = toneUri,
+            displayName = displayName,
+        )
+    }
+
+    /** Retires the Android `NotificationChannelGroup` and scoped channels for a removed account. */
+    fun retireAccountNotificationGroup(accountScope: String) {
+        poster.retireAccountChannels(accountScope)
     }
 
     /**

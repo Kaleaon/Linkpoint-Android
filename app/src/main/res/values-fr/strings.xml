@@ -60,6 +60,8 @@
     <string name="chat_composer_hint_shout">Crier à la région (ou /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Chuchoter à proximité (ou /tp, /home…)</string>
     <string name="chat_composer_send_cd">Envoyer</string>
+    <string name="chat_composer_sending_as">Envoi en tant que %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Envoi en tant que %1$s (%2$s)</string>
     <string name="chat_im_switcher_more_cd">Plus de conversations (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">Alerte mot-clé déclenchée</string>
     <string name="chat_link_clipboard_link_label">Lien</string>
@@ -71,6 +73,7 @@
     <string name="chat_link_open_link">Ouvrir le lien</string>
     <string name="chat_link_open_specific_link">Ouvrir le lien : %1$s</string>
     <string name="combat_settings_validation_error">Saisissez des valeurs numériques valides dans les plages autorisées avant d’appliquer.</string>
+    <string name="commerce_linden_payment_paying_from">Paiement depuis</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirmer l\'envoi (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="one">Enregistrer %1$d vue</item>
@@ -1748,6 +1751,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">Importer pour L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Importer (Gratuit)</string>
     <string name="thumbnail_upload_confirm_insufficient">Solde L$ insuffisant (manque L$%1$d).</string>
+    <string name="topbar_account_identity_cd">Compte actif : %1$s (%2$s)</string>
     <string name="transactions_buy_linden">Acheter L$</string>
     <string name="transactions_buy_lindex_error">Impossible d\'ouvrir la page de facturation LindeX.</string>
     <string name="transactions_no_matches">Aucun transfert ne correspond au filtre actuel.</string>

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CutCornerShape
@@ -11,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -28,6 +30,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -39,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -66,6 +70,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.rememberChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -203,6 +208,21 @@ internal fun Composer(
     val performUiAudio = LocalUiAudioFeedback.current
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val companionAlts by host.companionAlts.collectAsStateWithLifecycle()
+    val showSendingAsBadge = savedAccounts.size > 1 || companionAlts.isNotEmpty()
+    val activeAccountName = host.activeAccountLabel()
+    val activeAccountProfile = remember(savedAccounts, host.prefs.gridKey, activeAccountName) {
+        savedAccounts.firstOrNull { account ->
+            account.gridKey == host.prefs.gridKey &&
+                account.residentName.equals(activeAccountName, ignoreCase = true)
+        }
+    }
+    val activeAccountAccentPreset = remember(activeAccountProfile, host.prefs.gridKey, activeAccountName) {
+        activeAccountProfile?.resolvedAccentColor()
+            ?: AccountAccentColor.defaultForIdentity(host.prefs.gridKey, activeAccountName.ifBlank { "default" })
+    }
+    val activeAccountRoleBadge = activeAccountProfile?.sanitizedRoleBadge()
     var emojiPickerOpen by rememberSaveable(dictationKey) { mutableStateOf(false) }
     val autoReplace = rememberChatAutoReplaceController(
         host = host,
@@ -381,6 +401,10 @@ internal fun Composer(
         modifier = composerBarModifier,
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val activeAccountAccentColor = rememberResolvedAccountAccentColor(
+            accent = activeAccountAccentPreset,
+            surfaceColor = composerContainerColor,
+        )
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -388,7 +412,7 @@ internal fun Composer(
             if (shouldShowChatComposerTopDivider(barChrome)) {
                 ThemedHorizontalDivider(
                     modifier = Modifier.testTag("chat_composer_top_divider"),
-                    color = barChrome.dividerColor ?: Color.Unspecified,
+                    color = if (showSendingAsBadge) activeAccountAccentColor else (barChrome.dividerColor ?: Color.Unspecified),
                 )
             }
             Column(
@@ -514,6 +538,45 @@ internal fun Composer(
                 }
                 val composerHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
                 val composerHorizontalSpacing = 6.dp
+                if (showSendingAsBadge && activeAccountName.isNotBlank()) {
+                    val sendingAsText = if (activeAccountRoleBadge != null) {
+                        stringResource(
+                            R.string.chat_composer_sending_as_with_role,
+                            activeAccountName,
+                            activeAccountRoleBadge,
+                        )
+                    } else {
+                        stringResource(R.string.chat_composer_sending_as, activeAccountName)
+                    }
+                    val badgeDotShape = look.badgeShape
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = composerHorizontalPadding,
+                                end = composerHorizontalPadding,
+                                top = LocalLinkpointDensity.current.microSpacing,
+                            )
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("chat_composer_sending_as_badge"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(badgeDotShape)
+                                .background(activeAccountAccentColor, badgeDotShape),
+                        )
+                        Text(
+                            text = sendingAsText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = activeAccountAccentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 AdaptiveComposerInputBar(
                     contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                     horizontalSpacing = composerHorizontalSpacing,

@@ -1,12 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +37,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectPayPrice
@@ -40,6 +46,7 @@ import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.security.BiometricAuthResult
@@ -51,6 +58,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccountRoleBadgePill
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
@@ -70,6 +78,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
+import app.linkpoint.viewer.ui.components.resolveAccountAccentContainerColor
 import kotlinx.coroutines.CancellationException
 
 internal class LindenPaymentModalState(
@@ -85,6 +95,9 @@ internal class LindenPaymentModalState(
     val payBlockedByRlva: Boolean = false,
     val payBlockedMessage: String? = null,
     val guestHandoffActive: Boolean = false,
+    val payingFromName: String = "",
+    val payingFromAccent: AccountAccentColor = AccountAccentColor.CYAN,
+    val payingFromRoleBadge: String? = null,
     val biometricPaymentEnabled: Boolean,
     val biometricPaymentThreshold: Int,
     val spendGuardrails: LindenSpendGuardrailConfig,
@@ -983,6 +996,13 @@ internal fun LindenPaymentModalDialogSurface(state: LindenPaymentModalState) {
                         testTag = "payment_rlva_blocked_banner",
                     )
                 }
+                if (payingFromName.isNotBlank()) {
+                    PaymentPayingFromIdentityBanner(
+                        accountName = payingFromName,
+                        accent = payingFromAccent,
+                        roleBadge = payingFromRoleBadge,
+                    )
+                }
                 PaymentTargetSummaryCard(
                     target = target,
                     recipientName = recipientName,
@@ -1029,6 +1049,87 @@ internal fun LindenPaymentModalDialogSurface(state: LindenPaymentModalState) {
                     },
                 )
                 LindenPaymentStepContent(state)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PaymentPayingFromIdentityBanner(
+    accountName: String,
+    accent: AccountAccentColor,
+    roleBadge: String?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val accentColor = rememberResolvedAccountAccentColor(
+        accent = accent,
+        surfaceColor = cs.surfaceContainerLow,
+    )
+    val bannerContainerColor = resolveAccountAccentContainerColor(
+        accentColor = accentColor,
+        surfaceColor = cs.surfaceContainerLow,
+        alpha = 0.12f,
+    )
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = bannerContainerColor,
+        borderColor = accentColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("payment_paying_from_banner"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accentColor),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.commerce_linden_payment_paying_from),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accentColor,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = LocaleFormatters.isolateBidi(accountName),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = contentCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("payment_paying_from_name"),
+                    )
+                    if (!roleBadge.isNullOrBlank()) {
+                        AccountRoleBadgePill(
+                            label = roleBadge,
+                            accentColor = accentColor,
+                            surfaceColor = bannerContainerColor,
+                            modifier = Modifier.testTag("payment_paying_from_role_badge"),
+                        )
+                    }
+                }
             }
         }
     }
