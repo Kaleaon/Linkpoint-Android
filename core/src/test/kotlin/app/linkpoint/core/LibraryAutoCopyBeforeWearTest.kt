@@ -2429,7 +2429,6 @@ class LibraryAutoCopyBeforeWearTest {
         val libRootId = UUID.randomUUID()
         val libOutfitId = UUID.randomUUID()
         val personalOutfitId = UUID.randomUUID()
-        val simulatedPostDelayMs = 150L
 
         val libShirt = InventoryItem(
             id = UUID.randomUUID(),
@@ -2505,7 +2504,6 @@ class LibraryAutoCopyBeforeWearTest {
 
                     url.endsWith("/fetch") -> {
                         val _ = postCount.incrementAndGet()
-                        delay(simulatedPostDelayMs)
                         val requested = parseRequestedFolderIds(body)
                         val reply = mapOf(
                             "folders" to requested.map { fid -> llsdFolderEntry(fid, copiedByFolder[fid].orEmpty()) },
