@@ -150,11 +150,10 @@ class ViewerHostAuroraWeatherController(
         return parsed
     }
 
-    override fun useSharedEnvironment() {
-        host.session.clearFixedEnvironment()
-        if (host.session.rlva.canSetEnvironment()) {
-            setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
-        }
+    override fun useSharedEnvironment(): Boolean {
+        if (!host.session.clearFixedEnvironment()) return false
+        setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
+        return true
     }
 
     override fun updateCinematicLook(next: CinematicLookSettings) {
@@ -362,7 +361,7 @@ class ViewerHostAuroraWeatherController(
                         sunElevationDeg = skySnapshot.sunElevationDeg,
                     )
                     if (resolvedSky == null) {
-                        useSharedEnvironment()
+                        val _ = useSharedEnvironment()
                     } else {
                         host.session.setFixedEnvironment(resolvedSky, Env.DEFAULT_WATER)
                         setPhototoolsSkyPreset(

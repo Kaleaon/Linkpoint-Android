@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.chat
 
 import android.content.Context
+import android.util.Log
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -324,9 +325,11 @@ class MlKitChatTranslationEngine internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val _ = runCatching {
+                Log.w("MlKitTranslation", "ML Kit translation failed (${e::class.java.simpleName}): ${e.message}", e)
+            }
             TranslationResult.Error(
-                e.message?.takeIf { it.isNotBlank() }
-                    ?: errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
+                errorMessageProvider(ChatTranslationError.TRANSLATION_FAILED),
             )
         }
     }

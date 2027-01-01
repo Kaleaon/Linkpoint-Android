@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">Online</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Monitor alt</string>
-    <string name="alt_monitor_topbar_badge">Alt · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Apri monitor alt</string>
     <string name="camera_permission_recovery_ar_inspector_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e posizionare e ispezionare oggetti in AR.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Accesso alla fotocamera per l\'ispettore spaziale AR</string>
@@ -650,11 +649,13 @@
     <string name="social_group_notice_meta_from">Da %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · Da %2$s</string>
     <string name="social_group_tab_bans">Esclusioni</string>
+    <string name="social_group_tab_experiences">Esperienze</string>
     <string name="social_group_tab_land_and_money">Terreni e denaro</string>
     <string name="social_group_tab_members">Membri</string>
     <string name="social_group_tab_notices">Avvisi</string>
     <string name="social_group_tab_overview">Panoramica</string>
     <string name="social_group_tab_roles">Ruoli</string>
+    <string name="social_group_tab_titles">Titoli</string>
     <string name="social_groups_grid_sent_no_groups">La griglia non ha (ancora) inviato i tuoi gruppi.</string>
     <string name="social_info_attached_badge">Collegato</string>
     <string name="social_info_by_sender">Da %1$s</string>

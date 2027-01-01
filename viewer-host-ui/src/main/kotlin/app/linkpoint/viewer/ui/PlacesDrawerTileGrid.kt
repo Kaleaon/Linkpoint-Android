@@ -339,7 +339,7 @@ fun PlacesHistoryRow(
         val contentCs = MaterialTheme.colorScheme
         AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            contentPadding = PaddingValues(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.compactSpacing, bottom = LocalLinkpointDensity.current.compactSpacing),
             content = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -370,7 +370,7 @@ fun PlacesHistoryRow(
                         )
                     }
                     if (MapTiles.showsDestinationBadge(regionHealth)) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         RegionHealthBadge(
                             health = regionHealth,
                             testTag = "places_history_health_${entry.regionName}_${entry.timestampMs}",

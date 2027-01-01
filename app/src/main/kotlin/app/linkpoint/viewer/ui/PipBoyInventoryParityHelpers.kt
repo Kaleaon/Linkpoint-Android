@@ -274,11 +274,11 @@ internal fun PipBoyInspectorActionButton(
                     this.stateDescription = stateDescription
                 }
             }
-            .padding(vertical = 4.dp)
+            .padding(vertical = LocalLinkpointDensity.current.microSpacing)
             .themedEnabledState(enabled),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             contentAlignment = Alignment.Center,
         ) {
             Text(

@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
@@ -45,11 +47,16 @@ import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
 import app.linkpoint.viewer.ui.BubbleChatPanel
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible
+import app.linkpoint.viewer.ui.rememberKeypadMode
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -116,6 +123,7 @@ class BubbleChatActivity : ComponentActivity() {
             },
         )
         observeAppLanguageChanges()
+        installKeyInterceptingWindowCallback()
 
         setContent {
             val host = hostState.value
@@ -144,8 +152,10 @@ class BubbleChatActivity : ComponentActivity() {
                         hardwareTier = UiEffectsPolicy.detectHardwareTier(this@BubbleChatActivity),
                     )
                 }
+                val fallbackKeypadMode = rememberKeypadMode()
                 CompositionLocalProvider(
                     LocalLayoutDirection provides resolvedLayoutDirection,
+                    LocalKeypadMode provides fallbackKeypadMode,
                 ) {
                     LinkpointTheme(
                         palette = Palettes.byKey(""),
@@ -210,6 +220,8 @@ class BubbleChatActivity : ComponentActivity() {
                 }
                 val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
                 val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
+                val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
+                val keypadMode = rememberKeypadMode(developerOverride = keypadModeOverride)
                 val uiAudioFeedback = remember(host, activePack.navChrome) {
                     { sound: UiInteractionSound ->
                         host.uiSounds.playInteraction(sound, activePack.navChrome)
@@ -221,6 +233,9 @@ class BubbleChatActivity : ComponentActivity() {
                     LocalUiAudioFeedback provides uiAudioFeedback,
                     LocalReduceMotionPreference provides reduceMotionEnabled,
                     LocalLayoutDirection provides resolvedLayoutDirection,
+                    LocalKeypadMode provides keypadMode,
+                    LocalSoftKeyRegistry provides host.softKeyHost,
+                    LocalWorldInputController provides host.worldInput,
                 ) {
                     LinkpointTheme(
                         palette = Palettes.byKey(paletteKey),
@@ -388,6 +403,26 @@ class BubbleChatActivity : ComponentActivity() {
         screenRecordingActive = false
         screenCaptureHost?.onScreenRecordingStateChanged(bubbleToken, false)
         screenCaptureHost = null
+    }
+
+    internal var rootWindowInsetsProvider: () -> WindowInsetsCompat? = {
+        window?.decorView?.let(ViewCompat::getRootWindowInsets)
+    }
+
+    private fun isImeVisible(): Boolean = rootWindowInsetsProvider()?.isVisible(WindowInsetsCompat.Type.ime()) == true
+
+    private fun installKeyInterceptingWindowCallback() {
+        val baseCallback = window.callback ?: return
+        window.callback = wrapKeyInterceptingWindowCallback(baseCallback = baseCallback) { event ->
+            val host = hostState.value ?: return@wrapKeyInterceptingWindowCallback false
+            dispatchSoftKeyIfEligible(
+                event = event,
+                softKeyHost = host.softKeyHost,
+                worldInput = host.worldInput,
+                currentFocus = currentFocus,
+                isImeVisible = isImeVisible(),
+            )
+        }
     }
 
     private fun resolveApplicationHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull

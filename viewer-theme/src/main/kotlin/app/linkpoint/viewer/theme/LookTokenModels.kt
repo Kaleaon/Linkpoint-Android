@@ -1078,6 +1078,8 @@ data class ResolvedLook(
     val cardBottomRuleWidth: Dp,
     val cardTonalElevation: Dp,
     val cardShadowElevation: Dp,
+    val chromeShadowElevation: Dp = cardShadowElevation,
+    val overlayShadowElevation: Dp = chromeShadowElevation,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val flatOverlayChrome: Boolean = false,

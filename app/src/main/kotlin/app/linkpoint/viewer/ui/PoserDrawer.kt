@@ -740,7 +740,7 @@ fun PoserDrawer(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
                     Text(stringResource(R.string.world_poser_save))
                 }
             }
@@ -1274,7 +1274,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_capture_pose_button"),
         ) {
             Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(R.string.world_poser_capture_pose_action))
         }
         ThemedButton(
@@ -1286,7 +1286,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_publish_anim_button"),
         ) {
             Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(R.string.world_poser_publish_anim_action))
         }
         ThemedButton(
@@ -1343,7 +1343,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_export_anim_button"),
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(R.string.world_poser_export_anim_action))
         }
         ThemedButton(

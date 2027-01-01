@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -530,7 +532,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                         },
                         contentDescription = null,
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         stringResource(
                             if (isMusicActive) {
@@ -714,17 +716,17 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
             .fillMaxWidth()
             .testTag("parcel_landing_card"),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedAccordionBodyContainer(
             containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(LocalLinkpointDensity.current.cardPadding),
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedFlowActionRow(
@@ -883,17 +885,17 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
             .fillMaxWidth()
             .testTag("parcel_avatar_privacy_card"),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedAccordionBodyContainer(
             containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(LocalLinkpointDensity.current.cardPadding),
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (!seeAvatarsSupported) {
@@ -1203,16 +1205,16 @@ internal fun ParcelAdminScreenState.AccessTabContent(
             .fillMaxWidth()
             .testTag("parcel_pass_card"),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedAccordionBodyContainer(
             containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             Column(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(LocalLinkpointDensity.current.cardPadding),
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedSwitchRow(

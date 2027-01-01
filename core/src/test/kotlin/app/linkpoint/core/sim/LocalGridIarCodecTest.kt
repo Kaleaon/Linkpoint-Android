@@ -1015,6 +1015,82 @@ class LocalGridIarCodecTest {
         assertEquals(0, malformedItem.salePrice)
     }
 
+    @Test
+    fun `inspectIar assigns distinct deterministic IDs to duplicate nested and sibling folder UUID suffixes`() {
+        val sharedUuid = UUID.randomUUID()
+        val nestedItemId = UUID.randomUUID()
+        val siblingItemId = UUID.randomUUID()
+        val itemXml = { id: UUID, name: String ->
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <InventoryItem>
+              <ID><UUID>$id</UUID></ID>
+              <Name>$name</Name>
+              <AssetType>7</AssetType>
+              <InvType>7</InvType>
+            </InventoryItem>
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+        }
+
+        val tar = ByteArrayOutputStream()
+        writeRawTarEntry(tar, "inventory/A__$sharedUuid/", ByteArray(0), typeFlag = '5')
+        writeRawTarEntry(tar, "inventory/A__$sharedUuid/B__$sharedUuid/", ByteArray(0), typeFlag = '5')
+        writeRawTarEntry(tar, "inventory/A__$sharedUuid/B__$sharedUuid/n.xml", itemXml(nestedItemId, "Nested Note"), typeFlag = '0')
+        writeRawTarEntry(tar, "inventory/C__$sharedUuid/", ByteArray(0), typeFlag = '5')
+        writeRawTarEntry(tar, "inventory/C__$sharedUuid/s.xml", itemXml(siblingItemId, "Sibling Note"), typeFlag = '0')
+        tar.write(ByteArray(1024))
+        val archiveBytes = gzipBytes(tar.toByteArray())
+
+        val first = LocalGridIarCodec.inspectIar(ByteArrayInputStream(archiveBytes))
+        val second = LocalGridIarCodec.inspectIar(ByteArrayInputStream(archiveBytes))
+
+        assertEquals(3, first.folders.size)
+        assertEquals(3, first.folders.map { it.id }.toSet().size)
+        assertEquals(first.folders.map { it.id }, second.folders.map { it.id })
+
+        val outer = first.folders.first { it.name == "A" }
+        val inner = first.folders.first { it.name == "B" }
+        val sibling = first.folders.first { it.name == "C" }
+
+        assertEquals(sharedUuid, outer.id)
+        assertEquals(first.rootFolderId, outer.parentId)
+        assertNotEquals(sharedUuid, inner.id)
+        assertEquals(outer.id, inner.parentId)
+        assertNotEquals(inner.id, inner.parentId)
+        assertNotEquals(sharedUuid, sibling.id)
+        assertNotEquals(inner.id, sibling.id)
+        assertEquals(first.rootFolderId, sibling.parentId)
+
+        assertEquals(inner.id, first.items.first { it.id == nestedItemId }.parentFolderId)
+        assertEquals(sibling.id, first.items.first { it.id == siblingItemId }.parentFolderId)
+    }
+
+    @Test
+    fun `inspectIar remaps folder UUIDs colliding with archive root or zero UUID while keeping valid UUIDs`() {
+        val archiveRootId = UUID.nameUUIDFromBytes("linkpoint-iar-root".toByteArray(Charsets.UTF_8))
+        val zeroUuid = UUID(0L, 0L)
+        val validUuid = UUID.randomUUID()
+        val itemXml = "<InventoryItem><Name>Note</Name><AssetType>7</AssetType></InventoryItem>".toByteArray(Charsets.UTF_8)
+
+        val tar = ByteArrayOutputStream()
+        writeRawTarEntry(tar, "inventory/RootCollision__$archiveRootId/a.xml", itemXml, typeFlag = '0')
+        writeRawTarEntry(tar, "inventory/ZeroCollision__$zeroUuid/b.xml", itemXml, typeFlag = '0')
+        writeRawTarEntry(tar, "inventory/ValidFolder__$validUuid/c.xml", itemXml, typeFlag = '0')
+        tar.write(ByteArray(1024))
+
+        val parsed = LocalGridIarCodec.inspectIar(ByteArrayInputStream(gzipBytes(tar.toByteArray())))
+        val rootCollision = parsed.folders.first { it.name == "RootCollision" }
+        val zeroCollision = parsed.folders.first { it.name == "ZeroCollision" }
+        val validFolder = parsed.folders.first { it.name == "ValidFolder" }
+
+        assertNotEquals(archiveRootId, rootCollision.id)
+        assertEquals(archiveRootId, rootCollision.parentId)
+        assertNotEquals(zeroUuid, zeroCollision.id)
+        assertEquals(archiveRootId, zeroCollision.parentId)
+        assertEquals(validUuid, validFolder.id)
+        assertEquals(archiveRootId, validFolder.parentId)
+    }
+
     private fun paxRecord(key: String, value: String): ByteArray {
         val body = " $key=$value\n".toByteArray(Charsets.UTF_8)
         var totalLen = body.size + 1

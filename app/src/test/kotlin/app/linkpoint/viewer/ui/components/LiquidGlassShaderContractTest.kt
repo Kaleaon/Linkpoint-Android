@@ -1,11 +1,20 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
@@ -20,6 +29,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -27,6 +37,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.lang.reflect.Proxy
 
 class LiquidGlassShaderContractTest {
 
@@ -1012,5 +1023,328 @@ class LiquidGlassShaderContractTest {
             insetPx = 2f,
         )
         assertNotNull("Tiny asymmetric container must safely fall back to un-inset Path", tinyRim)
+    }
+
+    private class RecordingContentDrawScope(
+        override var size: Size,
+        override val density: Float = 1f,
+        override val fontScale: Float = 1f,
+        override val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ) : ContentDrawScope by (
+        Proxy.newProxyInstance(
+            ContentDrawScope::class.java.classLoader,
+            arrayOf(ContentDrawScope::class.java),
+        ) { _, method, _ ->
+            error("Unexpected ContentDrawScope call: ${method.name}")
+        } as ContentDrawScope
+        ) {
+        var drawContentCalls: Int = 0
+        val drawnFillColors = mutableListOf<Color>()
+        val drawnFillBrushes = mutableListOf<Brush>()
+        val drawnStrokeColors = mutableListOf<Color>()
+        val drawnStrokes = mutableListOf<Stroke>()
+
+        override fun Dp.toPx(): Float = value * density
+
+        override fun drawContent() {
+            drawContentCalls += 1
+        }
+
+        override fun drawRoundRect(
+            color: Color,
+            topLeft: Offset,
+            size: Size,
+            cornerRadius: CornerRadius,
+            style: DrawStyle,
+            alpha: Float,
+            colorFilter: ColorFilter?,
+            blendMode: BlendMode,
+        ) {
+            if (style is Stroke) {
+                drawnStrokeColors += color
+                drawnStrokes += style
+            } else {
+                drawnFillColors += color
+            }
+        }
+
+        override fun drawRoundRect(
+            brush: Brush,
+            topLeft: Offset,
+            size: Size,
+            cornerRadius: CornerRadius,
+            alpha: Float,
+            style: DrawStyle,
+            colorFilter: ColorFilter?,
+            blendMode: BlendMode,
+        ) {
+            drawnFillBrushes += brush
+        }
+
+        override fun drawPath(
+            path: Path,
+            color: Color,
+            alpha: Float,
+            style: DrawStyle,
+            colorFilter: ColorFilter?,
+            blendMode: BlendMode,
+        ) {
+            if (style is Stroke) {
+                drawnStrokeColors += color
+                drawnStrokes += style
+            } else {
+                drawnFillColors += color
+            }
+        }
+
+        override fun drawPath(
+            path: Path,
+            brush: Brush,
+            alpha: Float,
+            style: DrawStyle,
+            colorFilter: ColorFilter?,
+            blendMode: BlendMode,
+        ) {
+            drawnFillBrushes += brush
+        }
+    }
+
+    @Test
+    fun liquidGlassSurfaceElementUsesStructuralEqualityAcrossAllParameters() {
+        val baseModifier = Modifier.liquidGlassSurface(
+            tint = Color(0xCC1A2430),
+            accent = Color(0xFF38BDF8),
+            highlight = Color.White,
+            cornerRadius = 18.dp,
+            isLight = false,
+            refractionStrength = 0.9f,
+            glassEnabled = true,
+            borderColor = Color(0xFF64748B),
+            bottomCornerRadius = 12.dp,
+            rimWidth = 1.dp,
+            drawRim = true,
+            overlayColor = Color(0xFF00D4FF),
+            overlayOpacity = 0.25f,
+            overlayBlendMode = "screen",
+            cornerRadii = SurfaceCornerRadii.topBottom(top = 18.dp, bottom = 12.dp),
+        )
+        val identicalModifier = Modifier.liquidGlassSurface(
+            tint = Color(0xCC1A2430),
+            accent = Color(0xFF38BDF8),
+            highlight = Color.White,
+            cornerRadius = 18.dp,
+            isLight = false,
+            refractionStrength = 0.9f,
+            glassEnabled = true,
+            borderColor = Color(0xFF64748B),
+            bottomCornerRadius = 12.dp,
+            rimWidth = 1.dp,
+            drawRim = true,
+            overlayColor = Color(0xFF00D4FF),
+            overlayOpacity = 0.25f,
+            overlayBlendMode = "screen",
+            cornerRadii = SurfaceCornerRadii.topBottom(top = 18.dp, bottom = 12.dp),
+        )
+
+        val baseElements = mutableListOf<LiquidGlassSurfaceElement>()
+        baseModifier.foldIn(Unit) { _, element ->
+            if (element is LiquidGlassSurfaceElement) {
+                baseElements += element
+            }
+        }
+        assertEquals("Modifier.liquidGlassSurface must emit a single LiquidGlassSurfaceElement", 1, baseElements.size)
+
+        val base = baseElements.single()
+        val identical = identicalModifier.foldIn<LiquidGlassSurfaceElement?>(null) { acc, element ->
+            element as? LiquidGlassSurfaceElement ?: acc
+        }
+        assertNotNull(identical)
+        assertEquals("Identical LiquidGlassSurfaceElement instances must be structurally equal", base, identical)
+        assertEquals("Identical LiquidGlassSurfaceElement instances must share hashCode", base.hashCode(), identical.hashCode())
+
+        assertNotEquals(base, base.copy(tint = Color(0xCC223344)))
+        assertNotEquals(base, base.copy(accent = Color(0xFF22C55E)))
+        assertNotEquals(base, base.copy(highlight = Color(0xFFE2E8F0)))
+        assertNotEquals(base, base.copy(cornerRadius = 22.dp))
+        assertNotEquals(base, base.copy(isLight = true))
+        assertNotEquals(base, base.copy(refractionStrength = 0.5f))
+        assertNotEquals(base, base.copy(glassEnabled = false))
+        assertNotEquals(base, base.copy(borderColor = Color.White))
+        assertNotEquals(base, base.copy(bottomCornerRadius = 0.dp))
+        assertNotEquals(base, base.copy(rimWidth = 2.dp))
+        assertNotEquals(base, base.copy(drawRim = false))
+        assertNotEquals(base, base.copy(overlayColor = Color(0xFFFF00AA)))
+        assertNotEquals(base, base.copy(overlayOpacity = 0.4f))
+        assertNotEquals(base, base.copy(overlayBlendMode = "multiply"))
+        assertNotEquals(base, base.copy(cornerRadii = null))
+    }
+
+    @Test
+    fun liquidGlassSurfaceNodePreservesShaderStateAndDrawCacheAcrossUpdatesAndResizes() {
+        val initialElement = LiquidGlassSurfaceElement(
+            tint = Color(0xCC1A2430),
+            accent = Color(0xFF38BDF8),
+            highlight = Color.White,
+            cornerRadius = 16.dp,
+            isLight = false,
+            refractionStrength = 1.0f,
+            glassEnabled = false,
+            borderColor = Color(0xFF8899AA),
+            bottomCornerRadius = 16.dp,
+            rimWidth = 1.dp,
+            drawRim = true,
+            overlayColor = Color.Unspecified,
+            overlayOpacity = 0f,
+            overlayBlendMode = null,
+            cornerRadii = null,
+        )
+        val node = initialElement.create()
+
+        val shaderInitializedField = LiquidGlassSurfaceNode::class.java.getDeclaredField("shaderInitialized").apply {
+            isAccessible = true
+        }
+        val cachedAgslShaderField = LiquidGlassSurfaceNode::class.java.getDeclaredField("cachedAgslShader").apply {
+            isAccessible = true
+        }
+        val drawCacheField = LiquidGlassSurfaceNode::class.java.getDeclaredField("drawCache").apply {
+            isAccessible = true
+        }
+
+        val initialDrawCache = drawCacheField.get(node)
+        assertFalse("Disabled node must not initialize AGSL shader on creation", shaderInitializedField.getBoolean(node))
+        assertNull(cachedAgslShaderField.get(node))
+
+        // Disabled draw executes drawContent() and does not attempt shader compilation.
+        val scope = RecordingContentDrawScope(size = Size(200f, 80f), density = 2f)
+        with(node) { scope.draw() }
+        assertEquals(1, scope.drawContentCalls)
+        assertFalse("Disabled draw must not compile AGSL shader", shaderInitializedField.getBoolean(node))
+        assertEquals(1, scope.drawnStrokes.size)
+        val firstStroke = scope.drawnStrokes.single()
+
+        // Mark shaderInitialized = true (simulating post-compile or failed API 33+ software compile)
+        // and verify updates + resizes never reset shader state or recreate drawCache.
+        shaderInitializedField.setBoolean(node, true)
+        initialElement.copy(glassEnabled = true).update(node)
+        with(node) { scope.draw() }
+        assertEquals(2, scope.drawContentCalls)
+        assertEquals(2, scope.drawnFillBrushes.size)
+        val firstFillBrush = scope.drawnFillBrushes[0]
+        val firstSpecularBrush = scope.drawnFillBrushes[1]
+
+        // Resize draw at a different container size reuses drawCache, rimStroke, brushes, and shaderInitialized state.
+        scope.size = Size(360f, 128f)
+        with(node) { scope.draw() }
+        assertEquals(3, scope.drawContentCalls)
+        assertSame("LiquidGlassSurfaceNode must keep the same drawCache across resizes", initialDrawCache, drawCacheField.get(node))
+        assertTrue("Resizing must not reset shaderInitialized", shaderInitializedField.getBoolean(node))
+        assertNull("Failed shader compilation must stay null without retrying", cachedAgslShaderField.get(node))
+        assertSame("Rim Stroke must be reused across resizes at the same density", firstStroke, scope.drawnStrokes.last())
+        assertSame("Fallback fill brush must be reused across resizes", firstFillBrush, scope.drawnFillBrushes[2])
+        assertSame("Specular cap brush must be reused across resizes", firstSpecularBrush, scope.drawnFillBrushes[3])
+
+        // Property updates via LiquidGlassSurfaceElement.update(node) keep cached shader state and drawCache intact.
+        initialElement.copy(
+            glassEnabled = true,
+            tint = Color(0xCC243448),
+            cornerRadius = 24.dp,
+            refractionStrength = 0.7f,
+        ).update(node)
+        with(node) { scope.draw() }
+        assertEquals(4, scope.drawContentCalls)
+        assertSame("LiquidGlassSurfaceNode must keep the same drawCache across updates", initialDrawCache, drawCacheField.get(node))
+        assertTrue("Element updates must not reset shaderInitialized", shaderInitializedField.getBoolean(node))
+        assertNotSame("Changing tint must allocate a new fallback fill brush", firstFillBrush, scope.drawnFillBrushes[4])
+        assertSame("Unchanged highlight/isLight must keep reusing specular cap brush", firstSpecularBrush, scope.drawnFillBrushes[5])
+    }
+
+    @Test
+    fun liquidGlassSurfaceDisabledFallbackPreservesOverlayTintAcrossAllOverlayPalettes() {
+        val expectedOverlayPaletteKeys = setOf(
+            "stargate_atlantis",
+            "aero_aurora",
+            "aero",
+            "solarpunk",
+            "liquid_glass",
+            "liquid_sky",
+            "aurora",
+            "liquid_glass_dark",
+        )
+        val overlayPalettes = Palettes.ALL.filter { palette ->
+            val overlay = palette.effects?.overlays
+            overlay != null && overlay.enabled && overlay.opacity > 0f
+        }
+        assertEquals(
+            "Canonical overlay-enabled palette set must match all 8 palettes",
+            expectedOverlayPaletteKeys,
+            overlayPalettes.map { it.key }.toSet(),
+        )
+
+        for (palette in overlayPalettes) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+            val overlay = requireNotNull(palette.effects?.overlays)
+            val baseTint = cs.surfaceContainerHigh.copy(alpha = 0.78f)
+            val overlayColor = Color(overlay.color)
+            val expectedOpaqueFill = applyLiquidGlassOverlayTint(
+                tint = baseTint,
+                overlayColor = overlayColor,
+                overlayOpacity = overlay.opacity,
+                overlayBlendMode = overlay.blendMode,
+            ).copy(alpha = 1f)
+
+            val node = LiquidGlassSurfaceElement(
+                tint = baseTint,
+                accent = cs.primary,
+                highlight = Color.White,
+                cornerRadius = 16.dp,
+                isLight = extra.isLight,
+                refractionStrength = 1.0f,
+                glassEnabled = false,
+                borderColor = cs.outlineVariant,
+                bottomCornerRadius = 16.dp,
+                rimWidth = 1.dp,
+                drawRim = true,
+                overlayColor = overlayColor,
+                overlayOpacity = overlay.opacity,
+                overlayBlendMode = overlay.blendMode,
+                cornerRadii = null,
+            ).create()
+
+            val scope = RecordingContentDrawScope(size = Size(200f, 80f))
+            with(node) { scope.draw() }
+
+            assertEquals("${palette.key}: disabled fallback must call drawContent()", 1, scope.drawContentCalls)
+            assertEquals("${palette.key}: disabled fallback must draw a single fill", 1, scope.drawnFillColors.size)
+            assertEquals(
+                "${palette.key}: disabled fallback must preserve effectiveTint.copy(alpha = 1f)",
+                expectedOpaqueFill,
+                scope.drawnFillColors.single(),
+            )
+        }
+
+        // Non-overlay callers keep exact parity with tint.copy(alpha = 1f).
+        val baseTint = Color(0xC2223344)
+        val noOverlayNode = LiquidGlassSurfaceElement(
+            tint = baseTint,
+            accent = Color(0xFF3399FF),
+            highlight = Color.White,
+            cornerRadius = 16.dp,
+            isLight = false,
+            refractionStrength = 1.0f,
+            glassEnabled = false,
+            borderColor = Color(0xFF8899AA),
+            bottomCornerRadius = 16.dp,
+            rimWidth = 1.dp,
+            drawRim = true,
+            overlayColor = Color.Unspecified,
+            overlayOpacity = 0f,
+            overlayBlendMode = null,
+            cornerRadii = null,
+        ).create()
+        val noOverlayScope = RecordingContentDrawScope(size = Size(200f, 80f))
+        with(noOverlayNode) { noOverlayScope.draw() }
+        assertEquals(1, noOverlayScope.drawContentCalls)
+        assertEquals(baseTint.copy(alpha = 1f), noOverlayScope.drawnFillColors.single())
     }
 }
