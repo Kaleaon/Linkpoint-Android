@@ -1094,16 +1094,40 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
             assertNull("Expected null dividerColor for ${pack.key}", spec.dividerColor)
             assertEquals("Expected preserved surfaceBorder for ${pack.key}", sampleBorder, spec.surfaceBorder)
             val baseModifier = Modifier
-            assertSame(
-                "Expected chromeSurfaceFrame to be a no-op for ${pack.key}",
-                baseModifier,
-                baseModifier.chromeSurfaceFrame(
-                    pack = pack,
-                    colorScheme = cs,
-                    containerColor = cs.surfaceContainerLow,
-                    includeCyberpunkCornerTicks = true,
-                ),
-            )
+            if (pack == LayoutPacks.PIP_BOY) {
+                assertNotEquals(
+                    "Expected chromeSurfaceFrame to attach Pip-Boy CRT brackets by default for ${pack.key}",
+                    baseModifier,
+                    baseModifier.chromeSurfaceFrame(
+                        pack = pack,
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                        includeCyberpunkCornerTicks = true,
+                    ),
+                )
+                assertSame(
+                    "Expected chromeSurfaceFrame to be a no-op for ${pack.key} when includePipBoyBrackets=false",
+                    baseModifier,
+                    baseModifier.chromeSurfaceFrame(
+                        pack = pack,
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                        includePipBoyBrackets = false,
+                        includeCyberpunkCornerTicks = true,
+                    ),
+                )
+            } else {
+                assertSame(
+                    "Expected chromeSurfaceFrame to be a no-op for ${pack.key}",
+                    baseModifier,
+                    baseModifier.chromeSurfaceFrame(
+                        pack = pack,
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                        includeCyberpunkCornerTicks = true,
+                    ),
+                )
+            }
         }
     }
 

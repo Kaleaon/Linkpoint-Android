@@ -88,12 +88,15 @@ data class WearResolvedPalette(
  * Resolves any phone palette key via [GeneratedWearDesignTokens] into an OLED-safe dark
  * [WearResolvedPalette] where:
  * - [PresenceStatus.AWAY] and [PresenceStatus.BUSY] always receive distinct semantic colors.
- * - Every status and text foreground meets WCAG 2.1 AA (`>= 4.5:1`) against both the card surface
- *   and pure OLED black tile background.
- * - Every interactive button container/content pair meets WCAG 2.1 AA (`>= 4.5:1`).
+ * - Every status, accent, and text foreground meets WCAG 2.2 AA (`>= 4.5:1`) against the card
+ *   surface, chip surface, and pure OLED black tile background.
+ * - Outline chrome meets WCAG 2.2 AA non-text contrast (`>= 3.0:1`) against the card surface,
+ *   chip surface, and pure OLED black tile background.
+ * - Every interactive button container/content pair meets WCAG 2.2 AA (`>= 4.5:1`).
  */
 object WearStatusPalette {
     private const val MIN_AA_CONTRAST = 4.6
+    private const val MIN_UI_CONTRAST = 3.1
     private const val MAX_CARD_LUMINANCE = 0.035
     private const val MAX_CHIP_LUMINANCE = 0.065
     private const val MAX_MUTED_LUMINANCE = 0.12
@@ -157,30 +160,41 @@ object WearStatusPalette {
         val cardSurface = ensureDarkSurfaceArgb(canonical.surfaceArgb, MAX_CARD_LUMINANCE)
         val chipSurface = ensureDarkSurfaceArgb(canonical.surfaceVariantArgb, MAX_CHIP_LUMINANCE)
         val chipDisabled = ensureDarkSurfaceArgb(canonical.surfaceArgb, MAX_CARD_LUMINANCE)
+        val brightestDarkSurface = if (relativeLuminance(chipSurface) >= relativeLuminance(cardSurface)) {
+            chipSurface
+        } else {
+            cardSurface
+        }
 
-        val textPrimary = ensureMinContrastOnDarkArgb(canonical.inkArgb, chipSurface)
-        val textSecondary = ensureMinContrastOnDarkArgb(canonical.inkSecondaryArgb, chipSurface)
+        val outline = ensureMinContrastOnDarkArgb(
+            foregroundArgb = canonical.outlineArgb,
+            backgroundArgb = brightestDarkSurface,
+            minContrast = MIN_UI_CONTRAST,
+        )
 
-        val primary = ensureMinContrastOnDarkArgb(canonical.primaryArgb, cardSurface)
+        val textPrimary = ensureMinContrastOnDarkArgb(canonical.inkArgb, brightestDarkSurface)
+        val textSecondary = ensureMinContrastOnDarkArgb(canonical.inkSecondaryArgb, brightestDarkSurface)
+
+        val primary = ensureMinContrastOnDarkArgb(canonical.primaryArgb, brightestDarkSurface)
         val onPrimary = pickAccessibleOnColorArgb(primary, canonical.onPrimaryArgb)
         val primaryContainer = ensureDarkSurfaceArgb(canonical.primaryContainerArgb, MAX_MUTED_LUMINANCE)
         val onPrimaryContainer = pickAccessibleOnColorArgb(primaryContainer, canonical.onPrimaryContainerArgb)
 
-        val secondary = ensureMinContrastOnDarkArgb(canonical.secondaryArgb, cardSurface)
+        val secondary = ensureMinContrastOnDarkArgb(canonical.secondaryArgb, brightestDarkSurface)
         val onSecondary = pickAccessibleOnColorArgb(secondary, canonical.onSecondaryArgb)
 
-        val online = ensureMinContrastOnDarkArgb(canonical.okArgb, cardSurface)
-        val away = ensureMinContrastOnDarkArgb(canonical.warnArgb, cardSurface)
+        val online = ensureMinContrastOnDarkArgb(canonical.okArgb, brightestDarkSurface)
+        val away = ensureMinContrastOnDarkArgb(canonical.warnArgb, brightestDarkSurface)
         val onAway = pickAccessibleOnColorArgb(away, canonical.onWarnArgb)
 
-        val busyCandidate = pickDistinctBusyCandidate(canonical, away, cardSurface)
-        val busy = ensureMinContrastOnDarkArgb(busyCandidate, cardSurface)
+        val busyCandidate = pickDistinctBusyCandidate(canonical, away, brightestDarkSurface)
+        val busy = ensureMinContrastOnDarkArgb(busyCandidate, brightestDarkSurface)
         val onBusy = pickAccessibleOnColorArgb(busy, canonical.onErrorArgb)
 
-        val offline = ensureMinContrastOnDarkArgb(canonical.inkSecondaryArgb, cardSurface)
-        val error = ensureMinContrastOnDarkArgb(canonical.errorArgb, cardSurface)
+        val offline = ensureMinContrastOnDarkArgb(canonical.inkSecondaryArgb, brightestDarkSurface)
+        val error = ensureMinContrastOnDarkArgb(canonical.errorArgb, brightestDarkSurface)
 
-        val voiceLive = ensureMinContrastOnDarkArgb(canonical.okArgb, cardSurface)
+        val voiceLive = ensureMinContrastOnDarkArgb(canonical.okArgb, brightestDarkSurface)
         val onVoiceLive = pickAccessibleOnColorArgb(voiceLive, canonical.onOkArgb)
 
         val voiceMuted = ensureDarkSurfaceArgb(canonical.surfaceVariantArgb, MAX_MUTED_LUMINANCE)
@@ -195,7 +209,7 @@ object WearStatusPalette {
             cardSurfaceArgb = cardSurface,
             chipSurfaceArgb = chipSurface,
             chipDisabledArgb = chipDisabled,
-            outlineArgb = canonical.outlineArgb,
+            outlineArgb = outline,
             primaryArgb = primary,
             onPrimaryArgb = onPrimary,
             primaryContainerArgb = primaryContainer,
@@ -246,11 +260,11 @@ object WearStatusPalette {
     private fun pickDistinctBusyCandidate(
         canonical: WearCanonicalPalette,
         @ColorInt awayArgb: Int,
-        @ColorInt cardSurfaceArgb: Int,
+        @ColorInt surfaceArgb: Int,
     ): Int {
         val candidates = listOf(canonical.errorArgb, canonical.infoArgb, canonical.secondaryArgb)
         for (candidate in candidates) {
-            val adjusted = ensureMinContrastOnDarkArgb(candidate, cardSurfaceArgb)
+            val adjusted = ensureMinContrastOnDarkArgb(candidate, surfaceArgb)
             if (isVisuallyDistinct(adjusted, awayArgb)) {
                 return adjusted
             }
@@ -264,7 +278,7 @@ object WearStatusPalette {
             g = (g - 72).coerceAtLeast(40),
             b = (b + 96).coerceAtMost(255),
         )
-        return ensureMinContrastOnDarkArgb(shifted, cardSurfaceArgb)
+        return ensureMinContrastOnDarkArgb(shifted, surfaceArgb)
     }
 
     private fun isVisuallyDistinct(@ColorInt a: Int, @ColorInt b: Int): Boolean {
@@ -297,8 +311,9 @@ object WearStatusPalette {
     private fun ensureMinContrastOnDarkArgb(
         @ColorInt foregroundArgb: Int,
         @ColorInt backgroundArgb: Int,
+        minContrast: Double = MIN_AA_CONTRAST,
     ): Int {
-        if (contrastRatio(foregroundArgb, backgroundArgb) >= MIN_AA_CONTRAST) {
+        if (contrastRatio(foregroundArgb, backgroundArgb) >= minContrast) {
             return foregroundArgb
         }
         var lo = 0.0
@@ -307,7 +322,7 @@ object WearStatusPalette {
         repeat(14) {
             val mid = (lo + hi) * 0.5
             val candidate = blendArgb(foregroundArgb, GeneratedWearDesignTokens.ON_DARK_ARGB, mid)
-            if (contrastRatio(candidate, backgroundArgb) >= MIN_AA_CONTRAST) {
+            if (contrastRatio(candidate, backgroundArgb) >= minContrast) {
                 best = candidate
                 hi = mid
             } else {

@@ -111,12 +111,7 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
             plotBounds.height <= 181.dp,
         )
 
-        val chipStripBounds = composeRule.onNodeWithTag("radar_filter_chip_strip").getUnclippedBoundsInRoot()
-        assertTrue(
-            "Portrait filter strip must stay single-row (was ${chipStripBounds.height})",
-            chipStripBounds.height <= 64.dp,
-        )
-
+        composeRule.onNodeWithTag("radar_filter_chip_strip").assertDoesNotExist()
         val visibleRows = avatars.count { av ->
             runCatching {
                 val bounds = composeRule.onNodeWithTag("radar_row_${av.id}").getUnclippedBoundsInRoot()
@@ -124,8 +119,19 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
             }.getOrDefault(false)
         }
         assertTrue(
-            "360x600dp portrait radar should display at least 3 nearby rows (displayed $visibleRows, plot=${plotBounds.height}, chips=${chipStripBounds.height})",
+            "360x600dp portrait radar should display at least 3 nearby rows (displayed $visibleRows, plot=${plotBounds.height})",
             visibleRows >= 3,
+        )
+
+        val _ = composeRule.onNodeWithTag("radar_filter_toggle")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val chipStripBounds = composeRule.onNodeWithTag("radar_filter_chip_strip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Portrait filter strip must stay single-row (was ${chipStripBounds.height})",
+            chipStripBounds.height <= 64.dp,
         )
 
         val toggleBtn = composeRule.onNodeWithTag("radar_portrait_plot_toggle")
@@ -300,6 +306,8 @@ class PortraitRadarAndSaveableTabsRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("radar_search_input").performTextInput("liam")
+        val _ = composeRule.onNodeWithTag("radar_filter_toggle").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_filter_friends").performClick()
         val _ = composeRule.onNodeWithTag("radar_filter_chip_strip")
             .performScrollToNode(hasTestTag("radar_sort_chip"))

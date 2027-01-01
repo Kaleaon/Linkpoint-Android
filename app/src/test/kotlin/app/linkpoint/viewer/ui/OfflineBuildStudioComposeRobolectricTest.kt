@@ -50,6 +50,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.ClickAction
@@ -99,6 +100,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineBuildStudioComposeRobolectricTest {
@@ -2351,7 +2353,7 @@ class OfflineBuildStudioComposeRobolectricTest {
         assertEquals(BLANK_MATERIAL_ASSET_ID, state.scene.get(prim.localId)!!.materialIds[0])
         val _ = composeRule.onNodeWithTag("offline_build_status_banner")
             .assertIsDisplayed()
-            .assertTextContains(OfflineSceneBuildBackend.OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE)
+            .assertTextContains(app.getString(BuildStudioR.string.offline_build_error_local_texture_base_material))
 
         // Applying a valid non-local material UUID succeeds and unlocks PBR surface overrides and texture slot Browse
         val validMaterialUuid = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
@@ -2650,5 +2652,112 @@ class OfflineBuildStudioComposeRobolectricTest {
         val createdPrim = state.primarySelectedPrim()!!
         val createdInfo = state.inspectInfoFor(createdPrim.localId)!!
         assertEquals(ObjectPermissionsLogic.PERM_COPY, createdInfo.everyoneMask)
+    }
+
+    @Test
+    fun formatOfflineBuildErrorLocalizesAllVariantsAcrossNonEnglishLocales() {
+        val sampleErrors = listOf(
+            OfflineBuildError.SimulatorOnly,
+            OfflineBuildError.GroupDeedUnsupported,
+            OfflineBuildError.ScriptExecutionUnsupported,
+            OfflineBuildError.LockedObject,
+            OfflineBuildError.LocalTextureBaseMaterial,
+            OfflineBuildError.MaxPrimsExceeded(primCount = 1, maxPrims = 1000),
+            OfflineBuildError.MaxPrimsExceeded(primCount = 4, maxPrims = 1000),
+            OfflineBuildError.LinksetTooManyPrims(primCount = 260, maxPrims = 256),
+            OfflineBuildError.LinksetSpanExceeded(spanMeters = 72.5f, maxDistanceMeters = 54),
+            OfflineBuildError.LinksetSpanExceeded(spanMeters = null, maxDistanceMeters = 54),
+            OfflineBuildError.NotecardBodyTooLarge(byteCount = 1, maxBytes = 65536),
+            OfflineBuildError.NotecardBodyTooLarge(byteCount = 70000, maxBytes = 65536),
+        )
+        val englishMessages = sampleErrors.map { formatOfflineBuildError(app, it) }
+
+        for (tag in listOf("es", "de", "ja", "ar")) {
+            val localeConfig = android.content.res.Configuration(app.resources.configuration).apply {
+                setLocale(java.util.Locale.forLanguageTag(tag))
+            }
+            val localizedContext = app.createConfigurationContext(localeConfig)
+            val localizedMessages = sampleErrors.map { formatOfflineBuildError(localizedContext, it) }
+
+            for (index in sampleErrors.indices) {
+                val localized = localizedMessages[index]
+                assertTrue(
+                    "Expected non-blank localized message for ${sampleErrors[index]} in $tag",
+                    localized.isNotBlank(),
+                )
+                assertTrue(
+                    "Expected localized message for ${sampleErrors[index]} in $tag to differ from English (got '$localized')",
+                    localized != englishMessages[index],
+                )
+            }
+            // Non-finite linkset span must use the localized fallback rather than raw NaN/Infinity or English.
+            val nonFiniteMsg = localizedMessages[9]
+            assertFalse("Non-finite span must not contain NaN in $tag: $nonFiniteMsg", nonFiniteMsg.contains("NaN"))
+            assertFalse("Non-finite span must not contain Infinity in $tag: $nonFiniteMsg", nonFiniteMsg.contains("Infinity"))
+            assertFalse(
+                "Non-finite span must not fall back to English in $tag: $nonFiniteMsg",
+                nonFiniteMsg.contains("non-finite distance"),
+            )
+        }
+    }
+
+    @Test
+    fun offlineBuildStudioBannersRenderLocalizedStringsUnderSpanishLocale() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrimFromPreset(PrimPreset.BOX)
+        val inspectInfo = state.inspectInfoFor(prim.localId)
+        val spanishConfig = android.content.res.Configuration(app.resources.configuration).apply {
+            setLocale(java.util.Locale.forLanguageTag("es"))
+        }
+        val spanishContext = app.createConfigurationContext(spanishConfig)
+        val backend = OfflineSceneBuildBackend(
+            state = state,
+            formatError = { error -> formatOfflineBuildError(spanishContext, error) },
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalContext provides spanishContext,
+                androidx.compose.ui.platform.LocalConfiguration provides spanishConfig,
+            ) {
+                LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                    Column {
+                        BuildStudioPermissionsTab(
+                            backend = backend,
+                            selectedObject = prim,
+                            inspectInfo = inspectInfo,
+                            groups = emptyList(),
+                            knownNames = emptyMap(),
+                            onOpenGroupPicker = {},
+                            onOpenDeedConfirm = {},
+                            onStatus = { _, _ -> },
+                        )
+                        BuildStudioContentsTab(
+                            backend = backend,
+                            selectedObject = prim,
+                            inspectInfo = inspectInfo,
+                            items = emptyList(),
+                            loadState = null,
+                            scriptStatusMap = emptyMap(),
+                            onStatus = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Permissions section displays localized group deed unsupported hint.
+        val _ = composeRule.onNodeWithTag("build_perm_deed_hint")
+            .assertTextContains(spanishContext.getString(BuildStudioR.string.offline_build_error_group_deed_unsupported))
+
+        // Contents section displays localized script execution unsupported notice.
+        val _ = composeRule.onNodeWithTag("contents_offline_notice")
+            .assertTextContains(spanishContext.getString(BuildStudioR.string.offline_build_error_script_execution_unsupported))
+
+        // Backend disconnectedMessage resolves to the Spanish localized simulator-only string.
+        assertEquals(
+            spanishContext.getString(BuildStudioR.string.offline_build_error_simulator_only),
+            backend.disconnectedMessage,
+        )
     }
 }

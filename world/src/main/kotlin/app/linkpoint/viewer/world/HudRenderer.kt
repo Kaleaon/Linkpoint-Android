@@ -83,7 +83,7 @@ class HudRenderer(
         session = session,
         meshes = meshes,
         sculpts = sculpts,
-        lodFactorProvider = { host.lodFactor },
+        lodFactorProvider = { effectiveWorldLodFactor(host.lodFactor, 1f, host.deviceTier) },
         geometrySignature = { host.signature(it) },
         onHudMediaPickProvider = { host.onHudMediaPick },
         onHudClickActionProvider = { host.onHudClickAction },

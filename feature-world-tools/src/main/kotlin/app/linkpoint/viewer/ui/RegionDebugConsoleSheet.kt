@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -503,10 +504,21 @@ fun RegionDebugConsoleSheet(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (unavailableReason != null) {
+                val showCapabilityDetails = isConnected && canManageEstate && capability == RegionDebugConsoleCapability.NONE
                 ThemedInlineStatusBanner(
                     message = unavailableReason,
                     tone = StatusBadgeTone.NEUTRAL,
                     icon = null,
+                    bottomAction = if (showCapabilityDetails) {
+                        {
+                            CapabilityTechnicalDetailsDisclosure(
+                                missingCapability = "SimConsoleAsync / SimConsole",
+                                testTagPrefix = "region_debug_console_capability_details",
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.testTag("region_debug_console_unavailable_banner"),
                 )
             }

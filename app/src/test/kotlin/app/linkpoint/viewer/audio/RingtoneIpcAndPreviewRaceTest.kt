@@ -216,7 +216,7 @@ class RingtoneIpcAndPreviewRaceTest {
         composeRule.waitForIdle()
 
         // Tapping an enabled UI preview chip stops notificationTonePreview so tone preview focus is released.
-        val _ = composeRule.onNodeWithTag("sound_mixer_list")
+        val _ = composeRule.onNodeWithTag("sound_ui_sounds_list")
             .performScrollToNode(hasTestTag("sound_test_payment"))
         val _ = composeRule.onNodeWithTag("sound_test_payment").performScrollTo().performClick()
         composeRule.waitForIdle()

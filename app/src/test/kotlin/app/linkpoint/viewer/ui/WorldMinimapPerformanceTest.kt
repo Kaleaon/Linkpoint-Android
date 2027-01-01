@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.parcel.ParcelOverlayFlags
 import app.linkpoint.core.parcel.ParcelOverlayGrid
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
@@ -95,6 +97,7 @@ class WorldMinimapPerformanceTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -102,7 +105,7 @@ class WorldMinimapPerformanceTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -173,6 +176,7 @@ class WorldMinimapPerformanceTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -180,7 +184,7 @@ class WorldMinimapPerformanceTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -251,6 +255,7 @@ class WorldMinimapPerformanceTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -258,7 +263,7 @@ class WorldMinimapPerformanceTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -328,6 +333,7 @@ class WorldMinimapPerformanceTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -335,7 +341,7 @@ class WorldMinimapPerformanceTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -481,13 +487,14 @@ class WorldMinimapPerformanceTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 WorldMinimapOverlay(
                     state = MiniMapState(visible = true, rotateWithCamera = false),
                     selfPosState = selfPosState,
                     selfId = null,
                     cameraYawRadState = cameraYawState,
-                    nearbyAvatars = emptyList(),
+                    nearbyAvatarsState = nearbyAvatarsState,
                     rlvaCanShowMinimap = true,
                     rlvaCanShowLocation = true,
                     onTapWalk = { x, y ->
@@ -732,6 +739,7 @@ class WorldMinimapPerformanceTest {
             hostView = LocalView.current
             val selfPosState = remember { mutableStateOf(Vec3(128f, 128f, 25f)) }
             val cameraYawState = remember { mutableFloatStateOf(0f) }
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight")) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -739,7 +747,7 @@ class WorldMinimapPerformanceTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         parcelOverlaySnapshot = snapshot,
@@ -1001,6 +1009,286 @@ class WorldMinimapPerformanceTest {
             assertEquals(0, probe.lastDrawnObjectDotCount)
         } finally {
             scene.clear()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val (owner, field) = try {
+            session to ViewerSession::class.java.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            ViewerSession::class.java.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
+        field.isAccessible = true
+        val flow = field.get(owner) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    @Test
+    fun nearbyAvatarUpdatesRedrawRadarWithoutRecomposingHudOverlayOrChrome() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val probe = MinimapPerfProbe()
+        val cameraYawFlow = MutableStateFlow(0f)
+        val residentA = UUID(0L, 4101L)
+        val residentB = UUID(0L, 4102L)
+        var hostView: View? = null
+
+        setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
+        host.stopTrackingMiniMapAvatar()
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                    CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
+                        Box(Modifier.size(412.dp, 844.dp)) {
+                            WorldMinimapHud(
+                                host = host,
+                                miniMapState = MiniMapState(visible = true, showObjects = false),
+                                cameraYawFlow = cameraYawFlow,
+                                rlvaEnabled = false,
+                                showMinimap = true,
+                                topClearance = 66.dp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val view = checkNotNull(hostView)
+            drawViewFrame(view)
+
+            val initialHudCompositions = probe.hudCompositions
+            val initialOverlayCompositions = probe.overlayCompositions
+            val initialHeaderCompositions = probe.headerCompositions
+            val initialMenuCompositions = probe.menuCompositions
+            val initialBottomChipsCompositions = probe.bottomChipsCompositions
+            val initialRadarDraws = probe.radarCanvasDraws
+            assertTrue("Radar canvas must draw on initial mount", initialRadarDraws >= 1)
+
+            for (step in 1..25) {
+                composeRule.runOnUiThread {
+                    setSessionFlow(
+                        host.session,
+                        "_nearby",
+                        listOf(
+                            NearbyAvatar(
+                                id = residentA,
+                                name = "Alice Resident",
+                                x = 128 + step,
+                                y = 128 + step,
+                                z = 25,
+                                distance = step.toDouble(),
+                            ),
+                            NearbyAvatar(
+                                id = residentB,
+                                name = "Bob Resident",
+                                x = 128 - step,
+                                y = 128 + step,
+                                z = 27,
+                                distance = step * 1.1,
+                            ),
+                        ),
+                    )
+                }
+                composeRule.waitForIdle()
+                drawViewFrame(view)
+            }
+
+            assertEquals(
+                "WorldMinimapHud must recompose 0 times during host.visibleNearby updates",
+                0,
+                probe.hudCompositions - initialHudCompositions,
+            )
+            assertEquals(
+                "WorldMinimapOverlay must recompose 0 times during host.visibleNearby updates",
+                0,
+                probe.overlayCompositions - initialOverlayCompositions,
+            )
+            assertEquals(
+                "Coordinate header must recompose 0 times during host.visibleNearby updates",
+                0,
+                probe.headerCompositions - initialHeaderCompositions,
+            )
+            assertEquals(
+                "Overflow menu must recompose 0 times during host.visibleNearby updates",
+                0,
+                probe.menuCompositions - initialMenuCompositions,
+            )
+            assertEquals(
+                "Bottom chips must recompose 0 times during host.visibleNearby updates",
+                0,
+                probe.bottomChipsCompositions - initialBottomChipsCompositions,
+            )
+            assertTrue(
+                "Radar canvas must redraw on host.visibleNearby updates (initial=$initialRadarDraws, final=${probe.radarCanvasDraws})",
+                probe.radarCanvasDraws > initialRadarDraws,
+            )
+        } finally {
+            setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
+            host.stopTrackingMiniMapAvatar()
+        }
+    }
+
+    @Test
+    fun trackedAvatarBeaconSyncUpdatesOnMovementAndSkipsWhenUntrackedOrHiddenByRlva() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val probe = MinimapPerfProbe()
+        val cameraYawFlow = MutableStateFlow(0f)
+        val trackedId = UUID(0L, 4201L)
+        val collarId = UUID(0L, 4299L)
+        var hostView: View? = null
+
+        host.setRlvaEnabled(false)
+        host.session.rlva.enabled = false
+        host.session.rlva.clearAll()
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
+        host.stopTrackingMiniMapAvatar()
+        host.setActiveBeacon(null)
+        host.setMiniMapVisible(true)
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val miniMapState by host.miniMapState.collectAsStateWithLifecycle()
+                LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                    CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
+                        Box(Modifier.size(412.dp, 844.dp)) {
+                            WorldMinimapHud(
+                                host = host,
+                                miniMapState = miniMapState,
+                                cameraYawFlow = cameraYawFlow,
+                                rlvaEnabled = true,
+                                showMinimap = true,
+                                topClearance = 66.dp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val view = checkNotNull(hostView)
+            drawViewFrame(view)
+
+            // 1. When trackedAvatarId is null, nearby updates must not create a beacon.
+            composeRule.runOnUiThread {
+                setSessionFlow(
+                    host.session,
+                    "_nearby",
+                    listOf(
+                        NearbyAvatar(
+                            id = trackedId,
+                            name = "Alice Resident",
+                            x = 132,
+                            y = 134,
+                            z = 25,
+                            distance = 6.0,
+                        ),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertNull("No beacon must be synced while trackedAvatarId is null", host.activeBeacon.value)
+
+            // 2. Start tracking: moving the tracked resident updates activeBeacon without recomposing HUD/overlay/chrome.
+            composeRule.runOnUiThread {
+                host.startTrackingMiniMapAvatar(
+                    avatarId = trackedId,
+                    displayLabel = "Alice Resident",
+                    position = Vec3(132f, 134f, 25f),
+                )
+            }
+            composeRule.waitForIdle()
+            drawViewFrame(view)
+
+            val trackingHudCompositions = probe.hudCompositions
+            val trackingOverlayCompositions = probe.overlayCompositions
+            val trackingHeaderCompositions = probe.headerCompositions
+            val trackingMenuCompositions = probe.menuCompositions
+            val trackingBottomChipsCompositions = probe.bottomChipsCompositions
+
+            composeRule.runOnUiThread {
+                setSessionFlow(
+                    host.session,
+                    "_nearby",
+                    listOf(
+                        NearbyAvatar(
+                            id = trackedId,
+                            name = "Alice Resident",
+                            x = 148,
+                            y = 156,
+                            z = 29,
+                            distance = 34.0,
+                        ),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            drawViewFrame(view)
+
+            val syncedBeacon = host.activeBeacon.value
+            assertNotNull("Tracked resident movement must sync active beacon", syncedBeacon)
+            assertEquals("Alice Resident", syncedBeacon!!.label)
+            assertEquals(Vec3(148f, 156f, 29f), syncedBeacon.position)
+            assertEquals(0, probe.hudCompositions - trackingHudCompositions)
+            assertEquals(0, probe.overlayCompositions - trackingOverlayCompositions)
+            assertEquals(0, probe.headerCompositions - trackingHeaderCompositions)
+            assertEquals(0, probe.menuCompositions - trackingMenuCompositions)
+            assertEquals(0, probe.bottomChipsCompositions - trackingBottomChipsCompositions)
+
+            // 3. When RLVa @shownearby=n sets canShowNearby=false, tracking stops and further updates perform no sync.
+            composeRule.runOnUiThread {
+                host.setRlvaEnabled(true)
+                host.session.rlva.enabled = true
+                val _ = host.session.rlva.processCommand(collarId, "Collar", "@shownearby=n")
+                setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+            }
+            composeRule.waitForIdle()
+
+            assertFalse("canShowNearby must be false under @shownearby=n", host.canShowNearby.value)
+            assertNull("Active tracking must stop when canShowNearby becomes false", host.miniMapState.value.trackedAvatarId)
+            assertNull("Active beacon must clear when canShowNearby becomes false", host.activeBeacon.value)
+
+            composeRule.runOnUiThread {
+                setSessionFlow(
+                    host.session,
+                    "_nearby",
+                    listOf(
+                        NearbyAvatar(
+                            id = trackedId,
+                            name = "Alice Resident",
+                            x = 162,
+                            y = 170,
+                            z = 31,
+                            distance = 52.0,
+                        ),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertNull("Nearby updates must not sync beacon while canShowNearby is false", host.activeBeacon.value)
+        } finally {
+            host.stopTrackingMiniMapAvatar()
+            host.setActiveBeacon(null)
+            host.setRlvaEnabled(false)
+            host.session.rlva.enabled = false
+            host.session.rlva.clearAll()
+            setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+            setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
         }
     }
 }

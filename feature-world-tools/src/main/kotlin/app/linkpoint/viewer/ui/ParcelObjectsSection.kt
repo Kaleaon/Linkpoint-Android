@@ -222,8 +222,6 @@ fun ParcelObjectsSection(
                 ) {
                     Text(
                         text = stringResource(ViewerResourceBridge.stringResByName("world_parcel_highlight_banner_clear")),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -327,6 +325,9 @@ fun ParcelObjectsSection(
         },
     )
 
+    val highlightedState = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_highlight_state_active)
+    val notHighlightedState = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_highlight_state_inactive)
+
     if (objectOwners.isEmpty()) {
         LinkpointStateBlock(
             kind = StateBlockKind.EMPTY,
@@ -361,11 +362,7 @@ fun ParcelObjectsSection(
                     activeHighlight.ownerIds.size == 1 &&
                     owner.ownerId in activeHighlight.ownerIds
             val showCd =
-                if (isOwnerHighlighted) {
-                    stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_hide_owner_cd"), ownerLabel)
-                } else {
-                    stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_show_owner_cd"), ownerLabel)
-                }
+                stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_show_owner_cd"), ownerLabel)
             ThemedCheckboxRow(
                 title = ownerLabel,
                 summary = summary,
@@ -384,21 +381,21 @@ fun ParcelObjectsSection(
                         },
                         enabled = canManage,
                         variant = if (isOwnerHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                        checked = isOwnerHighlighted,
+                        stateDescription = if (isOwnerHighlighted) highlightedState else notHighlightedState,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .semantics { contentDescription = showCd }
                             .testTag("parcel_owner_show_${owner.ownerId}"),
                     ) {
                         Icon(
-                            imageVector = LinkpointIcons.Action.VisibilityOn,
+                            imageVector = if (isOwnerHighlighted) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.VisibilityOn,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(
                             text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_show_owner")),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
@@ -421,8 +418,6 @@ fun ParcelObjectsSection(
         ) {
             Text(
                 text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_highlight_selected"), selectedOwnerIds.size),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -436,8 +431,6 @@ fun ParcelObjectsSection(
         ) {
             Text(
                 text = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_return_selected, selectedOwnerIds.size),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -460,16 +453,24 @@ fun ParcelObjectsSection(
                 }
             },
             enabled = canManage,
+            checked = isOwnerCategoryHighlighted,
+            stateDescription = if (isOwnerCategoryHighlighted) highlightedState else notHighlightedState,
             modifier =
             itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_show_owner"),
             variant = if (isOwnerCategoryHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
         ) {
+            if (isOwnerCategoryHighlighted) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Confirm,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+            }
             Text(
                 text = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_show_owner_category),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -481,16 +482,24 @@ fun ParcelObjectsSection(
                 }
             },
             enabled = canManage,
+            checked = isGroupHighlighted,
+            stateDescription = if (isGroupHighlighted) highlightedState else notHighlightedState,
             modifier =
             itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_show_group"),
             variant = if (isGroupHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
         ) {
+            if (isGroupHighlighted) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Confirm,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+            }
             Text(
                 text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_show_group")),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -502,16 +511,24 @@ fun ParcelObjectsSection(
                 }
             },
             enabled = canManage,
+            checked = isOthersHighlighted,
+            stateDescription = if (isOthersHighlighted) highlightedState else notHighlightedState,
             modifier =
             itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_show_others"),
             variant = if (isOthersHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
         ) {
+            if (isOthersHighlighted) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Confirm,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+            }
             Text(
                 text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_show_others")),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -530,8 +547,6 @@ fun ParcelObjectsSection(
         ) {
             Text(
                 text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_return_others")),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -545,8 +560,6 @@ fun ParcelObjectsSection(
         ) {
             Text(
                 text = stringResource(ViewerResourceBridge.stringResByName("settings_parcel_admin_return_group")),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
