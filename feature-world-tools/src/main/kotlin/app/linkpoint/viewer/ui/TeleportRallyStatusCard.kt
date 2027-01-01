@@ -67,7 +67,7 @@ fun TeleportRallyStatusCard(
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("teleport_rally_status_card"),
         contentPadding = PaddingValues(
             horizontal = resolveThemedCardHorizontalPadding(

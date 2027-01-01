@@ -1483,7 +1483,7 @@
         <item quantity="other">\"%1$s\" mis à jour (%2$d éléments liés ; %3$s)</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Vente mise à jour pour la parcelle \"%1$s\" (%2$s)</string>
-    <string name="core_syschat_updated_pbr_terrain">Matériaux de terrain PBR de la région mis à jour via ModifyRegion</string>
+    <string name="core_syschat_updated_pbr_terrain">Matériaux de terrain PBR de la région mis à jour</string>
     <string name="core_syschat_updated_region_combat">Paramètres de combat de la région mis à jour via DispatchRegionInfo</string>
     <string name="core_syschat_updated_resident_profile">Profil du résident mis à jour</string>
     <string name="core_syschat_updated_wearable_layer_order">Ordre des couches mis à jour pour %1$s</string>

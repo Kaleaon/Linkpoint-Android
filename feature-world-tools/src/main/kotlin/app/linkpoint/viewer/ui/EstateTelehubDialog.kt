@@ -545,7 +545,7 @@ fun EstateTelehubDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp)
+                                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing)
                                         .testTag("estate_telehub_spawnpoint_row_$index"),
                                 ) {
                                     Text(

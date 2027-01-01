@@ -1630,7 +1630,7 @@
         <item quantity="other">تم تحديث \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">تم تحديث بيع القطعة \"%1$s\" (%2$s)</string>
-    <string name="core_syschat_updated_pbr_terrain">تم تحديث مواد التضاريس PBR للمنطقة عبر قدرة ModifyRegion</string>
+    <string name="core_syschat_updated_pbr_terrain">تم تحديث مواد التضاريس PBR للمنطقة</string>
     <string name="core_syschat_updated_region_combat">تم تحديث إعدادات القتال للمنطقة عبر قدرة DispatchRegionInfo</string>
     <string name="core_syschat_updated_resident_profile">تم تحديث الملف الشخصي للمقيم</string>
     <string name="core_syschat_updated_wearable_layer_order">تم تحديث ترتيب الطبقات لـ %1$s</string>
