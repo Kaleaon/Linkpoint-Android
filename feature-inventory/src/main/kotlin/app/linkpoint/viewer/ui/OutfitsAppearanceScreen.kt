@@ -32,6 +32,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -381,7 +382,7 @@ private fun OutfitsAndWornTab(
             },
             onSaveAs = {
                 scope.launch {
-                    candidateThumbnail = runCatching { host.captureOutfitCandidateBitmap() }.getOrNull()
+                    candidateThumbnail = runCatchingCancellable { host.captureOutfitCandidateBitmap() }.getOrNull()
                     showSaveOutfit = true
                 }
             },
@@ -405,7 +406,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: updateInPlaceFallbackMsg
+                                    ok.formatLocalizedDetail(ctx, updateInPlaceFallbackMsg)
                                 },
                                 isError = !res.isSuccess,
                             )
@@ -571,7 +572,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: fallback
+                                    ok.formatLocalizedDetail(ctx, fallback)
                                 },
                                 isError = !res.isSuccess,
                             )

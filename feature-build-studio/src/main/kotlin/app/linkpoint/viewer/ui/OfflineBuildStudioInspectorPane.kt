@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -127,6 +128,7 @@ fun OfflineBuildStudioInspectorPane(
     onShowLinearArray: () -> Unit,
     onShowColladaExportDialog: () -> Unit,
     openQueueOutboxDialog: () -> Unit,
+    onOpenFloorplanEditor: () -> Unit = {},
     onRequestOpenPfs: (Boolean) -> Unit,
     onRequestSavePfs: () -> Unit,
     onRequestRecoverPfs: (Boolean) -> Unit,
@@ -247,6 +249,7 @@ fun OfflineBuildStudioInspectorPane(
             defaultCreationPermissions = defaultCreationPermissions,
             onUpdateDefaultCreationPermissions = onUpdateDefaultCreationPermissions,
             openQueueOutboxDialog = openQueueOutboxDialog,
+            onOpenFloorplanEditor = onOpenFloorplanEditor,
             onOpenAssetPicker = onOpenAssetPicker,
             onStartFaceDropper = onStartFaceDropper,
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
@@ -1112,14 +1115,8 @@ private fun OfflineBuildStudioSubTabBar(
     onActiveTabChange: (BuildStudioTab) -> Unit,
     runGuardedAction: (() -> Unit) -> Unit,
 ) {
-    ThemedFlowActionRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .testTag("offline_build_subtabs"),
-        horizontalSpacing = 8.dp,
-    ) {
-        for (tab in BuildStudioTab.entries) {
+    ThemedSegmentedSelector(
+        options = BuildStudioTab.entries.map { tab ->
             val tabLabel = when (tab) {
                 BuildStudioTab.CREATE -> stringResource(BuildStudioR.string.world_build_studio_tab_create)
                 BuildStudioTab.OBJECT -> stringResource(BuildStudioR.string.world_build_studio_tab_object)
@@ -1131,17 +1128,18 @@ private fun OfflineBuildStudioSubTabBar(
                 BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                 BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
             }
-            ThemedChip(
+            ThemedSegmentedOption(
+                value = tab,
                 label = tabLabel,
-                selected = activeTab == tab,
-                role = Role.Tab,
-                onClick = { if (tab != activeTab) runGuardedAction { onActiveTabChange(tab) } },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_tab_${tab.name.lowercase()}"),
+                testTag = "offline_build_tab_${tab.name.lowercase()}",
             )
-        }
-    }
+        },
+        selectedValue = activeTab,
+        onSelect = { tab -> if (tab != activeTab) runGuardedAction { onActiveTabChange(tab) } },
+        scrollable = true,
+        compact = true,
+        rowTestTag = "offline_build_subtabs",
+    )
 }
 
 @Composable
@@ -1174,6 +1172,7 @@ private fun OfflineBuildStudioActiveTabSection(
     defaultCreationPermissions: DefaultCreationPermissions,
     onUpdateDefaultCreationPermissions: ((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit,
     openQueueOutboxDialog: () -> Unit,
+    onOpenFloorplanEditor: () -> Unit,
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
@@ -1235,6 +1234,7 @@ private fun OfflineBuildStudioActiveTabSection(
                 }
             },
             onOpenRezStudioPlan = openQueueOutboxDialog,
+            onOpenFloorplanEditor = onOpenFloorplanEditor,
             canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
             gridSettings = state.gridSettings,
             onUpdateGridSettings = { transform ->

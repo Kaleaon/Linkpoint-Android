@@ -329,6 +329,13 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onNewScript = { folderId ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("create script") {
                         val created = host.session.createScriptAsync(folderId = folderId)
@@ -726,6 +733,13 @@ internal fun InventoryContextualActionSheetHost(
                     linkingTarget = item
                 },
                 onRestoreFromTrash = { t ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("restore from Trash") {
                         val destId = when (t) {
@@ -842,6 +856,46 @@ internal fun InventoryContextualActionSheetHost(
                     } else {
                         host.auroraWeather.useSharedEnvironment()
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
+                    }
+                },
+                onCallingCardViewProfile = { creatorId, displayName ->
+                    activeSheetTarget = null
+                    host.openProfile(creatorId, displayName)
+                },
+                onCallingCardSendIm = { creatorId, displayName ->
+                    activeSheetTarget = null
+                    host.imTarget.value = creatorId to displayName
+                },
+                onCallingCardOfferTeleport = { creatorId, _ ->
+                    activeSheetTarget = null
+                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, { outfitNotice = it }) {
+                        host.session.offerTeleport(creatorId, "")
+                    }
+                },
+                onCallingCardRequestTeleport = { creatorId, _ ->
+                    activeSheetTarget = null
+                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, { outfitNotice = it }) {
+                        host.session.requestTeleport(creatorId, "")
+                    }
+                },
+                onFolderConferenceChat = { folder, participantIds ->
+                    activeSheetTarget = null
+                    if (participantIds.isEmpty()) {
+                        outfitNotice = ctx.getString(R.string.inventory_calling_card_conference_unavailable)
+                    } else {
+                        var startedId: java.util.UUID? = null
+                        val ran = runConnectedSessionAction(host.session, disconnectedMsg, { outfitNotice = it }) {
+                            startedId = host.session.startConferenceSession(participantIds)
+                        }
+                        if (ran) {
+                            val sid = startedId
+                            if (sid != null) {
+                                val title = host.session.conferenceSessions.value[sid]?.title?.ifBlank { folder.name } ?: folder.name
+                                host.conferenceTarget.value = sid to title
+                            } else {
+                                outfitNotice = ctx.getString(R.string.inventory_calling_card_conference_unavailable)
+                            }
+                        }
                     }
                 },
                 onChangeThumbnail = { t ->

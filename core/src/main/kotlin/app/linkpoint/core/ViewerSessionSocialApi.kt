@@ -53,6 +53,9 @@ interface ViewerSessionSocialApi {
     /** Live enter/leave transitions for nearby avatars across chat range, draw distance, and region. */
     val radarPresenceEvents: SharedFlow<RadarPresenceEvent>
 
+    /** Updates the active young-avatar radar alert toggle and maximum account age threshold (days). */
+    fun setYoungAvatarAlertConfig(enabled: Boolean, maxDays: Int)
+
     /** Incoming `ACCEPT_LURE` and `DENY_LURE` responses to outgoing teleport offers. */
     val lureReplyEvents: SharedFlow<LureReplyEvent>
 
@@ -271,6 +274,9 @@ interface ViewerSessionSocialApi {
     fun ensureServerDmThreadLoaded(residentId: UUID)
     fun requestOlderServerDmPage(residentId: UUID)
     fun sendFriendRequest(toId: UUID, message: String = "Would you like to be my friend?")
+
+    /** Offer a calling card to [toId] (`OfferCallingCard`, Low 301) without creating a friendship. */
+    fun offerCallingCard(toId: UUID)
     fun removeFriend(friendId: UUID)
     fun grantFriendRights(friendId: UUID, rightsMask: Int)
     fun findFriendOnMap(friendId: UUID)

@@ -123,6 +123,7 @@ interface ViewerHostRenderDomain {
     val renderFriendsOnly: MutableStateFlow<Boolean>
     val shadowResolutionScale: MutableStateFlow<Float>
     val lodFactor: MutableStateFlow<Float>
+    val ignoreFovZoomForLods: MutableStateFlow<Boolean>
     val vsyncMode: MutableStateFlow<VSyncMode>
     val _frameRateCap: MutableStateFlow<FrameRateCap>
     val frameRateCap: StateFlow<FrameRateCap>
@@ -238,6 +239,7 @@ interface ViewerHostRenderDomain {
     fun restoreTemporaryDerenders(entries: List<AssetBlacklistEntry>): Int
     fun setShadowResolutionScale(scale: Float)
     fun setLodFactor(factor: Float)
+    fun setIgnoreFovZoomForLods(ignore: Boolean)
     fun setVSyncMode(mode: VSyncMode)
     fun setFrameRateCap(cap: FrameRateCap)
     fun setGovernorDegradationPriority(priority: app.linkpoint.core.scene.GovernorDegradationPriority)
@@ -524,6 +526,9 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Mesh Level-of-Detail bias factor (0.5x..2.0x). */
     override val lodFactor = MutableStateFlow(prefs.lodFactor)
+
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    override val ignoreFovZoomForLods = MutableStateFlow(prefs.ignoreFovZoomForLods)
 
     /** V-Sync & frame pacing mode (Adaptive, Strict, Low Latency). */
     override val vsyncMode = MutableStateFlow(VSyncMode.byKey(prefs.vsyncModeKey))
@@ -1362,6 +1367,13 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
+    override fun setIgnoreFovZoomForLods(ignore: Boolean) {
+        with(host) {
+            prefs.ignoreFovZoomForLods = ignore
+            ignoreFovZoomForLods.value = prefs.ignoreFovZoomForLods
+        }
+    }
+
     override fun setVSyncMode(mode: VSyncMode) {
         with(host) {
             prefs.vsyncModeKey = mode.key
@@ -1430,7 +1442,7 @@ internal class ViewerHostRenderDomainImpl(
      */
     override fun buildHandoffPayload(includeLocalRelease: Boolean): HandoffPayload? {
         with(host) {
-            if (!androidHandoffEnabled.value) return null
+            if (!androidHandoffEnabled.value || isGuestHandoffActive) return null
             val regionName = session.region.value?.name?.takeIf { it.isNotBlank() }
                 ?: lastKnownRegionName?.takeIf { it.isNotBlank() }
             val pos = session.agentPosition.value
@@ -1497,6 +1509,7 @@ internal class ViewerHostRenderDomainImpl(
      */
     override fun handleIncomingHandoff(payload: HandoffPayload) {
         with(host) {
+            if (isGuestHandoffActive) return
             bugReporter.recordBreadcrumb(
                 "handoff",
                 "Received handoff intent (tab=${payload.tab}, hasRegion=${payload.regionName != null}, hasLocalToken=${payload.hasLocalReleaseToken})",

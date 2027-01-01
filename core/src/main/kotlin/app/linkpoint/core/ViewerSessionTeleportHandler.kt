@@ -6,6 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 internal fun ViewerSession.sendTeleportRequest(msg: Outgoing) {
+    if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return
     if (teleportCancelled && _teleportSession.value == null) return
     // A ground sit requested before this teleport does not carry across it: teleport
     // arrival is standing (Firestorm/official viewer), even if the simulator has not

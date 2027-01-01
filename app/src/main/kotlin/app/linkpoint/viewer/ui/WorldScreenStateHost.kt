@@ -32,6 +32,9 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.PhototoolsSkyPresets
+import app.linkpoint.core.env.SkyHyperlapsePreset
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
@@ -40,9 +43,12 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TimelapseConfig
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.tools.AoLocomotionState
+import app.linkpoint.viewer.PhototoolsSkyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
@@ -289,6 +295,17 @@ internal class WorldScreenState(
     initialLifecycleResumed: Boolean,
     activeToolState: MutableState<ActiveWorldTool> = mutableStateOf(ActiveWorldTool.NONE),
     buildStudioTargetState: MutableState<Pair<PickHit?, BuildStudioTab>?> = mutableStateOf(null),
+    selectedVideoCaptureModeState: MutableState<VideoCaptureMode> = mutableStateOf(VideoCaptureMode.VIDEO),
+    selectedTimelapseIntervalMsState: MutableState<Long> = mutableStateOf(TimelapseConfig.DEFAULT_INTERVAL_MS),
+    selectedTimelapseOutputFpsState: MutableIntState = mutableIntStateOf(TimelapseConfig.DEFAULT_OUTPUT_FPS),
+    dimScreenDuringTimelapseState: MutableState<Boolean> = mutableStateOf(false),
+    skyHyperlapseStartPresetState: MutableState<SkyHyperlapsePreset> = mutableStateOf(SkyHyperlapsePreset.SUNSET),
+    skyHyperlapseEndPresetState: MutableState<SkyHyperlapsePreset> = mutableStateOf(SkyHyperlapsePreset.MIDNIGHT),
+    skyHyperlapseDurationSecondsState: MutableIntState = mutableIntStateOf(10),
+    skyHyperlapseCustomStartAzimuthState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.SUNSET.azimuthDeg),
+    skyHyperlapseCustomStartElevationState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.SUNSET.elevationDeg),
+    skyHyperlapseCustomEndAzimuthState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.azimuthDeg),
+    skyHyperlapseCustomEndElevationState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.elevationDeg),
 ) {
     var isActive by mutableStateOf(initialIsActive)
     var zenMode by mutableStateOf(false)
@@ -368,6 +385,41 @@ internal class WorldScreenState(
     var selectedVideoResolution by selectedVideoResolutionState
     var selectedVideoAudioMode by selectedVideoAudioModeState
     var selectedReplayWindowSeconds by selectedReplayWindowSecondsState
+    var selectedVideoCaptureMode by selectedVideoCaptureModeState
+    var selectedTimelapseIntervalMs by selectedTimelapseIntervalMsState
+    var selectedTimelapseOutputFps by selectedTimelapseOutputFpsState
+    var dimScreenDuringTimelapse by dimScreenDuringTimelapseState
+    var timelapseDimScreenDismissed by mutableStateOf(false)
+    var skyHyperlapseStartPreset by skyHyperlapseStartPresetState
+    var skyHyperlapseEndPreset by skyHyperlapseEndPresetState
+    var skyHyperlapseDurationSeconds by skyHyperlapseDurationSecondsState
+    var skyHyperlapseCustomStartAzimuthDeg by skyHyperlapseCustomStartAzimuthState
+    var skyHyperlapseCustomStartElevationDeg by skyHyperlapseCustomStartElevationState
+    var skyHyperlapseCustomEndAzimuthDeg by skyHyperlapseCustomEndAzimuthState
+    var skyHyperlapseCustomEndElevationDeg by skyHyperlapseCustomEndElevationState
+    var skyHyperlapseRestoreState by mutableStateOf<PhototoolsSkyState?>(null)
+
+    fun restoreSkyHyperlapseEnvironment() {
+        val prior = skyHyperlapseRestoreState ?: return
+        skyHyperlapseRestoreState = null
+        if (rlvaEnabled && !host.session.rlva.canSetEnvironment()) return
+        val restoredSky = PhototoolsSkyPresets.resolveSkyForState(
+            activePreset = prior.activePreset,
+            sunAzimuthDeg = prior.sunAzimuthDeg,
+            sunElevationDeg = prior.sunElevationDeg,
+        )
+        if (restoredSky == null) {
+            host.session.clearFixedEnvironment()
+        } else {
+            host.session.setFixedEnvironment(restoredSky, Env.DEFAULT_WATER)
+        }
+        host.auroraWeather.setPhototoolsSkyPreset(
+            preset = prior.activePreset,
+            azimuthDeg = prior.sunAzimuthDeg,
+            elevationDeg = prior.sunElevationDeg,
+            activeAssetId = prior.activeAssetId,
+        )
+    }
     var dockedDetent by dockedDetentState
     var lastNonPeekDetent by lastNonPeekDetentState
 
@@ -1203,7 +1255,8 @@ internal class WorldScreenState(
                 selectedPick = null
                 camControlsExpanded = false
                 if (activeTool == ActiveWorldTool.VOICE_MIXER) openTool(ActiveWorldTool.NONE)
-                onOpenDockedPane(SplitCockpitPane.VOICE)
+                host.openSoundTargetKey.value = SOUND_VOICE_PANEL_KEY
+                onOpenDockedPane(SplitCockpitPane.SOUND)
             }
 
             toggle -> toggleTool(ActiveWorldTool.VOICE_MIXER)

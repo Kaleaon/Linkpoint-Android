@@ -9,9 +9,13 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GroupNoticeDraft
+import app.linkpoint.viewer.data.GroupNoticeTemplate
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun PostGroupNoticeDialog(
@@ -35,59 +39,82 @@ internal fun PostGroupNoticeDialog(
     }
     val composerStore = remember(host) { host.groupNoticeComposerStore }
     val storeRevision by composerStore.revision.collectAsStateWithLifecycle()
-    val initialDraft = remember(group.id, accountScope) {
-        composerStore.loadDraft(accountScope, group.id)
+    var initialDraft by remember(group.id, accountScope) { mutableStateOf<GroupNoticeDraft?>(null) }
+    var draftLoaded by remember(group.id, accountScope) { mutableStateOf(false) }
+    LaunchedEffect(group.id, accountScope) {
+        initialDraft = withContext(GroupNoticeComposerIo.dispatcher) {
+            composerStore.loadDraft(accountScope, group.id)
+        }
+        draftLoaded = true
     }
-    val templates = remember(group.id, accountScope, storeRevision) {
-        composerStore.loadTemplates(accountScope, group.id)
+    val templates by produceState(
+        initialValue = emptyList<GroupNoticeTemplate>(),
+        key1 = group.id,
+        key2 = accountScope,
+        key3 = storeRevision,
+    ) {
+        value = withContext(GroupNoticeComposerIo.dispatcher) {
+            composerStore.loadTemplates(accountScope, group.id)
+        }
     }
     PostGroupNoticeDialogContent(
         inv = inv,
         isConnected = isConnected,
         rlvaAllowsShare = rlvaAllowsShare,
         initialDraft = initialDraft,
+        draftLoaded = draftLoaded,
         templates = templates,
         onSaveDraft = { subject, body, attachmentItemId, attachmentName ->
-            val _ = composerStore.saveDraft(
-                accountScope = accountScope,
-                groupId = group.id,
-                subject = subject,
-                body = body,
-                attachmentItemId = attachmentItemId,
-                attachmentName = attachmentName,
-            )
-        },
-        onClearDraft = {
-            composerStore.clearDraft(accountScope, group.id)
-        },
-        onSaveTemplate = { name, subject, body, attachmentItemId, attachmentName ->
-            val _ = composerStore.saveTemplate(
-                accountScope = accountScope,
-                groupId = group.id,
-                name = name,
-                subject = subject,
-                body = body,
-                attachmentItemId = attachmentItemId,
-                attachmentName = attachmentName,
-            )
-        },
-        onDeleteTemplate = { templateId ->
-            val _ = composerStore.deleteTemplate(accountScope, group.id, templateId)
-        },
-        onScheduleNotice = { subject, body, attachment, scheduledAtMs ->
-            runCatching {
-                val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
-                    context = ctx,
+            host.scope.launch(GroupNoticeComposerIo.dispatcher) {
+                val _ = composerStore.saveDraft(
                     accountScope = accountScope,
                     groupId = group.id,
-                    groupName = group.name,
                     subject = subject,
                     body = body,
-                    attachmentItemId = attachment?.id?.toString(),
-                    attachmentName = attachment?.name,
-                    scheduledAtMs = scheduledAtMs,
+                    attachmentItemId = attachmentItemId,
+                    attachmentName = attachmentName,
                 )
+            }
+        },
+        onClearDraft = {
+            host.scope.launch(GroupNoticeComposerIo.dispatcher) {
                 composerStore.clearDraft(accountScope, group.id)
+            }
+        },
+        onSaveTemplate = { name, subject, body, attachmentItemId, attachmentName ->
+            host.scope.launch(GroupNoticeComposerIo.dispatcher) {
+                val _ = composerStore.saveTemplate(
+                    accountScope = accountScope,
+                    groupId = group.id,
+                    name = name,
+                    subject = subject,
+                    body = body,
+                    attachmentItemId = attachmentItemId,
+                    attachmentName = attachmentName,
+                )
+            }
+        },
+        onDeleteTemplate = { templateId ->
+            host.scope.launch(GroupNoticeComposerIo.dispatcher) {
+                val _ = composerStore.deleteTemplate(accountScope, group.id, templateId)
+            }
+        },
+        onScheduleNotice = { subject, body, attachment, scheduledAtMs ->
+            withContext(GroupNoticeComposerIo.dispatcher) {
+                runCatching {
+                    val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+                        context = ctx,
+                        accountScope = accountScope,
+                        groupId = group.id,
+                        groupName = group.name,
+                        subject = subject,
+                        body = body,
+                        attachmentItemId = attachment?.id?.toString(),
+                        attachmentName = attachment?.name,
+                        scheduledAtMs = scheduledAtMs,
+                    )
+                    composerStore.clearDraft(accountScope, group.id)
+                }
             }
         },
         onSendNotice = { subject, body, attachment ->
@@ -111,7 +138,9 @@ internal fun PostGroupNoticeDialog(
                 return@PostGroupNoticeDialogContent Result.failure(e)
             }
             if (dispatched) {
-                composerStore.clearDraft(accountScope, group.id)
+                host.scope.launch(GroupNoticeComposerIo.dispatcher) {
+                    composerStore.clearDraft(accountScope, group.id)
+                }
                 Result.success(Unit)
             } else {
                 Result.failure(IllegalStateException(disconnectedError ?: disconnectedMsg))

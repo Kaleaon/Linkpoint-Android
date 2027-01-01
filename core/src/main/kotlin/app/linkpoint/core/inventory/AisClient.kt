@@ -743,6 +743,7 @@ class AisClient(
         val response = executeWithRetry(
             method = "DELETE",
             url = "$baseUrl/category/$folderId",
+            treatRetry404AsSuccess = true,
         )
         notifyFolderVersions(response.body, folderId)
         return response.statusCode in 200..299

@@ -125,6 +125,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     prefs.clearRecentPeople(removedScope)
     savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
     companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
+    companionAlertFilterPolicy.invalidateKeywordMatcher(profile.normalizedIdentity())
     cachedFavoritesRevision.value += 1L
     val cleanupJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
         gridCacheMutex.withLock {

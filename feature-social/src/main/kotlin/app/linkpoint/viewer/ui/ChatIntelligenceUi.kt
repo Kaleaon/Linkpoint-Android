@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -485,8 +486,7 @@ fun SmartReplyChipStrip(
         verticalSpacing = 6.dp,
     ) {
         resolvedSuggestions.forEachIndexed { index, suggestion ->
-            ThemedChip(
-                selected = false,
+            ThemedActionChip(
                 onClick = { onSelectSuggestion(suggestion) },
                 label = {
                     Text(

@@ -55,6 +55,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -395,7 +396,7 @@ fun BomLayerManagerTab(
                             refreshing = true
                             scope.launch {
                                 try {
-                                    val _ = runCatching { host.session.requestAgentWearables() }
+                                    val _ = runCatchingCancellable { host.session.requestAgentWearables() }
                                     if (cofId != null) {
                                         val err = executeInventoryFolderFetch(context.getString(FeatureInventoryR.string.bom_layer_error_refresh_cof)) {
                                             host.session.fetchInventoryFolder(cofId)

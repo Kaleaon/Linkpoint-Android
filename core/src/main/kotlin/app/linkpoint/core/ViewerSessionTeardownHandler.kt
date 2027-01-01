@@ -187,6 +187,7 @@ internal suspend fun ViewerSession.teardown(
         _nearby.value = emptyList()
         coarse = null
         radarPresenceTracker.reset()
+        cancelAndClearRadarAvatarAgeState()
         clearRecentPeople()
         clearTypingPeers()
         resetOutgoingTypingState()
@@ -298,6 +299,8 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     _cameraConstraintPlane.value = null
     avatarHealthCoordinator.clearSessionState()
     _activeGestures.value = emptyList()
+    _subscribedEventNotifications.value = emptyList()
+    _eventNotificationsSupported.value = false
     gestureFetchInFlight.clear()
     _gridSearch.value = GridSearchState()
     _parcelAllowedList.value = emptyList()

@@ -694,7 +694,15 @@ internal fun ViewerSession.sendFriendRequestImpl(toId: UUID, message: String = "
     // The transaction id of a friendship offer is carried in the IM session id field.
     circuit!!.send(Messages.instantMessage(agentId, sessionId, login!!.fullName, toId, message.trim(), dialog = 38, sessionIdForIm = UUID.randomUUID()))
     _outgoingFriendRequests.update { it + toId }
-    system("Friend request sent")
+    system(SystemChatReason.FriendRequestSent)
+}
+
+internal fun ViewerSession.offerCallingCardImpl(toId: UUID, transactionId: UUID = UUID.randomUUID()) {
+    requireConnected()
+    require(toId != agentId) { "You cannot offer a calling card to yourself" }
+    require(toId != Messages.NULL_UUID) { "Invalid calling card recipient" }
+    circuit!!.send(Messages.offerCallingCard(agentId, sessionId, toId, transactionId))
+    system(SystemChatReason.CallingCardOffered)
 }
 
 /** Offer [toId] a teleport to where we are. */
@@ -743,7 +751,7 @@ internal fun ViewerSession.offerTeleportResultImpl(
         )
     }
     circuit!!.send(Messages.startLure(agentId, sessionId, toId, message.trim()))
-    system("Teleport offer sent")
+    system(SystemChatReason.TeleportOfferSent)
     return SessionActionResult.Executed
 }
 
@@ -789,7 +797,7 @@ internal fun ViewerSession.requestTeleportResultImpl(
             sessionIdForIm = UUID.randomUUID(),
         ),
     )
-    system("Teleport request sent")
+    system(SystemChatReason.TeleportRequestSent)
     return SessionActionResult.Executed
 }
 
@@ -801,7 +809,7 @@ internal fun ViewerSession.removeFriendImpl(friendId: UUID) {
     pruneFriendLocations(listOf(friendId))
     _trackedFriendLocation.update { tracked -> if (tracked?.friendId == friendId) null else tracked }
     _friends.update { list -> list.filterNot { it.id == friendId } }
-    system("Removed $friendName from Friends")
+    system(SystemChatReason.RemovedFriend(friendName))
 }
 
 /** Update granted online/map/modify rights for [friendId] (`GrantUserRights`, Low 320). */
