@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -192,6 +194,7 @@ fun PlacesDrawer(
     val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
     val readOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
     val otherFoldersLabel = stringResource(R.string.world_places_folder_other)
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val defaultTourName = stringResource(R.string.hop_itinerary_default_name)
     val addedToTourTemplate = stringResource(R.string.hop_itinerary_added_stop_status)
     val activeGridScope = remember(activeGrid) { host.prefs.resolveGridScope(host.activeGridCacheKey.value) }
@@ -216,7 +219,7 @@ fun PlacesDrawer(
             defaultItineraryName = defaultTourName,
         )
         statusIsError = false
-        statusMessage = String.format(addedToTourTemplate, entry.regionName, itinerary.name)
+        statusMessage = LocaleFormatters.format(addedToTourTemplate, entry.regionName, itinerary.name, locale = activeLocale)
     }
 
     fun openCreateLandmarkDialog(
@@ -321,7 +324,7 @@ fun PlacesDrawer(
                 defaultItineraryName = defaultTourName,
             )
             statusIsError = false
-            statusMessage = String.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name)
+            statusMessage = LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale)
             return
         }
         scope.launch {
@@ -343,7 +346,7 @@ fun PlacesDrawer(
                     defaultItineraryName = defaultTourName,
                 )
                 statusIsError = false
-                statusMessage = String.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name)
+                statusMessage = LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale)
             } else {
                 statusIsError = true
                 statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
@@ -1172,6 +1175,7 @@ private fun PlacesQuickHeaderContent(
             },
         )
     }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     ThemedIconButton(
         enabled = slurlInput.isNotBlank(),
         onClick = {
@@ -1198,7 +1202,7 @@ private fun PlacesQuickHeaderContent(
                     ),
                     defaultItineraryName = defaultTourName,
                 )
-                onStatus(false, String.format(addedToTourTemplate, parsed.region, itinerary.name))
+                onStatus(false, LocaleFormatters.format(addedToTourTemplate, parsed.region, itinerary.name, locale = activeLocale))
             } else {
                 onSlurlErrorChange(invalidSlurlMsg)
                 onStatus(true, null)
