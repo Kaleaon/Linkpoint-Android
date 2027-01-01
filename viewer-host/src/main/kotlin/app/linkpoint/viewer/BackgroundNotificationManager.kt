@@ -699,8 +699,13 @@ class BackgroundNotificationManager constructor(
     /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
     fun onAppForegrounded() {
         flushOverdueOpenBubbleGroupDigests(clock())
-        clearAllPendingGroupDigests()
+        clearPrimaryPendingGroupDigests()
         foregroundCleanup.schedule()
+    }
+
+    /** Called when Linkpoint moves to the background so deferred companion digests flush or reschedule. */
+    fun onAppBackgrounded() {
+        flushPendingGroupDigests()
     }
 
     /**
@@ -967,8 +972,14 @@ class BackgroundNotificationManager constructor(
         } else {
             session.doNotDisturb.value
         }
-        if (blockedByForeground || doNotDisturb || !notifyGroupChat.value) {
+        if (doNotDisturb || !notifyGroupChat.value) {
             clearPendingGroupDigest(key)
+            return false
+        }
+        if (blockedByForeground) {
+            if (accountScope == null) {
+                clearPendingGroupDigest(key)
+            }
             return false
         }
         val rule = if (accountScope != null) {
