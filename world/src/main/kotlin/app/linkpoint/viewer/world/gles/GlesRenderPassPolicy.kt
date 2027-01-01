@@ -541,6 +541,9 @@ internal fun shouldUseGlesParticleSoftDepthFade(
         batterySaverEnabled = batterySaverEnabled,
         conserveBudget = conserveBudget,
         hasSceneDepthTexture = true,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        allowOptionalPostFx = allowOptionalPostFx,
     ) &&
     isGlesOptionalPostAllowed(
         batterySaverEnabled = batterySaverEnabled,
