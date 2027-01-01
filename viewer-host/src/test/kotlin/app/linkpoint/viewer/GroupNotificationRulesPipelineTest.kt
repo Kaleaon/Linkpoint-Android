@@ -478,8 +478,9 @@ class GroupNotificationRulesPipelineTest {
         )
 
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued before disconnect", currentNowMs))
-        val scheduledJob = manager.pendingGroupDigestFlushJobs[groupId]
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        val digestKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(groupId)
+        val scheduledJob = manager.pendingGroupDigestFlushJobs[digestKey]
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
         assertTrue(scheduledJob != null && scheduledJob.isActive)
 
         manager.cancelPrimaryBackgroundNotifications()
@@ -516,8 +517,9 @@ class GroupNotificationRulesPipelineTest {
         )
 
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued before account switch", currentNowMs))
-        val scheduledJob = manager.pendingGroupDigestFlushJobs[groupId]
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        val digestKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(groupId)
+        val scheduledJob = manager.pendingGroupDigestFlushJobs[digestKey]
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
         assertTrue(scheduledJob != null && scheduledJob.isActive)
 
         manager.cancelAllBackgroundNotifications()
@@ -557,8 +559,9 @@ class GroupNotificationRulesPipelineTest {
         runCurrent()
 
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued before logout", currentNowMs))
-        val scheduledJob = manager.pendingGroupDigestFlushJobs[groupId]
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        val digestKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(groupId)
+        val scheduledJob = manager.pendingGroupDigestFlushJobs[digestKey]
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
         assertTrue(scheduledJob != null && scheduledJob.isActive)
 
         sessionState.value = ConnectionState.LOGGING_OUT
@@ -597,7 +600,8 @@ class GroupNotificationRulesPipelineTest {
         )
 
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Queued while connected", currentNowMs))
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        val digestKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(groupId)
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
 
         sessionState.value = ConnectionState.DISCONNECTED
         currentNowMs += 16L * 60_000L
@@ -613,7 +617,7 @@ class GroupNotificationRulesPipelineTest {
 
         // Same cleanup guarantee when flushing directly under LOGGING_OUT.
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(2L, groupId, "Bob", "Queued before logging out", currentNowMs))
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
         sessionState.value = ConnectionState.LOGGING_OUT
         currentNowMs += 16L * 60_000L
         manager.flushPendingGroupDigests(nowMs = currentNowMs)
@@ -646,7 +650,8 @@ class GroupNotificationRulesPipelineTest {
         runCurrent()
 
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Deferred during reconnect", currentNowMs))
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        val digestKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(groupId)
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
 
         // Transient reconnect suppresses posting when the digest window elapses without dropping the bucket.
         sessionState.value = ConnectionState.RECONNECTING
@@ -655,13 +660,13 @@ class GroupNotificationRulesPipelineTest {
         runCurrent()
 
         assertTrue(poster.posted.isEmpty())
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
 
         // CONNECTING also defers without posting or dropping the bucket.
         sessionState.value = ConnectionState.CONNECTING
         manager.flushPendingGroupDigests(nowMs = currentNowMs)
         assertTrue(poster.posted.isEmpty())
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
 
         // Transitioning back to CONNECTED triggers a flush of the deferred bucket.
         sessionState.value = ConnectionState.CONNECTED
@@ -669,7 +674,7 @@ class GroupNotificationRulesPipelineTest {
 
         assertEquals(1, poster.posted.size)
         assertEquals("Deferred during reconnect", poster.posted.single().messages.single().text)
-        assertFalse(manager.pendingGroupDigests.containsKey(groupId))
+        assertFalse(manager.pendingGroupDigests.containsKey(digestKey))
     }
 
     @Test
@@ -694,7 +699,8 @@ class GroupNotificationRulesPipelineTest {
 
         // 1. Do Not Disturb clears the pending bucket so turning DND off later does not post stale entries.
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(1L, groupId, "Alice", "Suppressed by DND", currentNowMs))
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        val digestKey = BackgroundNotificationManager.PendingGroupDigestKey.primary(groupId)
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
 
         manager.session.setDoNotDisturb(true)
         currentNowMs += 16L * 60_000L
@@ -709,7 +715,7 @@ class GroupNotificationRulesPipelineTest {
 
         // 2. Disabling group chat notifications clears the pending bucket as well.
         manager.onIncomingGroupMessage(groupId, "Builders Guild", entry(2L, groupId, "Bob", "Suppressed by toggle", currentNowMs))
-        assertTrue(manager.pendingGroupDigests.containsKey(groupId))
+        assertTrue(manager.pendingGroupDigests.containsKey(digestKey))
 
         notifyGroupChat.value = false
         currentNowMs += 16L * 60_000L
@@ -758,8 +764,12 @@ class GroupNotificationRulesPipelineTest {
         runCurrent()
 
         assertTrue(poster.posted.isEmpty())
-        val digestTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[digestGroupId])
-        val quietTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[quietGroupId])
+        val digestTimerJob = requireNotNull(
+            manager.pendingGroupDigestFlushJobs[BackgroundNotificationManager.PendingGroupDigestKey.primary(digestGroupId)],
+        )
+        val quietTimerJob = requireNotNull(
+            manager.pendingGroupDigestFlushJobs[BackgroundNotificationManager.PendingGroupDigestKey.primary(quietGroupId)],
+        )
         assertTrue(digestTimerJob.isActive)
         assertTrue(quietTimerJob.isActive)
 
@@ -816,8 +826,12 @@ class GroupNotificationRulesPipelineTest {
         runCurrent()
 
         assertTrue(poster.posted.isEmpty())
-        val openBubbleTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[openBubbleGroupId])
-        val nonBubbleTimerJob = requireNotNull(manager.pendingGroupDigestFlushJobs[nonBubbleGroupId])
+        val openBubbleTimerJob = requireNotNull(
+            manager.pendingGroupDigestFlushJobs[BackgroundNotificationManager.PendingGroupDigestKey.primary(openBubbleGroupId)],
+        )
+        val nonBubbleTimerJob = requireNotNull(
+            manager.pendingGroupDigestFlushJobs[BackgroundNotificationManager.PendingGroupDigestKey.primary(nonBubbleGroupId)],
+        )
 
         // Advance wall-clock past the 15m digest window without advancing coroutine virtual time,
         // then bring the app to the foreground (matching ViewerHostRuntime.onAppForegroundChanged).

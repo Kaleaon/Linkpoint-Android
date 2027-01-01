@@ -212,4 +212,29 @@ class MeshLodTest {
         assertEquals("medium_lod", MeshLod.selectLodName(10f, 1f, fovDegrees = 60f))
         assertEquals("low_lod", MeshLod.selectLodName(10f, 1f, currentLod = "medium_lod", fovDegrees = 120f))
     }
+
+    @Test fun maxZoomMultiplierCapsTelephotoWithoutBlockingWideAngleStepDown() {
+        // Telephoto 15° respects explicit maxZoomMultiplier ceilings.
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(15f, maxZoomMultiplier = 1.0f), 0f)
+        assertEquals(1.5f, MeshLod.fovZoomMultiplier(15f, maxZoomMultiplier = 1.5f), 0f)
+        assertEquals(2.0f, MeshLod.fovZoomMultiplier(15f, maxZoomMultiplier = 2.0f), 0f)
+        assertEquals(4.0f, MeshLod.fovZoomMultiplier(15f, maxZoomMultiplier = 4.0f), 0f)
+
+        // Wide-angle 90° and 120° continue stepping down toward 0.5x even when maxZoomMultiplier = 1.0f.
+        val expected90 = (kotlin.math.tan(Math.toRadians(30.0)) / kotlin.math.tan(Math.toRadians(45.0))).toFloat()
+        assertEquals(expected90, MeshLod.fovZoomMultiplier(90f, maxZoomMultiplier = 1.0f), 1e-4f)
+        assertEquals(MeshLod.MIN_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(120f, maxZoomMultiplier = 1.0f), 0f)
+
+        // 1m radius object at 35m: at 60° FOV -> lowest_lod; at 15° with 1.0x cap stays lowest_lod,
+        // with 1.5x cap -> low_lod (tan ≈ 0.0429), and with 4.0x cap -> medium_lod (tan ≈ 0.114).
+        assertEquals("lowest_lod", MeshLod.selectLodName(35f, 1f, fovDegrees = 15f, maxFovZoomMultiplier = 1.0f))
+        assertEquals("low_lod", MeshLod.selectLodName(35f, 1f, fovDegrees = 15f, maxFovZoomMultiplier = 1.5f))
+        assertEquals("medium_lod", MeshLod.selectLodName(35f, 1f, fovDegrees = 15f, maxFovZoomMultiplier = 4.0f))
+
+        // Wide-angle 120° with 1.0x cap still steps down from medium_lod to low_lod at 10m.
+        assertEquals(
+            "low_lod",
+            MeshLod.selectLodName(10f, 1f, currentLod = "medium_lod", fovDegrees = 120f, maxFovZoomMultiplier = 1.0f),
+        )
+    }
 }

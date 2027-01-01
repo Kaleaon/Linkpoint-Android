@@ -1,4 +1,0 @@
-login|layout_pack_foldable_book_600dp_login_m3_expressive|collapsed_node|tag='login_grid_health_refresh'
-login|layout_pack_font_scale_2.0x_winamp|collapsed_node|tag='login_grid_health_refresh'
-login|layout_pack_phone_360dp_login_liquid_glass|min_touch_target|tag='login_grid_health_refresh'
-login|layout_pack_phone_360dp_login_polished|min_touch_target|tag='login_grid_health_refresh'

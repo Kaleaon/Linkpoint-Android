@@ -8,8 +8,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -45,6 +49,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -631,5 +636,158 @@ class PocketModeCommuterDeckComposeRobolectricTest {
         } finally {
             host.setPocketModeEnabled(initialPocketMode)
         }
+    }
+
+    @Test
+    fun win95PocketModeHeaderPillAndCommuterTogglesInvertBevelsAndRenderSingleFocusRing() {
+        var pillClicks = 0
+        var inputModeManager: InputModeManager? = null
+        var playing by mutableStateOf(false)
+        var audioMuted by mutableStateOf(false)
+        var micMuted by mutableStateOf(false)
+
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Column {
+                    PocketModeHeaderPill(
+                        compact = false,
+                        onClick = { pillClicks++ },
+                    )
+                    PocketModeCommuterDeckContent(
+                        regionName = "Ahern",
+                        parcelAudioSubtitle = "SomaFM Groove Salad",
+                        isParcelAudioPlaying = playing,
+                        isParcelAudioMuted = audioMuted,
+                        voiceSubtitle = "Ready · Bluetooth",
+                        isMicMuted = micMuted,
+                        isPttTransmitting = false,
+                        nearbyCount = 0,
+                        nearbyEntries = emptyList(),
+                        onToggleParcelAudioPlayPause = { playing = !playing },
+                        onToggleParcelAudioMute = { audioMuted = !audioMuted },
+                        onToggleVoiceMicMute = { micMuted = !micMuted },
+                        onPttHoldStart = {},
+                        onPttHoldEnd = {},
+                        onViewRadar = {},
+                        onResume3dWorld = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+
+        // 1. Focus ring checks before touch mode: single LinkpointFocusRingElement, zero LinkpointFocusIndication.
+        val pill = composeRule.onNodeWithTag("topbar_pocket_mode_pill")
+        val _ = pill.requestFocus().assertIsFocused()
+        val focusedPillMods = collectSubtreeModifiers(pill.fetchSemanticsNode().layoutInfo)
+        assertEquals(
+            "PocketModeHeaderPill must attach exactly one LinkpointFocusRingElement",
+            1,
+            focusedPillMods.count { it.javaClass.simpleName == "LinkpointFocusRingElement" },
+        )
+        assertEquals(
+            "PocketModeHeaderPill must not pair LocalIndication LinkpointFocusIndication",
+            0,
+            focusedPillMods.count { it.toString().contains("LinkpointFocusIndication") },
+        )
+
+        val toggleTags = listOf(
+            "pocket_mode_audio_play_pause",
+            "pocket_mode_audio_mute",
+            "pocket_mode_voice_mute_button",
+        )
+        for (tag in toggleTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().requestFocus().assertIsFocused()
+            val focusedMods = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+            assertEquals(
+                "$tag must attach exactly one LinkpointFocusRingElement",
+                1,
+                focusedMods.count { it.javaClass.simpleName == "LinkpointFocusRingElement" },
+            )
+            assertEquals(
+                "$tag must not pair LocalIndication LinkpointFocusIndication",
+                0,
+                focusedMods.count { it.toString().contains("LinkpointFocusIndication") },
+            )
+        }
+
+        // 2. PocketModeHeaderPill: raised at rest, sunken on press, raised on release.
+        val idlePillBevels = collectSubtreeModifiers(pill.fetchSemanticsNode().layoutInfo)
+            .filterIsInstance<Bevel3DFrameElement>()
+        assertEquals("Win95 PocketModeHeaderPill must attach one Bevel3DFrameElement", 1, idlePillBevels.size)
+        assertEquals(2.dp, idlePillBevels.single().strokeWidth)
+        assertTrue(idlePillBevels.single().doubleBevel)
+        assertFalse("Idle Win95 PocketModeHeaderPill must be raised", idlePillBevels.single().sunken)
+
+        val _ = pill.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        val pressedPillBevels = collectSubtreeModifiers(pill.fetchSemanticsNode().layoutInfo)
+            .filterIsInstance<Bevel3DFrameElement>()
+        assertTrue("Pressed Win95 PocketModeHeaderPill must be sunken", pressedPillBevels.single().sunken)
+
+        val _ = pill.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(1, pillClicks)
+        val releasedPillBevels = collectSubtreeModifiers(pill.fetchSemanticsNode().layoutInfo)
+            .filterIsInstance<Bevel3DFrameElement>()
+        assertFalse("Released Win95 PocketModeHeaderPill must return to raised", releasedPillBevels.single().sunken)
+
+        // 3. Commuter deck toggles (inside verticalScroll): raised when unchecked, sunken on press and while checked.
+        for (tag in toggleTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().assertIsDisplayed()
+
+            val idleBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertEquals("Win95 $tag must attach one Bevel3DFrameElement", 1, idleBevels.size)
+            assertEquals(2.dp, idleBevels.single().strokeWidth)
+            assertTrue(idleBevels.single().doubleBevel)
+            assertFalse("Unchecked Win95 $tag must be raised", idleBevels.single().sunken)
+
+            val _ = node.performTouchInput { down(center) }
+            composeRule.mainClock.advanceTimeBy(150L)
+            composeRule.waitForIdle()
+            val pressedBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertTrue("Pressed Win95 $tag must be sunken", pressedBevels.single().sunken)
+
+            val _ = node.performTouchInput { up() }
+            composeRule.waitForIdle()
+            val checkedBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertTrue("Checked Win95 $tag must stay sunken after toggle", checkedBevels.single().sunken)
+        }
+    }
+
+    private fun collectSubtreeModifiers(root: LayoutInfo): List<Modifier.Element> {
+        val out = mutableListOf<Modifier.Element>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            current.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    out += element
+                }
+            }
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = runCatching { childrenMethod?.invoke(current) as? List<*> }.getOrNull().orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return out
     }
 }

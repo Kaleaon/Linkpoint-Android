@@ -47,7 +47,9 @@ open class LinkpointBackupAgent : BackupAgent() {
     @Throws(IOException::class)
     override fun onFullBackup(data: FullBackupDataOutput) {
         val stagedFile = stagedBackupFile(this)
+        val stagedStoresFile = stagedResidentStoresFile(this)
         deleteStagedFileQuietly(stagedFile)
+        deleteStagedFileQuietly(stagedStoresFile)
         try {
             val prefs = Prefs(this)
             if (prefs.autoBackupSettingsEnabled) {
@@ -70,14 +72,40 @@ open class LinkpointBackupAgent : BackupAgent() {
                     )
                 }
             }
+            if (prefs.autoBackupResidentStoresEnabled) {
+                try {
+                    val stageResult = ResidentVaultCodec.encodeAutoBackupZip(
+                        filesDir = filesDir,
+                        targetZipFile = stagedStoresFile,
+                        maxCompressedBytes = MAX_RESIDENT_STORES_BACKUP_BYTES,
+                    )
+                    if (stageResult.packedFileCount == 0) {
+                        deleteStagedFileQuietly(stagedStoresFile)
+                    } else if (stageResult.truncatedFileCount > 0) {
+                        Log.i(
+                            TAG,
+                            "Staged Auto Backup resident stores (${stageResult.packedFileCount} files, ${stageResult.archiveBytes} bytes; truncated ${stageResult.truncatedFileCount} older files for 20 MiB budget)",
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Skipping staged Auto Backup resident stores payload", e)
+                    deleteStagedFileQuietly(stagedStoresFile)
+                }
+            }
             performSuperFullBackup(data)
         } finally {
             deleteStagedFileQuietly(stagedFile)
+            deleteStagedFileQuietly(stagedStoresFile)
         }
     }
 
     override fun onRestoreFinished() {
         super.onRestoreFinished()
+        restoreStagedSettings()
+        restoreStagedResidentStores()
+    }
+
+    private fun restoreStagedSettings() {
         val stagedFile = stagedBackupFile(this)
         if (!stagedFile.isFile) return
         try {
@@ -111,6 +139,39 @@ open class LinkpointBackupAgent : BackupAgent() {
             Log.w(TAG, "Failed to hydrate restored Auto Backup settings; failing closed", e)
         } finally {
             deleteStagedFileQuietly(stagedFile)
+        }
+    }
+
+    private fun restoreStagedResidentStores() {
+        val stagedStoresFile = stagedResidentStoresFile(this)
+        if (!stagedStoresFile.isFile) return
+        try {
+            when (
+                val restored = ResidentVaultCodec.restoreAutoBackupZip(
+                    zipFile = stagedStoresFile,
+                    filesDir = filesDir,
+                    stagingParentDir = cacheDir,
+                    maxCompressedBytes = MAX_RESIDENT_STORES_BACKUP_BYTES,
+                )
+            ) {
+                is ResidentVaultRestoreResult.Failure -> {
+                    Log.w(
+                        TAG,
+                        "Ignoring invalid restored Auto Backup resident stores (${restored.error}): ${restored.detail}",
+                    )
+                }
+
+                is ResidentVaultRestoreResult.Success -> {
+                    Log.i(
+                        TAG,
+                        "Restored ${restored.restoredFileCount} resident store files across ${restored.restoredGroups.size} groups from Auto Backup",
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to restore Auto Backup resident stores; failing closed", e)
+        } finally {
+            deleteStagedFileQuietly(stagedStoresFile)
         }
     }
 
@@ -187,9 +248,17 @@ open class LinkpointBackupAgent : BackupAgent() {
         /** Dedicated staged JSON filename under [Context.getFilesDir] (`domain="file"`). */
         const val STAGED_BACKUP_FILE_NAME: String = "auto_backup_settings.json"
 
-        /** Maximum accepted staged backup size (2 MiB, matching SAF restore). */
+        /** Dedicated staged resident stores ZIP filename under [Context.getFilesDir] (`domain="file"`). */
+        const val STAGED_RESIDENT_STORES_FILE_NAME: String = "auto_backup_resident_stores.zip"
+
+        /** Maximum accepted staged settings backup size (2 MiB, matching SAF restore). */
         const val MAX_BACKUP_BYTES: Long = SettingsBackupCodec.MAX_BACKUP_FILE_BYTES
 
+        /** Strict compressed byte budget for staged Auto Backup resident stores (20 MiB). */
+        const val MAX_RESIDENT_STORES_BACKUP_BYTES: Long = 20L * 1024L * 1024L
+
         fun stagedBackupFile(context: Context): File = File(context.filesDir, STAGED_BACKUP_FILE_NAME)
+
+        fun stagedResidentStoresFile(context: Context): File = File(context.filesDir, STAGED_RESIDENT_STORES_FILE_NAME)
     }
 }
