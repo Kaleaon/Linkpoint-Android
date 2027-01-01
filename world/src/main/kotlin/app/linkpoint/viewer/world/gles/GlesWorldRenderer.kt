@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.content.Context
+import android.os.Build
 import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderSettingBounds
@@ -1807,6 +1809,24 @@ class GlesWorldRenderer(
     override fun evictLocalMeshes() {
         if (destroyed) return
         pendingLocalMeshEviction.set(true)
+    }
+
+    internal fun refreshInitialSoftwareRendererCapabilities(): GlesSoftwareRendererCapabilities {
+        val isSoftwareRenderer = RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(
+            gpuRenderer = glContext.glRenderer,
+            buildFingerprint = Build.FINGERPRINT.orEmpty(),
+            deviceModel = Build.MODEL.orEmpty(),
+            hardware = Build.HARDWARE.orEmpty(),
+            product = Build.PRODUCT.orEmpty(),
+        )
+        val caps = resolveGlesSoftwareRendererCapabilities(
+            isSoftwareRenderer = isSoftwareRenderer,
+            maxTextureSize = glContext.maxTextureSize,
+            deviceTier = deviceTier,
+        )
+        softwareRendererCaps = caps
+        _gpuSkinningSupported.value = useEs3Pipeline && glContext.supportsHardwareSkinning
+        return caps
     }
 
     override fun destroy() = destroyImpl()

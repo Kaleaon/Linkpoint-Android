@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
-import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
 import app.linkpoint.core.DeviceTier
@@ -16,7 +15,6 @@ import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
 import app.linkpoint.viewer.world.NativeTextureCompressor
-import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
@@ -143,20 +141,7 @@ internal fun GlesWorldRenderer.applySurfaceScaleIfNeeded(holder: SurfaceHolder?)
 
 internal fun GlesWorldRenderer.ensureGlInitialized() {
     if (glInitialized) return
-    val isSoftwareRenderer = RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(
-        gpuRenderer = glContext.glRenderer,
-        buildFingerprint = Build.FINGERPRINT.orEmpty(),
-        deviceModel = Build.MODEL.orEmpty(),
-        hardware = Build.HARDWARE.orEmpty(),
-        product = Build.PRODUCT.orEmpty(),
-    )
-    val caps = resolveGlesSoftwareRendererCapabilities(
-        isSoftwareRenderer = isSoftwareRenderer,
-        maxTextureSize = glContext.maxTextureSize,
-        deviceTier = deviceTier,
-    )
-    softwareRendererCaps = caps
-    _gpuSkinningSupported.value = useEs3Pipeline && glContext.supportsHardwareSkinning
+    val caps = refreshInitialSoftwareRendererCapabilities()
     val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
     val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
     legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
