@@ -29,6 +29,7 @@ enum class DesktopMenuId(
     EDIT(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_EDIT), "edit"),
     VIEW(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_VIEW), "view"),
     WORLD(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_WORLD), "world"),
+    AVATAR(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_AVATAR), "avatar"),
     BUILD(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_BUILD), "build"),
     HELP(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_HELP), "help"),
 }
@@ -62,6 +63,9 @@ sealed interface DesktopMenuAction {
     data object OpenEnvironment : DesktopMenuAction
     data object OpenParcel : DesktopMenuAction
     data object OpenVoice : DesktopMenuAction
+
+    data object ForceAppearanceRebake : DesktopMenuAction
+    data object ResetSkeleton : DesktopMenuAction
 
     data object ToggleBuildTools : DesktopMenuAction
     data object BuildModeFocus : DesktopMenuAction
@@ -428,7 +432,7 @@ fun resolveDesktopDockAction(buttonId: DesktopDockButtonId): DesktopMenuAction =
 }
 
 /**
- * Builds the 6 `FMENU` dropdown item lists with a dynamically populated 20-floater `View` menu.
+ * Builds the 7 `FMENU` dropdown item lists with a dynamically populated 20-floater `View` menu.
  */
 fun buildDesktopMenuItems(
     menuId: DesktopMenuId,
@@ -506,6 +510,26 @@ fun buildDesktopMenuItems(
         DesktopMenuItemSpec(id = "world_sep_2", isSeparator = true),
         desktopMenuItem(id = "world_environment", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_ENVIRONMENT), action = DesktopMenuAction.OpenEnvironment),
         desktopMenuItem(id = "world_parcel", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PARCEL), action = DesktopMenuAction.OpenParcel),
+    )
+
+    DesktopMenuId.AVATAR -> listOf(
+        desktopMenuItem(
+            id = "avatar_appearance",
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_APPEARANCE),
+            action = DesktopMenuAction.OpenOutfits,
+        ),
+        desktopMenuItem(
+            id = "avatar_force_rebake",
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_FORCE_REBAKE),
+            action = DesktopMenuAction.ForceAppearanceRebake,
+            enabled = isConnected,
+        ),
+        desktopMenuItem(
+            id = "avatar_reset_skeleton",
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_RESET_SKELETON),
+            action = DesktopMenuAction.ResetSkeleton,
+            enabled = isConnected,
+        ),
     )
 
     DesktopMenuId.BUILD -> listOf(
@@ -951,6 +975,8 @@ fun resolveMenuFocusHandoff(
     DesktopMenuAction.ToggleMiniMap,
     DesktopMenuAction.ToggleFly,
     DesktopMenuAction.ToggleSit,
+    DesktopMenuAction.ForceAppearanceRebake,
+    DesktopMenuAction.ResetSkeleton,
     DesktopMenuAction.ToggleShowFriendsOnly,
     DesktopMenuAction.Logout,
     -> DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT
