@@ -123,7 +123,7 @@ class AppearanceBakeCoordinator(
         return fallbackSsaCapUrl()?.takeIf { it.isNotBlank() }
     }
 
-    private fun isRegionResolutionPending(): Boolean = !regionConfigured.get() && effectiveSsaUrl() == null
+    internal fun isRegionResolutionPending(): Boolean = !regionConfigured.get() && effectiveSsaUrl() == null
 
     val isSsaEnabled: Boolean
         get() = effectiveSsaUrl() != null
