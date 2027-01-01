@@ -31,6 +31,7 @@ data class ProbedGridInfo(
     val passwordUrl: String = "",
     val helpUrl: String = "",
     val economyUrl: String = "",
+    val helperUri: String = economyUrl,
 )
 
 /**
@@ -56,7 +57,7 @@ data class Grid(
     val termsUrl: String = "",
     /** HTTPS web portal URL for purchasing grid currency (L$), or empty when unsupported. */
     val buyCurrencyUrl: String = "",
-    /** HTTPS (or opt-in OpenSim HTTP) base URL for economy XML-RPC helper scripts (`landtool.php`), or empty when unsupported. */
+    /** HTTPS (or per-grid cleartext opt-in) base URL for economy XML-RPC helper scripts (`currency.php`, `landtool.php`), or empty when unsupported. */
     val helperUri: String = "",
     /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
     val transactionHistoryUrl: String = "",
@@ -1164,7 +1165,10 @@ object LoginClient {
         val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty(), allowCleartext)
         val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty(), allowCleartext)
         val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty(), allowCleartext)
-        val economy = sanitizeOptionalHttpsOrLoopbackUrl(fields["economy"].orEmpty(), allowCleartext)
+        val economy = sanitizeOptionalHttpsOrLoopbackUrl(
+            fields["economy"]?.takeIf { it.isNotBlank() } ?: fields["helperuri"].orEmpty(),
+            allowCleartext,
+        )
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
@@ -1175,6 +1179,7 @@ object LoginClient {
             passwordUrl = password,
             helpUrl = help,
             economyUrl = economy,
+            helperUri = economy,
         )
     }
 
@@ -1228,7 +1233,7 @@ object LoginClient {
             splashUrl = probed?.splashUrl.orEmpty(),
             destinationsUrl = probed?.destinationsUrl.orEmpty(),
             gridInfoUrl = if (probed != null) probeUrl else "",
-            helperUri = probed?.economyUrl.orEmpty(),
+            helperUri = probed?.helperUri?.takeIf { it.isNotBlank() } ?: probed?.economyUrl.orEmpty(),
             registerUrl = probed?.registerUrl.orEmpty(),
             passwordUrl = probed?.passwordUrl.orEmpty(),
             helpUrl = probed?.helpUrl.orEmpty(),
