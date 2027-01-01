@@ -2,8 +2,11 @@ package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.EndpointPolicy
@@ -16,15 +19,18 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AlphaWearableStackingSaveTest {
     @get:Rule
@@ -366,6 +372,343 @@ class AlphaWearableStackingSaveTest {
                 listOf(copiedSkinItemId),
                 session.wornWearables.value[WearableType.SKIN]?.map { it.itemId },
             )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun saveWearableAsCopyAt60WearablesRejectsStackedAndEmptySlotSavesBeforeUploadAndAllowsOccupiedSlotReplacement() = runBlocking {
+        val sim = FakeSim()
+        val wornList = List(WearableType.MAX_WORN_WEARABLES) { idx ->
+            val type = if (idx == 0) WearableType.ALPHA else WearableType.TATTOO
+            WornWearable(
+                wearableType = type,
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "${type.label} $idx",
+            )
+        }
+        val occupiedAlpha = wornList.first()
+        val replacementAlphaItemId = UUID.fromString("aaaa5555-0000-4000-8000-000000000099")
+        val http = buildMockHttp(
+            assets = emptyMap(),
+            folderItems = mapOf(
+                clothingFolderId to emptyList(),
+                cofId to wornList.map { w ->
+                    mapOf(
+                        "item_id" to UUID.randomUUID(),
+                        "parent_id" to cofId,
+                        "name" to w.name,
+                        "type" to 24,
+                        "inv_type" to 18,
+                        "flags" to w.wearableType.code,
+                        "asset_id" to w.itemId,
+                    )
+                },
+            ),
+        )
+        val scope = liveIoTestScope()
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, logoutTimeoutMs = 100L)
+        try {
+            val login = buildLogin(sim)
+            val secureId = UUID.fromString(login.secureSessionId)
+            session.connect(login)
+            val _ = session.capabilities.awaitStateValue(what = "ViewerAsset cap") { it["ViewerAsset"] }
+            session.fetchInventoryFolder(clothingFolderId)
+            session.fetchInventoryFolder(cofId)
+            sendAgentWearablesUpdate(sim, wornList)
+            val _ = session.wornWearables.awaitState(what = "60 wearables worn") { worn ->
+                worn.values.sumOf { it.size } == WearableType.MAX_WORN_WEARABLES
+            }
+
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { val _ = notices.add(it) }
+            }
+            try {
+                val packetsBeforeStacked = sim.packets.size
+                val cofBeforeStacked = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+
+                // 1. Stacked copy save (replaceExistingLayer = false) at 60 wearables must fail before UDP upload.
+                try {
+                    val _ = session.saveWearableAsCopy(
+                        wearableType = WearableType.ALPHA,
+                        wearable = LLWearable.createDefault(WearableType.ALPHA, "Overflow Alpha"),
+                        newName = "Overflow Alpha",
+                        replaceExistingLayer = false,
+                    )
+                    fail("Expected saveWearableAsCopy(replaceExistingLayer = false) at 60 wearables to fail")
+                } catch (_: IllegalStateException) {
+                    // Expected.
+                }
+                val uploadPacketsAfterStacked = sim.packets.drop(packetsBeforeStacked).filter {
+                    it.first == Msg.CreateInventoryItem || it.first == Msg.AssetUploadRequest || it.first == Msg.UpdateInventoryItem
+                }
+                assertTrue("Stacked copy save at 60 must send zero UDP upload packets", uploadPacketsAfterStacked.isEmpty())
+                assertEquals(WearableType.MAX_WORN_WEARABLES, session.wornWearables.value.values.sumOf { it.size })
+                assertEquals(cofBeforeStacked, session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet())
+                assertTrue(
+                    "Stacked copy save at 60 must emit MaxWornWearablesExceeded",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES) },
+                )
+
+                // 2. Copy save into an empty slot (JACKET) at 60 wearables must fail before UDP upload.
+                notices.clear()
+                val packetsBeforeEmptySlot = sim.packets.size
+                try {
+                    val _ = session.saveWearableAsCopy(
+                        wearableType = WearableType.JACKET,
+                        wearable = LLWearable.createDefault(WearableType.JACKET, "Overflow Jacket"),
+                        newName = "Overflow Jacket",
+                        replaceExistingLayer = true,
+                    )
+                    fail("Expected saveWearableAsCopy into empty slot at 60 wearables to fail")
+                } catch (_: IllegalStateException) {
+                    // Expected.
+                }
+                val uploadPacketsAfterEmptySlot = sim.packets.drop(packetsBeforeEmptySlot).filter {
+                    it.first == Msg.CreateInventoryItem || it.first == Msg.AssetUploadRequest || it.first == Msg.UpdateInventoryItem
+                }
+                assertTrue("Empty-slot copy save at 60 must send zero UDP upload packets", uploadPacketsAfterEmptySlot.isEmpty())
+                assertTrue(
+                    "Empty-slot copy save at 60 must emit MaxWornWearablesExceeded",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES) },
+                )
+
+                // 3. Replacement copy save (replaceExistingLayer = true) on occupied ALPHA slot at 60 wearables must succeed.
+                val responder = scope.launch {
+                    val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val created = parseCreateInventoryItem(createBody)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = replacementAlphaItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
+                    )
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    sim.inject(
+                        Outgoing(
+                            Msg.AssetUploadComplete,
+                            WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray(),
+                            true,
+                        ),
+                    )
+                    val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val upd = parseUpdateInventoryItem(updBody)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = expectedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                }
+
+                val saved = session.saveWearableAsCopy(
+                    wearableType = WearableType.ALPHA,
+                    wearable = LLWearable.createDefault(WearableType.ALPHA, "Replaced Alpha"),
+                    newName = "Replaced Alpha",
+                    itemId = occupiedAlpha.itemId,
+                    replaceExistingLayer = true,
+                )
+                responder.join()
+
+                assertEquals(replacementAlphaItemId, saved.itemId)
+                assertEquals(WearableType.MAX_WORN_WEARABLES, session.wornWearables.value.values.sumOf { it.size })
+                assertEquals(listOf(replacementAlphaItemId), session.wornWearables.value[WearableType.ALPHA]?.map { it.itemId })
+            } finally {
+                noticeJob.cancel()
+            }
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun saveWearableAsCopySkipsWearingAndCofLinkingWhenConcurrentWearFills60thSlotDuringUpload() = runBlocking {
+        val sim = FakeSim()
+        val initial59 = List(WearableType.MAX_WORN_WEARABLES - 1) { idx ->
+            WornWearable(
+                wearableType = WearableType.TATTOO,
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Tattoo $idx",
+            )
+        }
+        val concurrent60th = WornWearable(
+            wearableType = WearableType.TATTOO,
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Concurrent 60th Tattoo",
+        )
+        val uploadedAlphaItemId = UUID.fromString("aaaa6666-0000-4000-8000-000000000061")
+        val http = buildMockHttp(
+            assets = emptyMap(),
+            folderItems = mapOf(
+                clothingFolderId to emptyList(),
+                cofId to emptyList(),
+            ),
+        )
+        val scope = liveIoTestScope()
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, logoutTimeoutMs = 100L)
+        try {
+            val login = buildLogin(sim)
+            val secureId = UUID.fromString(login.secureSessionId)
+            session.connect(login)
+            val _ = session.capabilities.awaitStateValue(what = "ViewerAsset cap") { it["ViewerAsset"] }
+            session.fetchInventoryFolder(clothingFolderId)
+            session.fetchInventoryFolder(cofId)
+            sendAgentWearablesUpdate(sim, initial59, serial = 1L)
+            val _ = session.wornWearables.awaitState(what = "59 wearables worn") { worn ->
+                worn.values.sumOf { it.size } == WearableType.MAX_WORN_WEARABLES - 1
+            }
+
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { val _ = notices.add(it) }
+            }
+            try {
+                val responder = scope.launch {
+                    val createBody = sim.awaitPacket(Msg.CreateInventoryItem)
+                    val created = parseCreateInventoryItem(createBody)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = created.transactionId,
+                            callbackId = created.callbackId,
+                            item = InventoryItem(
+                                id = uploadedAlphaItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                                nextOwnerMask = created.nextOwnerMask,
+                            ),
+                        ),
+                    )
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val expectedAsset = UdpAssetUploader.deriveAssetId(txId, secureId)
+
+                    // Simulate concurrent wear filling the 60th wearable slot while UDP upload is in flight.
+                    sendAgentWearablesUpdate(sim, initial59 + concurrent60th, serial = 2L)
+                    val _ = session.wornWearables.awaitState(what = "concurrent 60th wearable applied") { worn ->
+                        worn.values.sumOf { it.size } == WearableType.MAX_WORN_WEARABLES
+                    }
+
+                    sim.inject(
+                        Outgoing(
+                            Msg.AssetUploadComplete,
+                            WireWriter().uuid(expectedAsset).u8(assetType).bool(true).toByteArray(),
+                            true,
+                        ),
+                    )
+                    val updBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    val upd = parseUpdateInventoryItem(updBody)
+                    sim.inject(
+                        encodeUpdateCreateInventoryItem(
+                            agentId = sim.agent,
+                            transactionId = upd.headerTransactionId,
+                            callbackId = upd.callbackId,
+                            item = InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = expectedAsset,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                }
+
+                val saved = session.saveWearableAsCopy(
+                    wearableType = WearableType.ALPHA,
+                    wearable = LLWearable.createDefault(WearableType.ALPHA, "Concurrent Overflow Alpha"),
+                    newName = "Concurrent Overflow Alpha",
+                    replaceExistingLayer = false,
+                )
+                responder.join()
+
+                assertEquals(uploadedAlphaItemId, saved.itemId)
+                assertTrue(
+                    "Uploaded copy item must be preserved in inventory",
+                    session.inventory.value.findItem(uploadedAlphaItemId) != null,
+                )
+                assertEquals(
+                    "Worn wearables must stay at 60 without adding the 61st layer",
+                    WearableType.MAX_WORN_WEARABLES,
+                    session.wornWearables.value.values.sumOf { it.size },
+                )
+                assertTrue(
+                    "Overflow alpha layer must not be worn",
+                    session.wornWearables.value[WearableType.ALPHA].orEmpty().none { it.itemId == uploadedAlphaItemId },
+                )
+                val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Overflow alpha layer must not be linked in COF", uploadedAlphaItemId in cofTargets)
+                assertTrue(
+                    "Concurrent overflow must emit MaxWornWearablesExceeded notice",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES) },
+                )
+                val syncState = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertTrue("Sync state should record persisted copy failure", syncState != null && syncState.persisted)
+            } finally {
+                noticeJob.cancel()
+            }
         } finally {
             session.logout()
             scope.cancel()

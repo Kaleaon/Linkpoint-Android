@@ -9,6 +9,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -26,10 +28,12 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.tools.ActiveGesture
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +46,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
 class TryOnAndOutfitStateHardeningTest {
@@ -3526,6 +3531,165 @@ class TryOnAndOutfitStateHardeningTest {
                     )
                     assertFalse(cofFailureWithSkip.isFullRevert)
                     assertFalse(cofFailureWithSkip.isPartialRevert)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotBudgetsWearablesAt60CapWithRlvaLockedLayersAndReportsPartialRevert() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000902")
+        val clothingFolderId = UUID.fromString("00000000-0000-4000-8000-000000000903")
+
+        val unchangedTattoos = List(55) { idx ->
+            WornWearable(WearableType.TATTOO, UUID.randomUUID(), UUID.randomUUID(), "Unchanged Tattoo $idx")
+        }
+        val lockedTryOnShirts = List(4) { idx ->
+            WornWearable(WearableType.SHIRT, UUID.randomUUID(), UUID.randomUUID(), "Locked Try-On Shirt $idx")
+        }
+        val baseAlpha1 = WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), "Base Alpha 1")
+        val baseAlpha2 = WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), "Base Alpha 2")
+        val baseAlpha3 = WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), "Base Alpha 3")
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(200, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(clothingFolderId, rootId, "Clothing", 5, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    val allWearables = unchangedTattoos + lockedTryOnShirts + listOf(baseAlpha1, baseAlpha2, baseAlpha3)
+                    val invItems = allWearables.map { w ->
+                        InventoryItem(
+                            id = w.itemId,
+                            parentId = clothingFolderId,
+                            name = w.name,
+                            description = "",
+                            assetType = 5,
+                            invType = 18,
+                            flags = w.wearableType.code,
+                            assetId = w.assetId,
+                        )
+                    }
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                clothingFolderId to invItems,
+                                cofId to (unchangedTattoos + lockedTryOnShirts).map { w ->
+                                    InventoryItem(
+                                        id = UUID.randomUUID(),
+                                        parentId = cofId,
+                                        name = w.name,
+                                        description = "",
+                                        assetType = 24,
+                                        invType = 18,
+                                        flags = w.wearableType.code,
+                                        assetId = w.itemId,
+                                    )
+                                },
+                            ),
+                            loaded = setOf(rootId, cofId, clothingFolderId),
+                        ),
+                    )
+
+                    // Currently wearing 55 unchanged tattoos + 4 RLVa-locked try-on shirts = 59 wearables.
+                    session.wornWearablesStore.seedForTest(
+                        wearables = mapOf(
+                            WearableType.TATTOO to unchangedTattoos,
+                            WearableType.SHIRT to lockedTryOnShirts,
+                        ),
+                        syncedFromServer = true,
+                    )
+
+                    // Baseline had 55 tattoos + 3 alphas (no shirts). With SHIRT locked (4 kept),
+                    // 59 slots are fixed, leaving 1 slot for ALPHA -> baseAlpha1 fits, baseAlpha2 & baseAlpha3 skip.
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = (unchangedTattoos + listOf(baseAlpha1, baseAlpha2, baseAlpha3)).map { it.itemId }.toSet(),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = mapOf(
+                            WearableType.TATTOO to unchangedTattoos,
+                            WearableType.ALPHA to listOf(baseAlpha1, baseAlpha2, baseAlpha3),
+                        ),
+                        attachmentsByItemId = emptyMap(),
+                    )
+
+                    session.rlva.enabled = true
+                    val _ = session.rlva.processCommand(UUID.randomUUID(), "Lock", "@remoutfit:shirt=n")
+
+                    val notices = CopyOnWriteArrayList<ViewerNotice>()
+                    val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        session.notices.collect { val _ = notices.add(it) }
+                    }
+                    try {
+                        val result = session.revertToTryOnSnapshotResult(baseline)
+
+                        assertFalse("Over-cap wearable revert must not report full revert", result.isFullRevert)
+                        assertTrue("Over-cap wearable revert must report partial revert", result.isPartialRevert)
+                        assertEquals(1, result.restoredWearableSlotCount)
+                        assertEquals(1, result.blockedSlots.size)
+                        assertEquals(WearableType.SHIRT, result.blockedSlots.single().wearableType)
+                        assertEquals(setOf(baseAlpha2.itemId, baseAlpha3.itemId), result.skippedWearableIds)
+                        assertNotNull("wearableLimitMessage must be populated", result.wearableLimitMessage)
+
+                        assertEquals(
+                            "Committed worn wearables must not exceed 60",
+                            WearableType.MAX_WORN_WEARABLES,
+                            session.wornWearables.value.values.sumOf { it.size },
+                        )
+                        assertEquals(
+                            "Only fitting alpha layer should be restored",
+                            listOf(baseAlpha1.itemId),
+                            session.wornWearables.value[WearableType.ALPHA]?.map { it.itemId },
+                        )
+                        assertEquals(
+                            "RLVa-locked shirts must remain worn",
+                            lockedTryOnShirts.map { it.itemId },
+                            session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
+                        )
+
+                        val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                        assertTrue("Committed baseAlpha1 must be linked in COF", baseAlpha1.itemId in cofTargets)
+                        assertFalse("Skipped baseAlpha2 must not be linked in COF", baseAlpha2.itemId in cofTargets)
+                        assertFalse("Skipped baseAlpha3 must not be linked in COF", baseAlpha3.itemId in cofTargets)
+                        assertTrue(
+                            "Revert must emit MaxWornWearablesExceeded notice",
+                            notices.any {
+                                (it as? ViewerNotice.Error)?.typedReason ==
+                                    SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES)
+                            },
+                        )
+                    } finally {
+                        noticeJob.cancel()
+                    }
                 } finally {
                     session.logout()
                 }

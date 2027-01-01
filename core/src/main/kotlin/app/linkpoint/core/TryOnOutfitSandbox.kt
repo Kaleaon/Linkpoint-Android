@@ -134,18 +134,26 @@ data class TryOnRevertResult(
     val failureReason: TryOnRevertFailureReason? = null,
     val skippedAttachmentIds: Set<UUID> = emptySet(),
     val attachmentLimitMessage: String? = null,
+    val skippedWearableIds: Set<UUID> = emptySet(),
+    val wearableLimitMessage: String? = null,
 ) {
     val isFullRevert: Boolean
         get() = failureReason == null &&
             failureMessage == null &&
             blockedSlots.isEmpty() &&
             unresolvedItems.isEmpty() &&
-            skippedAttachmentIds.isEmpty()
+            skippedAttachmentIds.isEmpty() &&
+            skippedWearableIds.isEmpty()
 
     val isPartialRevert: Boolean
         get() = failureReason == null &&
             failureMessage == null &&
-            (blockedSlots.isNotEmpty() || unresolvedItems.isNotEmpty() || skippedAttachmentIds.isNotEmpty())
+            (
+                blockedSlots.isNotEmpty() ||
+                    unresolvedItems.isNotEmpty() ||
+                    skippedAttachmentIds.isNotEmpty() ||
+                    skippedWearableIds.isNotEmpty()
+                )
 }
 
 /**
