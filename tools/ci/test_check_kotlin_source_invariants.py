@@ -2061,10 +2061,24 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
             area_search,
         )
-        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search)
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+        area_search_dialogs_host = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE",
+            area_search_dialogs_host,
+        )
+        self.assertNotIn(
+            "AdaptiveSheetArchetype.CREATIVE_STUDIO",
+            area_search_dialogs_host,
+        )
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
         self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
