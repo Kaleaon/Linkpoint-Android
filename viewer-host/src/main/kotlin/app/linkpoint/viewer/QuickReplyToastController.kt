@@ -1,6 +1,8 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.model.ConnectionState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +29,7 @@ sealed interface QuickReplySendFailure : QuickReplySendResult {
     data object MissingTarget : QuickReplySendFailure
 
     /** Underlying session send threw an exception. */
-    data class TransportError(val detail: String? = null) : QuickReplySendFailure
+    data object TransportError : QuickReplySendFailure
 }
 
 /** One quick-reply toast currently on screen. */
@@ -121,12 +123,19 @@ fun evaluateQuickReplySend(
     if (cleanText.isEmpty()) return QuickReplySendResult.EmptyMessage
     if (connectionState != ConnectionState.CONNECTED) return QuickReplySendFailure.Offline
     if (rlvaEnabled && !canSendIm(targetId)) return QuickReplySendFailure.RlvaRestricted
-    return runCatching {
+    return try {
         dispatch(item.kind, targetId, cleanText, item.replyPeerName ?: item.title)
-    }.fold(
-        onSuccess = { QuickReplySendResult.Sent },
-        onFailure = { QuickReplySendFailure.TransportError(it.message) },
-    )
+        QuickReplySendResult.Sent
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        try {
+            val _ = Log.w("QuickReplyToast", "Quick reply send failed (${e::class.java.simpleName}): ${e.message}", e)
+        } catch (_: Throwable) {
+            // Non-Android unit tests without android.util.Log stubbing.
+        }
+        QuickReplySendFailure.TransportError
+    }
 }
 
 /**

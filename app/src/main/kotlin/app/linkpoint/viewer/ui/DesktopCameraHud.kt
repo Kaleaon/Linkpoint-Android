@@ -407,7 +407,7 @@ internal fun DesktopCameraHud(
 
             if (lcarsSweepColors != null) {
                 LcarsSweepBar(
-                    height = 4.dp,
+                    height = look.lcars.desktopCameraHudSweepHeight,
                     primaryColor = lcarsSweepColors.primarySweepColor,
                     secondaryColor = lcarsSweepColors.secondarySweepColor,
                     tertiaryColor = lcarsSweepColors.tertiarySweepColor,

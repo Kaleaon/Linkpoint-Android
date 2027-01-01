@@ -25,6 +25,42 @@ class ColorVisionAndDyslexiaThemeTest {
     }
 
     @Test
+    fun staticCvdInfoAnchorsAreDistinctFromOkWarnAndErrorAnchors() {
+        val cvdModes = listOf(
+            ColorVisionMode.PROTANOPIA,
+            ColorVisionMode.DEUTERANOPIA,
+            ColorVisionMode.TRITANOPIA,
+        )
+        for (mode in cvdModes) {
+            for (isLight in listOf(true, false)) {
+                val label = "$mode/isLight=$isLight"
+                val info = requireNotNull(ColorVisionPalette.infoAnchor(mode, isLight))
+                val ok = requireNotNull(ColorVisionPalette.okAnchor(mode, isLight))
+                val warn = requireNotNull(ColorVisionPalette.warnAnchor(mode, isLight))
+                val error = requireNotNull(ColorVisionPalette.errorAnchor(mode, isLight))
+                val simInfo = ColorVisionPalette.simulateCvd(info, mode)
+                for ((otherName, otherColor) in listOf("ok" to ok, "warn" to warn, "error" to error)) {
+                    val simOther = ColorVisionPalette.simulateCvd(otherColor, mode)
+                    val dist = rgbDistance(simInfo, simOther)
+                    assertTrue(
+                        "Expected static infoAnchor vs ${otherName}Anchor simulated RGB distance >= 0.20 for $label, got $dist",
+                        dist >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected static infoAnchor vs ${otherName}Anchor distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(
+                            a = info,
+                            b = otherColor,
+                            mode = mode,
+                            minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun cvdPalettesMaintainWcagContrastAndSimulatedSeparationAcrossLightAndDark() {
         assertEquals("Expected exhaustive 64-palette canonical sweep", 64, Palettes.ALL.size)
         val cvdModes = listOf(
@@ -32,20 +68,26 @@ class ColorVisionAndDyslexiaThemeTest {
             ColorVisionMode.DEUTERANOPIA,
             ColorVisionMode.TRITANOPIA,
         )
+        val surfaceModes = listOf(
+            Triple("standard", LayoutPacks.DEFAULT, false),
+            Triple("highContrast", LayoutPacks.DEFAULT, true),
+            Triple("oledVoid", LayoutPacks.LCARS, false),
+            Triple("oledVoid+highContrast", LayoutPacks.LCARS, true),
+        )
 
-        for (highContrast in listOf(false, true)) {
+        for ((surfaceLabel, layout, highContrast) in surfaceModes) {
             for (palette in Palettes.ALL) {
                 for (mode in cvdModes) {
-                    val label = "${palette.key}/$mode/hc=$highContrast"
+                    val label = "${palette.key}/$mode/$surfaceLabel"
                     val cs = buildLinkpointColorScheme(
                         palette = palette,
-                        layout = LayoutPacks.DEFAULT,
+                        layout = layout,
                         highContrast = highContrast,
                         colorVisionMode = mode,
                     )
                     val extra = buildLinkpointExtraColors(
                         palette = palette,
-                        layout = LayoutPacks.DEFAULT,
+                        layout = layout,
                         scheme = cs,
                         highContrast = highContrast,
                         colorVisionMode = mode,
@@ -68,6 +110,10 @@ class ColorVisionAndDyslexiaThemeTest {
                         "Expected onWarn/warn >= 4.5 for $label",
                         ColorContrast.contrastRatio(extra.onWarn, extra.warn) >= ColorContrast.WCAG_AA_TEXT,
                     )
+                    assertTrue(
+                        "Expected onInfo/info >= 4.5 for $label",
+                        ColorContrast.contrastRatio(extra.onInfo, extra.info) >= ColorContrast.WCAG_AA_TEXT,
+                    )
                     for ((tokenName, tokenColor) in listOf(
                         "ok" to extra.ok,
                         "warn" to extra.warn,
@@ -88,9 +134,9 @@ class ColorVisionAndDyslexiaThemeTest {
                         }
                     }
 
-                    // Under highContrast = true, never collapse two or more status tokens to pure white/black.
+                    // Under highContrast = true, never collapse status tokens to pure white/black.
                     if (highContrast) {
-                        val neutralCollapsed = listOf(extra.ok, extra.warn, cs.error)
+                        val neutralCollapsed = listOf(extra.ok, extra.warn, cs.error, extra.info)
                             .count { it == Color.White || it == Color.Black }
                         assertTrue(
                             "Expected no status tokens collapsed to #FFFFFF/#000000 for $label, got $neutralCollapsed",
@@ -98,14 +144,18 @@ class ColorVisionAndDyslexiaThemeTest {
                         )
                     }
 
-                    // Under CVD simulation, all three status pairs must stay separated >= 0.20 and hue/lum distinct.
+                    // Under CVD simulation, all status pairs (including info) must stay separated >= 0.20 and hue/lum distinct.
                     val simOk = ColorVisionPalette.simulateCvd(extra.ok, mode)
                     val simWarn = ColorVisionPalette.simulateCvd(extra.warn, mode)
                     val simError = ColorVisionPalette.simulateCvd(cs.error, mode)
+                    val simInfo = ColorVisionPalette.simulateCvd(extra.info, mode)
 
                     val distOkError = rgbDistance(simOk, simError)
                     val distWarnError = rgbDistance(simWarn, simError)
                     val distOkWarn = rgbDistance(simOk, simWarn)
+                    val distInfoOk = rgbDistance(simInfo, simOk)
+                    val distInfoWarn = rgbDistance(simInfo, simWarn)
+                    val distInfoError = rgbDistance(simInfo, simError)
 
                     assertTrue(
                         "Expected simulated ok vs error >= 0.20 for $label, got $distOkError",
@@ -118,6 +168,18 @@ class ColorVisionAndDyslexiaThemeTest {
                     assertTrue(
                         "Expected simulated ok vs warn >= 0.20 for $label, got $distOkWarn",
                         distOkWarn >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected simulated info vs ok >= 0.20 for $label, got $distInfoOk",
+                        distInfoOk >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected simulated info vs warn >= 0.20 for $label, got $distInfoWarn",
+                        distInfoWarn >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected simulated info vs error >= 0.20 for $label, got $distInfoError",
+                        distInfoError >= 0.20f,
                     )
                     assertTrue(
                         "Expected simulated ok vs error hue/lum distinct for $label",
@@ -146,6 +208,33 @@ class ColorVisionAndDyslexiaThemeTest {
                             minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
                         ),
                     )
+                    assertTrue(
+                        "Expected simulated info vs ok hue/lum distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(
+                            a = extra.info,
+                            b = extra.ok,
+                            mode = mode,
+                            minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+                        ),
+                    )
+                    assertTrue(
+                        "Expected simulated info vs warn hue/lum distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(
+                            a = extra.info,
+                            b = extra.warn,
+                            mode = mode,
+                            minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+                        ),
+                    )
+                    assertTrue(
+                        "Expected simulated info vs error hue/lum distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(
+                            a = extra.info,
+                            b = cs.error,
+                            mode = mode,
+                            minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
+                        ),
+                    )
                 }
             }
         }
@@ -162,33 +251,45 @@ class ColorVisionAndDyslexiaThemeTest {
             ColorVisionMode.DEUTERANOPIA,
             ColorVisionMode.TRITANOPIA,
         )
+        val surfaceModes = listOf(
+            Triple("standard", LayoutPacks.DEFAULT, false),
+            Triple("highContrast", LayoutPacks.DEFAULT, true),
+            Triple("oledVoid", LayoutPacks.LCARS, false),
+            Triple("oledVoid+highContrast", LayoutPacks.LCARS, true),
+        )
 
         for ((name, pair) in dynamicCases) {
             val (isLight, rawScheme) = pair
-            val offScheme = buildLinkpointColorScheme(
-                dynamicScheme = rawScheme,
-                isLight = isLight,
-                colorVisionMode = ColorVisionMode.OFF,
-            )
-            val offExtra = buildLinkpointExtraColors(
-                dynamicScheme = rawScheme,
-                isLight = isLight,
-                scheme = offScheme,
-                colorVisionMode = ColorVisionMode.OFF,
-            )
+            for ((surfaceLabel, layout, highContrast) in surfaceModes) {
+                val offScheme = buildLinkpointColorScheme(
+                    dynamicScheme = rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    highContrast = highContrast,
+                    colorVisionMode = ColorVisionMode.OFF,
+                )
+                val offExtra = buildLinkpointExtraColors(
+                    dynamicScheme = rawScheme,
+                    isLight = isLight,
+                    layout = layout,
+                    scheme = offScheme,
+                    highContrast = highContrast,
+                    colorVisionMode = ColorVisionMode.OFF,
+                )
 
-            for (highContrast in listOf(false, true)) {
                 for (mode in cvdModes) {
-                    val label = "$name/$mode/hc=$highContrast"
+                    val label = "$name/$mode/$surfaceLabel"
                     val cs = buildLinkpointColorScheme(
                         dynamicScheme = rawScheme,
                         isLight = isLight,
+                        layout = layout,
                         highContrast = highContrast,
                         colorVisionMode = mode,
                     )
                     val extra = buildLinkpointExtraColors(
                         dynamicScheme = rawScheme,
                         isLight = isLight,
+                        layout = layout,
                         scheme = cs,
                         highContrast = highContrast,
                         colorVisionMode = mode,
@@ -207,6 +308,36 @@ class ColorVisionAndDyslexiaThemeTest {
                         ColorContrast.contrastRatio(cs.onError, cs.error) >= ColorContrast.WCAG_AA_TEXT,
                     )
                     assertTrue(
+                        "Expected dynamic onInfo/info >= 4.5 for $label",
+                        ColorContrast.contrastRatio(extra.onInfo, extra.info) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    if (highContrast) {
+                        val neutralCollapsed = listOf(extra.ok, extra.warn, cs.error, extra.info)
+                            .count { it == Color.White || it == Color.Black }
+                        assertTrue(
+                            "Expected no dynamic status tokens collapsed to #FFFFFF/#000000 for $label, got $neutralCollapsed",
+                            neutralCollapsed == 0,
+                        )
+                    }
+
+                    val simOk = ColorVisionPalette.simulateCvd(extra.ok, mode)
+                    val simWarn = ColorVisionPalette.simulateCvd(extra.warn, mode)
+                    val simError = ColorVisionPalette.simulateCvd(cs.error, mode)
+                    val simInfo = ColorVisionPalette.simulateCvd(extra.info, mode)
+
+                    assertTrue(
+                        "Expected dynamic simulated info vs ok >= 0.20 for $label",
+                        rgbDistance(simInfo, simOk) >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected dynamic simulated info vs warn >= 0.20 for $label",
+                        rgbDistance(simInfo, simWarn) >= 0.20f,
+                    )
+                    assertTrue(
+                        "Expected dynamic simulated info vs error >= 0.20 for $label",
+                        rgbDistance(simInfo, simError) >= 0.20f,
+                    )
+                    assertTrue(
                         "Expected dynamic ok vs error distinct for $label",
                         ColorContrast.isCvdStatusPairDistinct(extra.ok, cs.error, mode, ColorContrast.STATUS_OK_ERR_MIN_HUE_DEG),
                     )
@@ -218,10 +349,22 @@ class ColorVisionAndDyslexiaThemeTest {
                         "Expected dynamic ok vs warn distinct for $label",
                         ColorContrast.isCvdStatusPairDistinct(extra.ok, extra.warn, mode, ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG),
                     )
+                    assertTrue(
+                        "Expected dynamic info vs ok distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(extra.info, extra.ok, mode, ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG),
+                    )
+                    assertTrue(
+                        "Expected dynamic info vs warn distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(extra.info, extra.warn, mode, ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG),
+                    )
+                    assertTrue(
+                        "Expected dynamic info vs error distinct for $label",
+                        ColorContrast.isCvdStatusPairDistinct(extra.info, cs.error, mode, ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG),
+                    )
                     if (!highContrast) {
                         assertFalse(
                             "Expected active CVD dynamic scheme to remap at least one status token vs OFF for $label",
-                            extra.ok == offExtra.ok && extra.warn == offExtra.warn && cs.error == offScheme.error,
+                            extra.ok == offExtra.ok && extra.warn == offExtra.warn && cs.error == offScheme.error && extra.info == offExtra.info,
                         )
                     }
                 }

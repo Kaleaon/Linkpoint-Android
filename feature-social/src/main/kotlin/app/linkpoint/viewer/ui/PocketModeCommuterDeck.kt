@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -297,513 +298,520 @@ fun PocketModeCommuterDeckContent(
     var localPttHeld by remember { mutableStateOf(false) }
     val pttActive = isPttTransmitting || localPttHeld
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("pocket_mode_commuter_deck"),
-        contentAlignment = Alignment.TopCenter,
+    HingeSafeModalFrame(
+        modifier = modifier,
+        paneContentAlignment = Alignment.TopCenter,
+        fillWindowWhenUnconstrained = false,
+        paneTestTag = "hinge_safe_pocket_mode_pane",
     ) {
-        val density = LocalLinkpointDensity.current
-        Column(
+        Box(
             modifier = Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = density.sectionSpacing, vertical = density.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(sectionGap),
+                .fillMaxSize()
+                .testTag("pocket_mode_commuter_deck"),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // 1. Concise Status Summary Line
-            Row(
+            val density = LocalLinkpointDensity.current
+            Column(
                 modifier = Modifier
+                    .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = density.sectionSpacing, vertical = density.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(sectionGap),
             ) {
-                Text(
-                    text = stringResource(FeatureSocialR.string.pocket_mode_status_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(density.sectionSpacing))
-                Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("pocket_mode_zero_mb_badge", "0 MB 3D")),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = cs.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("pocket_mode_data_badge"),
-                )
-            }
-
-            // 2. Parcel Audio Card
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = cardShape,
-                containerColor = cs.surfaceContainer,
-                contentColor = cs.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("pocket_mode_parcel_audio_card"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
+                // 1. Concise Status Summary Line
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(density.sectionSpacing),
+                        .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(FeatureSocialR.string.pocket_mode_parcel_audio_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = contentCs.onSurface,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = parcelAudioSubtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = contentCs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    }
-                    Spacer(Modifier.width(density.cardPadding))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(listGap),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val playPauseInteractionSource = remember { MutableInteractionSource() }
-                        val playPauseCd = stringResource(
-                            if (isParcelAudioPlaying) {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_pause_cd
-                            } else {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_play_cd
-                            },
-                        )
-                        val playPauseStateDesc = stringResource(
-                            if (isParcelAudioPlaying) {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_state_playing
-                            } else {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_state_paused
-                            },
-                        )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            shape = buttonShape,
-                            containerColor = contentCs.surfaceContainerHigh,
-                            contentColor = contentCs.primary,
-                            useDefaultBorder = false,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(buttonShape)
-                                .linkpointFocusRingIndicator(playPauseInteractionSource, shape = buttonShape)
-                                .themedInteractiveState(
-                                    interactionSource = playPauseInteractionSource,
-                                    shape = buttonShape,
-                                )
-                                .semantics(mergeDescendants = true) {
-                                    stateDescription = playPauseStateDesc
-                                }
-                                .audioToggleable(
-                                    value = isParcelAudioPlaying,
-                                    interactionSource = playPauseInteractionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.Button,
-                                    onClickLabel = playPauseCd,
-                                    onValueChange = { onToggleParcelAudioPlayPause() },
-                                )
-                                .testTag("pocket_mode_audio_play_pause"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isParcelAudioPlaying) {
-                                        LinkpointIcons.Action.ScrollFreeze
-                                    } else {
-                                        LinkpointIcons.Media.Play
-                                    },
-                                    contentDescription = playPauseCd,
-                                    tint = contentCs.primary,
-                                )
-                            }
-                        }
-
-                        val audioMuteInteractionSource = remember { MutableInteractionSource() }
-                        val muteCd = stringResource(
-                            if (isParcelAudioMuted) {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_unmute_cd
-                            } else {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_mute_cd
-                            },
-                        )
-                        val audioMuteStateDesc = stringResource(
-                            if (isParcelAudioMuted) {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_state_muted
-                            } else {
-                                FeatureSocialR.string.pocket_mode_parcel_audio_state_unmuted
-                            },
-                        )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            shape = buttonShape,
-                            containerColor = contentCs.surfaceContainerHigh,
-                            contentColor = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
-                            useDefaultBorder = false,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(buttonShape)
-                                .linkpointFocusRingIndicator(audioMuteInteractionSource, shape = buttonShape)
-                                .themedInteractiveState(
-                                    interactionSource = audioMuteInteractionSource,
-                                    shape = buttonShape,
-                                )
-                                .semantics(mergeDescendants = true) {
-                                    stateDescription = audioMuteStateDesc
-                                }
-                                .audioToggleable(
-                                    value = isParcelAudioMuted,
-                                    interactionSource = audioMuteInteractionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.Button,
-                                    onClickLabel = muteCd,
-                                    onValueChange = { onToggleParcelAudioMute() },
-                                )
-                                .testTag("pocket_mode_audio_mute"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isParcelAudioMuted) {
-                                        LinkpointIcons.Media.VolumeMuted
-                                    } else {
-                                        LinkpointIcons.Media.VolumeOn
-                                    },
-                                    contentDescription = muteCd,
-                                    tint = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = stringResource(FeatureSocialR.string.pocket_mode_status_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(density.sectionSpacing))
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("pocket_mode_zero_mb_badge", "0 MB 3D")),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("pocket_mode_data_badge"),
+                    )
                 }
-            }
 
-            // 3. Spatial Voice & Push-to-Talk Card
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = cardShape,
-                containerColor = cs.surfaceContainer,
-                contentColor = cs.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("pocket_mode_voice_card"),
-            ) {
-                val frostedCs = MaterialTheme.colorScheme
-                Column(
+                // 2. Parcel Audio Card
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = cardShape,
+                    containerColor = cs.surfaceContainer,
+                    contentColor = cs.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(density.sectionSpacing),
-                    verticalArrangement = Arrangement.spacedBy(sectionGap),
+                        .testTag("pocket_mode_parcel_audio_card"),
                 ) {
-                    Column {
-                        Text(
-                            text = stringResource(FeatureSocialR.string.pocket_mode_spatial_voice_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = frostedCs.onSurface,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = voiceSubtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = frostedCs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    }
-                    ThemedFlowActionRow(
-                        horizontalSpacing = listGap,
-                        verticalSpacing = listGap,
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val voiceMuteInteractionSource = remember { MutableInteractionSource() }
-                        val micLabel = stringResource(
-                            if (isMicMuted) FeatureSocialR.string.pocket_mode_mic_muted else FeatureSocialR.string.pocket_mode_mute_mic,
-                        )
-                        val voiceMicStateDesc = stringResource(
-                            if (isMicMuted) {
-                                FeatureSocialR.string.pocket_mode_voice_mic_state_muted
-                            } else {
-                                FeatureSocialR.string.pocket_mode_voice_mic_state_unmuted
-                            },
-                        )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            shape = buttonShape,
-                            containerColor = if (isMicMuted) frostedCs.errorContainer else frostedCs.surfaceContainerHigh,
-                            contentColor = if (isMicMuted) frostedCs.onErrorContainer else frostedCs.onSurface,
-                            useDefaultBorder = false,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(buttonShape)
-                                .linkpointFocusRingIndicator(voiceMuteInteractionSource, shape = buttonShape)
-                                .themedInteractiveState(
-                                    interactionSource = voiceMuteInteractionSource,
-                                    shape = buttonShape,
-                                )
-                                .semantics(mergeDescendants = true) {
-                                    stateDescription = voiceMicStateDesc
-                                }
-                                .audioToggleable(
-                                    value = isMicMuted,
-                                    interactionSource = voiceMuteInteractionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.Button,
-                                    onClickLabel = micLabel,
-                                    onValueChange = { onToggleVoiceMicMute() },
-                                )
-                                .testTag("pocket_mode_voice_mute_button"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.cardPadding),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = if (isMicMuted) {
-                                        LinkpointIcons.Media.VolumeMuted
-                                    } else {
-                                        LinkpointIcons.Media.VoiceMic
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(density.listSpacing))
-                                Text(
-                                    text = micLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-
-                        val pttLabel = stringResource(
-                            if (pttActive) FeatureSocialR.string.pocket_mode_ptt_transmitting else FeatureSocialR.string.pocket_mode_hold_to_talk,
-                        )
-                        val pttStateDesc = stringResource(
-                            if (pttActive) {
-                                ViewerResourceBridge.stringResByName("social_voice_ptt_state_transmitting", "Transmitting")
-                            } else {
-                                ViewerResourceBridge.stringResByName("social_voice_ptt_state_idle", "Idle")
-                            },
-                        )
-                        ThemedHoldActionButton(
-                            active = pttActive,
-                            onHoldStart = {
-                                localPttHeld = true
-                                onPttHoldStart()
-                            },
-                            onHoldEnd = {
-                                localPttHeld = false
-                                onPttHoldEnd()
-                            },
-                            onAccessibleActivate = {
-                                if (pttActive) {
-                                    localPttHeld = false
-                                    onPttHoldEnd()
-                                } else {
-                                    localPttHeld = true
-                                    onPttHoldStart()
-                                }
-                            },
-                            contentDescription = pttLabel,
-                            stateDescription = pttStateDesc,
-                            shape = buttonShape,
-                            containerColor = if (pttActive) frostedCs.primaryContainer else frostedCs.secondaryContainer,
-                            contentColor = if (pttActive) frostedCs.onPrimaryContainer else frostedCs.onSecondaryContainer,
-                            modifier = Modifier
-                                .testTag("pocket_mode_voice_ptt_button"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.cardPadding),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Media.VoiceMic,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(density.listSpacing))
-                                Text(
-                                    text = pttLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. Nearby Residents Card
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = cardShape,
-                containerColor = cs.surfaceContainer,
-                contentColor = cs.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("pocket_mode_nearby_card"),
-            ) {
-                val innerCs = MaterialTheme.colorScheme
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.sectionSpacing),
-                    verticalArrangement = Arrangement.spacedBy(listGap),
-                ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.sectionSpacing),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(FeatureSocialR.string.pocket_mode_nearby_title),
+                                text = stringResource(FeatureSocialR.string.pocket_mode_parcel_audio_title),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = innerCs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier.linkpointHeading(),
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = if (nearbyCount > 0) {
-                                    pluralStringResource(
-                                        FeatureSocialR.plurals.pocket_mode_nearby_subtitle,
-                                        nearbyCount,
-                                        nearbyCount,
-                                        regionName,
-                                    )
-                                } else {
-                                    stringResource(FeatureSocialR.string.pocket_mode_nearby_empty, regionName)
-                                },
+                                text = parcelAudioSubtitle,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = innerCs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.linkpointPoliteStatus(),
                             )
                         }
-                        val viewRadarInteractionSource = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(buttonShape)
-                                .linkpointFocusRingIndicator(viewRadarInteractionSource, shape = buttonShape)
-                                .themedAudioClickable(
-                                    interactionSource = viewRadarInteractionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.Button,
-                                    shape = buttonShape,
-                                    onClickLabel = stringResource(FeatureSocialR.string.pocket_mode_view_radar),
-                                    onClick = onViewRadar,
-                                )
-                                .padding(horizontal = density.textButtonHorizontalPadding)
-                                .testTag("pocket_mode_view_radar_button"),
-                            contentAlignment = Alignment.Center,
+                        Spacer(Modifier.width(density.cardPadding))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(listGap),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(FeatureSocialR.string.pocket_mode_view_radar),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = innerCs.primary,
+                            val playPauseInteractionSource = remember { MutableInteractionSource() }
+                            val playPauseCd = stringResource(
+                                if (isParcelAudioPlaying) {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_pause_cd
+                                } else {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_play_cd
+                                },
                             )
-                        }
-                    }
-
-                    if (nearbyEntries.isNotEmpty()) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            nearbyEntries.forEachIndexed { index, entry ->
-                                if (index > 0) {
-                                    ThemedHorizontalDivider()
-                                }
-                                val distLabel = entry.distanceMeters?.let {
-                                    stringResource(ViewerResourceBridge.stringResByName("pocket_mode_distance_m", "%1\$d m"), it)
-                                } ?: "—"
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .padding(vertical = density.menuItemVerticalPadding),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = if (entry.distanceMeters != null) {
-                                            "${entry.displayName} · $distLabel"
-                                        } else {
-                                            entry.displayName
-                                        },
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = innerCs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                            val playPauseStateDesc = stringResource(
+                                if (isParcelAudioPlaying) {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_playing
+                                } else {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_paused
+                                },
+                            )
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                shape = buttonShape,
+                                containerColor = contentCs.surfaceContainerHigh,
+                                contentColor = contentCs.primary,
+                                useDefaultBorder = false,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(buttonShape)
+                                    .linkpointFocusRingIndicator(playPauseInteractionSource, shape = buttonShape)
+                                    .themedInteractiveState(
+                                        interactionSource = playPauseInteractionSource,
+                                        shape = buttonShape,
                                     )
-                                    Spacer(Modifier.width(density.cardPadding))
-                                    Text(
-                                        text = distLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = innerCs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                    .semantics(mergeDescendants = true) {
+                                        stateDescription = playPauseStateDesc
+                                    }
+                                    .audioToggleable(
+                                        value = isParcelAudioPlaying,
+                                        interactionSource = playPauseInteractionSource,
+                                        indication = LocalIndication.current,
+                                        role = Role.Button,
+                                        onClickLabel = playPauseCd,
+                                        onValueChange = { onToggleParcelAudioPlayPause() },
+                                    )
+                                    .testTag("pocket_mode_audio_play_pause"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isParcelAudioPlaying) {
+                                            LinkpointIcons.Action.ScrollFreeze
+                                        } else {
+                                            LinkpointIcons.Media.Play
+                                        },
+                                        contentDescription = playPauseCd,
+                                        tint = contentCs.primary,
+                                    )
+                                }
+                            }
+
+                            val audioMuteInteractionSource = remember { MutableInteractionSource() }
+                            val muteCd = stringResource(
+                                if (isParcelAudioMuted) {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_unmute_cd
+                                } else {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_mute_cd
+                                },
+                            )
+                            val audioMuteStateDesc = stringResource(
+                                if (isParcelAudioMuted) {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_muted
+                                } else {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_unmuted
+                                },
+                            )
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                shape = buttonShape,
+                                containerColor = contentCs.surfaceContainerHigh,
+                                contentColor = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
+                                useDefaultBorder = false,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(buttonShape)
+                                    .linkpointFocusRingIndicator(audioMuteInteractionSource, shape = buttonShape)
+                                    .themedInteractiveState(
+                                        interactionSource = audioMuteInteractionSource,
+                                        shape = buttonShape,
+                                    )
+                                    .semantics(mergeDescendants = true) {
+                                        stateDescription = audioMuteStateDesc
+                                    }
+                                    .audioToggleable(
+                                        value = isParcelAudioMuted,
+                                        interactionSource = audioMuteInteractionSource,
+                                        indication = LocalIndication.current,
+                                        role = Role.Button,
+                                        onClickLabel = muteCd,
+                                        onValueChange = { onToggleParcelAudioMute() },
+                                    )
+                                    .testTag("pocket_mode_audio_mute"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isParcelAudioMuted) {
+                                            LinkpointIcons.Media.VolumeMuted
+                                        } else {
+                                            LinkpointIcons.Media.VolumeOn
+                                        },
+                                        contentDescription = muteCd,
+                                        tint = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // 5. Primary Action Button: Resume 3D World
-            val resume3dInteractionSource = remember { MutableInteractionSource() }
-            val resume3dLabel = stringResource(FeatureSocialR.string.pocket_mode_resume_3d_world)
-            ThemedSurface(
-                onClick = onResume3dWorld,
-                role = ThemedSurfaceRole.TILE,
-                shape = buttonShape,
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-                useDefaultBorder = false,
-                interactionSource = resume3dInteractionSource,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(buttonShape)
-                    .semantics {
-                        role = Role.Button
-                        onClick(label = resume3dLabel, action = null)
-                    }
-                    .testTag("pocket_mode_resume_3d_button"),
-            ) {
-                Row(
+                // 3. Spatial Voice & Push-to-Talk Card
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = cardShape,
+                    containerColor = cs.surfaceContainer,
+                    contentColor = cs.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = density.sectionSpacing, vertical = density.menuItemHorizontalPadding),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                        .testTag("pocket_mode_voice_card"),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Inventory.Object,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(density.listSpacing))
-                    Text(
-                        text = stringResource(FeatureSocialR.string.pocket_mode_resume_3d_world),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    val frostedCs = MaterialTheme.colorScheme
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.sectionSpacing),
+                        verticalArrangement = Arrangement.spacedBy(sectionGap),
+                    ) {
+                        Column {
+                            Text(
+                                text = stringResource(FeatureSocialR.string.pocket_mode_spatial_voice_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = frostedCs.onSurface,
+                                modifier = Modifier.linkpointHeading(),
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = voiceSubtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = frostedCs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.linkpointPoliteStatus(),
+                            )
+                        }
+                        ThemedFlowActionRow(
+                            horizontalSpacing = listGap,
+                            verticalSpacing = listGap,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val voiceMuteInteractionSource = remember { MutableInteractionSource() }
+                            val micLabel = stringResource(
+                                if (isMicMuted) FeatureSocialR.string.pocket_mode_mic_muted else FeatureSocialR.string.pocket_mode_mute_mic,
+                            )
+                            val voiceMicStateDesc = stringResource(
+                                if (isMicMuted) {
+                                    FeatureSocialR.string.pocket_mode_voice_mic_state_muted
+                                } else {
+                                    FeatureSocialR.string.pocket_mode_voice_mic_state_unmuted
+                                },
+                            )
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                shape = buttonShape,
+                                containerColor = if (isMicMuted) frostedCs.errorContainer else frostedCs.surfaceContainerHigh,
+                                contentColor = if (isMicMuted) frostedCs.onErrorContainer else frostedCs.onSurface,
+                                useDefaultBorder = false,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(buttonShape)
+                                    .linkpointFocusRingIndicator(voiceMuteInteractionSource, shape = buttonShape)
+                                    .themedInteractiveState(
+                                        interactionSource = voiceMuteInteractionSource,
+                                        shape = buttonShape,
+                                    )
+                                    .semantics(mergeDescendants = true) {
+                                        stateDescription = voiceMicStateDesc
+                                    }
+                                    .audioToggleable(
+                                        value = isMicMuted,
+                                        interactionSource = voiceMuteInteractionSource,
+                                        indication = LocalIndication.current,
+                                        role = Role.Button,
+                                        onClickLabel = micLabel,
+                                        onValueChange = { onToggleVoiceMicMute() },
+                                    )
+                                    .testTag("pocket_mode_voice_mute_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.cardPadding),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = if (isMicMuted) {
+                                            LinkpointIcons.Media.VolumeMuted
+                                        } else {
+                                            LinkpointIcons.Media.VoiceMic
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(density.listSpacing))
+                                    Text(
+                                        text = micLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+
+                            val pttLabel = stringResource(
+                                if (pttActive) FeatureSocialR.string.pocket_mode_ptt_transmitting else FeatureSocialR.string.pocket_mode_hold_to_talk,
+                            )
+                            val pttStateDesc = stringResource(
+                                if (pttActive) {
+                                    ViewerResourceBridge.stringResByName("social_voice_ptt_state_transmitting", "Transmitting")
+                                } else {
+                                    ViewerResourceBridge.stringResByName("social_voice_ptt_state_idle", "Idle")
+                                },
+                            )
+                            ThemedHoldActionButton(
+                                active = pttActive,
+                                onHoldStart = {
+                                    localPttHeld = true
+                                    onPttHoldStart()
+                                },
+                                onHoldEnd = {
+                                    localPttHeld = false
+                                    onPttHoldEnd()
+                                },
+                                onAccessibleActivate = {
+                                    if (pttActive) {
+                                        localPttHeld = false
+                                        onPttHoldEnd()
+                                    } else {
+                                        localPttHeld = true
+                                        onPttHoldStart()
+                                    }
+                                },
+                                contentDescription = pttLabel,
+                                stateDescription = pttStateDesc,
+                                shape = buttonShape,
+                                containerColor = if (pttActive) frostedCs.primaryContainer else frostedCs.secondaryContainer,
+                                contentColor = if (pttActive) frostedCs.onPrimaryContainer else frostedCs.onSecondaryContainer,
+                                modifier = Modifier
+                                    .testTag("pocket_mode_voice_ptt_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.cardPadding),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Media.VoiceMic,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(density.listSpacing))
+                                    Text(
+                                        text = pttLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Nearby Residents Card
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = cardShape,
+                    containerColor = cs.surfaceContainer,
+                    contentColor = cs.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pocket_mode_nearby_card"),
+                ) {
+                    val innerCs = MaterialTheme.colorScheme
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(density.sectionSpacing),
+                        verticalArrangement = Arrangement.spacedBy(listGap),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(FeatureSocialR.string.pocket_mode_nearby_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = innerCs.onSurface,
+                                    modifier = Modifier.linkpointHeading(),
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = if (nearbyCount > 0) {
+                                        pluralStringResource(
+                                            FeatureSocialR.plurals.pocket_mode_nearby_subtitle,
+                                            nearbyCount,
+                                            nearbyCount,
+                                            regionName,
+                                        )
+                                    } else {
+                                        stringResource(FeatureSocialR.string.pocket_mode_nearby_empty, regionName)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = innerCs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val viewRadarInteractionSource = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(buttonShape)
+                                    .linkpointFocusRingIndicator(viewRadarInteractionSource, shape = buttonShape)
+                                    .themedAudioClickable(
+                                        interactionSource = viewRadarInteractionSource,
+                                        indication = LocalIndication.current,
+                                        role = Role.Button,
+                                        shape = buttonShape,
+                                        onClickLabel = stringResource(FeatureSocialR.string.pocket_mode_view_radar),
+                                        onClick = onViewRadar,
+                                    )
+                                    .padding(horizontal = density.textButtonHorizontalPadding)
+                                    .testTag("pocket_mode_view_radar_button"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(FeatureSocialR.string.pocket_mode_view_radar),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = innerCs.primary,
+                                )
+                            }
+                        }
+
+                        if (nearbyEntries.isNotEmpty()) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                nearbyEntries.forEachIndexed { index, entry ->
+                                    if (index > 0) {
+                                        ThemedHorizontalDivider()
+                                    }
+                                    val distLabel = entry.distanceMeters?.let {
+                                        stringResource(ViewerResourceBridge.stringResByName("pocket_mode_distance_m", "%1\$d m"), it)
+                                    } ?: "—"
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .padding(vertical = density.menuItemVerticalPadding),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = if (entry.distanceMeters != null) {
+                                                "${entry.displayName} · $distLabel"
+                                            } else {
+                                                entry.displayName
+                                            },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = innerCs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(Modifier.width(density.cardPadding))
+                                        Text(
+                                            text = distLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = innerCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Primary Action Button: Resume 3D World
+                val resume3dInteractionSource = remember { MutableInteractionSource() }
+                val resume3dLabel = stringResource(FeatureSocialR.string.pocket_mode_resume_3d_world)
+                ThemedSurface(
+                    onClick = onResume3dWorld,
+                    role = ThemedSurfaceRole.TILE,
+                    shape = buttonShape,
+                    containerColor = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer,
+                    useDefaultBorder = false,
+                    interactionSource = resume3dInteractionSource,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(buttonShape)
+                        .semantics {
+                            role = Role.Button
+                            onClick(label = resume3dLabel, action = null)
+                        }
+                        .testTag("pocket_mode_resume_3d_button"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = density.sectionSpacing, vertical = density.menuItemHorizontalPadding),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Inventory.Object,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(density.listSpacing))
+                        Text(
+                            text = stringResource(FeatureSocialR.string.pocket_mode_resume_3d_world),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }

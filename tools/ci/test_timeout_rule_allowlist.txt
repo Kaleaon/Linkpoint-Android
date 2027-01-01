@@ -477,7 +477,6 @@ core/src/test/kotlin/app/linkpoint/core/chat/ChatTranslationTest.kt
 core/src/test/kotlin/app/linkpoint/core/chat/DiceRollerTest.kt
 core/src/test/kotlin/app/linkpoint/core/chat/LocalChatCommandParserTest.kt
 core/src/test/kotlin/app/linkpoint/core/chat/TypingPeerTrackerTest.kt
-core/src/test/kotlin/app/linkpoint/core/diagnostics/LagMeterEvaluatorTest.kt
 core/src/test/kotlin/app/linkpoint/core/diagnostics/PerfettoTraceCatalogTest.kt
 core/src/test/kotlin/app/linkpoint/core/diagnostics/TextureConsoleDiagnosticsTest.kt
 core/src/test/kotlin/app/linkpoint/core/image/EquirectangularStitcherTest.kt

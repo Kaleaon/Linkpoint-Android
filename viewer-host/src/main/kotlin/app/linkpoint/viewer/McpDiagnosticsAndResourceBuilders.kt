@@ -2,12 +2,9 @@ package app.linkpoint.viewer
 
 import android.util.Log
 import app.linkpoint.core.diagnostics.BugReportSeverity
-import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
-import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
-import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpExecutionResult
@@ -283,64 +280,7 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
     }
     val diagnosticsSnapshot = liveSnapshot ?: run {
         val region = host.session.region.value
-        val sim = host.session.simTelemetry.value
-        val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
-        val frameTelemetry = FramePerformanceTelemetry(
-            fps = stats.fps,
-            targetFps = stats.targetFps,
-            meanFrameMs = stats.frameTimeMs,
-            cpuFrameMs = stats.cpuFrameMs,
-            gpuFrameMs = stats.gpuFrameMs,
-            p50FrameMs = stats.p50FrameMs,
-            p95FrameMs = stats.p95FrameMs,
-            p99FrameMs = stats.p99FrameMs,
-            jankFrames = stats.jankFrames,
-            sampleCount = stats.frameSampleCount,
-            jankPercent = stats.jankPercent,
-            uiToSwapMs = 0f,
-            source = FramePerformanceTelemetry.SOURCE_RENDER_LOOP,
-            syncPhaseMs = stats.syncPhaseMs,
-            avatarSkinPhaseMs = stats.avatarSkinPhaseMs,
-            uiPhaseMs = stats.uiPhaseMs,
-            swapPhaseMs = stats.swapPhaseMs,
-            drawCalls = stats.drawCalls,
-            triangleCount = stats.triangleCount,
-            textureMemoryMb = stats.textureMemoryMb,
-            geometryMemoryMb = stats.geometryMemoryMb,
-            shadowBufferMemoryMb = stats.shadowBufferMemoryMb,
-            trackedGpuMemoryMb = trackedGpuMb,
-            nativePssMb = stats.nativePssMb,
-            graphicsPssMb = stats.graphicsPssMb,
-            totalPssMb = stats.totalPssMb,
-            gpuDurationMeanMs = stats.gpuDurationMeanMs,
-            gpuDurationP50Ms = stats.gpuDurationP50Ms,
-            gpuDurationP95Ms = stats.gpuDurationP95Ms,
-            gpuDurationSampleCount = stats.gpuDurationSampleCount,
-            gpuDurationSource = stats.gpuDurationSource,
-        )
-        val thermalGovernor = stats.thermalGovernor ?: ThermalGovernorTelemetry(
-            budgetTier = stats.budgetTier ?: if (stats.batterySaverActive) "CONSERVE" else "FULL",
-            emaFrameTimeMs = if (stats.emaFrameTimeMs > 0f) stats.emaFrameTimeMs else stats.frameTimeMs,
-            targetFrameTimeMs = if (stats.targetFps > 0) 1000f / stats.targetFps else 16.67f,
-            thermalPressure = stats.thermalPressure ?: "NONE",
-            thermalHeadroom = stats.thermalHeadroom,
-            thermalHeadroomTier = stats.thermalHeadroomTier ?: "NORMAL",
-            effectiveBatterySaver = stats.batterySaverActive,
-            androidGameMode = stats.androidGameMode ?: "UNSUPPORTED",
-            preferPowerEfficiency = stats.preferPowerEfficiency || stats.batterySaverActive,
-            gpuOverloaded = stats.gpuOverloaded ?: false,
-        )
-        val pipelineTelemetry = RenderPipelineTelemetry(
-            backendLabel = stats.engineLabel,
-            maxRenderScalePercent = stats.maxRenderScalePercent,
-            skipFrameIdleCount = stats.skipFrameIdleCount,
-            skipFrameSpuriousCount = stats.skipFrameSpuriousCount,
-            skipFrameDisplayStuffedCount = stats.skipFrameDisplayStuffedCount,
-            skipFrameReclaimMemoryCount = stats.skipFrameReclaimMemoryCount,
-            pboStagingBytes = stats.pboStagingBytes.coerceAtLeast(0L),
-            pboUploadCount = stats.pboUploadCount.coerceAtLeast(0L),
-            pboCpuFallbackCount = stats.pboCpuFallbackCount.coerceAtLeast(0L),
-        )
+        val telemetry = host.captureHostTelemetryBundle(stats)
         val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
         SceneDiagnosticsSnapshot(
             regionName = region?.name ?: "Unknown Region",
@@ -365,19 +305,19 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
             waterActive = false,
             materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
             objects = emptyList(),
-            pipelineTelemetry = pipelineTelemetry,
-            frameTelemetry = frameTelemetry,
-            uiFrameTelemetry = stats.uiFrameTelemetry,
-            assetTelemetry = host.assetPipelineTelemetrySnapshot(),
-            networkTelemetry = host.networkTelemetrySnapshot(),
-            networkDiagnosticsTelemetry = host.networkDiagnosticsTelemetrySnapshot(),
-            textureDecodeTelemetry = host.textureDecodeTelemetrySnapshot(),
-            streamerStats = host.textureStreamerTelemetrySnapshot(),
-            simTelemetry = sim.takeIf { it.hasLiveSample },
-            thermalGovernor = thermalGovernor,
-            avatarComplexity = avatarComplexity,
-            gpuTextureEvictions = stats.gpuTextureEvictions,
-            gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
+            pipelineTelemetry = telemetry.pipelineTelemetry,
+            frameTelemetry = telemetry.frameTelemetry,
+            uiFrameTelemetry = telemetry.uiFrameTelemetry,
+            assetTelemetry = telemetry.assetTelemetry,
+            networkTelemetry = telemetry.networkTelemetry,
+            networkDiagnosticsTelemetry = telemetry.networkDiagnosticsTelemetry,
+            textureDecodeTelemetry = telemetry.textureDecodeTelemetry,
+            streamerStats = telemetry.streamerStats,
+            simTelemetry = telemetry.simTelemetry,
+            thermalGovernor = telemetry.thermalGovernor,
+            avatarComplexity = telemetry.avatarComplexity,
+            gpuTextureEvictions = telemetry.gpuTextureEvictions,
+            gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
         )
     }
     val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)

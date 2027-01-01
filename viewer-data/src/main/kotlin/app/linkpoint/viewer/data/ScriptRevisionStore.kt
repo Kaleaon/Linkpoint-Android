@@ -221,7 +221,12 @@ class ScriptRevisionStore(
     /** Per-grid bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/` dirs. */
     fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
         AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir) { accountDir ->
-            revisionFilesUnder(accountDir).sumOf { it.length().coerceAtLeast(0L) }
+            accountDir.listFiles().orEmpty()
+                .asSequence()
+                .filter { it.isDirectory }
+                .sumOf { scriptDir ->
+                    directRevisionFiles(scriptDir).sumOf { it.length().coerceAtLeast(0L) }
+                }
         }
     }
 

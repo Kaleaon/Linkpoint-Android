@@ -247,7 +247,11 @@ fun AddCustomGridDialog(
                 onClick = {
                     val validationError = validateCurrentUri()
                     if (validationError != null) {
-                        errorMessage = validationError.message ?: context.getString(FeatureSettingsR.string.shell_login_invalid_uri_error)
+                        errorMessage = validationError.toUserFacingError(
+                            context = context,
+                            fallbackResId = FeatureSettingsR.string.shell_login_invalid_uri_error,
+                            logTag = "AddCustomGridDialog",
+                        )
                         return@ThemedButton
                     }
                     probeJob?.cancel()
@@ -291,9 +295,17 @@ fun AddCustomGridDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: IllegalArgumentException) {
-                            errorMessage = e.message ?: context.getString(FeatureSettingsR.string.shell_login_invalid_uri_error)
+                            errorMessage = e.toUserFacingError(
+                                context = context,
+                                fallbackResId = FeatureSettingsR.string.shell_login_invalid_uri_error,
+                                logTag = "AddCustomGridDialog",
+                            )
                         } catch (e: Exception) {
-                            errorMessage = e.message ?: context.getString(FeatureSettingsR.string.shell_login_add_grid_failed_error)
+                            errorMessage = e.toUserFacingError(
+                                context = context,
+                                fallbackResId = FeatureSettingsR.string.shell_login_add_grid_failed_error,
+                                logTag = "AddCustomGridDialog",
+                            )
                         } finally {
                             if (probeJob === coroutineContext[Job]) {
                                 probeJob = null

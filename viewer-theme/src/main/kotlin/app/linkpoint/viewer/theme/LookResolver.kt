@@ -355,12 +355,48 @@ object LookResolver {
             cardAccentBarWidth = 10.dp * scale,
             sweepDeskTitleBarEndPadding = 5.dp * scale,
             pillInputEndClearance = (16.dp * scale).coerceAtLeast(12.dp),
+            sweepDeskBottomCornerDelta = 8.dp * scale,
+            floaterElbowBadgeMaxCapRadius = 24.dp * scale,
             toolHeaderHorizontalPadding = 12.dp * scale,
             toolHeaderVerticalPadding = 6.dp * scale,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
             sliderSegmentGap = 4.dp * scale,
             sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
             activeTabIndicatorHeight = 3.dp,
+            desktopBarSweepHeight = 6.dp * scale,
+            desktopCameraHudSweepHeight = 4.dp * scale,
+            desktopTaskbarPillCapHeight = 24.dp * scale,
+            railMergedBadgeHeight = 20.dp * scale,
+            railMergedBadgeVerticalPadding = 2.dp * scale,
+            worldBottomBarVerticalPadding = 2.dp * scale,
+            terminatorMaxHeight = 48.dp * scale,
+            terminatorVerticalPadding = 3.dp * scale,
+            slimRailMaxWidth = (88.dp * scale).coerceAtLeast(88.dp),
+            worldRailGap = 4.dp * scale,
+            worldTopBarCompactHeight = (48.dp * scale).coerceAtLeast(density.minTouchTarget),
+            worldTopBarHeight = (50.dp * scale).coerceAtLeast(density.minTouchTarget),
+            worldBottomBarHeight = (52.dp * scale).coerceAtLeast(density.minTouchTarget),
+            compactNavActiveIndicatorWidth = 24.dp * scale,
+            compactNavTabIconSize = 18.dp * scale,
+            railBaseItemHeight = (58.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railBaseSubItemHeight = (48.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railSubViewExtraFixedHeight = 8.dp * scale,
+            slimRailItemHorizontalPadding = 4.dp * scale,
+            wideRailItemHorizontalPadding = 6.dp * scale,
+            slimRailIconSize = 13.dp * scale,
+            wideRailIconSize = 15.dp * scale,
+            railItemCompactVerticalPadding = 1.dp * scale,
+            railItemMediumVerticalPadding = 2.dp * scale,
+            railItemExpandedVerticalPadding = 5.dp * scale,
+            railItemMediumHeightThreshold = (54.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railActiveIndicatorSlimWidth = 3.dp * scale,
+            railActiveIndicatorWideWidth = 4.dp * scale,
+            railActiveIndicatorCompactHeight = 18.dp * scale,
+            railActiveIndicatorExpandedHeight = 26.dp * scale,
+            slimRailSubViewStartIndent = 2.dp * scale,
+            subViewBadgeMinSize = 16.dp * scale,
+            subViewBadgeVerticalPadding = 1.dp * scale,
+            dualRingSeparatorWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
             slimRailLabelLetterSpacing = 0.2.sp,
             labelLetterSpacing = 0.8.sp,
             headerTitleLetterSpacing = 1.2.sp,
@@ -379,6 +415,30 @@ object LookResolver {
                 bottomStart = medium,
                 topEnd = lowerEnd,
                 bottomEnd = lowerEnd,
+            ),
+            panelShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 24.dp * scale,
+                bottomEnd = 10.dp * scale,
+            ),
+            sheetTopShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            ),
+            sheetLeadingEdgeShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = 10.dp * scale,
+            ),
+            inputShape = RoundedCornerShape(
+                topStart = 6.dp * scale,
+                bottomStart = 6.dp * scale,
+                topEnd = 999.dp,
+                bottomEnd = 999.dp,
             ),
         )
     }
@@ -507,10 +567,16 @@ object LookResolver {
     fun cardShapeFor(layout: LayoutPack): Shape = resolveCardShape(layout)
 
     /** Resolves semantic panel shape for [layout]. */
-    fun panelShapeFor(layout: LayoutPack): Shape = resolvePanelShape(layout)
+    fun panelShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolvePanelShape(layout, lcars)
 
     /** Resolves semantic top-edge bottom-sheet shape for [layout]. */
-    fun sheetTopShapeFor(layout: LayoutPack): Shape = resolveSheetTopShape(layout)
+    fun sheetTopShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetTopShape(layout, lcars)
 
     /**
      * Trailing-edge rail geometry (`topEnd`/`bottomEnd` at [LayoutPack.cornerLarge], leading
@@ -553,10 +619,16 @@ object LookResolver {
     }
 
     /** Resolves semantic leading-edge side-sheet shape for [layout]. */
-    fun sheetLeadingEdgeShapeFor(layout: LayoutPack): Shape = resolveSheetLeadingEdgeShape(layout)
+    fun sheetLeadingEdgeShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetLeadingEdgeShape(layout, lcars)
 
     /** Resolves semantic input field shape for [layout]. */
-    fun inputShapeFor(layout: LayoutPack): Shape = resolveInputShape(layout)
+    fun inputShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveInputShape(layout, lcars)
 
     /** Resolves semantic multi-line input field shape for [layout]. */
     fun multilineInputShapeFor(layout: LayoutPack): Shape = resolveMultilineInputShape(layout)
@@ -1000,6 +1072,7 @@ object LookResolver {
         paletteOverlayOpacity: Float = 0f,
         paletteOverlayBlendMode: String? = null,
         highContrast: Boolean = false,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
     ): ResolvedFloaterChrome = resolveFloaterChromeInternal(
         layout = layout,
         colorScheme = colorScheme,
@@ -1012,6 +1085,7 @@ object LookResolver {
         paletteOverlayOpacity = paletteOverlayOpacity,
         paletteOverlayBlendMode = paletteOverlayBlendMode,
         highContrast = highContrast,
+        lcars = lcars,
     )
 
     private val DAYLIGHT_FALLBACK_WINDOW_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
@@ -1153,6 +1227,7 @@ object LookResolver {
         } else {
             null
         }
+        val lcarsTokens = lcarsTokensFor(layout)
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1166,6 +1241,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             activeShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1179,6 +1255,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1192,6 +1269,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1205,15 +1283,15 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
         )
         val look = layout.look
-        val lcarsTokens = lcarsTokensFor(layout)
         val cardShape = cardShapeFor(layout)
-        val panelShape = panelShapeFor(layout)
+        val panelShape = panelShapeFor(layout, lcarsTokens)
         val buttonShape = buttonShapeFor(layout)
         val badgeShape = badgeShapeFor(layout)
-        val inputShape = inputShapeFor(layout)
+        val inputShape = inputShapeFor(layout, lcarsTokens)
         val multilineInputShape = multilineInputShapeFor(layout)
         val surfaceTokens = resolveSurfaceAndBorderTokens(
             layout = layout,

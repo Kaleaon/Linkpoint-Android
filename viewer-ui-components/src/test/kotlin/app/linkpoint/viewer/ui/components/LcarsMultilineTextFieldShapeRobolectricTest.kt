@@ -63,7 +63,7 @@ class LcarsMultilineTextFieldShapeRobolectricTest {
     @Test
     fun resolveThemedTextFieldShapeRoutesMultilineToBoundedLcarsShapeAndKeepsSingleLinePill() {
         val lcarsLook = resolveLook(LayoutPacks.LCARS)
-        assertEquals(LcarsChromeTokens.Default.inputShape, lcarsLook.inputShape)
+        assertEquals(lcarsLook.lcars.inputShape, lcarsLook.inputShape)
         assertEquals(LcarsChromeTokens.Default.multilineInputShape, lcarsLook.multilineInputShape)
         assertNotEquals(lcarsLook.inputShape, lcarsLook.multilineInputShape)
 

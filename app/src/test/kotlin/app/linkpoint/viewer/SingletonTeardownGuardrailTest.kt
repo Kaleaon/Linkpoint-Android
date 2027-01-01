@@ -93,7 +93,7 @@ class SingletonTeardownGuardrailTest {
         AppLocaleController.applyAppLocaleAndRefresh(context = app, languageTag = "fr")
 
         // 7. McpRuntime
-        McpRuntime.updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ServerStartFailed("guardrail failure")))
+        McpRuntime.updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ServerStartFailed))
         McpRuntime.updateRelayState(
             McpRelayConnectionState(
                 active = true,

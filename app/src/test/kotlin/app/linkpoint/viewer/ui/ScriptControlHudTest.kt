@@ -324,8 +324,8 @@ class ScriptControlHudTest {
     fun worldScreenGatesLocalTurningOnScriptControlBlocks() {
         val world = loadPackage("app", "app.linkpoint.viewer.ui")
 
-        val pulseTurnBody = world.substringAfter("fun pulseTurnStep(")
-            .substringBefore("fun pulseVerticalStep(")
+        val pulseTurnBody = world.substringAfter("fun WorldScreenState.pulseTurnStep(")
+            .substringBefore("fun WorldScreenState.pulseVerticalStep(")
         assertTrue(
             "pulseTurnStep must guard local orbit/decoupled yaw with isLocalTurnBlocked while preserving stepTurn",
             pulseTurnBody.contains("if (orbitStepRad != 0f && !isLocalTurnBlocked(dir, host.session.scriptControls.value))") &&
