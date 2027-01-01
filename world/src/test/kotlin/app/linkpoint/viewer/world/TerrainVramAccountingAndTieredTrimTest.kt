@@ -95,7 +95,14 @@ class TerrainVramAccountingAndTieredTrimTest {
             return id
         }
 
-        override fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer) {
+        override fun uploadSlice(
+            textureId: Int,
+            layer: Int,
+            level: Int,
+            width: Int,
+            height: Int,
+            buffer: ByteBuffer,
+        ) {
             uploads += textureId to layer
         }
 
@@ -263,7 +270,7 @@ class TerrainVramAccountingAndTieredTrimTest {
                 createTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = false) },
                 createSrgbTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = true) },
                 bindTexture = { _, _ -> },
-                uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+                uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
                 generateMipmaps = {},
                 destroyTexture = {},
             )
@@ -575,7 +582,7 @@ class TerrainVramAccountingAndTieredTrimTest {
                 (unsafe.allocateInstance(Texture::class.java) as Texture).also { createdTextures += it }
             },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
             generateMipmaps = {},
             destroyTexture = { tex -> retiredTextures += tex },
         )
@@ -685,7 +692,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             createTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
             createSrgbTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
             generateMipmaps = {},
             destroyTexture = {},
         )
@@ -744,7 +751,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             createTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
             createSrgbTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
             generateMipmaps = {},
             destroyTexture = {},
         )
@@ -892,7 +899,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             createTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
             createSrgbTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
             generateMipmaps = {},
             destroyTexture = {},
         )

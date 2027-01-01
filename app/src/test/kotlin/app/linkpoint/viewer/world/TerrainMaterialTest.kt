@@ -438,7 +438,15 @@ class TerrainMaterialTest {
             val parsed = MatFileParser.parse(mat(fileName))
             assertTrue("$fileName must include 'fog' in variantFilter", parsed.variantFilter.any { it.equals("fog", ignoreCase = true) })
             assertFalse("$fileName must not include 'ssr' in variantFilter", parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) })
-            assertFalse("$fileName must not include 'vsm' in variantFilter", parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) })
+            if (fileName == "terrain_low.mat") {
+                assertTrue("$fileName must include 'vsm' in variantFilter", parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) })
+                assertTrue(
+                    "$fileName must include 'motionVectors' in variantFilter",
+                    parsed.variantFilter.any { it.equals("motionVectors", ignoreCase = true) },
+                )
+            } else {
+                assertFalse("$fileName must not include 'vsm' in variantFilter", parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) })
+            }
             val paramNames = parsed.parameters.map { it.name }.toSet()
             val expectedAerialParams = setOf(
                 "uAerialFogParams",

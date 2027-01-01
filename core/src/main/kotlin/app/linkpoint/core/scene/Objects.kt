@@ -147,6 +147,9 @@ object SoundFlags {
 data class ObjectSound(val soundId: UUID, val gain: Float, val flags: Int, val radius: Float, val ownerId: UUID? = null) {
     val loops get() = flags and SoundFlags.LOOP != 0
     val stopped get() = flags and SoundFlags.STOP != 0
+    val isSyncMaster get() = flags and SoundFlags.SYNC_MASTER != 0
+    val isSyncSlave get() = flags and SoundFlags.SYNC_SLAVE != 0
+    val isSyncPending get() = flags and SoundFlags.SYNC_PENDING != 0
 }
 
 /** An object in the region as last described by the simulator. Fields the grid has not sent stay null. */

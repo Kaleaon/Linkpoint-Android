@@ -592,6 +592,7 @@ object LpLayoutModel {
                     widthDp = size.first,
                     heightDp = size.second,
                     floatRectDp = rect,
+                    minimised = false,
                     prevSlot = null,
                     prevFloatRectDp = null,
                 )
@@ -616,6 +617,7 @@ object LpLayoutModel {
                     open = false,
                     slot = LpDockSlot.HIDDEN,
                     floatRectDp = null,
+                    minimised = false,
                     shaded = false,
                     prevSlot = current.slot,
                     prevFloatRectDp = current.floatRectDp,

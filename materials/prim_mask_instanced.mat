@@ -11,7 +11,7 @@ material {
     alphaToCoverage : true,
     doubleSided : false,
     // Keep VSM depth moments: unlit faces can still participate in shadow-map rendering.
-    variantFilter : [ shadowReceiver, stereo, skinning ],
+    variantFilter : [ shadowReceiver, stereo, skinning, fog ],
     variables : [
         worldNrm
     ],

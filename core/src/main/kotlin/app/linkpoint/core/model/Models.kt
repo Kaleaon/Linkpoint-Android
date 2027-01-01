@@ -316,6 +316,7 @@ data class RegionInfo(
     val disableScripts: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_SCRIPTS) != 0L
     val disableCollisions: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_COLLISIONS) != 0L
     val disablePhysics: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_PHYSICS) != 0L
+    val allowEnvironmentOverride: Boolean get() = (effectiveRegionFlags and RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE) != 0L
 
     companion object {
         /** Standard Second Life / OpenSim region edge length in metres. */

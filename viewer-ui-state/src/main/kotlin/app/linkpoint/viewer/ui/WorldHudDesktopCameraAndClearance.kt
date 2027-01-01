@@ -356,15 +356,25 @@ fun computeDefaultMinimapBounds(
     extraHorizontalInsetDp: Dp = 0.dp,
     minimapEndPadding: Dp = 10.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
+    isRtl: Boolean = false,
 ): HudRect {
     val effectiveEndInset = maxOf(
         minimapEndPadding.value + extraHorizontalInsetDp.value,
         sideToolbarEndClearanceDp.value,
     )
-    val right = (viewportWidthDp.value - effectiveEndInset)
-        .coerceAtLeast(minimapBudget.widthDp.value)
-        .coerceAtMost(viewportWidthDp.value)
-    val left = (right - minimapBudget.widthDp.value).coerceAtLeast(0f)
+    val (left, right) = if (isRtl) {
+        val safeViewportWidth = viewportWidthDp.value.coerceAtLeast(0f)
+        val resolvedLeft = effectiveEndInset.coerceIn(0f, safeViewportWidth)
+        val resolvedRight = (resolvedLeft + minimapBudget.widthDp.value.coerceAtLeast(0f))
+            .coerceAtMost(safeViewportWidth)
+        resolvedLeft to resolvedRight
+    } else {
+        val resolvedRight = (viewportWidthDp.value - effectiveEndInset)
+            .coerceAtLeast(minimapBudget.widthDp.value)
+            .coerceAtMost(viewportWidthDp.value)
+        val resolvedLeft = (resolvedRight - minimapBudget.widthDp.value).coerceAtLeast(0f)
+        resolvedLeft to resolvedRight
+    }
     val top = minimapTopClearance.value
     val bottom = (top + minimapBudget.totalHeightDp.value).coerceAtMost(viewportHeightDp.value)
     return HudRect(
@@ -413,6 +423,7 @@ fun computeDesktopCameraHudPlacement(
     topBannerBounds: HudRect? = null,
     sideToolbarStartClearanceDp: Dp = 0.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
+    isRtl: Boolean = false,
 ): DesktopCameraHudPlacement {
     val baseEdgePadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp
     val startEdgePadding = maxOf(baseEdgePadding, sideToolbarStartClearanceDp)
@@ -459,8 +470,13 @@ fun computeDesktopCameraHudPlacement(
             budget = minOf(budget, clusterClearBudget)
         }
         if (minimapBounds != null) {
+            val availableStartSpan = if (isRtl) {
+                viewportWidthDp - minimapBounds.right.dp
+            } else {
+                minimapBounds.left.dp
+            }
             val minimapClearBudget = (
-                minimapBounds.left.dp - startEdgePadding - horizontalGutter
+                availableStartSpan - startEdgePadding - horizontalGutter
                 ).coerceAtLeast(DESKTOP_CAMERA_HUD_WIDTH)
             budget = minOf(budget, minimapClearBudget)
         }
@@ -481,8 +497,17 @@ fun computeDesktopCameraHudPlacement(
     var panelBottom = clampedBottom
 
     fun panelRectAt(endPadding: Dp, bottomPadding: Dp): HudRect {
-        val right = (viewportWidthDp - endPadding).coerceAtLeast(0.dp)
-        val left = (right - effectivePanelWidthDp).coerceAtLeast(0.dp)
+        val (left, right) = if (isRtl) {
+            val safeViewportWidth = viewportWidthDp.coerceAtLeast(0.dp)
+            val resolvedLeft = endPadding.coerceIn(0.dp, safeViewportWidth)
+            val resolvedRight = (resolvedLeft + effectivePanelWidthDp.coerceAtLeast(0.dp))
+                .coerceAtMost(safeViewportWidth)
+            resolvedLeft to resolvedRight
+        } else {
+            val resolvedRight = (viewportWidthDp - endPadding).coerceAtLeast(0.dp)
+            val resolvedLeft = (resolvedRight - effectivePanelWidthDp).coerceAtLeast(0.dp)
+            resolvedLeft to resolvedRight
+        }
         val bottom = (viewportHeightDp - bottomPadding).coerceAtLeast(0.dp)
         val top = (bottom - panelHeightDp).coerceAtLeast(0.dp)
         return HudRect(left.value, top.value, right.value, bottom.value)
@@ -524,7 +549,11 @@ fun computeDesktopCameraHudPlacement(
             if (minimapBounds != null) {
                 val postLowerRect = panelRectAt(panelEnd, panelBottom)
                 if (postLowerRect.overlaps(minimapBounds)) {
-                    val endToClearMinimap = (viewportWidthDp.value - minimapBounds.left + horizontalGutter.value).dp
+                    val endToClearMinimap = if (isRtl) {
+                        (minimapBounds.right + horizontalGutter.value).dp
+                    } else {
+                        (viewportWidthDp.value - minimapBounds.left + horizontalGutter.value).dp
+                    }
                     if (endToClearMinimap <= maxSafeEnd) {
                         panelEnd = maxOf(panelEnd, endToClearMinimap).coerceAtMost(maxSafeEnd)
                         panelBottom = lowerBelowOverlappingObstacles(panelEnd, panelBottom)
@@ -688,15 +717,27 @@ fun computeProtectedTopEndBounds(
     measuredTopEndHeightDp: Dp,
     extraHorizontalPadding: Dp,
     extraTopPadding: Dp,
+    isRtl: Boolean = false,
 ): HudRect {
     val topEndWidthDp = measuredTopEndWidthDp.value.coerceAtLeast(HUD_MIN_TOP_END_WIDTH.value)
     val topEndHeightDp = measuredTopEndHeightDp.value.coerceAtLeast(48f)
     val topEndMargin = 8f + extraHorizontalPadding.value
     val topEndTop = 8f + extraTopPadding.value
+    val (left, right) = if (isRtl) {
+        val safeViewportWidth = viewportWidthDp.value.coerceAtLeast(0f)
+        val resolvedLeft = topEndMargin.coerceIn(0f, safeViewportWidth)
+        val resolvedRight = (resolvedLeft + topEndWidthDp.coerceAtLeast(0f))
+            .coerceAtMost(safeViewportWidth)
+        resolvedLeft to resolvedRight
+    } else {
+        val resolvedRight = viewportWidthDp.value - topEndMargin
+        val resolvedLeft = (resolvedRight - topEndWidthDp).coerceAtLeast(0f)
+        resolvedLeft to resolvedRight
+    }
     return HudRect(
-        left = (viewportWidthDp.value - topEndMargin - topEndWidthDp).coerceAtLeast(0f),
+        left = left,
         top = topEndTop,
-        right = viewportWidthDp.value - topEndMargin,
+        right = right,
         bottom = topEndTop + topEndHeightDp,
     )
 }

@@ -1,14 +1,19 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -152,5 +157,104 @@ class GlossedBackdropScopeComposeRobolectricTest {
 
         assertEquals("High Contrast must pass through parent ColorScheme unchanged", hcOuter, hcInner)
         assertEquals("Non-gloss pack must pass through parent ColorScheme unchanged", stdOuter, stdInner)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun toolPanelAndDropdownMenusCalibrateColorSchemeAndProvideAeroGlossHostOnCobalt() {
+        val cobalt = Palettes.ALL.first { it.key == "cobalt" }
+        var panelScheme: ColorScheme? = null
+        var panelAeroHost = false
+        var dropdownScheme: ColorScheme? = null
+        var dropdownAeroHost = false
+        var exposedScheme: ColorScheme? = null
+        var exposedAeroHost = false
+        var highlight = Color.Unspecified
+        var surfaceHigh = Color.Unspecified
+        var dropdownContainer = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = cobalt,
+                layout = LayoutPacks.FRUTIGER_AERO,
+                highContrastOverride = false,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                highlight = ColorContrast.specularHighlightFor(cs, lp)
+                surfaceHigh = cs.surfaceContainerHigh
+                dropdownContainer = resolveThemedDropdownContainerStyle(look).containerColor
+
+                ThemedToolPanel(title = "Tools") {
+                    panelScheme = MaterialTheme.colorScheme
+                    panelAeroHost = LocalAeroGlossHost.current
+                    Text("Panel body")
+                }
+                ThemedDropdownMenu(
+                    expanded = true,
+                    onDismissRequest = {},
+                ) {
+                    dropdownScheme = MaterialTheme.colorScheme
+                    dropdownAeroHost = LocalAeroGlossHost.current
+                    Text("Menu item")
+                }
+                ExposedDropdownMenuBox(
+                    expanded = true,
+                    onExpandedChange = {},
+                ) {
+                    Text(
+                        text = "Anchor",
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    )
+                    ThemedExposedDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                    ) {
+                        exposedScheme = MaterialTheme.colorScheme
+                        exposedAeroHost = LocalAeroGlossHost.current
+                        Text("Exposed item")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("ThemedToolPanel must provide LocalAeroGlossHost=true in Frutiger Aero", panelAeroHost)
+        assertTrue("ThemedDropdownMenu must provide LocalAeroGlossHost=true in Frutiger Aero", dropdownAeroHost)
+        assertTrue("ThemedExposedDropdownMenu must provide LocalAeroGlossHost=true in Frutiger Aero", exposedAeroHost)
+
+        val panelEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
+            base = surfaceHigh,
+            highlight = highlight,
+            alpha = 1f,
+        )
+        val dropdownEnvelope = ColorContrast.aeroGlossCompositeEnvelope(
+            base = dropdownContainer,
+            highlight = highlight,
+            alpha = dropdownContainer.alpha,
+        )
+        for ((hostName, scheme, envelope) in listOf(
+            Triple("ThemedToolPanel", requireNotNull(panelScheme), panelEnvelope),
+            Triple("ThemedDropdownMenu", requireNotNull(dropdownScheme), dropdownEnvelope),
+            Triple("ThemedExposedDropdownMenu", requireNotNull(exposedScheme), dropdownEnvelope),
+        )) {
+            for (fg in listOf(
+                scheme.onSurface,
+                scheme.onSurfaceVariant,
+                scheme.primary,
+                scheme.secondary,
+                scheme.tertiary,
+                scheme.error,
+            )) {
+                for (bg in envelope) {
+                    val ratio = ColorContrast.contrastRatio(fg, bg)
+                    assertTrue(
+                        "$hostName expected >= 4.5:1 on cobalt gloss container, got $ratio",
+                        ratio >= ColorContrast.WCAG_AA_TEXT - 0.01,
+                    )
+                }
+            }
+        }
     }
 }

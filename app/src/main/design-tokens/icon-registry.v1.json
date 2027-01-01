@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/icon-registry-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "1bd9b6a2f2076b30448c438f326c0e2ddfffb092",
-  "contentHash": "sha256:4caccea62ba39a05fe41892b4cfaf447b1494e7c26f808df5f1678eb0e65f62d",
-  "sourceContentHash": "sha256:4caccea62ba39a05fe41892b4cfaf447b1494e7c26f808df5f1678eb0e65f62d",
+  "sourceCommit": "554059f35c7d2d7c6bcced5abe3563bcbdf1d016",
+  "contentHash": "sha256:f3ebb56a78463c066f60cac5a12e5c7a55b05661480f5043230a3e9bb907802c",
+  "sourceContentHash": "sha256:f3ebb56a78463c066f60cac5a12e5c7a55b05661480f5043230a3e9bb907802c",
   "metadata": {
     "id": "linkpoint-icon-registry",
     "name": "Linkpoint Canonical Semantic Icon Registry",
@@ -11,7 +11,8 @@
     "version": "1.0.0",
     "source": {
       "webIconComponent": "docs/react/src/components/Icon.jsx",
-      "androidDrawablesDir": "app/src/main/res/drawable"
+      "androidDrawablesDir": "app/src/main/res/drawable",
+      "appleIconRegistry": "Linkpoint/CanonicalIcon.swift"
     }
   },
   "defaults": {
@@ -20,7 +21,15 @@
     "minTouchTargetDp": 48,
     "strokeWidth": 2,
     "strokeLineCap": "round",
-    "strokeLineJoin": "round"
+    "strokeLineJoin": "round",
+    "wearable": {
+      "minOpticalSizeDp": 16,
+      "maxOpticalSizeDp": 20,
+      "complicationSizeDp": 16,
+      "tileIconSizeDp": 20,
+      "monochromeStrokeWidth": 1.75,
+      "minTouchTargetDp": 48
+    }
   },
   "icons": [
     {
@@ -43,7 +52,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "waveform.path.ecg",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -66,7 +78,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "exclamationmark.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -89,7 +104,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "exclamationmark.triangle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -112,7 +130,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "archivebox.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -135,7 +156,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chair.lounge.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -158,7 +182,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.down.to.line",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -181,7 +208,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.down.left",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -204,7 +234,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.backward",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -227,7 +260,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.to.line",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -250,7 +286,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -273,7 +312,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "trophy.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -296,7 +338,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "exclamationmark.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -319,7 +364,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "banknote.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -342,7 +390,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "battery.100.bolt",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -365,7 +416,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bell.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -388,7 +442,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bell.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -411,7 +468,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bookmark.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -434,7 +494,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "shippingbox.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -457,7 +520,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "camera",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 20,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": true,
+        "sfSymbol": "camera.fill"
       }
     },
     {
@@ -480,7 +553,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checkmark",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "checkmark"
       }
     },
     {
@@ -503,7 +586,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checkmark.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -526,7 +612,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checkmark.square.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -549,7 +638,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.down",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -572,7 +664,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.backward",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -595,7 +690,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.forward",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -618,7 +716,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.up",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -641,7 +742,17 @@
       "androidDrawable": "ic_qs_presence_online",
       "appleSfSymbol": {
         "name": "record.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 16,
+        "monochrome": true,
+        "complicationEligible": true,
+        "tileEligible": true,
+        "sfSymbol": "circle.inset.filled"
       }
     },
     {
@@ -664,7 +775,10 @@
       "androidDrawable": "ic_shortcut_account",
       "appleSfSymbol": {
         "name": "person.crop.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -687,7 +801,17 @@
       "androidDrawable": "ic_qs_presence_away",
       "appleSfSymbol": {
         "name": "clock.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 16,
+        "monochrome": true,
+        "complicationEligible": true,
+        "tileEligible": true,
+        "sfSymbol": "clock.fill"
       }
     },
     {
@@ -710,7 +834,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "icloud.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -733,7 +860,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.left.forwardslash.chevron.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -756,7 +886,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "safari.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -779,7 +912,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.on.doc.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -802,7 +938,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "scope",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -825,7 +964,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "crown.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -848,7 +990,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "server.rack",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -871,7 +1016,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "delete.backward.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -894,7 +1042,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "door.left.hand.closed",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "16.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -917,7 +1068,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.down.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -940,7 +1094,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "icloud.and.arrow.down.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -963,7 +1120,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "drop.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -986,7 +1146,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "cloud.rain.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1009,7 +1172,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pencil",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1032,7 +1198,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "eraser.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1055,7 +1224,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "eye.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1078,7 +1250,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "eye.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1101,7 +1276,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.text.magnifyingglass",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1124,7 +1302,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.text.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1147,7 +1328,10 @@
       "androidDrawable": "ic_shortcut_upload",
       "appleSfSymbol": {
         "name": "doc.badge.arrow.up.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1170,7 +1354,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "flag.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1193,7 +1380,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "folder.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1216,7 +1406,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "folder.fill.badge.gearshape",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1239,7 +1432,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "folder.fill.badge.star",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1262,7 +1458,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "folder.badge.plus",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -1285,7 +1484,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "folder",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1308,7 +1510,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "figure.walk",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -1331,7 +1536,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "gauge.with.dots.needle.33percent",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1354,7 +1562,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "eyeglasses",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1377,7 +1588,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "grid",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1400,7 +1614,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "line.3.horizontal",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1423,7 +1640,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hammer.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1446,7 +1666,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hand.wave.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1469,7 +1692,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "internaldrive.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1492,7 +1718,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "clock.arrow.circlepath",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1515,7 +1744,17 @@
       "androidDrawable": "ic_shortcut_home",
       "appleSfSymbol": {
         "name": "house.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": true,
+        "sfSymbol": "house.fill"
       }
     },
     {
@@ -1538,7 +1777,10 @@
       "androidDrawable": "ic_shortcut_home",
       "appleSfSymbol": {
         "name": "house",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1561,7 +1803,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "photo.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1584,7 +1829,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "tray.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": true,
+        "tileEligible": true,
+        "sfSymbol": "tray.full.fill"
       }
     },
     {
@@ -1607,7 +1862,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "info.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1630,7 +1888,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "key.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1653,7 +1914,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "keyboard.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1676,7 +1940,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "character.bubble.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1699,7 +1966,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "square.3.layers.3d",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1722,7 +1992,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pip.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -1745,7 +2018,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "rectangle.grid.2x2.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1768,7 +2044,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "square.grid.2x2.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1791,7 +2070,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "link",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1814,7 +2096,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.triangle.2.circlepath",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1837,7 +2122,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "location.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1860,7 +2148,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "lock.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1883,7 +2174,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "rectangle.portrait.and.arrow.forward",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -1906,7 +2200,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "rectangle.portrait.and.arrow.right",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -1929,7 +2226,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "map.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1952,7 +2252,17 @@
       "androidDrawable": "ic_shortcut_landmark",
       "appleSfSymbol": {
         "name": "mappin.and.ellipse",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 16,
+        "monochrome": true,
+        "complicationEligible": true,
+        "tileEligible": true,
+        "sfSymbol": "mappin.and.ellipse"
       }
     },
     {
@@ -1975,7 +2285,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "mappin.slash",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -1998,7 +2311,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "megaphone.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2021,7 +2337,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "line.3.horizontal",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2044,7 +2363,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bubble.left.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 16,
+        "monochrome": true,
+        "complicationEligible": true,
+        "tileEligible": true,
+        "sfSymbol": "message.fill"
       }
     },
     {
@@ -2067,7 +2396,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bubble.left.and.text.bubble.right.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -2090,7 +2422,17 @@
       "androidDrawable": "ic_qs_voice_mic",
       "appleSfSymbol": {
         "name": "mic.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": true,
+        "sfSymbol": "mic.fill"
       }
     },
     {
@@ -2113,7 +2455,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "minus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2136,7 +2481,10 @@
       "androidDrawable": "ic_pip_fullscreen",
       "appleSfSymbol": {
         "name": "play.tv.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2159,7 +2507,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "ellipsis",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2182,7 +2533,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "shippingbox",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2205,7 +2559,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "shippingbox.and.arrow.backward.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2228,7 +2585,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "cart.badge.minus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2251,7 +2611,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "paintpalette.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2274,7 +2637,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pencil.line",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2297,7 +2663,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "square.and.pencil",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2320,7 +2689,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "figure.stand",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2343,7 +2715,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pin.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2366,7 +2741,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "airplane",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2389,7 +2767,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "play.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "play.fill"
       }
     },
     {
@@ -2412,7 +2800,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "powerplug.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2435,7 +2826,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "plus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2458,7 +2852,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "power",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2481,7 +2878,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "antenna.radiowaves.left.and.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": true,
+        "sfSymbol": "dot.radiowaves.left.and.right"
       }
     },
     {
@@ -2504,7 +2911,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "radio.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2527,7 +2937,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.plaintext.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -2550,7 +2963,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.clockwise",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": true,
+        "sfSymbol": "arrow.clockwise"
       }
     },
     {
@@ -2573,7 +2996,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.counterclockwise",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2596,7 +3022,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "list.bullet",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2619,7 +3048,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "square.and.arrow.down.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2642,7 +3074,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "scissors",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2665,7 +3100,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "magnifyingglass",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2688,7 +3126,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "magnifyingglass.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2711,7 +3152,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "paperplane.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -2734,7 +3178,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "externaldrive.connected.to.line.below.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2757,7 +3204,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "gearshape.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2780,7 +3230,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "shield.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2803,7 +3256,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "exclamationmark.shield.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2826,7 +3282,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "tshirt.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "tshirt.fill"
       }
     },
     {
@@ -2849,7 +3315,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bag.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2872,7 +3341,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "signpost.right.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2895,7 +3367,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "slider.horizontal.3",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2918,7 +3393,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "face.smiling.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2941,7 +3419,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "sparkles",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "sparkles"
       }
     },
     {
@@ -2964,7 +3452,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "star.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -2987,7 +3478,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "sun.max.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3010,7 +3504,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "tag.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3033,7 +3530,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "terminal.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3056,7 +3556,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "trash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3079,7 +3582,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "trash.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3102,7 +3608,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "textformat",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3125,7 +3634,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3148,7 +3660,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.fill.checkmark",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3171,7 +3686,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.badge.plus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3194,7 +3712,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3217,7 +3738,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3240,7 +3764,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.badge.minus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3263,7 +3790,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.2.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 16,
+        "monochrome": true,
+        "complicationEligible": true,
+        "tileEligible": true,
+        "sfSymbol": "person.2.fill"
       }
     },
     {
@@ -3286,7 +3823,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.3.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3309,7 +3849,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "video.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3332,7 +3875,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "speaker.wave.3.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "speaker.wave.2.fill"
       }
     },
     {
@@ -3355,7 +3908,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "speaker.slash.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "speaker.slash.fill"
       }
     },
     {
@@ -3378,7 +3941,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "applewatch",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3401,7 +3967,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "wifi.slash",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 16,
+        "monochrome": true,
+        "complicationEligible": true,
+        "tileEligible": true,
+        "sfSymbol": "wifi.slash"
       }
     },
     {
@@ -3424,7 +4000,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "xmark",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "xmark"
       }
     },
     {
@@ -3447,7 +4033,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bolt.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3470,7 +4059,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bolt.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3493,7 +4085,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "ellipsis.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3516,7 +4111,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "wrench.and.screwdriver.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3539,7 +4137,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.and.down.and.arrow.left.and.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3562,7 +4163,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "link.badge.plus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3585,7 +4189,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "folder.fill.badge.plus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3608,7 +4215,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "wallet.pass.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3631,7 +4241,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "location.north.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3654,7 +4267,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "snowflake",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "15.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3677,7 +4293,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "paperclip",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3700,7 +4319,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.uturn.backward",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -3723,7 +4345,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "nosign",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": true,
+        "sfSymbol": "minus.circle.fill"
       }
     },
     {
@@ -3746,7 +4378,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "figure.arms.open",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3769,7 +4404,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "slider.vertical.3",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3792,7 +4430,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chart.bar.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3815,7 +4456,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "square.and.arrow.up",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3838,7 +4482,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "xmark.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3861,7 +4508,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "mappin.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3884,7 +4534,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "stop.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "stop.fill"
       }
     },
     {
@@ -3907,7 +4567,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.down.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3930,7 +4593,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "exclamationmark.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3953,7 +4619,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.up.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3976,7 +4645,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "icloud.and.arrow.up.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -3999,7 +4671,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "message.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -4022,7 +4697,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "camera.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4045,7 +4723,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.right.square",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -4068,7 +4749,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checkmark.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4091,7 +4775,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "text.badge.xmark",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4114,7 +4801,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "minus.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4137,7 +4827,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "qrcode",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4160,7 +4853,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "globe",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4183,7 +4879,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "figure.walk.motion",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4206,7 +4905,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.down",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4229,7 +4931,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrowtriangle.down.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4252,7 +4957,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "ant.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4275,7 +4983,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.counterclockwise.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4298,7 +5009,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "viewfinder",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4321,7 +5035,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "trash",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4344,7 +5061,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checkmark.shield.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4367,7 +5087,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hand.tap.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4390,7 +5113,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arkit",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4413,7 +5139,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "mic.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": true,
+        "sfSymbol": "mic.slash.fill"
       }
     },
     {
@@ -4436,7 +5172,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "dollarsign.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4459,7 +5198,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "phone.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4482,7 +5224,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "photo.on.rectangle.angled",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4505,7 +5250,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "waveform",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4528,7 +5276,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "gamecontroller.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4551,7 +5302,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.forward",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -4574,7 +5328,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4597,7 +5354,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "waveform.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4620,7 +5380,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "lock.open.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4643,7 +5406,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "qrcode.viewfinder",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4666,7 +5432,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bookmark.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4689,7 +5458,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chair.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4712,7 +5484,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hammer.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4735,7 +5510,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pause.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4758,7 +5536,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "cart.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4781,7 +5562,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.text.rectangle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4804,7 +5588,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "paintbrush.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4827,7 +5614,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.on.clipboard.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4850,7 +5640,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "face.smiling",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4873,7 +5666,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "music.note",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4896,7 +5692,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.badge.plus",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -4919,7 +5718,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checklist.checked",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4942,7 +5744,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "cpu",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -4965,7 +5770,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.arrow.down",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -4988,7 +5796,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "list.bullet.rectangle",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -5011,7 +5822,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "exclamationmark.triangle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5034,7 +5848,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "plus.square.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5057,7 +5874,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "plus.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5080,7 +5900,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "mappin.and.ellipse",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5103,7 +5926,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.triangle.2.circlepath.camera.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5126,7 +5952,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checkmark.icloud.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5149,7 +5978,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "heart.text.square.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5172,7 +6004,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "mountain.2.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "16.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5195,7 +6030,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.left.and.arrow.down.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5218,7 +6056,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.uturn.forward",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -5241,7 +6082,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "globe.americas.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5264,7 +6108,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5287,7 +6134,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.2.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5310,7 +6160,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "wand.and.stars",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5333,7 +6186,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "calendar",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5356,7 +6212,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "checklist",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "15.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5379,7 +6238,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "rectangle.split.2x1.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5402,7 +6264,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hand.raised.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5425,7 +6290,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.viewfinder",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5448,7 +6316,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "airplane.departure",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5471,7 +6342,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.2.badge.gearshape.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5494,7 +6368,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "tray.and.arrow.up.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5517,7 +6394,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5540,7 +6420,17 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrowshape.turn.up.left.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
+      },
+      "wearable": {
+        "opticalSizeDp": 18,
+        "monochrome": true,
+        "complicationEligible": false,
+        "tileEligible": false,
+        "sfSymbol": "arrowshape.turn.up.left.fill"
       }
     },
     {
@@ -5563,7 +6453,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "phone.down.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5586,7 +6479,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "eyedropper.halffull",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5609,7 +6505,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "crop",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5632,7 +6531,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "moon.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5655,7 +6557,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hand.raised.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5678,7 +6583,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "calendar.badge.checkmark",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "15.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5701,7 +6609,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "record.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5724,7 +6635,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "doc.text.magnifyingglass",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5747,7 +6661,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "ear.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5770,7 +6687,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hourglass.bottomhalf.filled",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5793,7 +6713,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "hourglass",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5816,7 +6739,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "globe",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5839,7 +6765,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "lock.rotation",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5862,7 +6791,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.badge.key.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5885,7 +6817,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "wave.3.right.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5908,7 +6843,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "play.rectangle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5931,7 +6869,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "play.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -5954,7 +6895,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "text.badge.plus",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -5977,7 +6921,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.uturn.up.square.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6000,7 +6947,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "forward.end.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6023,7 +6973,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "textformat.abc",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6046,7 +6999,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.arrow.down",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6069,7 +7025,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.2.gobackward",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6092,7 +7051,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "exclamationmark.arrow.triangle.2.circlepath",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6115,7 +7077,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "move.3d",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6138,7 +7103,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "tray.and.arrow.down.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6161,7 +7129,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "water.waves",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "16.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6184,7 +7155,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "wifi",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6207,7 +7181,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "align.horizontal.center.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6230,7 +7207,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "align.horizontal.left.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -6253,7 +7233,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "align.horizontal.right.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -6276,7 +7259,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "waveform.badge.mic",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6299,7 +7285,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "music.note.list",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6322,7 +7311,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "wand.and.rays",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6345,7 +7337,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "battery.75percent",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6368,7 +7363,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "airpodsmax",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6391,7 +7389,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.right",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -6414,7 +7415,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "phone.arrow.down.left.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -6437,7 +7441,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "eye.trianglebadge.exclamationmark",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6460,7 +7467,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bubble.left",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6483,7 +7493,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "square",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6506,7 +7519,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "line.3.horizontal.decrease.circle",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6529,7 +7545,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.down.right.and.arrow.up.left",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6552,7 +7571,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "captions.bubble.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6575,7 +7597,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "cloud.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6598,7 +7623,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "ticket.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6621,7 +7649,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "person.crop.rectangle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6644,7 +7675,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "dpad.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6667,7 +7701,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "ellipsis",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6690,7 +7727,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "line.3.horizontal.decrease",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6713,7 +7753,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "touchid",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6736,7 +7779,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bolt.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6759,7 +7805,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "square.on.square.dashed",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6782,7 +7831,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "folder.badge.plus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6805,7 +7857,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.up.left.and.arrow.down.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6828,7 +7883,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.down.right.and.arrow.up.left",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6851,7 +7909,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "xmark.shield.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6874,7 +7935,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "headphones",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6897,7 +7961,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "headphones.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6920,7 +7987,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "questionmark.circle",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -6943,7 +8013,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "tag.slash.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -6966,7 +8039,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "sun.max",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -6989,7 +8065,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "lightbulb.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7012,7 +8091,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "clock.badge.plus",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7035,7 +8117,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "location.north.line.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7058,7 +8143,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "bell.and.waves.left.and.right.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7081,7 +8169,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pano.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7104,7 +8195,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pause.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7127,7 +8221,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "rotate.right.fill",
-        "requiresExplicitRtlFlip": true
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     },
     {
@@ -7150,7 +8247,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "sdcard.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7173,7 +8273,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "tag.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7196,7 +8299,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "backward.end.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7219,7 +8325,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "iphone",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7242,7 +8351,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "stop.circle.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7265,7 +8377,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "ruler.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7288,7 +8403,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "iphone.radiowaves.left.and.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7311,7 +8429,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "video.slash.fill",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7334,7 +8455,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "plus.magnifyingglass",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7357,7 +8481,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "minus.magnifyingglass",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7380,7 +8507,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "pencil",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7403,7 +8533,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "arrow.left.arrow.right",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7426,7 +8559,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.left.2",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     },
     {
@@ -7449,7 +8585,10 @@
       "androidDrawable": null,
       "appleSfSymbol": {
         "name": "chevron.right.2",
-        "requiresExplicitRtlFlip": false
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
       }
     }
   ],
@@ -7543,6 +8682,60 @@
       "tintRole": "primary",
       "specReference": "docs/icon-registry.v1.json#action.upload_file",
       "description": "Launcher app shortcut icon for uploading an image or asset to Second Life."
+    },
+    {
+      "resourceName": "ic_wear_complication_presence",
+      "fileName": "ic_wear_complication_presence.xml",
+      "semanticRole": "complication",
+      "viewportDp": 16,
+      "tintRole": "fixed_white",
+      "specReference": "docs/icon-registry.v1.json#nav.friends_groups",
+      "description": "Monochrome watch face complication glyph for Linkpoint online friends presence count."
+    },
+    {
+      "resourceName": "ic_wear_complication_im",
+      "fileName": "ic_wear_complication_im.xml",
+      "semanticRole": "complication",
+      "viewportDp": 16,
+      "tintRole": "fixed_white",
+      "specReference": "docs/icon-registry.v1.json#comms.chat",
+      "description": "Monochrome watch face complication glyph for unread Linkpoint instant messages with IM deep-link target."
+    },
+    {
+      "resourceName": "ic_wear_complication_offline",
+      "fileName": "ic_wear_complication_offline.xml",
+      "semanticRole": "complication",
+      "viewportDp": 16,
+      "tintRole": "fixed_white",
+      "specReference": "docs/icon-registry.v1.json#status.offline_disconnected",
+      "description": "Monochrome watch face complication glyph for disconnected Linkpoint companion state."
+    },
+    {
+      "resourceName": "ic_wear_tile_preview",
+      "fileName": "ic_wear_tile_preview.xml",
+      "semanticRole": "tile",
+      "viewportDp": 192,
+      "tintRole": "palette_roles",
+      "specReference": "docs/wearable-ergonomics.v1.json#tilePreview",
+      "description": "Dedicated Wear OS Tile picker preview asset replacing the reused launcher icon for LinkpointTileService."
+    },
+    {
+      "resourceName": "ic_wear_tile_action_voice",
+      "fileName": "ic_wear_tile_action_voice.xml",
+      "semanticRole": "tile",
+      "viewportDp": 20,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#media.voice_mic",
+      "description": "Monochrome Wear OS Tile quick-action icon for toggling companion voice mute."
+    },
+    {
+      "resourceName": "ic_wear_tile_action_camera",
+      "fileName": "ic_wear_tile_action_camera.xml",
+      "semanticRole": "tile",
+      "viewportDp": 20,
+      "tintRole": "onSurface",
+      "specReference": "docs/icon-registry.v1.json#media.camera",
+      "description": "Monochrome Wear OS Tile quick-action icon for capturing a companion snapshot."
     }
   ]
 }

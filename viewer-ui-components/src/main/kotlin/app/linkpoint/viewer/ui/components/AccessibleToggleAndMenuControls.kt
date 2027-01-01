@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -71,6 +71,28 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+internal fun resolveMasterAudioMuteButtonColors(
+    muted: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    tonalFloating: Boolean = false,
+    highContrast: Boolean = look.highContrast,
+): MasterAudioMuteColors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+    muted = muted,
+    surface = colorScheme.surface,
+    surfaceContainer = colorScheme.surfaceContainerHigh,
+    primary = colorScheme.primary,
+    primaryContainer = colorScheme.primaryContainer,
+    onPrimaryContainer = colorScheme.onPrimaryContainer,
+    onSurfaceVariant = colorScheme.onSurfaceVariant,
+    error = colorScheme.error,
+    outlineVariant = look.wireframeInactiveBorderColor(colorScheme),
+    tonalFloating = tonalFloating,
+    overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+    brutalist = look.usesWireframeChromePolicy,
+    highContrast = highContrast || look.highContrast,
+)
 
 /**
  * Shared accessible >= 48.dp master audio mute toggle (`Role.Switch`, `"Mute world audio"`,
@@ -91,19 +113,11 @@ fun MasterAudioMuteButton(
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
-    val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+    val colors = resolveMasterAudioMuteButtonColors(
         muted = muted,
-        surface = cs.surface,
-        surfaceContainer = cs.surfaceContainerHigh,
-        primary = cs.primary,
-        primaryContainer = cs.primaryContainer,
-        onPrimaryContainer = cs.onPrimaryContainer,
-        onSurfaceVariant = cs.onSurfaceVariant,
-        error = cs.error,
-        outlineVariant = cs.outlineVariant,
+        look = look,
+        colorScheme = cs,
         tonalFloating = tonalFloating,
-        overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
         highContrast = LocalHighContrastEnabled.current || look.highContrast,
     )
     val interactionSource = remember { MutableInteractionSource() }
@@ -846,6 +860,7 @@ fun ThemedExpandableRow(
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     interactionSource: MutableInteractionSource? = null,
+    sound: UiInteractionSound? = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -881,6 +896,7 @@ fun ThemedExpandableRow(
                 enabled = enabled,
                 onClickLabel = onClickLabel,
                 role = role,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(contentPadding),

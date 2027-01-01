@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +47,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
+import app.linkpoint.viewer.ui.components.BuyLindenSheetLogic
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -97,7 +97,9 @@ object ObjectBuySheetLogic {
         unaffordable: Boolean,
         insufficientBalanceError: Boolean,
         buyCurrencyUrl: String?,
-    ): Boolean = !buyCurrencyUrl.isNullOrBlank() && (unaffordable || insufficientBalanceError)
+        helperUri: String? = null,
+    ): Boolean = (!helperUri.isNullOrBlank() || !buyCurrencyUrl.isNullOrBlank()) &&
+        (unaffordable || insufficientBalanceError)
 
     fun requiresVerifiedBalance(price: Int): Boolean = price > 0
 
@@ -312,6 +314,7 @@ fun ObjectBuySheet(
     var balanceError by remember(localId, targetId) { mutableStateOf<String?>(null) }
     var guardrailAcknowledged by remember(localId, targetId, props.salePrice) { mutableStateOf(false) }
     var showGuardrailsDialog by remember(localId, targetId) { mutableStateOf(false) }
+    var showBuyLindenSheet by remember(localId, targetId) { mutableStateOf(false) }
     val contents = loadedContents
 
     LaunchedEffect(balance != null) {
@@ -396,6 +399,7 @@ fun ObjectBuySheet(
         unaffordable = unaffordable,
         insufficientBalanceError = insufficientBalanceError,
         buyCurrencyUrl = buyCurrencyUrl,
+        helperUri = activeGrid.helperUri,
     )
     LaunchedEffect(balance, price) {
         if (!ObjectBuySheetLogic.isUnaffordable(balance, price)) {
@@ -465,7 +469,7 @@ fun ObjectBuySheet(
                             priceFormatted = priceFormatted,
                             balanceFormatted = balanceFormatted,
                             offerBuyLinden = offerBuyLinden,
-                            buyCurrencyUrl = buyCurrencyUrl,
+                            onBuyLindenClick = { showBuyLindenSheet = true },
                         )
                     }
                 } else {
@@ -504,101 +508,12 @@ fun ObjectBuySheet(
             Column(
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val countLabel = when {
-                    contents != null -> pluralStringResource(R.plurals.commerce_object_buy_contents_count, contents.size, contents.size)
-                    contentsError != null -> stringResource(R.string.commerce_object_buy_contents_unavailable)
-                    else -> stringResource(R.string.commerce_object_buy_contents_loading)
-                }
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .linkpointHeading(),
+                ObjectBuyContentsPreview(
+                    contents = contents,
+                    contentsError = contentsError,
+                    saleType = props.saleType,
+                    onRetry = { loadAttempt++ },
                 )
-
-                ThemedHorizontalDivider()
-                when {
-                    contents == null && contentsError != null -> {
-                        ThemedInlineStatusBanner(
-                            message = contentsError!!,
-                            tone = StatusBadgeTone.ERROR,
-                            icon = LinkpointIcons.Status.Warning,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .padding(vertical = LocalLinkpointDensity.current.cardPadding)
-                                .testTag("object_buy_contents_error"),
-                            bottomAction = {
-                                ThemedButton(
-                                    onClick = { loadAttempt++ },
-                                    border = LocalLinkpointLook.current.borderStroke(cs.primary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("object_buy_contents_retry"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.action_retry),
-                                        color = cs.primary,
-                                    )
-                                }
-                            },
-                        )
-                    }
-
-                    contents == null -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
-                        ) {
-                            LinkpointLoadingState(
-                                layout = LinkpointLoadingLayout.Inline,
-                                size = 18.dp,
-                                label = stringResource(R.string.commerce_object_buy_loading_contents),
-                            )
-                        }
-                    }
-
-                    contents.isEmpty() -> {
-                        Text(
-                            text = if (props.saleType == 3) {
-                                stringResource(R.string.commerce_object_buy_no_contained_items)
-                            } else {
-                                stringResource(R.string.commerce_object_buy_no_extra_items)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                        )
-                    }
-
-                    else -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .adaptiveViewportMaxHeight(
-                                    viewportFraction = 0.38f,
-                                    fallbackMaxHeight = 260.dp,
-                                )
-                                .compactChromeAdaptiveVerticalScroll(),
-                        ) {
-                            contents.forEachIndexed { index, item ->
-                                ObjectBuyTaskItemRow(
-                                    name = item.name,
-                                    assetType = item.assetType,
-                                    nextOwnerMask = item.nextOwnerMask,
-                                )
-                                if (index < contents.lastIndex) {
-                                    ThemedHorizontalDivider()
-                                }
-                            }
-                        }
-                    }
-                }
-                ThemedHorizontalDivider()
 
                 // Delivery Info Line
                 Row(
@@ -679,9 +594,9 @@ fun ObjectBuySheet(
                             .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("object_buy_feedback_error"),
                     )
-                    if (!unaffordable && offerBuyLinden && buyCurrencyUrl != null) {
+                    if (!unaffordable && offerBuyLinden) {
                         ThemedButton(
-                            onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                            onClick = { showBuyLindenSheet = true },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -690,12 +605,6 @@ fun ObjectBuySheet(
                                 .testTag("object_buy_buy_l_button"),
                         ) {
                             Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Icon(
-                                imageVector = LinkpointIcons.Action.OpenExternal,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
                         }
                     }
                 }
@@ -827,6 +736,127 @@ fun ObjectBuySheet(
             },
         )
     }
+
+    if (showBuyLindenSheet) {
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            shortfallAmountLinden = BuyLindenSheetLogic.computeShortfall(price, balance),
+            purchaseContextLabel = objectTitle.ifBlank { null },
+            session = session,
+            onDismiss = { showBuyLindenSheet = false },
+            onPurchaseSuccess = {
+                showBuyLindenSheet = false
+                feedbackError = null
+                insufficientBalanceError = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun ObjectBuyContentsPreview(
+    contents: List<TaskInventoryItem>?,
+    contentsError: String?,
+    saleType: Int,
+    onRetry: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val countLabel = when {
+        contents != null -> pluralStringResource(R.plurals.commerce_object_buy_contents_count, contents.size, contents.size)
+        contentsError != null -> stringResource(R.string.commerce_object_buy_contents_unavailable)
+        else -> stringResource(R.string.commerce_object_buy_contents_loading)
+    }
+    Text(
+        text = countLabel,
+        style = MaterialTheme.typography.labelMedium,
+        color = cs.onSurfaceVariant,
+        modifier = Modifier
+            .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+            .linkpointHeading(),
+    )
+
+    ThemedHorizontalDivider()
+    when {
+        contents == null && contentsError != null -> {
+            ThemedInlineStatusBanner(
+                message = contentsError,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .padding(vertical = LocalLinkpointDensity.current.cardPadding)
+                    .testTag("object_buy_contents_error"),
+                bottomAction = {
+                    ThemedButton(
+                        onClick = onRetry,
+                        border = LocalLinkpointLook.current.borderStroke(cs.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("object_buy_contents_retry"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_retry),
+                            color = cs.primary,
+                        )
+                    }
+                },
+            )
+        }
+
+        contents == null -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
+            ) {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    size = 18.dp,
+                    label = stringResource(R.string.commerce_object_buy_loading_contents),
+                )
+            }
+        }
+
+        contents.isEmpty() -> {
+            Text(
+                text = if (saleType == 3) {
+                    stringResource(R.string.commerce_object_buy_no_contained_items)
+                } else {
+                    stringResource(R.string.commerce_object_buy_no_extra_items)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
+            )
+        }
+
+        else -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.38f,
+                        fallbackMaxHeight = 260.dp,
+                    )
+                    .compactChromeAdaptiveVerticalScroll(),
+            ) {
+                contents.forEachIndexed { index, item ->
+                    ObjectBuyTaskItemRow(
+                        name = item.name,
+                        assetType = item.assetType,
+                        nextOwnerMask = item.nextOwnerMask,
+                    )
+                    if (index < contents.lastIndex) {
+                        ThemedHorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+    ThemedHorizontalDivider()
 }
 
 @Composable
@@ -894,9 +924,8 @@ private fun ObjectBuyInsufficientBalanceCallout(
     priceFormatted: String,
     balanceFormatted: String,
     offerBuyLinden: Boolean,
-    buyCurrencyUrl: String?,
+    onBuyLindenClick: () -> Unit,
 ) {
-    val context = LocalContext.current
     ThemedInlineStatusBanner(
         message = stringResource(
             R.string.commerce_object_buy_insufficient_balance,
@@ -907,12 +936,10 @@ private fun ObjectBuyInsufficientBalanceCallout(
         icon = null,
         liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier.testTag("object_buy_insufficient_balance"),
-        bottomAction = if (offerBuyLinden && buyCurrencyUrl != null) {
+        bottomAction = if (offerBuyLinden) {
             {
                 ThemedButton(
-                    onClick = {
-                        val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
-                    },
+                    onClick = onBuyLindenClick,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -920,12 +947,6 @@ private fun ObjectBuyInsufficientBalanceCallout(
                         .testTag("object_buy_buy_l_button"),
                 ) {
                     Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Icon(
-                        imageVector = LinkpointIcons.Action.OpenExternal,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
                 }
             }
         } else {

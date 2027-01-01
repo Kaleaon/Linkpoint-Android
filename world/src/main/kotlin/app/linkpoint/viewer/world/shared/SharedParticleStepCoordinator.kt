@@ -436,7 +436,7 @@ class SharedParticleStepCoordinator(
             val safeBase = if (baseRadius.isFinite()) baseRadius.coerceAtLeast(MIN_FRUSTUM_RADIUS) else MIN_FRUSTUM_RADIUS
             val upperBound = if (maxRadius.isFinite()) maxOf(safeBase, maxRadius) else maxOf(safeBase, PARTICLE_DISTANCE)
             val age = safeNonNegative(params.partMaxAge).toDouble()
-            val burstRadius = safeAbs(params.burstRadius).toDouble()
+            val burstRadius = if (params.followSrc) 0.0 else safeAbs(params.burstRadius).toDouble()
             val maxSpeed = maxOf(safeAbs(params.burstSpeedMin), safeAbs(params.burstSpeedMax)).toDouble()
             val accMag = safeVec3Length(params.partAcceleration)
             val windTravel = if (params.wind) safeVec3Length(wind) * age else 0.0
@@ -459,7 +459,7 @@ class SharedParticleStepCoordinator(
         ): Float {
             val safeBase = if (baseRadius.isFinite()) baseRadius.coerceAtLeast(MIN_FRUSTUM_RADIUS) else MIN_FRUSTUM_RADIUS
             val upperBound = if (maxRadius.isFinite()) maxOf(safeBase, maxRadius) else maxOf(safeBase, PARTICLE_DISTANCE)
-            val burstRadius = safeAbs(params.burstRadius).toDouble()
+            val burstRadius = if (params.followSrc) 0.0 else safeAbs(params.burstRadius).toDouble()
             val spriteHalfDiag = computeSpriteHalfDiagonal(params)
             val margin = safeBase.toDouble() + burstRadius + spriteHalfDiag
             return if (margin.isFinite()) margin.coerceAtMost(upperBound.toDouble()).toFloat() else upperBound

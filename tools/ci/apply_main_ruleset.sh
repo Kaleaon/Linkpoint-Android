@@ -615,6 +615,11 @@ elif cmd == "verify_effective_branch_rules":
                 live_repr = ruby_inspect(actual_vals[0]) if len(actual_vals) == 1 else ruby_inspect(actual_vals)
                 if exp_pr_params[key] is True:
                     key_errors.append(f"pull_request.{key} must be true (live={live_repr})")
+                elif exp_pr_params[key] is False and key in (
+                    "dismiss_stale_reviews_on_push",
+                    "required_review_thread_resolution",
+                ):
+                    key_errors.append(f"pull_request.{key} must be false (live={live_repr})")
                 else:
                     key_errors.append(
                         f"pull_request.{key} mismatch: live={live_repr}, expected={ruby_inspect(exp_pr_params[key])}"

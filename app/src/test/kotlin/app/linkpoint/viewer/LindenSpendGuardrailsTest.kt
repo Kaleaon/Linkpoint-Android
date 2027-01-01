@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -14,7 +15,6 @@ import app.linkpoint.viewer.ui.PaymentModalStep
 import app.linkpoint.viewer.ui.TopRecipientTotal
 import app.linkpoint.viewer.ui.TransactionsLogic
 import app.linkpoint.viewer.ui.TransactionsTimeWindow
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.validateSpendGuardrailsInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +24,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.util.Locale
 import java.util.UUID
 
 class LindenSpendGuardrailsTest {
@@ -424,31 +423,46 @@ class LindenSpendGuardrailsTest {
     }
 
     @Test
-    fun `TransactionsLogic estimates approximate USD from local LindeX benchmark`() {
-        assertEquals(10.0, TransactionsLogic.approximateUsd(2485), 0.0001)
-        assertEquals(
-            "10.06",
-            LocaleFormatters.formatDecimal(
-                TransactionsLogic.approximateUsd(2500),
-                decimals = 2,
-                locale = Locale.forLanguageTag("en-US"),
-            ),
+    fun `TransactionsLogic resolves validated HTTPS currency and history URLs per grid`() {
+        val agni = TransactionsLogic.resolvePortalUrls(Grid.AGNI)
+        assertEquals(Grid.AGNI.buyCurrencyUrl, agni.buyCurrencyUrl)
+        assertEquals(Grid.AGNI.transactionHistoryUrl, agni.transactionHistoryUrl)
+        assertTrue(agni.hasAnyPortal)
+
+        val aditi = TransactionsLogic.resolvePortalUrls(Grid.ADITI)
+        assertEquals(Grid.ADITI.buyCurrencyUrl, aditi.buyCurrencyUrl)
+        assertEquals(Grid.ADITI.transactionHistoryUrl, aditi.transactionHistoryUrl)
+        assertTrue(aditi.hasAnyPortal)
+
+        for (openSimGrid in listOf(Grid.OSGRID, Grid.KITELY, Grid.LOCAL)) {
+            val urls = TransactionsLogic.resolvePortalUrls(openSimGrid)
+            assertNull("Expected no buyCurrencyUrl for ${openSimGrid.key}", urls.buyCurrencyUrl)
+            assertNull("Expected no transactionHistoryUrl for ${openSimGrid.key}", urls.transactionHistoryUrl)
+            assertFalse("Expected hasAnyPortal=false for ${openSimGrid.key}", urls.hasAnyPortal)
+        }
+
+        val customHttps = Grid(
+            key = "custom_commerce",
+            label = "Custom Grid",
+            loginUrl = "https://login.example.org/",
+            buyCurrencyUrl = "https://commerce.example.org/buy",
+            transactionHistoryUrl = "https://commerce.example.org/history",
         )
-        assertEquals(
-            "10,06",
-            LocaleFormatters.formatDecimal(
-                TransactionsLogic.approximateUsd(2500),
-                decimals = 2,
-                locale = Locale.forLanguageTag("de-DE"),
-            ),
+        val customUrls = TransactionsLogic.resolvePortalUrls(customHttps)
+        assertEquals("https://commerce.example.org/buy", customUrls.buyCurrencyUrl)
+        assertEquals("https://commerce.example.org/history", customUrls.transactionHistoryUrl)
+        assertTrue(customUrls.hasAnyPortal)
+
+        val customInsecure = Grid(
+            key = "custom_insecure",
+            label = "Insecure Grid",
+            loginUrl = "http://grid.example.org/",
+            buyCurrencyUrl = "http://grid.example.org/buy",
+            transactionHistoryUrl = "javascript:alert(1)",
         )
-        assertEquals(
-            "0.00",
-            LocaleFormatters.formatDecimal(
-                TransactionsLogic.approximateUsd(0),
-                decimals = 2,
-                locale = Locale.forLanguageTag("en-US"),
-            ),
-        )
+        val insecureUrls = TransactionsLogic.resolvePortalUrls(customInsecure)
+        assertNull(insecureUrls.buyCurrencyUrl)
+        assertNull(insecureUrls.transactionHistoryUrl)
+        assertFalse(insecureUrls.hasAnyPortal)
     }
 }
