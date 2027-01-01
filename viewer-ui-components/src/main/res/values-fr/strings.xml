@@ -2665,6 +2665,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">Désactivé — rendu permanent à la résolution native</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajuste automatiquement l’échelle de rendu GPU dans les scènes chargées pour garder un bon rythme d’images</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Géré par la protection thermique — échelle de rendu 3D réduite pour maintenir une température sûre de l\'appareil</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">Plafonné à %1$s (%2$d lumières locales) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">Plafonné à %1$s (%2$d lumières locales) sur les appareils limités. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limite les effets %1$s à %2$d lumières locales. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Équilibré. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Économie. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">Plafonné à %1$s (%2$d lumières locales) lorsque la protection thermique est active. La préférence enregistrée est conservée.</string>
     <string name="settings_graphics_glow_summary_battery_saver">En pause pendant l’économie d’énergie pour préserver l’autonomie</string>
     <string name="settings_graphics_glow_summary_constrained">Désactivé sur les appareils limités pour garder le taux de remplissage GPU dans le budget</string>
     <string name="settings_graphics_glow_summary_off">Désactivé — désactive la passe de post-traitement bloom</string>
@@ -2720,6 +2726,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Activer l\'éclairage atmosphérique / dynamique du ciel ci-dessus pour activer SSR</string>
     <string name="settings_graphics_ssr_summary_off">Désactivé — utilise uniquement les reflets IBL du ciel (plus rapide sur les GPU mobiles)</string>
     <string name="settings_graphics_ssr_summary_on">Actif — reflète les surfaces voisines sur les sols et l\'eau PBR brillants</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">Plafonné à %1$d Mo sur les appareils limités pour préserver la mémoire des textures. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Plafonné à %1$d Mo par les limites de RAM et de tas de l\'appareil. La préférence enregistrée est conservée.</string>
     <string name="settings_graphics_vsync_live_target_compact">Cible active : %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Objets en script actif (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Autoriser la session</string>
