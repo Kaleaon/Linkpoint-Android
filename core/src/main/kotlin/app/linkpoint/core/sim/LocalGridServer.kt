@@ -126,8 +126,8 @@ class LocalGridServer(
     private val sceneRevisionCounter = AtomicLong(0L)
     private var nextAllocatedLocalId: Long = INITIAL_DYNAMIC_LOCAL_ID
     private val taskSerialByFullId = HashMap<UUID, Int>()
-    private val savedPrimSnapshotsByItemId = object : LinkedHashMap<UUID, LocalGridSavedPrimSnapshot>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedPrimSnapshot>?): Boolean = size > MAX_SAVED_PRIM_SNAPSHOTS
+    private val savedLinksetSnapshotsByAssetId = object : LinkedHashMap<UUID, LocalGridSavedLinksetSnapshot>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedLinksetSnapshot>?): Boolean = size > MAX_SAVED_PRIM_SNAPSHOTS
     }
     private val taskXferStore = LocalGridTaskXferStore()
     private val activeHttpSockets = LocalGridHttpSocketRegistry()
@@ -712,24 +712,24 @@ class LocalGridServer(
         removeItemFromInventory: Boolean,
     ): LocalGridRezResult {
         val peerPhysics = synchronized(peer) { peer.physics }
-        val prim = synchronized(sceneLock) {
+        val (createdRoot, createdChildren) = synchronized(sceneLock) {
             val maxExisting = sceneObjects.maxOfOrNull { it.localId } ?: 0L
             if (nextAllocatedLocalId <= maxExisting) {
                 nextAllocatedLocalId = maxExisting + 1L
             }
-            val localId = nextAllocatedLocalId++
-            val fullId = UUID.randomUUID()
-            val saved = if (restoreSavedTransform) savedPrimSnapshotsByItemId[item.id] else null
+            val rootLocalId = nextAllocatedLocalId++
+            val rootFullId = UUID.randomUUID()
+            val saved = item.assetId?.let { savedLinksetSnapshotsByAssetId[it] }
             val defaultX = (peerPhysics.x + kotlin.math.cos(peerPhysics.yaw) * 2.0f).coerceIn(1f, 255f)
             val defaultY = (peerPhysics.y + kotlin.math.sin(peerPhysics.yaw) * 2.0f).coerceIn(1f, 255f)
             val defaultZ = maxOf(peerPhysics.z, TERRAIN_HEIGHT + 0.5f).coerceIn(TERRAIN_HEIGHT + 0.25f, 4096f)
             val spawnX: Float
             val spawnY: Float
             val spawnZ: Float
-            if (saved != null) {
-                spawnX = saved.x.coerceIn(1f, 255f)
-                spawnY = saved.y.coerceIn(1f, 255f)
-                spawnZ = saved.z.coerceIn(TERRAIN_HEIGHT + 0.25f, 4096f)
+            if (restoreSavedTransform && saved != null) {
+                spawnX = saved.root.x.coerceIn(1f, 255f)
+                spawnY = saved.root.y.coerceIn(1f, 255f)
+                spawnZ = saved.root.z.coerceIn(TERRAIN_HEIGHT + 0.25f, 4096f)
             } else if (position != null && position.x.isFinite() && position.y.isFinite() && position.z.isFinite()) {
                 spawnX = position.x.coerceIn(1f, 255f)
                 spawnY = position.y.coerceIn(1f, 255f)
@@ -739,50 +739,81 @@ class LocalGridServer(
                 spawnY = defaultY
                 spawnZ = defaultZ
             }
-            val restoredTasks = saved?.taskInventory?.map { it.copy(parentId = fullId) }.orEmpty()
-            val resolvedName = item.name.ifBlank { "Object" }
-            val created = LocalScenePrim(
-                localId = localId,
+            val resolvedName = item.name.ifBlank { saved?.root?.name?.ifBlank { "Object" } ?: "Object" }
+            val rootInspectInfo = (saved?.root?.inspectInfo ?: ObjectInspectInfo(objectId = rootFullId)).copy(
+                objectId = rootFullId,
                 name = resolvedName,
-                x = spawnX,
-                y = spawnY,
-                z = spawnZ,
-                sx = saved?.sx ?: 0.5f,
-                sy = saved?.sy ?: 0.5f,
-                sz = saved?.sz ?: 0.5f,
-                fullId = fullId,
-                rotation = saved?.rotation ?: Quat.IDENTITY,
-                inspectInfo = (saved?.inspectInfo ?: ObjectInspectInfo(objectId = fullId)).copy(
-                    objectId = fullId,
-                    name = resolvedName,
-                    description = item.description,
-                    creatorId = item.creatorId.takeIf { it != Messages.NULL_UUID } ?: peer.account.id,
-                    ownerId = peer.account.id,
-                    groupId = item.groupId.takeIf { it != Messages.NULL_UUID },
-                    baseMask = item.baseMask,
-                    ownerMask = item.ownerMask,
-                    groupMask = item.groupMask,
-                    everyoneMask = item.everyoneMask,
-                    nextOwnerMask = item.nextOwnerMask,
-                    saleType = item.saleType,
-                    salePrice = item.salePrice,
-                    creationDate = item.creationDate.toLong(),
-                ),
-                taskInventory = restoredTasks,
+                description = item.description,
+                creatorId = item.creatorId.takeIf { it != Messages.NULL_UUID }
+                    ?: saved?.root?.inspectInfo?.creatorId
+                    ?: peer.account.id,
+                ownerId = peer.account.id,
+                groupId = item.groupId.takeIf { it != Messages.NULL_UUID },
+                baseMask = item.baseMask,
+                ownerMask = item.ownerMask,
+                groupMask = item.groupMask,
+                everyoneMask = item.everyoneMask,
+                nextOwnerMask = item.nextOwnerMask,
+                saleType = item.saleType,
+                salePrice = item.salePrice,
+                creationDate = item.creationDate.toLong(),
             )
-            val nextPrims = sceneObjects + created
+            val root = if (saved != null) {
+                saved.root.copy(
+                    localId = rootLocalId,
+                    name = resolvedName,
+                    x = spawnX,
+                    y = spawnY,
+                    z = spawnZ,
+                    fullId = rootFullId,
+                    parentId = 0L,
+                    inspectInfo = rootInspectInfo,
+                    taskInventory = saved.root.taskInventory.map { it.copy(parentId = rootFullId) },
+                )
+            } else {
+                LocalScenePrim(
+                    localId = rootLocalId,
+                    name = resolvedName,
+                    x = spawnX,
+                    y = spawnY,
+                    z = spawnZ,
+                    sx = 0.5f,
+                    sy = 0.5f,
+                    sz = 0.5f,
+                    fullId = rootFullId,
+                    rotation = Quat.IDENTITY,
+                    inspectInfo = rootInspectInfo,
+                )
+            }
+            val children = saved?.children?.map { savedChild ->
+                val childLocalId = nextAllocatedLocalId++
+                val childFullId = UUID.randomUUID()
+                savedChild.copy(
+                    localId = childLocalId,
+                    fullId = childFullId,
+                    parentId = rootLocalId,
+                    inspectInfo = savedChild.inspectInfo?.copy(
+                        objectId = childFullId,
+                        ownerId = peer.account.id,
+                    ),
+                    taskInventory = savedChild.taskInventory.map { it.copy(parentId = childFullId) },
+                )
+            }.orEmpty()
+            val nextPrims = sceneObjects + root + children
             val byLocalId = nextPrims.associateBy { it.localId }
             sceneObjects = nextPrims
             sceneColliders = nextPrims.map { toLocalGridPrimCollider(it, byLocalId) }
             val _ = sceneRevisionCounter.incrementAndGet()
-            created
+            root to children
         }
         synchronized(mapTileLock) {
             cachedMapTilePng = null
         }
-        val update = encodePrimitiveUpdate(prim)
+        val updates = (listOf(createdRoot) + createdChildren).map(::encodePrimitiveUpdate)
         for (recipient in peerByAgent.values) {
-            send(recipient, update)
+            for (update in updates) {
+                send(recipient, update)
+            }
         }
         val shouldRemove = removeItemFromInventory || !item.canOwnerCopy
         val removedId = if (shouldRemove && peer.account.inventory.hasItem(item.id)) {
@@ -790,7 +821,11 @@ class LocalGridServer(
         } else {
             null
         }
-        return LocalGridRezResult(prim = prim, removedInventoryItemId = removedId)
+        return LocalGridRezResult(
+            prim = createdRoot,
+            children = createdChildren,
+            removedInventoryItemId = removedId,
+        )
     }
 
     private fun deRezObjects(
@@ -839,47 +874,88 @@ class LocalGridServer(
             inv.findSystemFolderId(defaultFolderType) ?: inv.rootId
         }
         val uniqueIds = localIds.distinct()
-        val matchedPrims: List<LocalScenePrim>
+        val matchedLinksets: List<LocalGridSavedLinksetSnapshot>
+        val collectedPrims: List<LocalScenePrim>
         val newColliders: List<LocalSimPhysics.PrimCollider>
         val remainingFullIds: Set<UUID>
         val removedIdSet: Set<Long>
         synchronized(sceneLock) {
             val byLocalId = sceneObjects.associateBy { it.localId }
-            matchedPrims = uniqueIds.mapNotNull { byLocalId[it] }
-            if (matchedPrims.isEmpty()) {
+            val rootsByLocalId = LinkedHashMap<Long, LocalScenePrim>()
+            for (requestedId in uniqueIds) {
+                var current = byLocalId[requestedId] ?: continue
+                val visited = HashSet<Long>()
+                while (current.parentId != 0L && visited.add(current.localId)) {
+                    val parent = byLocalId[current.parentId] ?: break
+                    current = parent
+                }
+                val _ = rootsByLocalId.putIfAbsent(current.localId, current)
+            }
+            if (rootsByLocalId.isEmpty()) {
                 return LocalGridDeRezResult(success = false)
             }
+            val childrenByParentId = sceneObjects
+                .filter { it.parentId != 0L }
+                .groupBy { it.parentId }
+            val linksets = ArrayList<LocalGridSavedLinksetSnapshot>(rootsByLocalId.size)
+            val allPrims = ArrayList<LocalScenePrim>(rootsByLocalId.size)
+            val seenLocalIds = HashSet<Long>()
+            for (root in rootsByLocalId.values) {
+                val _ = seenLocalIds.add(root.localId)
+                allPrims += root
+                val children = ArrayList<LocalScenePrim>()
+                val queue = ArrayDeque<Long>()
+                queue.addLast(root.localId)
+                while (queue.isNotEmpty()) {
+                    val parentId = queue.removeFirst()
+                    val directChildren = childrenByParentId[parentId]
+                        .orEmpty()
+                        .sortedBy { if (it.linkOrder > 0) it.linkOrder else Int.MAX_VALUE }
+                    for (child in directChildren) {
+                        if (seenLocalIds.add(child.localId)) {
+                            children += child
+                            allPrims += child
+                            queue.addLast(child.localId)
+                        }
+                    }
+                }
+                linksets += LocalGridSavedLinksetSnapshot(root = root, children = children)
+            }
+            matchedLinksets = linksets
+            collectedPrims = allPrims
             if (keepInWorld) {
                 newColliders = sceneColliders
                 remainingFullIds = emptySet()
                 removedIdSet = emptySet()
             } else {
-                removedIdSet = matchedPrims.mapTo(HashSet(matchedPrims.size)) { it.localId }
+                removedIdSet = collectedPrims.mapTo(HashSet(collectedPrims.size)) { it.localId }
                 val remaining = sceneObjects.filterNot { it.localId in removedIdSet }
                 val remainingByLocalId = remaining.associateBy { it.localId }
                 newColliders = remaining.map { toLocalGridPrimCollider(it, remainingByLocalId) }
                 remainingFullIds = remaining.mapTo(HashSet(remaining.size)) { it.fullId }
                 sceneObjects = remaining
                 sceneColliders = newColliders
-                for (prim in matchedPrims) {
+                for (prim in collectedPrims) {
                     val _ = taskSerialByFullId.remove(prim.fullId)
                 }
                 val _ = sceneRevisionCounter.incrementAndGet()
             }
         }
         val nowSeconds = (clock() / 1000L).toInt()
-        val createdItems = ArrayList<InventoryItem>(matchedPrims.size)
-        for (prim in matchedPrims) {
-            val inspect = prim.inspectInfo
+        val createdItems = ArrayList<InventoryItem>(matchedLinksets.size)
+        for (linkset in matchedLinksets) {
+            val root = linkset.root
+            val inspect = root.inspectInfo
             val newItemId = UUID.randomUUID()
+            val newAssetId = UUID.randomUUID()
             val invItem = InventoryItem(
                 id = newItemId,
                 parentId = targetFolderId,
-                name = prim.name.ifBlank { "Object" },
+                name = root.name.ifBlank { "Object" },
                 assetType = ASSET_TYPE_OBJECT,
                 invType = INV_TYPE_OBJECT,
                 description = inspect?.description.orEmpty(),
-                assetId = UUID.randomUUID(),
+                assetId = newAssetId,
                 creatorId = inspect?.creatorId ?: peer.account.id,
                 ownerId = peer.account.id,
                 groupId = inspect?.groupId ?: Messages.NULL_UUID,
@@ -894,18 +970,9 @@ class LocalGridServer(
             )
             inv.addItem(invItem)?.let { stored ->
                 createdItems += stored
+                val snapshotAssetId = stored.assetId ?: newAssetId
                 synchronized(sceneLock) {
-                    savedPrimSnapshotsByItemId[stored.id] = LocalGridSavedPrimSnapshot(
-                        x = prim.x,
-                        y = prim.y,
-                        z = prim.z,
-                        sx = prim.sx,
-                        sy = prim.sy,
-                        sz = prim.sz,
-                        rotation = prim.rotation,
-                        taskInventory = prim.taskInventory,
-                        inspectInfo = prim.inspectInfo,
-                    )
+                    savedLinksetSnapshotsByAssetId[snapshotAssetId] = linkset
                 }
             }
         }
@@ -948,7 +1015,7 @@ class LocalGridServer(
                         animsChanged?.let { physicsLoop.avatarAnimation(connected.account.id, it) }
                 }
             }
-            val killPackets = physicsLoop.killObjects(matchedPrims.map { it.localId })
+            val killPackets = physicsLoop.killObjects(collectedPrims.map { it.localId })
             for (connected in peers) {
                 for ((avatarMsg, animMsg) in avatarUpdates) {
                     send(connected, avatarMsg)
@@ -1288,7 +1355,7 @@ class LocalGridServer(
             taskXferStore.clear()
             synchronized(sceneLock) {
                 taskSerialByFullId.clear()
-                savedPrimSnapshotsByItemId.clear()
+                savedLinksetSnapshotsByAssetId.clear()
             }
             synchronized(mapTileLock) {
                 cachedMapTilePng = null
