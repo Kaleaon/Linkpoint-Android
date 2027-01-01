@@ -444,53 +444,63 @@ internal fun ConnectingScreen(
             onInvoke = { host.cancelLogin() },
         ),
     )
-    Column(
-        Modifier
-            .fillMaxSize()
-            .safeAreaChromePadding()
-            .padding(LocalLinkpointDensity.current.sectionSpacing * 2),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+        paneContentAlignment = Alignment.Center,
+        paneTestTag = "connecting_screen_hinge_pane",
+        modifier = Modifier.fillMaxSize(),
     ) {
-        LinkpointLogo(
-            modifier = Modifier.cappedFractionalWidth(fraction = 0.62f, maxWidth = 260.dp),
-            variant = LinkpointLogoVariant.Full,
-            bounded = false,
-        )
-        Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
-        LinkpointLoadingState(
-            layout = LinkpointLoadingLayout.Inline,
-            label =
-            stringResource(
-                if (state == ConnectionState.LOGGING_OUT) {
-                    R.string.shell_root_logging_out
-                } else {
-                    R.string.shell_root_connecting
-                },
-            ),
-            labelStyle = MaterialTheme.typography.titleMedium,
-            labelColor = MaterialTheme.colorScheme.onBackground,
-            contentPadding = PaddingValues(),
-            modifier = Modifier.testTag("connecting_status_loader"),
-        )
-        val detail = region?.name ?: host.session.selfName
-        if (!detail.isNullOrBlank()) {
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
-        ThemedButton(
-            onClick = { host.cancelLogin() },
-            modifier =
+        Column(
             Modifier
-                .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
-                .testTag("connecting_cancel_button"),
-            variant = ThemedButtonVariant.OUTLINED,
+                .fillMaxSize()
+                .safeAreaChromePadding()
+                .padding(LocalLinkpointDensity.current.sectionSpacing * 2),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text(stringResource(R.string.shell_login_cancel))
+            LinkpointLogo(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .cappedFractionalWidth(fraction = 0.62f, maxWidth = 260.dp)
+                    .testTag("connecting_screen_logo"),
+                variant = LinkpointLogoVariant.Full,
+                bounded = false,
+            )
+            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label =
+                stringResource(
+                    if (state == ConnectionState.LOGGING_OUT) {
+                        R.string.shell_root_logging_out
+                    } else {
+                        R.string.shell_root_connecting
+                    },
+                ),
+                labelStyle = MaterialTheme.typography.titleMedium,
+                labelColor = MaterialTheme.colorScheme.onBackground,
+                contentPadding = PaddingValues(),
+                modifier = Modifier.testTag("connecting_status_loader"),
+            )
+            val detail = region?.name ?: host.session.selfName
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+            ThemedButton(
+                onClick = { host.cancelLogin() },
+                modifier =
+                Modifier
+                    .defaultMinSize(minWidth = 140.dp, minHeight = 48.dp)
+                    .testTag("connecting_cancel_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.shell_login_cancel))
+            }
         }
     }
 }

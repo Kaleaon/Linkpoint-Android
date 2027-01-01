@@ -14,6 +14,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.util.LocaleCollation
@@ -127,8 +128,8 @@ class LocalGridServer(
     private val sceneRevisionCounter = AtomicLong(0L)
     private var nextAllocatedLocalId: Long = INITIAL_DYNAMIC_LOCAL_ID
     private val taskSerialByFullId = HashMap<UUID, Int>()
-    private val savedPrimSnapshotsByItemId = object : LinkedHashMap<UUID, LocalGridSavedPrimSnapshot>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedPrimSnapshot>?): Boolean = size > MAX_SAVED_PRIM_SNAPSHOTS
+    private val savedLinksetSnapshotsByAssetId = object : LinkedHashMap<UUID, LocalGridSavedLinksetSnapshot>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, LocalGridSavedLinksetSnapshot>?): Boolean = size > MAX_SAVED_PRIM_SNAPSHOTS
     }
     private val taskXferStore = LocalGridTaskXferStore()
     private val activeHttpSockets = LocalGridHttpSocketRegistry()
@@ -376,25 +377,46 @@ class LocalGridServer(
         val prims = sceneObjects.toList()
         val referencedTypes = LocalGridOarCodec.collectReferencedAssetTypes(prims)
         val bundledAssets = LinkedHashMap<UUID, OarArchiveAsset>(referencedTypes.size + additionalAssets.size)
-        for ((assetId, assetType) in referencedTypes) {
+        val materialPayloads = ArrayList<ByteArray>()
+
+        fun resolveOarAsset(assetId: UUID, fallbackAssetType: Int): OarArchiveAsset? {
             val extra = additionalAssets[assetId]
             if (extra != null && extra.data.isNotEmpty()) {
-                bundledAssets[assetId] = extra
-                continue
+                return extra
             }
-            val stored = importedAssets.get(assetId)
-            if (stored != null && stored.isNotEmpty()) {
-                val suffix = LocalGridOarCodec.assetFileSuffixForType(assetType)
-                bundledAssets[assetId] = OarArchiveAsset(
-                    assetId = assetId,
-                    assetType = assetType,
-                    extension = suffix,
-                    path = "assets/${assetId}_$suffix",
-                    data = stored.copyOf(),
-                )
+            val record = importedAssets.getRecord(assetId) ?: return null
+            if (record.bytes.isEmpty()) return null
+            val resolvedType = record.oarAssetType ?: fallbackAssetType
+            val suffix = record.oarExtension?.takeIf { it.isNotBlank() }
+                ?: LocalGridOarCodec.assetFileSuffixForType(resolvedType)
+            return OarArchiveAsset(
+                assetId = assetId,
+                assetType = resolvedType,
+                extension = suffix,
+                path = "assets/${assetId}_$suffix",
+                data = record.bytes,
+            )
+        }
+
+        for ((assetId, assetType) in referencedTypes) {
+            val resolved = resolveOarAsset(assetId, assetType) ?: continue
+            bundledAssets[assetId] = resolved
+            if (assetType == LocalGridOarCodec.ASSET_TYPE_MATERIAL ||
+                resolved.assetType == LocalGridOarCodec.ASSET_TYPE_MATERIAL
+            ) {
+                materialPayloads += resolved.data
             }
         }
-        // Include any additional assets that were explicitly supplied (e.g. textures referenced by retained PBR materials).
+        // Include textures referenced by live PBR materials (including KHR extension slots).
+        for (materialBytes in materialPayloads) {
+            val material = runCatching { GltfMaterial.parseAsset(materialBytes) }.getOrNull() ?: continue
+            for (texId in material.referencedTextureIds()) {
+                if (texId in bundledAssets) continue
+                val resolvedTex = resolveOarAsset(texId, LocalGridOarCodec.ASSET_TYPE_TEXTURE) ?: continue
+                bundledAssets[texId] = resolvedTex
+            }
+        }
+        // Include any additional assets that were explicitly supplied.
         for ((assetId, extra) in additionalAssets) {
             if (assetId !in bundledAssets && extra.data.isNotEmpty()) {
                 bundledAssets[assetId] = extra
@@ -423,7 +445,11 @@ class LocalGridServer(
         )
         val parsed = LocalGridOarCodec.importOar(input, effectiveLimits)
         val committedIds = if (parsed.assets.isNotEmpty()) {
-            importedAssets.putWithinBudget(parsed.assets.mapValues { (_, asset) -> asset.data })
+            val records = LinkedHashMap<UUID, ImportedAssetRecord>(parsed.assets.size)
+            for ((assetId, asset) in parsed.assets) {
+                records[assetId] = LocalGridImportedAssetStore.fromOarAsset(asset)
+            }
+            importedAssets.putRecordsWithinBudget(records)
         } else {
             emptySet()
         }
@@ -479,6 +505,11 @@ class LocalGridServer(
         } else {
             parsed.assets.filterKeys { it in referencedAssetIds }
         }
+        AccountInventory.validateImportedIarFolders(
+            archiveRootId = parsed.rootFolderId,
+            foldersToMerge = selectedFolders,
+            includedFolderIds = includedFolderIds,
+        )
         importedAssets.putBatchCopy(assetsToImport)
 
         val libraryDelta = libraryInventory.mergeImportedIar(
@@ -575,24 +606,120 @@ class LocalGridServer(
         }
     }
 
-    /** Exports the local region's current scene prims into a versioned `.pfs` ZIP package. */
+    /**
+     * Loads bundled assets and LLSD-encoded PBR materials from [project] into this server's
+     * unified asset store within [config] byte and count budgets so `/asset/<token>` serves them
+     * immediately. Existing entries (such as active `.iar` inventory assets) are preserved.
+     */
+    fun importProjectAssets(project: PrimforgeProject): Set<UUID> {
+        if (project.assets.isEmpty() && project.pbrMaterials.isEmpty()) return emptySet()
+        val records = LinkedHashMap<UUID, ImportedAssetRecord>(project.assets.size + project.pbrMaterials.size)
+        for ((matId, material) in project.pbrMaterials) {
+            records[matId] = LocalGridImportedAssetStore.fromGltfMaterial(material)
+        }
+        for ((assetId, bundled) in project.assets) {
+            if (assetId in records || bundled.bytes.isEmpty()) continue
+            records[assetId] = LocalGridImportedAssetStore.fromPfsAsset(bundled)
+        }
+        return importedAssets.putRecordsWithinBudget(records)
+    }
+
+    /**
+     * Collects live referenced PBR materials and bundled assets from this server's unified asset
+     * store for [prims], merging any caller-supplied [pbrMaterials] and [assets] with caller
+     * entries taking precedence.
+     */
+    fun collectProjectAssets(
+        prims: List<LocalScenePrim> = sceneObjectsSnapshot(),
+        pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
+        assets: Map<UUID, PfsBundledAsset> = emptyMap(),
+    ): LocalGridProjectAssets {
+        val referencedMaterialIds = PrimforgeProjectCodec.collectReferencedMaterialIds(prims)
+        val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(referencedMaterialIds.size + pbrMaterials.size)
+        for (matId in referencedMaterialIds) {
+            if (matId in pbrMaterials) continue
+            val record = importedAssets.getRecord(matId) ?: continue
+            val parsed = LocalGridImportedAssetStore.tryParseStoredMaterial(record) ?: continue
+            candidatePbrMaterials[matId] = parsed
+        }
+        candidatePbrMaterials.putAll(pbrMaterials)
+
+        val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
+            prims = prims,
+            pbrMaterials = candidatePbrMaterials,
+        )
+        val referencedTypes = LocalGridOarCodec.collectReferencedAssetTypes(prims)
+        val sculptAssetIds = HashSet<UUID>()
+        for (prim in prims) {
+            val sculpt = prim.sculpt
+            if (sculpt != null && sculpt.kind != SculptKind.MESH) {
+                val _ = sculptAssetIds.add(sculpt.assetId)
+            }
+        }
+
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(liveRefs.referencedAssetIds.size + assets.size)
+        for (assetId in liveRefs.referencedAssetIds) {
+            // Live PBR materials are emitted from liveRefs.pbrMaterials as canonical glTF JSON.
+            if (assetId in liveRefs.pbrMaterials) continue
+            val record = importedAssets.getRecord(assetId) ?: continue
+            if (record.bytes.isEmpty()) continue
+            val kind = when {
+                record.pfsKind != null -> record.pfsKind
+
+                assetId in sculptAssetIds -> PfsAssetKind.SCULPT
+
+                else -> referencedTypes[assetId]?.let(LocalGridImportedAssetStore::pfsKindFromOarAssetType)
+                    ?: PfsAssetKind.BINARY
+            }
+            val extension = record.pfsExtension?.takeIf { it.isNotBlank() } ?: kind.defaultExtension
+            mergedAssets[assetId] = PfsBundledAsset(
+                id = assetId,
+                extension = extension,
+                bytes = record.bytes,
+                kind = kind,
+            )
+        }
+        for ((assetId, asset) in assets) {
+            if (assetId in liveRefs.referencedAssetIds) {
+                mergedAssets[assetId] = asset
+            }
+        }
+        return LocalGridProjectAssets(
+            pbrMaterials = liveRefs.pbrMaterials,
+            assets = mergedAssets,
+        )
+    }
+
+    /** Exports the local region's current scene prims and live assets into a versioned `.pfs` ZIP package. */
     fun exportPfs(
         output: OutputStream,
         projectName: String = REGION_NAME,
         pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
         assets: Map<UUID, PfsBundledAsset> = emptyMap(),
-    ): PfsExportResult = PrimforgeProjectCodec.write(
-        project = PrimforgeProject(
-            manifest = PfsManifest(projectName = projectName),
-            regionName = REGION_NAME,
-            prims = sceneObjects.toList(),
+    ): PfsExportResult {
+        val prims = sceneObjects.toList()
+        val collected = collectProjectAssets(
+            prims = prims,
             pbrMaterials = pbrMaterials,
             assets = assets,
-        ),
-        output = output,
-    )
+        )
+        return PrimforgeProjectCodec.write(
+            project = PrimforgeProject(
+                manifest = PfsManifest(projectName = projectName),
+                regionName = REGION_NAME,
+                prims = prims,
+                pbrMaterials = collected.pbrMaterials,
+                assets = collected.assets,
+            ),
+            output = output,
+        )
+    }
 
-    /** Imports scene prims from a `.pfs` ZIP package or legacy JSON studio plan and broadcasts them to connected peers. */
+    /**
+     * Imports scene prims and bundled assets from a `.pfs` ZIP package or legacy JSON studio plan,
+     * committing admitted assets into [importedAssets] before replacing hosted scene objects and
+     * broadcasting updates to connected peers.
+     */
     fun importPfs(
         input: InputStream,
         limits: PfsReadLimits = PfsReadLimits(),
@@ -603,6 +730,7 @@ class LocalGridServer(
             limits = limits,
             migrations = migrations,
         )
+        val _ = importProjectAssets(result.project)
         if (result.project.prims.isNotEmpty()) {
             replaceSceneObjects(result.project.prims)
         }
@@ -713,24 +841,24 @@ class LocalGridServer(
         removeItemFromInventory: Boolean,
     ): LocalGridRezResult {
         val peerPhysics = synchronized(peer) { peer.physics }
-        val prim = synchronized(sceneLock) {
+        val (createdRoot, createdChildren) = synchronized(sceneLock) {
             val maxExisting = sceneObjects.maxOfOrNull { it.localId } ?: 0L
             if (nextAllocatedLocalId <= maxExisting) {
                 nextAllocatedLocalId = maxExisting + 1L
             }
-            val localId = nextAllocatedLocalId++
-            val fullId = UUID.randomUUID()
-            val saved = if (restoreSavedTransform) savedPrimSnapshotsByItemId[item.id] else null
+            val rootLocalId = nextAllocatedLocalId++
+            val rootFullId = UUID.randomUUID()
+            val saved = item.assetId?.let { savedLinksetSnapshotsByAssetId[it] }
             val defaultX = (peerPhysics.x + kotlin.math.cos(peerPhysics.yaw) * 2.0f).coerceIn(1f, 255f)
             val defaultY = (peerPhysics.y + kotlin.math.sin(peerPhysics.yaw) * 2.0f).coerceIn(1f, 255f)
             val defaultZ = maxOf(peerPhysics.z, TERRAIN_HEIGHT + 0.5f).coerceIn(TERRAIN_HEIGHT + 0.25f, 4096f)
             val spawnX: Float
             val spawnY: Float
             val spawnZ: Float
-            if (saved != null) {
-                spawnX = saved.x.coerceIn(1f, 255f)
-                spawnY = saved.y.coerceIn(1f, 255f)
-                spawnZ = saved.z.coerceIn(TERRAIN_HEIGHT + 0.25f, 4096f)
+            if (restoreSavedTransform && saved != null) {
+                spawnX = saved.root.x.coerceIn(1f, 255f)
+                spawnY = saved.root.y.coerceIn(1f, 255f)
+                spawnZ = saved.root.z.coerceIn(TERRAIN_HEIGHT + 0.25f, 4096f)
             } else if (position != null && position.x.isFinite() && position.y.isFinite() && position.z.isFinite()) {
                 spawnX = position.x.coerceIn(1f, 255f)
                 spawnY = position.y.coerceIn(1f, 255f)
@@ -740,50 +868,81 @@ class LocalGridServer(
                 spawnY = defaultY
                 spawnZ = defaultZ
             }
-            val restoredTasks = saved?.taskInventory?.map { it.copy(parentId = fullId) }.orEmpty()
-            val resolvedName = item.name.ifBlank { "Object" }
-            val created = LocalScenePrim(
-                localId = localId,
+            val resolvedName = item.name.ifBlank { saved?.root?.name?.ifBlank { "Object" } ?: "Object" }
+            val rootInspectInfo = (saved?.root?.inspectInfo ?: ObjectInspectInfo(objectId = rootFullId)).copy(
+                objectId = rootFullId,
                 name = resolvedName,
-                x = spawnX,
-                y = spawnY,
-                z = spawnZ,
-                sx = saved?.sx ?: 0.5f,
-                sy = saved?.sy ?: 0.5f,
-                sz = saved?.sz ?: 0.5f,
-                fullId = fullId,
-                rotation = saved?.rotation ?: Quat.IDENTITY,
-                inspectInfo = (saved?.inspectInfo ?: ObjectInspectInfo(objectId = fullId)).copy(
-                    objectId = fullId,
-                    name = resolvedName,
-                    description = item.description,
-                    creatorId = item.creatorId.takeIf { it != Messages.NULL_UUID } ?: peer.account.id,
-                    ownerId = peer.account.id,
-                    groupId = item.groupId.takeIf { it != Messages.NULL_UUID },
-                    baseMask = item.baseMask,
-                    ownerMask = item.ownerMask,
-                    groupMask = item.groupMask,
-                    everyoneMask = item.everyoneMask,
-                    nextOwnerMask = item.nextOwnerMask,
-                    saleType = item.saleType,
-                    salePrice = item.salePrice,
-                    creationDate = item.creationDate.toLong(),
-                ),
-                taskInventory = restoredTasks,
+                description = item.description,
+                creatorId = item.creatorId.takeIf { it != Messages.NULL_UUID }
+                    ?: saved?.root?.inspectInfo?.creatorId
+                    ?: peer.account.id,
+                ownerId = peer.account.id,
+                groupId = item.groupId.takeIf { it != Messages.NULL_UUID },
+                baseMask = item.baseMask,
+                ownerMask = item.ownerMask,
+                groupMask = item.groupMask,
+                everyoneMask = item.everyoneMask,
+                nextOwnerMask = item.nextOwnerMask,
+                saleType = item.saleType,
+                salePrice = item.salePrice,
+                creationDate = item.creationDate.toLong(),
             )
-            val nextPrims = sceneObjects + created
+            val root = if (saved != null) {
+                saved.root.copy(
+                    localId = rootLocalId,
+                    name = resolvedName,
+                    x = spawnX,
+                    y = spawnY,
+                    z = spawnZ,
+                    fullId = rootFullId,
+                    parentId = 0L,
+                    inspectInfo = rootInspectInfo,
+                    taskInventory = saved.root.taskInventory.map { it.copy(parentId = rootFullId) },
+                )
+            } else {
+                LocalScenePrim(
+                    localId = rootLocalId,
+                    name = resolvedName,
+                    x = spawnX,
+                    y = spawnY,
+                    z = spawnZ,
+                    sx = 0.5f,
+                    sy = 0.5f,
+                    sz = 0.5f,
+                    fullId = rootFullId,
+                    rotation = Quat.IDENTITY,
+                    inspectInfo = rootInspectInfo,
+                )
+            }
+            val children = saved?.children?.map { savedChild ->
+                val childLocalId = nextAllocatedLocalId++
+                val childFullId = UUID.randomUUID()
+                savedChild.copy(
+                    localId = childLocalId,
+                    fullId = childFullId,
+                    parentId = rootLocalId,
+                    inspectInfo = savedChild.inspectInfo?.copy(
+                        objectId = childFullId,
+                        ownerId = peer.account.id,
+                    ),
+                    taskInventory = savedChild.taskInventory.map { it.copy(parentId = childFullId) },
+                )
+            }.orEmpty()
+            val nextPrims = sceneObjects + root + children
             val byLocalId = nextPrims.associateBy { it.localId }
             sceneObjects = nextPrims
             sceneColliders = nextPrims.map { toLocalGridPrimCollider(it, byLocalId) }
             val _ = sceneRevisionCounter.incrementAndGet()
-            created
+            root to children
         }
         synchronized(mapTileLock) {
             cachedMapTilePng = null
         }
-        val update = encodePrimitiveUpdate(prim)
+        val updates = (listOf(createdRoot) + createdChildren).map(::encodePrimitiveUpdate)
         for (recipient in peerByAgent.values) {
-            send(recipient, update)
+            for (update in updates) {
+                send(recipient, update)
+            }
         }
         val shouldRemove = removeItemFromInventory || !item.canOwnerCopy
         val removedId = if (shouldRemove && peer.account.inventory.hasItem(item.id)) {
@@ -791,7 +950,11 @@ class LocalGridServer(
         } else {
             null
         }
-        return LocalGridRezResult(prim = prim, removedInventoryItemId = removedId)
+        return LocalGridRezResult(
+            prim = createdRoot,
+            children = createdChildren,
+            removedInventoryItemId = removedId,
+        )
     }
 
     private fun deRezObjects(
@@ -840,47 +1003,88 @@ class LocalGridServer(
             inv.findSystemFolderId(defaultFolderType) ?: inv.rootId
         }
         val uniqueIds = localIds.distinct()
-        val matchedPrims: List<LocalScenePrim>
+        val matchedLinksets: List<LocalGridSavedLinksetSnapshot>
+        val collectedPrims: List<LocalScenePrim>
         val newColliders: List<LocalSimPhysics.PrimCollider>
         val remainingFullIds: Set<UUID>
         val removedIdSet: Set<Long>
         synchronized(sceneLock) {
             val byLocalId = sceneObjects.associateBy { it.localId }
-            matchedPrims = uniqueIds.mapNotNull { byLocalId[it] }
-            if (matchedPrims.isEmpty()) {
+            val rootsByLocalId = LinkedHashMap<Long, LocalScenePrim>()
+            for (requestedId in uniqueIds) {
+                var current = byLocalId[requestedId] ?: continue
+                val visited = HashSet<Long>()
+                while (current.parentId != 0L && visited.add(current.localId)) {
+                    val parent = byLocalId[current.parentId] ?: break
+                    current = parent
+                }
+                val _ = rootsByLocalId.putIfAbsent(current.localId, current)
+            }
+            if (rootsByLocalId.isEmpty()) {
                 return LocalGridDeRezResult(success = false)
             }
+            val childrenByParentId = sceneObjects
+                .filter { it.parentId != 0L }
+                .groupBy { it.parentId }
+            val linksets = ArrayList<LocalGridSavedLinksetSnapshot>(rootsByLocalId.size)
+            val allPrims = ArrayList<LocalScenePrim>(rootsByLocalId.size)
+            val seenLocalIds = HashSet<Long>()
+            for (root in rootsByLocalId.values) {
+                val _ = seenLocalIds.add(root.localId)
+                allPrims += root
+                val children = ArrayList<LocalScenePrim>()
+                val queue = ArrayDeque<Long>()
+                queue.addLast(root.localId)
+                while (queue.isNotEmpty()) {
+                    val parentId = queue.removeFirst()
+                    val directChildren = childrenByParentId[parentId]
+                        .orEmpty()
+                        .sortedBy { if (it.linkOrder > 0) it.linkOrder else Int.MAX_VALUE }
+                    for (child in directChildren) {
+                        if (seenLocalIds.add(child.localId)) {
+                            children += child
+                            allPrims += child
+                            queue.addLast(child.localId)
+                        }
+                    }
+                }
+                linksets += LocalGridSavedLinksetSnapshot(root = root, children = children)
+            }
+            matchedLinksets = linksets
+            collectedPrims = allPrims
             if (keepInWorld) {
                 newColliders = sceneColliders
                 remainingFullIds = emptySet()
                 removedIdSet = emptySet()
             } else {
-                removedIdSet = matchedPrims.mapTo(HashSet(matchedPrims.size)) { it.localId }
+                removedIdSet = collectedPrims.mapTo(HashSet(collectedPrims.size)) { it.localId }
                 val remaining = sceneObjects.filterNot { it.localId in removedIdSet }
                 val remainingByLocalId = remaining.associateBy { it.localId }
                 newColliders = remaining.map { toLocalGridPrimCollider(it, remainingByLocalId) }
                 remainingFullIds = remaining.mapTo(HashSet(remaining.size)) { it.fullId }
                 sceneObjects = remaining
                 sceneColliders = newColliders
-                for (prim in matchedPrims) {
+                for (prim in collectedPrims) {
                     val _ = taskSerialByFullId.remove(prim.fullId)
                 }
                 val _ = sceneRevisionCounter.incrementAndGet()
             }
         }
         val nowSeconds = (clock() / 1000L).toInt()
-        val createdItems = ArrayList<InventoryItem>(matchedPrims.size)
-        for (prim in matchedPrims) {
-            val inspect = prim.inspectInfo
+        val createdItems = ArrayList<InventoryItem>(matchedLinksets.size)
+        for (linkset in matchedLinksets) {
+            val root = linkset.root
+            val inspect = root.inspectInfo
             val newItemId = UUID.randomUUID()
+            val newAssetId = UUID.randomUUID()
             val invItem = InventoryItem(
                 id = newItemId,
                 parentId = targetFolderId,
-                name = prim.name.ifBlank { "Object" },
+                name = root.name.ifBlank { "Object" },
                 assetType = ASSET_TYPE_OBJECT,
                 invType = INV_TYPE_OBJECT,
                 description = inspect?.description.orEmpty(),
-                assetId = UUID.randomUUID(),
+                assetId = newAssetId,
                 creatorId = inspect?.creatorId ?: peer.account.id,
                 ownerId = peer.account.id,
                 groupId = inspect?.groupId ?: Messages.NULL_UUID,
@@ -895,18 +1099,9 @@ class LocalGridServer(
             )
             inv.addItem(invItem)?.let { stored ->
                 createdItems += stored
+                val snapshotAssetId = stored.assetId ?: newAssetId
                 synchronized(sceneLock) {
-                    savedPrimSnapshotsByItemId[stored.id] = LocalGridSavedPrimSnapshot(
-                        x = prim.x,
-                        y = prim.y,
-                        z = prim.z,
-                        sx = prim.sx,
-                        sy = prim.sy,
-                        sz = prim.sz,
-                        rotation = prim.rotation,
-                        taskInventory = prim.taskInventory,
-                        inspectInfo = prim.inspectInfo,
-                    )
+                    savedLinksetSnapshotsByAssetId[snapshotAssetId] = linkset
                 }
             }
         }
@@ -949,7 +1144,7 @@ class LocalGridServer(
                         animsChanged?.let { physicsLoop.avatarAnimation(connected.account.id, it) }
                 }
             }
-            val killPackets = physicsLoop.killObjects(matchedPrims.map { it.localId })
+            val killPackets = physicsLoop.killObjects(collectedPrims.map { it.localId })
             for (connected in peers) {
                 for ((avatarMsg, animMsg) in avatarUpdates) {
                     send(connected, avatarMsg)
@@ -1289,7 +1484,7 @@ class LocalGridServer(
             taskXferStore.clear()
             synchronized(sceneLock) {
                 taskSerialByFullId.clear()
-                savedPrimSnapshotsByItemId.clear()
+                savedLinksetSnapshotsByAssetId.clear()
             }
             synchronized(mapTileLock) {
                 cachedMapTilePng = null

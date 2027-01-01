@@ -307,7 +307,7 @@ class EepPhotoLightingUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setRlvaEnabled(false)
-        host.session.clearFixedEnvironment()
+        val _ = host.session.clearFixedEnvironment()
 
         val sunsetUri = writeSunsetTestPng(app)
         val registryOwner = fakePhotoPickerRegistryOwner { sunsetUri }

@@ -344,7 +344,7 @@ class WearTileAndComplicationTest {
         )
 
         WearCommandSender.dispatcher = { _, _, onResult ->
-            onResult(WearCommandResult.Failed("Timeout"))
+            onResult(WearCommandResult.Failed())
         }
         val failedTile = handleLinkpointTileRequest(context, ACTION_TOGGLE_AWAY, deviceConfig)
             .get(5, TimeUnit.SECONDS)

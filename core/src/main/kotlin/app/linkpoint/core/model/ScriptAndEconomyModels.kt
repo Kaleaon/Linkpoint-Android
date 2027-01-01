@@ -397,6 +397,21 @@ data class RegionExperiencesState(
 )
 
 /**
+ * Session-scoped state for Second Life Experiences owned by a group,
+ * synced lazily via the `GroupExperiences` HTTP capability and enriched
+ * through the shared `GetExperienceInfo` cache.
+ */
+data class GroupExperiencesState(
+    val groupId: UUID,
+    val experienceIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+)
+
+/**
  * Incoming Second Life Experience permission request delivered via UDP `ScriptQuestion`
  * (Low 188, trailing `Experience.ExperienceID`), optionally enriched asynchronously via
  * `GetExperienceInfo`.

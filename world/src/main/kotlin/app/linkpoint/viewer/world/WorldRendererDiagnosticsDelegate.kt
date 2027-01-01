@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
@@ -23,47 +22,6 @@ import java.util.UUID
 internal class WorldRendererDiagnosticsDelegate(
     private val host: WorldRenderer,
 ) {
-    fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
-        with(host) {
-            if (destroyed) {
-                return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
-            }
-            val gpuMem = computeGpuMemoryBreakdown(
-                out = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown(),
-                includeShadowAndPassBuffers = false,
-            )
-            return app.linkpoint.viewer.RendererMemoryResidency(
-                gpuTextureBytes = gpuMem.textureBytes,
-                gpuGeometryBytes = gpuMem.geometryBytes,
-                pendingTrim = pendingTrim.isPending,
-                drawnCount = drawn.size,
-            )
-        }
-    }
-
-    fun updateDeviceTier(tier: DeviceTier) {
-        with(host) {
-            if (destroyed) return
-            if (tier == deviceTier && !pendingDeviceTier.isPending) return
-            pendingDeviceTier.request(tier)
-        }
-    }
-
-    fun invalidateGpuCaches(
-        flushTextures: Boolean,
-        flushGeometry: Boolean,
-        flushMedia: Boolean,
-    ) {
-        with(host) {
-            if (destroyed) return
-            pendingGpuCacheFlush.request(
-                flushTextures = flushTextures,
-                flushGeometry = flushGeometry,
-                flushMedia = flushMedia,
-            )
-        }
-    }
-
     fun detachLocalProbeFromIbl() {
         with(host) {
             detachLocalProbeBeforeRelease(
@@ -475,19 +433,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    fun drainPendingBudget() {
-        with(host) {
-            val budget = pendingBudget.consume() ?: return
-            val effectiveBudget = if (budget.deviceTier == deviceTier) {
-                budget
-            } else {
-                recomputeMemoryBudgetForDeviceTier(budget, deviceTier)
-            }
-            applyResolvedBudgetOnRenderThread(effectiveBudget)
-        }
-    }
-
-    private fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) {
+    internal fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) {
         with(host) {
             lastResolvedBudget = budget
             gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)

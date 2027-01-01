@@ -371,7 +371,12 @@ internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionAc
     if (offer is PendingOffer.Lure) {
         recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
     }
-    resolveNotificationsByReference(offer.id.toString(), NotificationStatus.RESOLVED, "Accepted")
+    resolveNotificationsByReference(
+        referenceId = offer.id.toString(),
+        status = NotificationStatus.RESOLVED,
+        resolutionSummary = "Accepted",
+        resolutionReason = NotificationResolutionReason.Accepted,
+    )
     return SessionActionResult.Executed
 }
 
@@ -459,7 +464,12 @@ internal fun ViewerSession.declineOfferImpl(offer: PendingOffer) {
     if (offer is PendingOffer.Lure) {
         recordResolvedLure(offer, LureResponseStatus.DECLINED)
     }
-    resolveNotificationsByReference(offer.id.toString(), NotificationStatus.DISMISSED, "Declined")
+    resolveNotificationsByReference(
+        referenceId = offer.id.toString(),
+        status = NotificationStatus.DISMISSED,
+        resolutionSummary = "Declined",
+        resolutionReason = NotificationResolutionReason.Declined,
+    )
 }
 
 internal fun ViewerSession.autoDeclineInventoryOffer(m: Incoming.InstantMessage, replyText: String = "") {

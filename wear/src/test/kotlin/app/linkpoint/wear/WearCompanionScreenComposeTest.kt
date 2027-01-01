@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -343,6 +344,43 @@ class WearCompanionScreenComposeTest {
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag(WearCompanionTestTags.REGION_CARD))
         composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).assertIsDisplayed()
+    }
+
+    @Test
+    fun `radar renders hidden distance fallback and distinct rows for redacted avatars`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = null,
+            onlineFriendsCount = 0,
+        )
+        val radar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(
+                WearNearbyAvatar(id = "redacted-avatar-1", displayName = "Resident", distanceMeters = null),
+                WearNearbyAvatar(id = "redacted-avatar-2", displayName = "Resident", distanceMeters = null),
+            ),
+            totalCount = 2,
+            updatedAtMs = 7_000L,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                nearbyRadar = radar,
+                initialDestination = WearDestination.RADAR,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_LIST).assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-1"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-1").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-2"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-2").assertIsDisplayed()
+        assertEquals(2, composeRule.onAllNodes(hasText("—")).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodes(hasText(" m", substring = true)).fetchSemanticsNodes().size)
     }
 
     @Test
