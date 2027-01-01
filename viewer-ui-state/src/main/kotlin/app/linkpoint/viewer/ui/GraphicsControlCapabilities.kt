@@ -121,6 +121,15 @@ enum class OptionalPostFxSummaryKey {
     AVAILABLE,
 }
 
+enum class AuroraWeatherSummaryKey {
+    BATTERY_SAVER,
+    OS_POWER_SAVER,
+    GAME_MODE_BATTERY,
+    THERMAL_THROTTLING,
+    CONSTRAINED_TIER,
+    AVAILABLE,
+}
+
 enum class PredictivePreloadSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
@@ -219,6 +228,10 @@ data class GraphicsControlCapabilities(
     val skyAuroraEnabled: Boolean,
     val skyAuroraBadgeKey: GraphicsCapabilityBadgeKey?,
     val skyAuroraSummaryKey: OptionalPostFxSummaryKey,
+    val auroraWeatherEnabled: Boolean = true,
+    val auroraWeatherBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val auroraWeatherSummaryKey: AuroraWeatherSummaryKey = AuroraWeatherSummaryKey.AVAILABLE,
+    val auroraWeatherMaxDrops: Int = DeviceTierDefaults.forTier(tierPolicy.tier).maxWeatherDrops,
     val filamentQualityEnabled: Boolean,
     val postProcessingQualityEnabled: Boolean = !backend.isGles2Only,
     val heavyPostAndAaEnabled: Boolean,
@@ -690,6 +703,25 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
+    val auroraWeatherEnabled = !effectiveBatterySaver && !thermalProtectionActive
+    val auroraWeatherBadgeKey = when {
+        osPowerSaveMode -> GraphicsCapabilityBadgeKey.OS_POWER_SAVER
+        gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val auroraWeatherSummaryKey = when {
+        osPowerSaveMode -> AuroraWeatherSummaryKey.OS_POWER_SAVER
+        gameModeBattery -> AuroraWeatherSummaryKey.GAME_MODE_BATTERY
+        effectiveBatterySaver -> AuroraWeatherSummaryKey.BATTERY_SAVER
+        thermalProtectionActive -> AuroraWeatherSummaryKey.THERMAL_THROTTLING
+        isConstrainedTier -> AuroraWeatherSummaryKey.CONSTRAINED_TIER
+        else -> AuroraWeatherSummaryKey.AVAILABLE
+    }
+    val auroraWeatherMaxDrops = DeviceTierDefaults.forTier(deviceTier).maxWeatherDrops
+
     val filamentQualityEnabled = !backend.isGlesActive
     val postProcessingQualityEnabled = !backend.isGles2Only
     val filamentBloomOptionsBadgeKey = when {
@@ -843,6 +875,10 @@ fun resolveGraphicsControlCapabilities(
         skyAuroraEnabled = optionalPostFxEnabled,
         skyAuroraBadgeKey = optionalPostFxBadgeKey,
         skyAuroraSummaryKey = optionalPostFxSummaryKey,
+        auroraWeatherEnabled = auroraWeatherEnabled,
+        auroraWeatherBadgeKey = auroraWeatherBadgeKey,
+        auroraWeatherSummaryKey = auroraWeatherSummaryKey,
+        auroraWeatherMaxDrops = auroraWeatherMaxDrops,
         filamentQualityEnabled = filamentQualityEnabled,
         postProcessingQualityEnabled = postProcessingQualityEnabled,
         heavyPostAndAaEnabled = heavyPostAndAaEnabled,
