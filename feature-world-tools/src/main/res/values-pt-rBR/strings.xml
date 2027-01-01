@@ -2135,6 +2135,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Inserir %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Destino do compilador: %1$s</string>
     <string name="world_lsl_script_editor_upload_anyway">Enviar mesmo assim</string>
+    <string name="world_map_legend_layer_active_route">Rota ativa</string>
     <string name="world_map_legend_layer_adult_events">Eventos adultos</string>
     <string name="world_map_legend_layer_general_events">Eventos gerais</string>
     <string name="world_map_legend_layer_infohubs">Infohubs e telehubs</string>
@@ -2142,6 +2143,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_legend_layer_moderate_events">Eventos moderados</string>
     <string name="world_map_legend_layer_people">Pessoas</string>
     <string name="world_map_legend_layer_photo_memories">Memórias fotográficas</string>
+    <string name="world_map_legend_layer_visited_regions">Regiões visitadas</string>
     <string name="world_media_filter_action_add">Adicionar</string>
     <string name="world_media_filter_action_allow_once">Permitir uma vez</string>
     <string name="world_media_filter_action_always_allow">Sempre permitir domínio</string>

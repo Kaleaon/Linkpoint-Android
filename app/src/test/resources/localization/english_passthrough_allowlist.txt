@@ -267,6 +267,7 @@ string:texture_console_vram_bar_state
 string:vehicle_cockpit_trim_left_value
 string:vehicle_cockpit_trim_right_value
 string:world_object_export_tab_collada
+string:inventory_landmark_area_value
 [values-es]
 string:shell_login_proxy
 string:texture_console_priority_avatar
@@ -315,6 +316,7 @@ string:enum_movement_control_style_joystick_short_label
 string:enum_parcel_admin_tab_general
 string:enum_thumbstick_placement_auto_hide_short_label
 string:experiences_maturity_general
+string:inventory_landmark_maturity_general
 string:frame_rate_cap_auto
 string:group_land_area_sqm
 string:group_tab_roles
@@ -747,6 +749,7 @@ string:hud_layout_padding_preset_compact
 string:hud_layout_padding_preset_compact
 string:inventory_filter_animations
 string:inventory_filter_animations
+string:inventory_landmark_edit_notes_label
 string:login_disconnect_chat_tab_im
 string:login_disconnect_chat_tab_im
 string:login_disconnect_chat_tab_local
@@ -1511,6 +1514,7 @@ plurals:settings_outfits_hero_hud_count
 string:dest_grid_console_severity_info
 string:shell_desktop_menu_file
 string:split_detail_label_area
+string:inventory_landmark_area_label
 string:inventory_calling_card_status_offline
 string:inventory_calling_card_status_online
 string:phototools_video_mode_timelapse

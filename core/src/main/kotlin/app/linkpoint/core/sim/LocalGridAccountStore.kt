@@ -1,6 +1,7 @@
 package app.linkpoint.core.sim
 
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.util.LocaleCollation
 import java.io.File
 import java.util.Properties
 import java.util.UUID
@@ -28,7 +29,7 @@ object LocalGridAccountStore {
     private val lock = Any()
 
     fun listAccounts(storageFile: File): List<LocalGridAccountInfo> = synchronized(lock) {
-        readMap(storageFile).values.sortedBy { it.fullName.lowercase() }
+        readMap(storageFile).values.sortedWith(compareBy(LocaleCollation.stringComparator()) { it.fullName })
     }
 
     fun createAccount(
