@@ -585,6 +585,12 @@ class ReportJunitTest(unittest.TestCase):
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
+            4.35,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=100.0
+            ),
             100.0,
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -614,14 +620,14 @@ class ReportJunitTest(unittest.TestCase):
             report_path = os.path.join(latency, "live.json")
             summary_path = os.path.join(tmp, "summary.md")
 
-            # 29ms -> 102ms (+73ms) login jitter is within the 100.0ms noise floor -> PASS
+            # 29ms -> 32ms (+3ms) and 500ms -> 540ms (+40ms) are within their proportional noise floors (4.35ms and 75.0ms) -> PASS
             with open(report_path, "w", encoding="utf-8") as f:
                 f.write(
                     '{\n'
                     '  "suite": "OpenSimLiveSessionTest",\n'
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
-                    '    {"name": "login", "elapsedMs": 102.0},\n'
+                    '    {"name": "login", "elapsedMs": 32.0},\n'
                     '    {"name": "asset_fetch", "elapsedMs": 540.0}\n'
                     '  ]\n'
                     '}\n'
@@ -635,7 +641,7 @@ class ReportJunitTest(unittest.TestCase):
             ])
             self.assertEqual(rc_jitter, 0)
 
-            # 500ms -> 1300ms (+800ms, +160%) regression must still FAIL
+            # 29ms -> 102ms (+73ms, +251.7%) exceeds the default 4.35ms proportional floor (not blinded by a 100ms floor) -> FAIL
             with open(report_path, "w", encoding="utf-8") as f:
                 f.write(
                     '{\n'
@@ -643,6 +649,30 @@ class ReportJunitTest(unittest.TestCase):
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
                     '    {"name": "login", "elapsedMs": 102.0},\n'
+                    '    {"name": "asset_fetch", "elapsedMs": 540.0}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            out_login = io.StringIO()
+            with mock.patch.object(sys, "stdout", out_login):
+                rc_login_regression = report_junit.main([
+                    "--results-dir", results,
+                    "--latency-dir", latency,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_login_regression, 1)
+            self.assertIn("login", out_login.getvalue())
+
+            # 500ms -> 1300ms (+800ms, +160%) regression must still FAIL
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveSessionTest",\n'
+                    '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 32.0},\n'
                     '    {"name": "asset_fetch", "elapsedMs": 1300.0}\n'
                     '  ]\n'
                     '}\n'
