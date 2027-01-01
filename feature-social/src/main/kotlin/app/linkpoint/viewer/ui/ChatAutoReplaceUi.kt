@@ -330,7 +330,7 @@ fun ChatAutoReplaceUndoBanner(
             ThemedButton(
                 onClick = onUndo,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("chat_autoreplace_undo_button"),
@@ -343,7 +343,7 @@ fun ChatAutoReplaceUndoBanner(
                 Text(
                     text = stringResource(FeatureSocialR.string.social_chat_auto_replace_undo),
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(start = 4.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         },

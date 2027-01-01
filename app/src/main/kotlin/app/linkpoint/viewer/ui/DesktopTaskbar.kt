@@ -58,12 +58,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -524,6 +527,16 @@ internal fun DesktopTaskbar(
                         )
 
                         // 2. Open & minimized floater window pills
+                        val taskbarLabelTextTransform = if (isArtDeco) {
+                            state.look.desktopAdaptation.menuBar.textTransform
+                        } else {
+                            DesktopTextTransform.NONE
+                        }
+                        val taskbarLabelLetterSpacing = if (isArtDeco) {
+                            state.look.desktopAdaptation.menuBar.letterSpacingEm.em
+                        } else {
+                            TextUnit.Unspecified
+                        }
                         val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                         val openFloaters = remember(desktop.floaters) { desktop.floaters.filter { it.isOpen } }
                         DesktopTaskbarOverflowStrip(
@@ -562,6 +575,8 @@ internal fun DesktopTaskbar(
                                     lockBarTestTag = if (isStargateCommand) "desktop_floater_pill_stargate_lock_${floater.id}" else null,
                                     badgeCount = floater.unreadCount,
                                     badgeTestTag = "desktop_floater_pill_badge_${floater.id}",
+                                    textTransform = taskbarLabelTextTransform,
+                                    letterSpacing = taskbarLabelLetterSpacing,
                                     modifier = Modifier
                                         .linkpointBringIntoViewOnFocus()
                                         .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
@@ -590,8 +605,12 @@ internal fun DesktopTaskbar(
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = stringResource(R.string.shell_desktop_cam_hud),
+                                text = LookResolver.applyDesktopTextTransform(
+                                    stringResource(R.string.shell_desktop_cam_hud),
+                                    taskbarLabelTextTransform,
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = taskbarLabelLetterSpacing,
                                 fontWeight = FontWeight.SemiBold,
                                 color = contentColor,
                                 maxLines = 1,

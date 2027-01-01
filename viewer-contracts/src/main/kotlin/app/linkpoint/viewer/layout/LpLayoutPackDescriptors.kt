@@ -309,6 +309,7 @@ object LpLayoutPackDescriptors {
         ),
         "rule_rail" to LpGeometryOverride(
             dockRailWidthDp = 280,
+            wideTabletRailWidthDp = 132,
             dockBarHeightDp = 56,
             chatBarHeightDp = 110,
             toolbarHeightDp = 56,
