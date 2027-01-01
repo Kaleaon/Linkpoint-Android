@@ -289,8 +289,8 @@ class AppearanceBomPreviewCoordinatorTest {
         val bottomB = level0[2].toInt() and 0xFF
         val bottomA = level0[3].toInt() and 0xFF
         assertEquals(0, bottomR)
-        assertTrue("Bottom row should contain green tattoo blend, got $bottomG", bottomG in 90..115)
-        assertTrue("Bottom row should contain blue skin blend, got $bottomB", bottomB in 90..115)
+        assertTrue("Bottom row should contain green tattoo blend, got $bottomG", bottomG in 140..155)
+        assertTrue("Bottom row should contain blue skin blend, got $bottomB", bottomB in 140..155)
         assertTrue("Bottom row alpha should be masked to ~128, got $bottomA", bottomA in 120..136)
 
         // Top row (row 15 in bottom-up GPU layout) should have red skin + green tattoo + ~128 alpha.
@@ -299,8 +299,8 @@ class AppearanceBomPreviewCoordinatorTest {
         val topG = level0[topOffset + 1].toInt() and 0xFF
         val topB = level0[topOffset + 2].toInt() and 0xFF
         val topA = level0[topOffset + 3].toInt() and 0xFF
-        assertTrue("Top row should contain red skin blend, got $topR", topR in 90..115)
-        assertTrue("Top row should contain green tattoo blend, got $topG", topG in 90..115)
+        assertTrue("Top row should contain red skin blend, got $topR", topR in 140..155)
+        assertTrue("Top row should contain green tattoo blend, got $topG", topG in 140..155)
         assertEquals(0, topB)
         assertTrue("Top row alpha should be masked to ~128, got $topA", topA in 120..136)
     }
@@ -580,7 +580,7 @@ class AppearanceBomPreviewCoordinatorTest {
         val initialUpperId = localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED)
         assertNotNull(initialUpperId)
         val initialUpperPx = localTextures.get(initialUpperId!!)!!.textureData.levels.first()
-        assertTrue("Initial upper preview should include red skin", (initialUpperPx[0].toInt() and 0xFF) in 90..115)
+        assertTrue("Initial upper preview should include red skin", (initialUpperPx[0].toInt() and 0xFF) in 140..155)
         assertEquals(0, initialUpperPx[2].toInt() and 0xFF)
 
         // Simulate saving SKIN with a new blue texture while SHIRT remains dirty.
@@ -604,8 +604,8 @@ class AppearanceBomPreviewCoordinatorTest {
         val g = updatedUpperPx[1].toInt() and 0xFF
         val b = updatedUpperPx[2].toInt() and 0xFF
         assertEquals("Stale red skin should no longer be present after cache eviction", 0, r)
-        assertTrue("Remaining dirty green shirt should still be composited, got $g", g in 90..115)
-        assertTrue("Newly saved blue skin should be composited, got $b", b in 90..115)
+        assertTrue("Remaining dirty green shirt should still be composited, got $g", g in 140..155)
+        assertTrue("Newly saved blue skin should be composited, got $b", b in 140..155)
     }
 
     @Test

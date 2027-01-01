@@ -246,6 +246,7 @@ class AsyncUiStateAndViewTest {
         val infoScreens = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionObjectMeshSection.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt",
         ).joinToString("\n") { resolveAppFile(it).readText() }
         assertTrue(infoScreens.contains("propertiesFeedback"))

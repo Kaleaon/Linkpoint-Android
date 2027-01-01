@@ -49,6 +49,7 @@ object KotlinPackageSourceLookup {
     private val fileTextCache = ConcurrentHashMap<String, SoftReference<String>>()
     private val maskedTextCache = ConcurrentHashMap<String, SoftReference<String>>()
     private val packageSourceCache = ConcurrentHashMap<PackageCacheKey, SoftReference<String>>()
+    private val multiModulePackageSourceCache = ConcurrentHashMap<String, SoftReference<String>>()
 
     @Volatile
     private var cachedRepoRoot: File? = null
@@ -243,6 +244,34 @@ object KotlinPackageSourceLookup {
     }
 
     /**
+     * Read and concatenate all `.kt` files in [packageName] across [modules],
+     * or only the file(s) declaring [symbolName] when [symbolName] is provided.
+     * Modules that do not contain [packageName] are skipped.
+     */
+    fun readPackageSourceAcrossModules(
+        packageName: String,
+        modules: List<String>? = null,
+        includeSubpackages: Boolean = false,
+        sourceSet: String = "main",
+        repoRoot: File = findRepoRoot(),
+        symbolName: String? = null,
+    ): String {
+        if (symbolName != null) {
+            return readSymbolSourceAcrossModules(packageName, symbolName, modules, includeSubpackages, sourceSet, repoRoot)
+        }
+        val searchModules = modules ?: androidModules(repoRoot)
+        val cacheKey = "${repoRoot.canonicalPath}|$sourceSet|$includeSubpackages|$packageName|${searchModules.joinToString(",")}"
+        multiModulePackageSourceCache[cacheKey]?.get()?.let { return it }
+        val files = listPackageFilesAcrossModules(packageName, searchModules, includeSubpackages, sourceSet, repoRoot)
+        check(files.isNotEmpty()) {
+            "No Kotlin source files found in $packageName across modules $searchModules"
+        }
+        val joined = joinSources(files.map { readFileCached(it) })
+        multiModulePackageSourceCache[cacheKey] = SoftReference(joined)
+        return joined
+    }
+
+    /**
      * Read all `.kt` files across [modules] in [packageName] that declare [symbolName].
      */
     fun readSymbolSourceAcrossModules(
@@ -329,6 +358,7 @@ object KotlinPackageSourceLookup {
         fileTextCache.clear()
         maskedTextCache.clear()
         packageSourceCache.clear()
+        multiModulePackageSourceCache.clear()
         cachedRepoRoot = null
     }
 

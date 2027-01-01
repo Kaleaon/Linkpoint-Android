@@ -44,10 +44,12 @@ if _TOOLS_CI_DIR not in sys.path:
 from kotlin_lexing_helpers import (  # noqa: E402
     ACCESSOR_BLOCK_RE,
     COMPANION_OBJECT_RE,
+    COMPOSE_STABILITY_CONF_DIR_REL_PATH,
     COMPOSABLE_FUN_HEADER_RE,
     FUN_KEYWORD_RE,
     INIT_BLOCK_RE,
     PACKAGE_DECL_RE,
+    discover_compose_stability_config_files,
     extract_class_body_span,
     find_top_level_colon,
     is_package_level_wildcard,
@@ -63,7 +65,24 @@ from kotlin_lexing_helpers import (  # noqa: E402
 )
 from kotlin_source_roots import parse_settings_gradle_modules  # noqa: E402
 
-COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
+COMPOSE_STABILITY_CONF_REL_PATH = COMPOSE_STABILITY_CONF_DIR_REL_PATH
+
+STABILITY_CONF_MODULE_OWNERS: dict[str, frozenset[str]] = {
+    "core.conf": frozenset({":core", ":wear-contract"}),
+    "world.conf": frozenset({":world"}),
+    "viewer-contracts.conf": frozenset({":viewer-contracts"}),
+    "viewer-data.conf": frozenset({":viewer-data"}),
+    "media-audio.conf": frozenset({":media-audio"}),
+    "viewer-host.conf": frozenset({":viewer-host"}),
+    "viewer-theme.conf": frozenset({":viewer-theme"}),
+    "viewer-ui-state.conf": frozenset({":viewer-ui-state"}),
+}
+
+MODULE_TO_STABILITY_CONF_NAME: dict[str, str] = {
+    module: conf_name
+    for conf_name, modules in STABILITY_CONF_MODULE_OWNERS.items()
+    for module in modules
+}
 
 NON_COMPOSE_LIBRARY_MODULES: tuple[tuple[str, Path], ...] = (
     (":wear-contract", Path("wear-contract/src/main/kotlin")),
@@ -608,74 +627,104 @@ def check_compose_stability(
     consumer_sources: Mapping[str, str] | None = None,
     exclusions: Mapping[str, str] | None = None,
 ) -> tuple[list[str], dict[str, int]]:
-    """Run all 4 compose_stability.conf invariants and return (violations, stats)."""
-    config_path = repo_root / COMPOSE_STABILITY_CONF_REL_PATH
-    config_rel = COMPOSE_STABILITY_CONF_REL_PATH.as_posix()
-    if not config_path.is_file():
-        return [f"{config_rel}: required file is missing"], {}
+    """Run all Compose stability config invariants and return (violations, stats)."""
+    config_files = discover_compose_stability_config_files(repo_root)
+    if not config_files:
+        return [f"{COMPOSE_STABILITY_CONF_DIR_REL_PATH.as_posix()}: required stability config files are missing"], {}
 
     exclusion_map = INTENTIONAL_EXCLUSIONS if exclusions is None else exclusions
-    entries = load_compose_stability_config(config_path)
     declared_types = collect_library_types(repo_root)
 
     violations: list[str] = []
-    seen_entries: dict[str, int] = {}
+    seen_entries: dict[str, tuple[str, int]] = {}
     configured_types: set[str] = set()
+    total_entries = 0
+    is_split_layout = (repo_root / COMPOSE_STABILITY_CONF_DIR_REL_PATH).is_dir()
 
-    for line_no, entry in entries:
-        if entry in seen_entries:
+    for config_path in config_files:
+        config_rel = config_path.relative_to(repo_root).as_posix()
+        entries = load_compose_stability_config(config_path)
+        total_entries += len(entries)
+        allowed_owners = (
+            STABILITY_CONF_MODULE_OWNERS.get(config_path.name) if is_split_layout else None
+        )
+        if is_split_layout and allowed_owners is None:
             violations.append(
-                f"{config_rel}:{line_no}: duplicate entry '{entry}' "
-                f"(first declared on line {seen_entries[entry]})"
+                f"{config_rel}: unexpected stability config file '{config_path.name}' "
+                f"(expected one of {', '.join(sorted(STABILITY_CONF_MODULE_OWNERS))})"
             )
-            continue
-        seen_entries[entry] = line_no
-        configured_types.add(entry)
 
-        # Invariant 1: Reject package-level wildcards
-        if is_package_level_wildcard(entry):
-            violations.append(
-                f"{config_rel}:{line_no}: forbidden package-level wildcard '{entry}' "
-                f"(list immutable model types explicitly instead)"
-            )
-            continue
+        for line_no, entry in entries:
+            if entry in seen_entries:
+                first_rel, first_line = seen_entries[entry]
+                if first_rel == config_rel:
+                    first_loc = f"line {first_line}"
+                else:
+                    first_loc = f"{first_rel}:{first_line}"
+                violations.append(
+                    f"{config_rel}:{line_no}: duplicate entry '{entry}' "
+                    f"(first declared on {first_loc})"
+                )
+                continue
+            seen_entries[entry] = (config_rel, line_no)
+            configured_types.add(entry)
 
-        is_wildcard = entry.endswith(".*")
-        base_fqn = entry[:-2] if is_wildcard else entry
+            # Invariant 1: Reject package-level wildcards
+            if is_package_level_wildcard(entry):
+                violations.append(
+                    f"{config_rel}:{line_no}: forbidden package-level wildcard '{entry}' "
+                    f"(list immutable model types explicitly instead)"
+                )
+                continue
 
-        # Invariant 4a: Reject intentionally excluded classes
-        if entry in exclusion_map or base_fqn in exclusion_map:
-            reason = exclusion_map.get(entry) or exclusion_map[base_fqn]
-            violations.append(
-                f"{config_rel}:{line_no}: intentionally excluded class '{entry}' ({reason}) "
-                f"must not be listed in {config_rel}"
-            )
-            continue
+            is_wildcard = entry.endswith(".*")
+            base_fqn = entry[:-2] if is_wildcard else entry
 
-        # Invariant 2: Reject stale entries not declared in the 5 non-Compose modules
-        type_info = declared_types.get(base_fqn)
-        if type_info is None:
-            violations.append(
-                f"{config_rel}:{line_no}: stale entry '{entry}' does not match any declared "
-                f"type in :core, :world, :viewer-contracts, :viewer-data, or :media-audio "
-                f"(remove or update the stale entry)"
-            )
-            continue
+            # Invariant 4a: Reject intentionally excluded classes
+            if entry in exclusion_map or base_fqn in exclusion_map:
+                reason = exclusion_map.get(entry) or exclusion_map[base_fqn]
+                violations.append(
+                    f"{config_rel}:{line_no}: intentionally excluded class '{entry}' ({reason}) "
+                    f"must not be listed in {config_rel}"
+                )
+                continue
 
-        if is_wildcard and not type_info.is_sealed:
-            violations.append(
-                f"{config_rel}:{line_no}: wildcard entry '{entry}' targets non-sealed type "
-                f"'{base_fqn}' ({type_info.rel_path}); only sealed classes/interfaces may use '.*'"
-            )
-            continue
+            # Invariant 2: Reject stale entries not declared in the non-Compose modules
+            type_info = declared_types.get(base_fqn)
+            if type_info is None:
+                violations.append(
+                    f"{config_rel}:{line_no}: stale entry '{entry}' does not match any declared "
+                    f"type in :wear-contract, :core, :world, :viewer-contracts, :viewer-data, "
+                    f":media-audio, :viewer-host, :viewer-theme, or :viewer-ui-state "
+                    f"(remove or update the stale entry)"
+                )
+                continue
 
-        # Invariant 4b: Reject unsound mutable/array/Flow/Channel/Bitmap entries
-        if type_info.unsound_reason is not None:
-            violations.append(
-                f"{config_rel}:{line_no}: unsound allowlist entry '{entry}' "
-                f"({type_info.rel_path}) declares {type_info.unsound_reason}; remove it from "
-                f"{config_rel} and document it in INTENTIONAL_EXCLUSIONS if needed"
-            )
+            # Invariant 5 (split layout): Enforce per-module ownership
+            if allowed_owners is not None and type_info.module not in allowed_owners:
+                expected_conf = MODULE_TO_STABILITY_CONF_NAME.get(
+                    type_info.module, f"{type_info.module.lstrip(':')}.conf"
+                )
+                violations.append(
+                    f"{config_rel}:{line_no}: module ownership mismatch for '{entry}' "
+                    f"(declared in {type_info.module} at {type_info.rel_path}; move to "
+                    f"{COMPOSE_STABILITY_CONF_DIR_REL_PATH.as_posix()}/{expected_conf})"
+                )
+
+            if is_wildcard and not type_info.is_sealed:
+                violations.append(
+                    f"{config_rel}:{line_no}: wildcard entry '{entry}' targets non-sealed type "
+                    f"'{base_fqn}' ({type_info.rel_path}); only sealed classes/interfaces may use '.*'"
+                )
+                continue
+
+            # Invariant 4b: Reject unsound mutable/array/Flow/Channel/Bitmap entries
+            if type_info.unsound_reason is not None:
+                violations.append(
+                    f"{config_rel}:{line_no}: unsound allowlist entry '{entry}' "
+                    f"({type_info.rel_path}) declares {type_info.unsound_reason}; remove it from "
+                    f"{config_rel} and document it in INTENTIONAL_EXCLUSIONS if needed"
+                )
 
     # Invariant 3: Require all immutable non-Compose data/sealed models used in Compose
     # consumer @Composable parameter signatures to be listed (plus `.*` for sealed types).
@@ -714,6 +763,12 @@ def check_compose_stability(
     for fqn in sorted(used_refs):
         first_file, first_line = used_refs[fqn][0]
         info = declared_types[fqn]
+        target_conf = (
+            f"{COMPOSE_STABILITY_CONF_DIR_REL_PATH.as_posix()}/"
+            f"{MODULE_TO_STABILITY_CONF_NAME.get(info.module, info.module.lstrip(':') + '.conf')}"
+            if is_split_layout
+            else config_files[0].relative_to(repo_root).as_posix()
+        )
         covered = fqn in configured_types or (
             not info.is_sealed
             and _is_covered_by_sealed_wildcard(fqn, configured_types, declared_types)
@@ -721,19 +776,20 @@ def check_compose_stability(
         if not covered:
             wildcard_hint = f" (and '{fqn}.*')" if info.is_sealed else ""
             violations.append(
-                f"{config_rel}: missing immutable {info.module} {info.kind} '{fqn}' "
+                f"{target_conf}: missing immutable {info.module} {info.kind} '{fqn}' "
                 f"referenced in @Composable parameter at {first_file}:{first_line}; "
-                f"add '{fqn}'{wildcard_hint} to {config_rel} or document an intentional exclusion"
+                f"add '{fqn}'{wildcard_hint} to {target_conf} or document an intentional exclusion"
             )
         elif info.is_sealed and f"{fqn}.*" not in configured_types:
             violations.append(
-                f"{config_rel}: missing sealed subtype wildcard '{fqn}.*' for {info.module} "
+                f"{target_conf}: missing sealed subtype wildcard '{fqn}.*' for {info.module} "
                 f"{info.kind} referenced in @Composable parameter at {first_file}:{first_line}; "
-                f"add '{fqn}.*' to {config_rel}"
+                f"add '{fqn}.*' to {target_conf}"
             )
 
     stats = {
-        "entries": len(entries),
+        "config_files": len(config_files),
+        "entries": total_entries,
         "declared_types": len(declared_types),
         "immutable_models": len(required_immutable_fqns),
         "consumer_files": len(sources),

@@ -1081,8 +1081,15 @@ kotlin {
 }
 
 composeCompiler {
-    stabilityConfigurationFiles.add(
-        isolated.rootProject.projectDirectory.file("compose_stability.conf"),
+    stabilityConfigurationFiles.addAll(
+        isolated.rootProject.projectDirectory.file("config/compose-stability/core.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/world.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-contracts.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-data.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/media-audio.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-host.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-theme.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-ui-state.conf"),
     )
     if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
         val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")

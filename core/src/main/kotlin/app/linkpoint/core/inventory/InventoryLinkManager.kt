@@ -717,7 +717,7 @@ class InventoryLinkManagerCoordinator(
                     val createdId = createResult.value.getOrNull(i)
                     // Over AIS, a valid distinct link UUID confirms creation; over UDP fallback,
                     // a non-throwing chunk succeeded even if the server didn't echo the ID synchronously.
-                    createdMask[i] = !createResult.usedAis ||
+                    createdMask[i] = !createResult.usedAisAt(i) ||
                         isValidCreatedAisLinkId(createdId, folderId, requests[i].targetId)
                 }
             } catch (e: CancellationException) {
@@ -728,7 +728,7 @@ class InventoryLinkManagerCoordinator(
                 val limit = minOf(folderEntries.size, partial.value.size)
                 for (i in 0 until limit) {
                     val createdId = partial.value[i]
-                    createdMask[i] = !partial.usedAis ||
+                    createdMask[i] = !partial.usedAisAt(i) ||
                         isValidCreatedAisLinkId(createdId, folderId, requests[i].targetId)
                 }
                 errors += LinkBulkOperationError(
