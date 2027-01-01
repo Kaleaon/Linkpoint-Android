@@ -53,6 +53,11 @@ class StaticInstancingShaderTest {
         "prim_lit_ext_fl2_mask_instanced.mat",
     )
 
+    private val instancedFl3PrimMats = listOf(
+        "prim_lit_ext_fl3_instanced.mat",
+        "prim_lit_ext_fl3_mask_instanced.mat",
+    )
+
     private fun locateMaterialsDir(): File = listOf(File("materials"), File("../materials")).firstOrNull { it.isDirectory }
         ?: error("Could not locate materials/ directory from ${File(".").absolutePath}")
 
@@ -144,8 +149,8 @@ class StaticInstancingShaderTest {
     @Test
     fun `all active instanced prim shaders filter skinning while dead blend instanced bundles are removed`() {
         val materialsDir = locateMaterialsDir()
-        val allActiveInstanced = instancedTintPrimMats + instancedFl2PrimMats
-        assertEquals("Expected 14 active *_instanced.mat files", 14, allActiveInstanced.size)
+        val allActiveInstanced = instancedTintPrimMats + instancedFl2PrimMats + instancedFl3PrimMats
+        assertEquals("Expected 16 active *_instanced.mat files", 16, allActiveInstanced.size)
 
         for (fileName in allActiveInstanced) {
             val expanded = expandMatFile(materialsDir, fileName)
@@ -180,6 +185,8 @@ class StaticInstancingShaderTest {
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK,
         )
         for (path in supportedExtPaths) {
             assertTrue("$path must support per-instance tint", StaticInstancingPolicy.supportsPerInstanceTint(path))
@@ -199,6 +206,8 @@ class StaticInstancingShaderTest {
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
         )
         for (path in blendedPaths) {
             assertFalse("$path must not support per-instance tint", StaticInstancingPolicy.supportsPerInstanceTint(path))
