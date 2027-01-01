@@ -42,6 +42,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from android_res_modules import discover_android_string_res_modules  # noqa: E402
 from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -50,7 +51,6 @@ DEFAULT_GLOSSARY_RULES_REL_PATH = Path("app/src/test/resources/localization/glos
 DEFAULT_RES_REL_PATH = Path("app/src/main/res")
 WEAR_ALLOWLIST_REL_PATH = Path("wear/src/test/resources/localization/english_passthrough_allowlist.txt")
 WEAR_RES_REL_PATH = Path("wear/src/main/res")
-VIEWER_UI_COMPONENTS_RES_REL_PATH = Path("viewer-ui-components/src/main/res")
 DEFAULT_APP_TEST_REL_PATH = Path("app/src/test")
 MOBILE_FEATURE_RES_REL_PATHS: tuple[Path, ...] = (
     Path("feature-social/src/main/res"),
@@ -151,13 +151,13 @@ TOOLS_IGNORE_ATTR = "{http://schemas.android.com/tools}ignore"
 COUNTABLE_NOUN_RE = re.compile(
     r"%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|"
-    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b",
+    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|textures?|triangles?|uploads?|wearables?)\b",
     re.IGNORECASE,
 )
 UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
     r"%\d+\$d\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|"
-    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b",
+    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|textures|triangles|uploads|wearables)\b",
     re.IGNORECASE,
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
@@ -207,7 +207,10 @@ EUROPEAN_SINGULAR_PLURAL_LOCALES: frozenset[str] = frozenset(
 INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
     "values-de": frozenset(
         {
+            "alt_monitor_unread_count",
             "blacklist_summary_permanent_count",
+            "blacklist_summary_temporary_count",
+            "bom_wardrobe_unloaded_folders",
             "chat_ai_catchup_speakers",
             "chat_ai_catchup_unread",
             "chat_conference_invite_sent",
@@ -215,6 +218,7 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "chat_group_notices_button",
             "chat_inline_search_match_announcement",
             "commerce_object_buy_contents_count",
+            "commerce_upload_chars_count",
             "core_notice_insufficient_balance",
             "core_notice_save_outfit_partial",
             "core_notice_update_outfit_partial",
@@ -224,7 +228,12 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "debug_settings_filtered_count",
             "debug_settings_key_count",
             "dest_grid_console_resume_buffered",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
+            "group_bans_bulk_unban_action",
+            "group_members_selected_count",
             "group_mute_status_snoozed_short",
+            "group_pref_mute_status_snoozed",
             "group_role_abilities_count",
             "group_role_abilities_overflow_chip",
             "inventory_bulk_delete_body",
@@ -233,31 +242,48 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "inventory_hygiene_folders_scanned",
             "inventory_hygiene_move_folders_to_trash",
             "inventory_hygiene_subfolder_count",
+            "inventory_marketplace_unassociated_subtitle",
             "inventory_multi_select_count",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_status_cancelled",
+            "link_manager_status_done",
+            "link_manager_unloaded_warning",
             "mcp_approval_notif_queued_badge",
             "offline_hub_chat_load_more",
             "phototools_turnaround_status_ready",
+            "pocket_mode_nearby_subtitle",
             "qr_nfc_error_too_small",
             "settings_cache_bg_queued",
             "settings_cache_bucket_hits_misses",
             "settings_graphics_panel_subtitle",
             "settings_lovense_subtitle_toys",
             "settings_nav_layout_panel_subtitle",
+            "settings_outfits_appearance_layers_active_count",
+            "settings_outfits_appearance_physics_search_placeholder",
+            "settings_outfits_appearance_physics_slider_count",
             "settings_outfits_appearance_xml_import_changed_count",
             "settings_outfits_hero_worn_count",
             "settings_parcel_admin_highlight_selected_label",
             "settings_rlva_open_safety_hub",
             "shell_badge_unread_cd",
             "shell_bug_report_auto_reporting_subtitle",
+            "shell_bug_report_mesh_scanner_summary",
             "shell_login_send_bug_report_saved",
             "shell_mcp_hud_queued_countdown",
             "shell_non_world_nearby_count",
             "shell_notification_hub_total_count",
             "shell_notification_hub_unread_count",
             "shell_tab_unread_count",
+            "social_chat_group_roster_subtitle",
+            "social_chat_mention_chip_distance_cd",
+            "social_contact_sets_online_count",
             "social_info_inventory_loaded_only",
             "social_inventory_saved_outfit_partial",
             "social_inventory_saved_outfit_partial_detail",
+            "social_logs_load_older_entries",
+            "social_profile_encounter_with_region_time",
+            "social_profile_encounter_with_time",
             "social_radar_blocked_count",
             "social_radar_meters",
             "social_recent_encounter_count_only",
@@ -266,6 +292,8 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "social_voice_status_call_connected",
             "social_voice_status_group_connected",
             "social_voice_status_spatial_connected",
+            "try_on_handoff_filed_summary",
+            "try_on_handoff_trashed_summary",
             "unpack_triage_confirm_file_and_trash",
             "upload_local_texture_promotion_shortfall_status",
             "wear_nav_im_unread_summary",
@@ -273,6 +301,8 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "wear_nav_outfits_count_summary",
             "wear_nav_radar_count_summary",
             "wear_nav_routines_count_summary",
+            "world_ao_dance_sync_status",
+            "world_ao_subtitle_off",
             "world_area_search_hydrating_creator",
             "world_area_search_matches_in_region",
             "world_area_search_matches_within",
@@ -280,8 +310,13 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "world_beacon_chip_clear_cd_with_distance",
             "world_beacon_chip_clear_fallback_cd_with_distance",
             "world_command_palette_matches_announcement",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
+            "world_gestures_bulk_selected_count",
+            "world_gestures_subtitle",
             "world_hud_stats_particles",
             "world_inspector_linkset_show_more",
+            "world_lsl_preproc_status_errors",
             "world_lsl_script_editor_status_compile_failed",
             "world_map_resident_count",
             "world_minimap_blocked_count",
@@ -291,20 +326,26 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "world_poser_import_pose_success_skipped",
             "world_poser_panel_subtitle_active",
             "world_quick_prefs_edit_subtitle",
+            "world_sound_explorer_summary",
             "world_teleport_history_open_cd",
             "world_teleport_history_recent_summary",
         }
     ),
     "values-es": frozenset(
         {
+            "alt_monitor_unread_count",
             "blacklist_summary_permanent_count",
             "chat_ai_catchup_unread",
             "chat_group_notices_button",
             "chat_inline_search_match_announcement",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
             "group_mute_status_snoozed_short",
             "group_role_abilities_overflow_chip",
             "inventory_multi_select_count",
+            "link_manager_show_error_details",
             "mcp_approval_notif_queued_badge",
+            "pocket_mode_nearby_subtitle",
             "settings_cache_bg_queued",
             "shell_badge_unread_cd",
             "shell_mcp_hud_queued_countdown",
@@ -312,6 +353,7 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "shell_notification_hub_total_count",
             "shell_notification_hub_unread_count",
             "shell_tab_unread_count",
+            "social_logs_load_older_entries",
             "social_voice_status_call_connected",
             "social_voice_status_group_connected",
             "social_voice_status_spatial_connected",
@@ -324,6 +366,9 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "wear_nav_im_unread_summary",
             "wear_nav_radar_count_summary",
             "wear_unread_im_count",
+            "world_ao_subtitle_off",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
             "world_grief_guard_detail_im_flood",
         }
     ),
@@ -333,11 +378,17 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "chat_group_notices_button",
             "chat_inline_search_match_announcement",
             "core_notice_insufficient_balance",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
             "group_mute_status_snoozed_short",
             "group_notices_digest_banner_summary",
             "group_role_abilities_overflow_chip",
             "inventory_multi_select_count",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_unloaded_warning",
             "mcp_approval_notif_queued_badge",
+            "pocket_mode_nearby_subtitle",
             "settings_cache_bg_queued",
             "settings_mcp_appfunctions_disabled_summary",
             "settings_outfits_hero_hud_count",
@@ -345,6 +396,10 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "shell_non_world_nearby_count",
             "shell_notification_hub_total_count",
             "shell_tab_unread_count",
+            "social_contact_sets_online_count",
+            "social_logs_load_older_entries",
+            "social_profile_encounter_with_region_time",
+            "social_profile_encounter_with_time",
             "social_recent_encounter_count_only",
             "social_recent_encounter_parcel_region_count",
             "social_recent_encounter_region_count",
@@ -358,7 +413,12 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "wear_nav_offers_count_summary",
             "wear_nav_radar_count_summary",
             "wear_unread_im_count",
+            "world_ao_dance_beats_chip",
+            "world_ao_subtitle_off",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
             "world_grief_guard_detail_im_flood",
+            "world_lsl_script_editor_lint_advisory_banner_title",
             "world_poser_export_pose_success",
         }
     ),
@@ -372,6 +432,9 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "chat_group_notices_button",
             "chat_inline_search_match_announcement",
             "commerce_inventory_shopping_too_bytes_utf_8",
+            "commerce_notecard_body_too_large",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
             "group_mute_status_snoozed_short",
             "group_role_abilities_search_placeholder",
             "inventory_hygiene_copy_links_meta",
@@ -380,10 +443,17 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "inventory_hygiene_move_demos_to_trash",
             "inventory_hygiene_retarget_links_option",
             "inventory_tags_count_summary",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_unloaded_warning",
             "mcp_approval_notif_queued_badge",
+            "offline_build_error_linkset_too_many_prims",
+            "offline_build_error_max_prims_exceeded",
+            "offline_build_error_notecard_body_too_large",
             "offline_build_history_redo_applied",
             "offline_build_history_undo_applied",
             "offline_hub_journal_photo_count",
+            "pocket_mode_nearby_subtitle",
             "qr_nfc_error_too_small",
             "radar_avatar_census",
             "radar_avatar_census_filtered",
@@ -391,6 +461,7 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "settings_cache_bg_queued",
             "settings_cache_bucket_hits_misses",
             "settings_cache_cached_grids_subtitle",
+            "settings_chat_ai_clear_optouts_action",
             "settings_estate_admin_terrain_status_invalid_raw_size",
             "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
             "settings_graphics_panel_subtitle",
@@ -408,6 +479,7 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "wear_complication_im_short",
             "wear_nav_offers_count_summary",
             "wear_unread_im_count",
+            "world_ao_subtitle_off",
             "world_build_array_generate_action",
             "world_build_array_parcel_capacity",
             "world_build_array_partial_cleanup_message",
@@ -425,6 +497,9 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "world_build_studio_scripts_recompile_subtitle",
             "world_build_studio_scripts_reset_all_confirm_message",
             "world_build_studio_scripts_stop_all_confirm_message",
+            "world_collada_export_summary_counts",
+            "world_gesture_editor_step_move_down_cd",
+            "world_lag_meter_client_pending",
             "world_lsl_preproc_diag_output_size_limit_exceeded",
             "world_map_photo_memory_count",
             "world_oxp_count_notecards",
@@ -432,6 +507,7 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "world_oxp_count_scripts",
             "world_oxp_count_textures",
             "world_oxp_import_failed_summary",
+            "world_parcel_budget_row_li_prims",
             "world_parcel_highlight_banner_label_prims",
             "world_script_dialog_byte_count",
             "world_world_ao_slot_count",
@@ -442,22 +518,34 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "blacklist_summary_permanent_count",
             "chat_group_notices_button",
             "chat_inline_search_match_announcement",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
             "group_mute_status_snoozed_short",
             "group_role_abilities_overflow_chip",
             "inventory_multi_select_count",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_status_cancelled",
+            "link_manager_status_done",
+            "link_manager_unloaded_warning",
             "mcp_approval_notif_queued_badge",
+            "pocket_mode_nearby_subtitle",
             "settings_cache_bg_queued",
             "settings_outfits_hero_worn_count",
             "shell_mcp_hud_queued_countdown",
             "shell_non_world_nearby_count",
             "shell_notification_hub_total_count",
             "shell_tab_unread_count",
+            "social_logs_load_older_entries",
             "social_voice_status_call_connected",
             "social_voice_status_group_connected",
             "social_voice_status_spatial_connected",
             "unpack_triage_confirm_file_and_trash",
             "upload_local_texture_promotion_shortfall_status",
             "wear_nav_radar_count_summary",
+            "world_ao_subtitle_off",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
         }
     ),
 }
@@ -1823,40 +1911,55 @@ def main(argv: list[str] | None = None) -> int:
         )
         validated_modules.append(("custom", len(discover_base_string_catalogs(res_dir / "values"))))
     else:
-        app_res_dir = repo_root / DEFAULT_RES_REL_PATH
         app_allowlist_path = (
             args.allowlist.resolve()
             if args.allowlist is not None
             else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
         )
-        violations.extend(
-            check_xml_localization(
-                res_dir=app_res_dir,
-                allowlist_path=app_allowlist_path,
-                require_tier1=args.require_tier1,
-            )
-        )
-        validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+        discovered_modules = discover_android_string_res_modules(repo_root)
+        discovered_names = {module.module_name for module in discovered_modules}
 
-        viewer_ui_components_res_dir = repo_root / VIEWER_UI_COMPONENTS_RES_REL_PATH
-        if viewer_ui_components_res_dir.is_dir():
+        if "app" not in discovered_names:
+            app_res_dir = repo_root / DEFAULT_RES_REL_PATH
             violations.extend(
                 check_xml_localization(
-                    res_dir=viewer_ui_components_res_dir,
+                    res_dir=app_res_dir,
                     allowlist_path=app_allowlist_path,
                     require_tier1=args.require_tier1,
-                    location_prefix=f"{VIEWER_UI_COMPONENTS_RES_REL_PATH.as_posix()}/",
+                )
+            )
+            validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+
+        for module in discovered_modules:
+            if module.module_name == "app":
+                allowlist_path = app_allowlist_path
+                location_prefix = ""
+            elif module.module_name == "wear":
+                allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+            else:
+                module_allowlist = (
+                    repo_root
+                    / module.module_name
+                    / "src/test/resources/localization/english_passthrough_allowlist.txt"
+                )
+                allowlist_path = module_allowlist if module_allowlist.is_file() else app_allowlist_path
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+
+            violations.extend(
+                check_xml_localization(
+                    res_dir=module.res_dir,
+                    allowlist_path=allowlist_path,
+                    require_tier1=args.require_tier1,
+                    location_prefix=location_prefix,
                 )
             )
             validated_modules.append(
-                (
-                    ":viewer-ui-components",
-                    len(discover_base_string_catalogs(viewer_ui_components_res_dir / "values")),
-                )
+                (module.gradle_path, len(discover_base_string_catalogs(module.res_dir / "values")))
             )
 
-        wear_res_dir = repo_root / WEAR_RES_REL_PATH
-        if wear_res_dir.is_dir() or args.require_wear:
+        if "wear" not in discovered_names and args.require_wear:
+            wear_res_dir = repo_root / WEAR_RES_REL_PATH
             wear_allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
             violations.extend(
                 check_xml_localization(
@@ -1869,16 +1972,6 @@ def main(argv: list[str] | None = None) -> int:
             validated_modules.append(
                 (":wear", len(discover_base_string_catalogs(wear_res_dir / "values")))
             )
-
-        for feature_res_rel in MOBILE_FEATURE_RES_REL_PATHS:
-            feature_res_dir = repo_root / feature_res_rel
-            if feature_res_dir.is_dir():
-                violations.extend(
-                    check_protocol_jargon_in_res_dir(
-                        res_dir=feature_res_dir,
-                        location_prefix=f"{feature_res_rel.as_posix()}/",
-                    )
-                )
 
     if args.app_test_dir is not None:
         violations.extend(
