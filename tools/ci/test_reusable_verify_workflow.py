@@ -2067,10 +2067,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(lib_junit_steps), 1)
         self.assertIn("!cancelled()", str(lib_junit_steps[0].get("if") or ""))
         self.assertIn("steps.lib-unit-tests.outcome != 'skipped'", str(lib_junit_steps[0].get("if") or ""))
+        lib_results_dirs = _extract_junit_results_dirs(lib_unit_job)
         self.assertEqual(
-            len(_extract_junit_results_dirs(lib_unit_job)),
+            len([d for d in lib_results_dirs if d.endswith("/testDebugUnitTest")]),
             14,
-            "lib-unit-tests must report JUnit results for all 14 Android library modules",
+            "lib-unit-tests must report testDebugUnitTest JUnit results for all 14 Android library modules",
+        )
+        self.assertEqual(
+            len([d for d in lib_results_dirs if d.endswith("/testDebugJvmUnitTest")]),
+            11,
+            "lib-unit-tests must report testDebugJvmUnitTest JUnit results for all 11 Robolectric library modules",
         )
 
         dex_job = self._jobs["app-benchmark-dex-check"]
@@ -2133,6 +2139,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
         unit_junit_run = str(unit_junit_steps[0].get("run") or "")
+        self.assertIn("--results-dir app/build/test-results/testDebugUnitTest", unit_junit_run)
+        self.assertIn("--results-dir app/build/test-results/testDebugJvmUnitTest", unit_junit_run)
         self.assertIn("--write-shard-timings", unit_junit_run)
         self.assertIn("--passing-classes-only", unit_junit_run)
         self.assertIn("--provenance-workflow", unit_junit_run)
