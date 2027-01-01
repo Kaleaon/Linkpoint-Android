@@ -150,13 +150,13 @@ internal fun WearLocalChatScreen(
                 )
             }
         } else {
-            item {
+            item(key = WearCompanionTestTags.LOCAL_CHAT_DICTATE_CHIP) {
                 val prompt = if (chatType == WearLocalChatType.WHISPER) {
                     stringResource(R.string.wear_local_chat_dictate_prompt_whisper)
                 } else {
                     stringResource(R.string.wear_local_chat_dictate_prompt_say)
                 }
-                WearAudioButton(
+                WearPrimaryActionChip(
                     onClick = {
                         dictateUnavailable = false
                         val launched = runCatching {
@@ -166,6 +166,8 @@ internal fun WearLocalChatScreen(
                             dictateUnavailable = true
                         }
                     },
+                    iconRes = R.drawable.ic_wear_voice_mic,
+                    iconTagKey = "local_chat_dictate",
                     enabled = canSend,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.primaryContainer,
@@ -187,13 +189,18 @@ internal fun WearLocalChatScreen(
                 )
             }
 
-            item {
+            item(key = WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP) {
                 val modeLabel = if (chatType == WearLocalChatType.WHISPER) {
                     stringResource(R.string.wear_local_chat_mode_whisper)
                 } else {
                     stringResource(R.string.wear_local_chat_mode_say)
                 }
-                WearAudioCompactButton(
+                val modeIconRes = if (chatType == WearLocalChatType.WHISPER) {
+                    R.drawable.ic_wear_volume_off
+                } else {
+                    R.drawable.ic_wear_volume_on
+                }
+                WearPrimaryCompactChip(
                     onClick = {
                         chatType = if (chatType == WearLocalChatType.SAY) {
                             WearLocalChatType.WHISPER
@@ -201,6 +208,8 @@ internal fun WearLocalChatScreen(
                             WearLocalChatType.SAY
                         }
                     },
+                    iconRes = modeIconRes,
+                    iconTagKey = "local_chat_mode",
                     enabled = canSend,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
@@ -288,8 +297,8 @@ internal fun WearLocalChatScreen(
                 }
             }
 
-            itemsIndexed(quickReplies) { index, replyText ->
-                WearAudioButton(
+            itemsIndexed(quickReplies, key = { index, _ -> "local_chat_quick_$index" }) { index, replyText ->
+                WearPrimaryActionChip(
                     onClick = {
                         onSendLocalChat(
                             WearCommand.SendLocalChat(
@@ -298,6 +307,8 @@ internal fun WearLocalChatScreen(
                             ),
                         )
                     },
+                    iconRes = R.drawable.ic_wear_reply,
+                    iconTagKey = "local_chat_quick_$index",
                     enabled = canSend,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
@@ -315,9 +326,11 @@ internal fun WearLocalChatScreen(
                 )
             }
 
-            item {
-                WearAudioCompactButton(
+            item(key = WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP) {
+                WearPrimaryCompactChip(
                     onClick = onOpenEmotes,
+                    iconRes = R.drawable.ic_wear_emotes,
+                    iconTagKey = "local_chat_emotes",
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
                     audioCue = null,

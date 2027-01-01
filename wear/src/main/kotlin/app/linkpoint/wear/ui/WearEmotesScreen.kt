@@ -102,10 +102,12 @@ internal fun WearEmotesScreen(
         } else {
             if (effectiveConnected && norm.gestures.isNotEmpty()) {
                 items(norm.gestures, key = { it.itemId }) { gesture ->
-                    WearAudioButton(
+                    WearPrimaryActionChip(
                         onClick = {
                             onTriggerGesture(WearCommand.TriggerGesture(itemId = gesture.itemId))
                         },
+                        iconRes = R.drawable.ic_wear_emotes,
+                        iconTagKey = "emote_gesture_${gesture.itemId}",
                         enabled = canSend,
                         colors = ButtonDefaults.filledTonalButtonColors(),
                         transformation = SurfaceTransformation(transformationSpec),
@@ -143,7 +145,7 @@ internal fun WearEmotesScreen(
             }
 
             items(BUILT_IN_WEAR_EMOTES, key = { it.id }) { emote ->
-                WearAudioButton(
+                WearPrimaryActionChip(
                     onClick = {
                         onSendEmoteChat(
                             WearCommand.SendLocalChat(
@@ -152,6 +154,8 @@ internal fun WearEmotesScreen(
                             ),
                         )
                     },
+                    iconRes = R.drawable.ic_wear_emotes,
+                    iconTagKey = "emote_builtin_${emote.id}",
                     enabled = canSend,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
@@ -176,7 +180,7 @@ internal fun WearEmotesScreen(
                 )
             }
 
-            item {
+            item(key = WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL) {
                 val autoAwayLabel = when {
                     !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
                     offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)
@@ -191,8 +195,10 @@ internal fun WearEmotesScreen(
                 } else {
                     ButtonDefaults.filledTonalButtonColors()
                 }
-                WearAudioCompactButton(
+                WearPrimaryCompactChip(
                     onClick = { onToggleOffWristAway(!offWristAwayEnabled) },
+                    iconRes = R.drawable.ic_wear_watch,
+                    iconTagKey = "emotes_auto_away",
                     enabled = offWristSensorAvailable,
                     colors = autoAwayColors,
                     transformation = SurfaceTransformation(transformationSpec),
