@@ -229,6 +229,25 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val isPspFrosted = pack.navChrome == NavChrome.PSP_XMB &&
+        resolved.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled &&
+        !resolved.highContrast
+    val pspBaseSurface = if (isPspFrosted) {
+        colorScheme.surfaceContainerLow
+    } else {
+        resolved.panelSurface.copy(alpha = 1f)
+    }
+    val pspPanelEnvelope = if (isPspFrosted) {
+        frostedPanelCompositeEnvelope(
+            baseSurface = pspBaseSurface,
+            colorScheme = colorScheme,
+            extra = extra,
+            minTextContrast = resolved.textFloor,
+        )
+    } else {
+        emptyList()
+    }
     val win95TitlebarGradient = if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
         resolveWin95TitlebarGradientColors(
             colorScheme = colorScheme,
@@ -266,6 +285,20 @@ fun panelChromeStyle(
             isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(orbitalBaseSurface) >= 0.35),
             minTextContrast = resolved.textFloor,
         )
+
+        pack.navChrome == NavChrome.PSP_XMB -> if (resolved.highContrast || !isPspFrosted) {
+            colorScheme.surfaceContainerLow
+        } else {
+            val pspIsLight = extra?.isLight ?: ColorContrast.isLightSurface(pspBaseSurface)
+            val specularColor = extra?.specularHighlight ?: if (pspIsLight) colorScheme.surfaceBright else colorScheme.onSurface
+            clampFrostedHeaderTintAlpha(
+                accentColor = specularColor,
+                requestedAlpha = 0.10f,
+                panelEnvelope = pspPanelEnvelope,
+                isLight = pspIsLight,
+                minTextContrast = resolved.textFloor,
+            )
+        }
 
         else -> Color.Transparent
     }
@@ -305,6 +338,22 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val pspHeaderBg = if (pack.navChrome == NavChrome.PSP_XMB) {
+        if (headerBackground.alpha < 1f) {
+            ColorContrast.compositeOver(headerBackground, pspBaseSurface)
+        } else {
+            headerBackground
+        }
+    } else {
+        pspBaseSurface
+    }
+    val pspHeaderEnvelope = if (isPspFrosted) {
+        listOf(pspHeaderBg) + pspPanelEnvelope + pspPanelEnvelope.map { bg ->
+            ColorContrast.compositeOver(headerBackground, bg)
+        }
+    } else {
+        emptyList()
+    }
     val translucentHeaderEnvelope = if (
         (look.card == CardStyle.CHAMFER || look.card == CardStyle.RULE || chromeProfile == ChromeProfile.TERMINAL_CRT) &&
         containerColor.alpha < 1f &&
@@ -338,6 +387,18 @@ fun panelChromeStyle(
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             headerFg,
             orbitalHeaderBg,
+            resolved.textFloor,
+        )
+
+        isPspFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            headerFg,
+            pspHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        pack.navChrome == NavChrome.PSP_XMB -> ColorContrast.ensureMinContrast(
+            headerFg,
+            pspHeaderBg,
             resolved.textFloor,
         )
 
@@ -390,6 +451,18 @@ fun panelChromeStyle(
             ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, resolved.textFloor)
         }
 
+        isPspFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurfaceVariant,
+            pspHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        pack.navChrome == NavChrome.PSP_XMB -> ColorContrast.ensureMinContrast(
+            colorScheme.onSurfaceVariant,
+            pspHeaderBg,
+            resolved.textFloor,
+        )
+
         else -> colorScheme.onSurfaceVariant
     }
     val headerSubtitleColor = when {
@@ -434,6 +507,18 @@ fun panelChromeStyle(
             look.card == CardStyle.FLAT || look.head == HeadStyle.EDITORIAL -> headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> subtitleColor
+
+        isPspFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.onSurfaceVariant,
+            pspHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        pack.navChrome == NavChrome.PSP_XMB -> ColorContrast.ensureMinContrast(
+            colorScheme.onSurfaceVariant,
+            pspHeaderBg,
+            resolved.textFloor,
+        )
 
         else -> colorScheme.onSurfaceVariant
     }
