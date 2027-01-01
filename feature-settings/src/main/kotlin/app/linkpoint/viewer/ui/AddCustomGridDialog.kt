@@ -52,6 +52,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -442,44 +444,48 @@ fun AddCustomGridDialog(
         val fetchButtonLabel = stringResource(
             if (isEditMode) FeatureSettingsR.string.custom_grid_refresh_info else FeatureSettingsR.string.custom_grid_fetch_info,
         )
+        val uriFieldFocusController = remember { MovableFocusController(null) }
+        val uriField = rememberMovableSlot(focusController = uriFieldFocusController) { fieldModifier ->
+            ThemedTextField(
+                value = uriText,
+                onValueChange = {
+                    if (it != uriText) {
+                        tlsFingerprintSha256 = null
+                        probedGridInfo = null
+                    }
+                    uriText = it
+                    errorMessage = null
+                    refreshStatusMessage = null
+                },
+                label = { Text(stringResource(FeatureSettingsR.string.shell_login_login_uri)) },
+                placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_http_grid_example_org_8002)) },
+                singleLine = true,
+                enabled = !probing,
+                isError = errorMessage != null,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                        val _ = labelFocusRequester.requestFocusSafely()
+                    },
+                ),
+                modifier = fieldModifier
+                    .linkpointFieldError(errorMessage)
+                    .testTag("custom_grid_uri_input"),
+            )
+        }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val inlineFetchRow = canFetchGridInfo && rememberShouldUseExpandedInlineRow(containerWidth = maxWidth)
+            uriFieldFocusController.onTransitionKey(inlineFetchRow)
             if (inlineFetchRow) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ThemedTextField(
-                        value = uriText,
-                        onValueChange = {
-                            if (it != uriText) {
-                                tlsFingerprintSha256 = null
-                                probedGridInfo = null
-                            }
-                            uriText = it
-                            errorMessage = null
-                            refreshStatusMessage = null
-                        },
-                        label = { Text(stringResource(FeatureSettingsR.string.shell_login_login_uri)) },
-                        placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_http_grid_example_org_8002)) },
-                        singleLine = true,
-                        enabled = !probing,
-                        isError = errorMessage != null,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Next,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                val _ = labelFocusRequester.requestFocusSafely()
-                            },
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointFieldError(errorMessage)
-                            .testTag("custom_grid_uri_input"),
-                    )
+                    uriField(Modifier.weight(1f))
                     ThemedButton(
                         onClick = fetchOrRefreshGridInfo,
                         enabled = !probing && uriText.isNotBlank(),
@@ -506,36 +512,7 @@ fun AddCustomGridDialog(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ThemedTextField(
-                        value = uriText,
-                        onValueChange = {
-                            if (it != uriText) {
-                                tlsFingerprintSha256 = null
-                                probedGridInfo = null
-                            }
-                            uriText = it
-                            errorMessage = null
-                            refreshStatusMessage = null
-                        },
-                        label = { Text(stringResource(FeatureSettingsR.string.shell_login_login_uri)) },
-                        placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_http_grid_example_org_8002)) },
-                        singleLine = true,
-                        enabled = !probing,
-                        isError = errorMessage != null,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Next,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                val _ = labelFocusRequester.requestFocusSafely()
-                            },
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointFieldError(errorMessage)
-                            .testTag("custom_grid_uri_input"),
-                    )
+                    uriField(Modifier.fillMaxWidth())
                     if (canFetchGridInfo) {
                         ThemedButton(
                             onClick = fetchOrRefreshGridInfo,
