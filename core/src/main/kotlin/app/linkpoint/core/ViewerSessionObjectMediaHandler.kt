@@ -122,12 +122,23 @@ internal fun ViewerSession.clearMediaFrameQueue() {
     for (event in cleared) {
         event.frame.release()
     }
-    synchronized(parcelVideoFrameQueueLock) {
-        for (queued in parcelVideoFrameQueue) {
-            val _ = pendingParcelVideoEvictions.add(queued.mediaId)
+    val clearedParcelVideo = synchronized(parcelVideoFrameQueueLock) {
+        if (parcelVideoFrameQueue.isEmpty()) {
+            parcelVideoFrameQueueBytes = 0L
+            emptyList()
+        } else {
+            val out = ArrayList<ObjectMediaPlayback.ParcelVideoFrameEvent>(parcelVideoFrameQueue.size)
+            while (parcelVideoFrameQueue.isNotEmpty()) {
+                val queued = parcelVideoFrameQueue.removeFirst()
+                val _ = pendingParcelVideoEvictions.add(queued.mediaId)
+                val _ = out.add(queued)
+            }
+            parcelVideoFrameQueueBytes = 0L
+            out
         }
-        parcelVideoFrameQueue.clear()
-        parcelVideoFrameQueueBytes = 0L
+    }
+    for (event in clearedParcelVideo) {
+        event.frame.release()
     }
 }
 

@@ -25,7 +25,7 @@
     "sha": "a05f31f210e1178f8c37fb31ad0ea231916ed34d",
     "ref": "stitch/add-astc-jvm-hotpath-benchmarks-jm0-d4400de1-2f91-4a86-96b0-12ebad875c4f",
     "timestampUtc": "2027-01-01T00:30:21Z",
-    "benchmarksSha256": "a5d66bd36808aa15d6199132e7994075576b0964e9a0232d464f2134da1de901"
+    "benchmarksSha256": "c3dcf04f5e1e799407158756c8ed6fc131e5dfc0d1098554cbf9a17fdef477bb"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -1904,6 +1904,26 @@
       "p05": 3.0415,
       "p95": 4.114642
     },
+    "ParcelVideoPipelineBenchmarkTest::pooled_frame_submit_coalesce_and_drain_64_frames": {
+      "suite": "ParcelVideoPipelineBenchmarkTest",
+      "metric": "pooled_frame_submit_coalesce_and_drain_64_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.257947,
+      "p05": 0.189775,
+      "p95": 0.396244
+    },
+    "ParcelVideoPipelineBenchmarkTest::rgba8_strided_unpack_pooled_640x360": {
+      "suite": "ParcelVideoPipelineBenchmarkTest",
+      "metric": "rgba8_strided_unpack_pooled_640x360",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.443266,
+      "p05": 0.3655,
+      "p95": 0.61412
+    },
     "ParticlesBenchmarkTest::burst_expiry_max_live_100": {
       "suite": "ParticlesBenchmarkTest",
       "metric": "burst_expiry_max_live_100",
@@ -2385,6 +2405,16 @@
       "median": 0.484798,
       "p05": 0.460709,
       "p95": 1.12522
+    },
+    "SharedTextureCacheCoordinatorBenchmarkTest::update_media_frame_512x288_8_frames": {
+      "suite": "SharedTextureCacheCoordinatorBenchmarkTest",
+      "metric": "update_media_frame_512x288_8_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.34703,
+      "p05": 0.310974,
+      "p95": 0.537048
     },
     "SharedTextureCacheCoordinatorBenchmarkTest::upload_drain_and_eviction_256_textures": {
       "suite": "SharedTextureCacheCoordinatorBenchmarkTest",

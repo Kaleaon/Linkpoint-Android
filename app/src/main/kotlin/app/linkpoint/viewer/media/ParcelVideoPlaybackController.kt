@@ -12,6 +12,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaFilterSource
@@ -23,6 +24,9 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** Normalized backend playback state reported by [ParcelVideoPlayerBackend]. */
@@ -64,6 +68,12 @@ interface ParcelVideoPlayerBackend {
     fun resizeSurface(width: Int, height: Int)
 
     fun captureFrame(): ObjectMediaPlayback.MediaFrame?
+
+    /** Clear idle pooled RGBA buffers and scratch arrays (e.g., on MODERATE/NORMAL memory trim). */
+    fun clearIdleBuffers() = Unit
+
+    /** Release the headless capture surface and pooled buffers while playback is paused. */
+    fun releaseCaptureSurface() = Unit
 
     fun release()
 }
@@ -201,6 +211,7 @@ internal class Media3ParcelVideoPlayerBackend(
         },
     )
 
+    private val captureLock = Any()
     private var player: ParcelVideoExoPlayerHandle? = null
     private var surfaceBridge: ParcelVideoOesToRgbaBridge? = null
     private var onErrorCallback: ((String) -> Unit)? = null
@@ -223,7 +234,6 @@ internal class Media3ParcelVideoPlayerBackend(
         release()
         val safeW = clampParcelVideoDimension(targetWidth)
         val safeH = clampParcelVideoDimension(targetHeight)
-        onErrorCallback = onError
 
         val bridge = bridgeFactory()
         val producerSurface = try {
@@ -232,14 +242,21 @@ internal class Media3ParcelVideoPlayerBackend(
             if (err is CancellationException) throw err
             logWarning("Parcel video EGL bridge init failed (${safeW}x$safeH): ${err.message}", err)
             val _ = runCatching { bridge.release() }
-            onErrorCallback = null
+            synchronized(captureLock) {
+                onErrorCallback = null
+            }
             onError("VIDEO_SURFACE_BRIDGE_INIT_FAILED")
             return
         }
 
-        surfaceBridge = bridge
-        surfaceWidth = safeW
-        surfaceHeight = safeH
+        synchronized(captureLock) {
+            onErrorCallback = onError
+            surfaceBridge = bridge
+            surfaceWidth = safeW
+            surfaceHeight = safeH
+            consecutiveCaptureFailures = 0
+            captureErrorEscalated = false
+        }
 
         val exo = try {
             playerFactory(onVideoSizeChanged, onPlaybackStateChanged, onError)
@@ -261,6 +278,35 @@ internal class Media3ParcelVideoPlayerBackend(
 
     override fun setPlayWhenReady(play: Boolean) {
         val exo = player ?: return
+        if (play) {
+            val pendingSize = synchronized(captureLock) {
+                if (surfaceBridge == null && surfaceWidth > 0 && surfaceHeight > 0) {
+                    surfaceWidth to surfaceHeight
+                } else {
+                    null
+                }
+            }
+            if (pendingSize != null) {
+                val (recreateW, recreateH) = pendingSize
+                val bridge = bridgeFactory()
+                val recreatedSurface = try {
+                    bridge.initialize(recreateW, recreateH)
+                } catch (err: Throwable) {
+                    if (err is CancellationException) throw err
+                    logWarning("Parcel video EGL bridge re-init failed (${recreateW}x$recreateH): ${err.message}", err)
+                    val _ = runCatching { bridge.release() }
+                    val errorCallback = synchronized(captureLock) { onErrorCallback }
+                    errorCallback?.invoke("VIDEO_SURFACE_BRIDGE_INIT_FAILED")
+                    return
+                }
+                synchronized(captureLock) {
+                    surfaceBridge = bridge
+                    consecutiveCaptureFailures = 0
+                    captureErrorEscalated = false
+                }
+                exo.setVideoSurface(recreatedSurface)
+            }
+        }
         exo.setPlayWhenReady(play)
         if (play) {
             exo.play()
@@ -282,46 +328,86 @@ internal class Media3ParcelVideoPlayerBackend(
     }
 
     override fun resizeSurface(width: Int, height: Int) {
-        val bridge = surfaceBridge ?: return
         if (player == null) return
         val safeW = clampParcelVideoDimension(width)
         val safeH = clampParcelVideoDimension(height)
-        if (safeW == surfaceWidth && safeH == surfaceHeight) return
-        val resized = bridge.resize(safeW, safeH)
-        if (resized) {
-            surfaceWidth = safeW
-            surfaceHeight = safeH
-        } else {
-            logWarning("Parcel video EGL bridge failed to resize offscreen target to ${safeW}x$safeH", null)
-            onErrorCallback?.invoke("VIDEO_SURFACE_RESIZE_FAILED")
+        val resizeErrorCallback: ((String) -> Unit)? = synchronized(captureLock) {
+            val bridge = surfaceBridge
+            if (bridge == null) {
+                surfaceWidth = safeW
+                surfaceHeight = safeH
+                return
+            }
+            if (safeW == surfaceWidth && safeH == surfaceHeight) return
+            val resized = bridge.resize(safeW, safeH)
+            if (resized) {
+                surfaceWidth = safeW
+                surfaceHeight = safeH
+                null
+            } else {
+                logWarning("Parcel video EGL bridge failed to resize offscreen target to ${safeW}x$safeH", null)
+                onErrorCallback
+            }
         }
+        resizeErrorCallback?.invoke("VIDEO_SURFACE_RESIZE_FAILED")
     }
 
     override fun captureFrame(): ObjectMediaPlayback.MediaFrame? {
-        val bridge = surfaceBridge ?: return null
-        return when (val result = bridge.captureLatestFrame()) {
-            ParcelVideoFrameCaptureResult.NoNewFrame -> null
+        var escalatedErrorCode: String? = null
+        var errorCallback: ((String) -> Unit)? = null
+        val frame = synchronized(captureLock) {
+            val bridge = surfaceBridge ?: return@synchronized null
+            when (val result = bridge.captureLatestFrame()) {
+                ParcelVideoFrameCaptureResult.NoNewFrame -> null
 
-            is ParcelVideoFrameCaptureResult.Frame -> {
-                consecutiveCaptureFailures = 0
-                captureErrorEscalated = false
-                result.frame
-            }
-
-            is ParcelVideoFrameCaptureResult.Error -> {
-                consecutiveCaptureFailures++
-                val threshold = maxConsecutiveCaptureFailures.coerceAtLeast(1)
-                logWarning(
-                    "Parcel video frame capture failed ($consecutiveCaptureFailures/$threshold) " +
-                        "[${result.code}]: ${result.detail}",
-                    result.cause,
-                )
-                if (consecutiveCaptureFailures >= threshold && !captureErrorEscalated) {
-                    captureErrorEscalated = true
-                    onErrorCallback?.invoke("VIDEO_FRAME_CAPTURE_FAILED:${result.code}")
+                is ParcelVideoFrameCaptureResult.Frame -> {
+                    consecutiveCaptureFailures = 0
+                    captureErrorEscalated = false
+                    result.frame
                 }
-                null
+
+                is ParcelVideoFrameCaptureResult.Error -> {
+                    consecutiveCaptureFailures++
+                    val threshold = maxConsecutiveCaptureFailures.coerceAtLeast(1)
+                    logWarning(
+                        "Parcel video frame capture failed ($consecutiveCaptureFailures/$threshold) " +
+                            "[${result.code}]: ${result.detail}",
+                        result.cause,
+                    )
+                    if (consecutiveCaptureFailures >= threshold && !captureErrorEscalated) {
+                        captureErrorEscalated = true
+                        escalatedErrorCode = result.code
+                        errorCallback = onErrorCallback
+                    }
+                    null
+                }
             }
+        }
+        if (escalatedErrorCode != null) {
+            errorCallback?.invoke("VIDEO_FRAME_CAPTURE_FAILED:$escalatedErrorCode")
+        }
+        return frame
+    }
+
+    override fun clearIdleBuffers() {
+        synchronized(captureLock) {
+            surfaceBridge?.clearIdleBuffers()
+        }
+    }
+
+    override fun releaseCaptureSurface() {
+        player?.let { exo ->
+            val _ = runCatching { exo.setVideoSurface(null) }
+        }
+        val bridge = synchronized(captureLock) {
+            val current = surfaceBridge
+            surfaceBridge = null
+            consecutiveCaptureFailures = 0
+            captureErrorEscalated = false
+            current
+        }
+        if (bridge != null) {
+            val _ = runCatching { bridge.release() }
         }
     }
 
@@ -332,13 +418,16 @@ internal class Media3ParcelVideoPlayerBackend(
             val _ = runCatching { exo.setVideoSurface(null) }
             exo.release()
         }
-        val bridge = surfaceBridge
-        surfaceBridge = null
-        onErrorCallback = null
-        surfaceWidth = 0
-        surfaceHeight = 0
-        consecutiveCaptureFailures = 0
-        captureErrorEscalated = false
+        val bridge = synchronized(captureLock) {
+            val current = surfaceBridge
+            surfaceBridge = null
+            onErrorCallback = null
+            surfaceWidth = 0
+            surfaceHeight = 0
+            consecutiveCaptureFailures = 0
+            captureErrorEscalated = false
+            current
+        }
         if (bridge != null) {
             val _ = runCatching { bridge.release() }
         }
@@ -376,12 +465,15 @@ class ParcelVideoPlaybackController(
     },
     private val autoPlayEnabledProvider: () -> Boolean = { true },
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val normalTrimThrottleMs: Long = DEFAULT_NORMAL_TRIM_THROTTLE_MS,
+    private val aggressiveTrimCooldownMs: Long = DEFAULT_AGGRESSIVE_TRIM_COOLDOWN_MS,
 ) : ParcelVideoControlActions {
     private var backend: ParcelVideoPlayerBackend? = null
     private var activeMedia: ParcelMedia? = null
     private var lastPlaybackCommand: MediaPlayback = MediaPlayback()
     private var hasExplicitPlaybackCommand: Boolean = false
     private var audioSettings: AudioSettings = AudioSettings()
+    private var powerMode: SharedMediaPowerMode = SharedMediaPowerMode.NORMAL
     private var isForeground: Boolean = true
     private var isPopOutOpen: Boolean = false
     private var isMuted: Boolean = false
@@ -394,6 +486,8 @@ class ParcelVideoPlaybackController(
     private var currentHeight: Int = 0
     private var needsClearFirst: Boolean = true
     private var lastCaptureAtMs: Long = 0L
+    private var normalTrimThrottleUntilMs: Long = 0L
+    private var aggressiveTrimCooldownUntilMs: Long = 0L
     private var resumeOnForeground: Boolean = false
     private var disposed: Boolean = false
 
@@ -418,7 +512,102 @@ class ParcelVideoPlaybackController(
         autoPlayEnabledProvider = { host.prefs.mediaAutoPlayEnable },
     )
 
-    fun currentFrameIntervalMs(): Long = ParcelVideoPolicy.resolveFrameIntervalMs(deviceTierProvider())
+    fun currentFrameIntervalMs(nowMs: Long = clockMs()): Long {
+        val base = ParcelVideoPolicy.resolveFrameIntervalMs(deviceTierProvider())
+        val throttledForTrim = if (nowMs < normalTrimThrottleUntilMs) {
+            maxOf(base, NORMAL_TRIM_FRAME_INTERVAL_MS)
+        } else {
+            base
+        }
+        return if (powerMode == SharedMediaPowerMode.THROTTLED) {
+            maxOf(throttledForTrim, ParcelVideoPolicy.CONSTRAINED_FRAME_INTERVAL_MS)
+        } else {
+            throttledForTrim
+        }
+    }
+
+    /**
+     * Handles an OS or host memory trim signal.
+     *
+     * - [MemoryTrimTier.MODERATE]: clears idle pooled RGBA buffers and scratch arrays.
+     * - [MemoryTrimTier.NORMAL]: clears idle buffers, clamps active capture surfaces to at most
+     *   [NORMAL_TRIM_MAX_DIMENSION] px, and applies a temporary capture throttle window.
+     * - [MemoryTrimTier.AGGRESSIVE]: releases the decoder and `ImageReader`, evicts the dynamic
+     *   parcel video texture, publishes [ParcelVideoStatus.PAUSED] (or `IDLE` when no media is
+     *   active), and starts a cooldown window before automatic resumption.
+     */
+    fun trimMemory(tier: MemoryTrimTier, nowMs: Long = clockMs()) {
+        if (disposed) return
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                backend?.clearIdleBuffers()
+            }
+
+            MemoryTrimTier.NORMAL -> {
+                backend?.clearIdleBuffers()
+                if (normalTrimThrottleMs > 0L) {
+                    normalTrimThrottleUntilMs = maxOf(
+                        normalTrimThrottleUntilMs,
+                        saturateAdd(nowMs, normalTrimThrottleMs),
+                    )
+                }
+                activeMedia?.let { updateDimensionsAndResizeIfNeeded(it, nowMs = nowMs) }
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                wantsPlayback = false
+                resumeOnForeground = false
+                releaseBackendAndEvict(activeMedia?.mediaId)
+                if (aggressiveTrimCooldownMs > 0L) {
+                    aggressiveTrimCooldownUntilMs = maxOf(
+                        aggressiveTrimCooldownUntilMs,
+                        saturateAdd(nowMs, aggressiveTrimCooldownMs),
+                    )
+                }
+                val nextStatus = if (activeMedia != null) ParcelVideoStatus.PAUSED else ParcelVideoStatus.IDLE
+                publishState(status = nextStatus, errorMessage = null)
+            }
+        }
+    }
+
+    /** Alias for [trimMemory] matching Android trim callbacks. */
+    fun onTrimMemory(tier: MemoryTrimTier, nowMs: Long = clockMs()) = trimMemory(tier = tier, nowMs = nowMs)
+
+    /**
+     * Re-evaluates capture dimensions whenever [DeviceTier] changes (for example after a thermal
+     * downgrade from `STANDARD` to `CONSTRAINED`) so active `ImageReader` surfaces shrink promptly.
+     */
+    fun onDeviceTierChanged(
+        tier: DeviceTier = deviceTierProvider(),
+        nowMs: Long = clockMs(),
+    ) {
+        if (disposed) return
+        activeMedia?.let { updateDimensionsAndResizeIfNeeded(it, nowMs = nowMs, tierOverride = tier) }
+    }
+
+    /**
+     * Updates the current [SharedMediaPowerMode] derived from battery saver, thermal protection,
+     * and cellular data saver signals.
+     *
+     * - [SharedMediaPowerMode.THROTTLED] suppresses automatic playback on parcel entry while
+     *   continuing to allow explicit manual [play].
+     * - [SharedMediaPowerMode.PAUSED] pauses playback and releases the decoder and `ImageReader`.
+     */
+    fun onPowerModeChanged(mode: SharedMediaPowerMode) {
+        if (disposed) return
+        if (powerMode == mode) return
+        powerMode = mode
+        if (mode == SharedMediaPowerMode.PAUSED) {
+            if (backend != null || wantsPlayback) {
+                wantsPlayback = false
+                resumeOnForeground = false
+                releaseBackendOnly()
+                if (activeMedia != null) {
+                    publishState(status = ParcelVideoStatus.PAUSED, errorMessage = null)
+                }
+            }
+        }
+    }
 
     fun onParcelMediaChanged(media: ParcelMedia?) {
         if (disposed) return
@@ -463,7 +652,10 @@ class ParcelVideoPlaybackController(
             return
         }
 
+        val nowMs = clockMs()
         val shouldAutoStart = autoPlayEnabledProvider() &&
+            powerMode == SharedMediaPowerMode.NORMAL &&
+            nowMs >= aggressiveTrimCooldownUntilMs &&
             (
                 !hasExplicitPlaybackCommand ||
                     (lastPlaybackCommand.state != MediaState.PAUSED && lastPlaybackCommand.state != MediaState.STOPPED)
@@ -506,6 +698,7 @@ class ParcelVideoPlaybackController(
                     backend?.seekToMs((playback.timeSeconds * 1000f).toLong())
                 }
                 backend?.setPlayWhenReady(false)
+                backend?.releaseCaptureSurface()
                 if (backend != null) {
                     publishState(status = ParcelVideoStatus.PAUSED, errorMessage = null)
                 }
@@ -565,9 +758,10 @@ class ParcelVideoPlaybackController(
         if (open) {
             if (wantsPlayback) {
                 backend?.setPlayWhenReady(false)
+                backend?.releaseCaptureSurface()
                 publishState(status = ParcelVideoStatus.PAUSED, errorMessage = null)
             }
-        } else if (wantsPlayback && isForeground && audioSettings.mediaOn && !userPaused && !userStopped) {
+        } else if (wantsPlayback && isForeground && audioSettings.mediaOn && !userPaused && !userStopped && powerMode != SharedMediaPowerMode.PAUSED) {
             backend?.setPlayWhenReady(true)
             publishState(status = ParcelVideoStatus.PLAYING, errorMessage = null)
         }
@@ -587,26 +781,85 @@ class ParcelVideoPlaybackController(
      * interval (15–30 fps) has elapsed.
      */
     fun pollAndSubmitFrame(nowMs: Long = clockMs()): Boolean {
-        if (disposed || !isForeground || isPopOutOpen || !audioSettings.mediaOn) return false
-        val media = activeMedia ?: return false
-        val mediaId = media.mediaId ?: return false
-        val activeBackend = backend ?: return false
+        val candidate = prepareFrameCaptureCandidate(nowMs) ?: return false
+        val frame = candidate.backend.captureFrame() ?: return false
+        return submitCapturedFrame(candidate, frame, nowMs)
+    }
+
+    /**
+     * Poll one RGBA8 video frame on [captureDispatcher] (off the Compose Main dispatcher) while
+     * keeping controller state checks and `ExoPlayer` control calls on the caller thread.
+     */
+    suspend fun pollAndSubmitFrameOffMain(
+        captureDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        nowMs: Long = clockMs(),
+    ): Boolean {
+        val candidate = prepareFrameCaptureCandidate(nowMs) ?: return false
+        val frame = withContext(captureDispatcher) {
+            candidate.backend.captureFrame()
+        } ?: return false
+        return try {
+            submitCapturedFrame(candidate, frame, nowMs)
+        } catch (ce: CancellationException) {
+            frame.release()
+            throw ce
+        }
+    }
+
+    private data class CaptureCandidate(
+        val mediaId: UUID,
+        val backend: ParcelVideoPlayerBackend,
+    )
+
+    private fun prepareFrameCaptureCandidate(nowMs: Long): CaptureCandidate? {
+        if (disposed || !isForeground || isPopOutOpen || !audioSettings.mediaOn) return null
+        if (powerMode == SharedMediaPowerMode.PAUSED) return null
+        if (nowMs < aggressiveTrimCooldownUntilMs) return null
+        val media = activeMedia ?: return null
+        val mediaId = media.mediaId ?: return null
+        val activeBackend = backend ?: return null
         val currentStatus = bridgeStore.state.value.status
         if (currentStatus != ParcelVideoStatus.PLAYING && currentStatus != ParcelVideoStatus.BUFFERING) {
-            return false
+            return null
         }
-        val intervalMs = currentFrameIntervalMs()
+        val intervalMs = currentFrameIntervalMs(nowMs)
         if (lastCaptureAtMs > 0L && nowMs - lastCaptureAtMs < intervalMs) {
+            return null
+        }
+        return CaptureCandidate(mediaId = mediaId, backend = activeBackend)
+    }
+
+    private fun submitCapturedFrame(
+        candidate: CaptureCandidate,
+        frame: ObjectMediaPlayback.MediaFrame,
+        nowMs: Long,
+    ): Boolean {
+        if (disposed ||
+            !isForeground ||
+            isPopOutOpen ||
+            !audioSettings.mediaOn ||
+            powerMode == SharedMediaPowerMode.PAUSED ||
+            nowMs < aggressiveTrimCooldownUntilMs ||
+            backend !== candidate.backend ||
+            activeMedia?.mediaId != candidate.mediaId
+        ) {
+            frame.release()
             return false
         }
-        val frame = activeBackend.captureFrame() ?: return false
         lastCaptureAtMs = nowMs
-        val submitted = submitFrame(mediaId, frame, needsClearFirst)
+        val submitted = try {
+            submitFrame(candidate.mediaId, frame, needsClearFirst)
+        } catch (err: Throwable) {
+            frame.release()
+            throw err
+        }
         if (submitted) {
             needsClearFirst = false
             if (bridgeStore.state.value.status == ParcelVideoStatus.BUFFERING) {
                 publishState(status = ParcelVideoStatus.PLAYING, errorMessage = null)
             }
+        } else {
+            frame.release()
         }
         return submitted
     }
@@ -626,6 +879,7 @@ class ParcelVideoPlaybackController(
         if (disposed) return false
         userPaused = false
         userStopped = false
+        aggressiveTrimCooldownUntilMs = 0L
         return startOrResumeInternal(forceStart = true)
     }
 
@@ -634,6 +888,7 @@ class ParcelVideoPlaybackController(
         userPaused = true
         wantsPlayback = false
         backend?.setPlayWhenReady(false)
+        backend?.releaseCaptureSurface()
         if (activeMedia != null) {
             publishState(status = ParcelVideoStatus.PAUSED, errorMessage = null)
         }
@@ -676,7 +931,11 @@ class ParcelVideoPlaybackController(
     private fun startOrResumeInternal(forceStart: Boolean): Boolean {
         val media = activeMedia ?: return false
         val mediaId = media.mediaId ?: return false
-        if (!audioSettings.mediaOn) {
+        if (!audioSettings.mediaOn || powerMode == SharedMediaPowerMode.PAUSED) {
+            publishState(status = ParcelVideoStatus.PAUSED, errorMessage = null)
+            return false
+        }
+        if (!forceStart && clockMs() < aggressiveTrimCooldownUntilMs) {
             publishState(status = ParcelVideoStatus.PAUSED, errorMessage = null)
             return false
         }
@@ -711,11 +970,12 @@ class ParcelVideoPlaybackController(
             return true
         }
 
+        val nowMs = clockMs()
         val (targetW, targetH) = ParcelVideoPolicy.resolveCaptureDimensions(
             parcelMedia = media,
             naturalWidth = naturalWidth,
             naturalHeight = naturalHeight,
-            maxMediaDimension = maxMediaDimensionProvider(),
+            maxMediaDimension = effectiveMaxMediaDimension(nowMs),
         )
         currentWidth = targetW
         currentHeight = targetH
@@ -736,7 +996,7 @@ class ParcelVideoPlaybackController(
                 if (disposed || backend !== created) return@prepare
                 naturalWidth = width
                 naturalHeight = height
-                activeMedia?.let(::updateDimensionsAndResizeIfNeeded)
+                activeMedia?.let { updateDimensionsAndResizeIfNeeded(it) }
             },
             onPlaybackStateChanged = { state ->
                 if (disposed || backend !== created) return@prepare
@@ -760,28 +1020,61 @@ class ParcelVideoPlaybackController(
                         val looping = (activeMedia?.loop == true) || lastPlaybackCommand.loop
                         if (!looping) {
                             wantsPlayback = false
+                            releaseBackendOnly()
                             publishState(status = ParcelVideoStatus.IDLE, errorMessage = null)
                         }
                     }
 
-                    ParcelVideoBackendState.IDLE -> Unit
+                    ParcelVideoBackendState.IDLE -> {
+                        val currentStatus = bridgeStore.state.value.status
+                        if (wantsPlayback ||
+                            currentStatus == ParcelVideoStatus.PLAYING ||
+                            currentStatus == ParcelVideoStatus.BUFFERING
+                        ) {
+                            wantsPlayback = false
+                            releaseBackendOnly()
+                            publishState(status = ParcelVideoStatus.PAUSED, errorMessage = null)
+                        }
+                    }
                 }
             },
             onError = { code ->
                 if (disposed || backend !== created) return@prepare
                 wantsPlayback = false
+                releaseBackendOnly()
                 publishState(status = ParcelVideoStatus.ERROR, errorMessage = code)
             },
         )
         return true
     }
 
-    private fun updateDimensionsAndResizeIfNeeded(media: ParcelMedia) {
+    private fun effectiveMaxMediaDimension(
+        nowMs: Long = clockMs(),
+        tierOverride: DeviceTier? = null,
+    ): Int {
+        val providerCap = maxMediaDimensionProvider()
+        val tierCap = if (tierOverride != null) {
+            minOf(providerCap, RenderTierPolicy.forTier(tierOverride).maxMediaTextureDimension)
+        } else {
+            providerCap
+        }
+        return if (nowMs < normalTrimThrottleUntilMs) {
+            minOf(tierCap, NORMAL_TRIM_MAX_DIMENSION)
+        } else {
+            tierCap
+        }
+    }
+
+    private fun updateDimensionsAndResizeIfNeeded(
+        media: ParcelMedia,
+        nowMs: Long = clockMs(),
+        tierOverride: DeviceTier? = null,
+    ) {
         val (targetW, targetH) = ParcelVideoPolicy.resolveCaptureDimensions(
             parcelMedia = media,
             naturalWidth = naturalWidth,
             naturalHeight = naturalHeight,
-            maxMediaDimension = maxMediaDimensionProvider(),
+            maxMediaDimension = effectiveMaxMediaDimension(nowMs = nowMs, tierOverride = tierOverride),
         )
         if (targetW != currentWidth || targetH != currentHeight) {
             currentWidth = targetW
@@ -833,5 +1126,25 @@ class ParcelVideoPlaybackController(
                 errorMessage = errorMessage,
             ),
         )
+    }
+
+    companion object {
+        /** Max capture dimension applied during a [MemoryTrimTier.NORMAL] trim window. */
+        const val NORMAL_TRIM_MAX_DIMENSION: Int = 256
+
+        /** Throttled frame capture interval (~10 fps) during a [MemoryTrimTier.NORMAL] trim window. */
+        const val NORMAL_TRIM_FRAME_INTERVAL_MS: Long = 100L
+
+        /** Default duration of the [MemoryTrimTier.NORMAL] capture throttle and downscale window. */
+        const val DEFAULT_NORMAL_TRIM_THROTTLE_MS: Long = 15_000L
+
+        /** Default cooldown window after [MemoryTrimTier.AGGRESSIVE] before automatic resumption. */
+        const val DEFAULT_AGGRESSIVE_TRIM_COOLDOWN_MS: Long = 10_000L
+
+        private fun saturateAdd(base: Long, delta: Long): Long = if (base > Long.MAX_VALUE - delta) {
+            Long.MAX_VALUE
+        } else {
+            base + delta
+        }
     }
 }
