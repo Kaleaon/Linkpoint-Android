@@ -98,8 +98,8 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             tex = tex,
             affectedKeys = scratchAffectedObjectIds,
             abortWhenCacheDirty = true,
-        ) { key, items ->
-            val _ = retainedDrawCache.replaceObjectItems(key.localId, items, regionHandle = key.regionHandle)
+        ) { keys, items ->
+            val _ = retainedDrawCache.replaceObjectsBatch(keys, items)
         }
         hasPendingDrawTextures =
             pendingTextureIndex.isNotEmpty || hasPendingMaterialsInBuild || tex.uploadsDeferredThisFrame
@@ -133,8 +133,8 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                     tex = tex,
                     affectedKeys = scratchAffectedObjectIds,
                     abortWhenCacheDirty = false,
-                ) { key, items ->
-                    spliceObjectItemsInScratch(scratchDrawItems, key, items)
+                ) { keys, items ->
+                    spliceObjectsBatchInScratch(scratchDrawItems, keys, items)
                 }
             }
             hasPendingDrawTextures =

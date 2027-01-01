@@ -585,6 +585,48 @@ internal fun resolveActionWheelSubSlices(
     )
 }
 
+private fun resolveCurrentActionWheelSlices(
+    host: ViewerHost,
+    categoryIndex: Int?,
+    strings: ActionWheelStrings,
+): List<ActionWheelSliceSpec> {
+    val session = host.session
+    val normalizedSlots = ActionWheelCategory.normalizeSlots(host.worldInput.config.value.actionWheelSlots)
+    val rlvaPolicy = resolveActionWheelRlvaPolicy(
+        rlvaEnabled = host.rlvaEnabled.value,
+        session = session,
+    )
+    val favoriteLandmarks = session.favoriteLandmarks.value
+    val landmarks = if (favoriteLandmarks.isNotEmpty()) favoriteLandmarks else session.allLandmarks.value
+    val isSeated = session.isSeated.value
+    val masterMuted = host.audioSettings.value.masterMuted
+    val voiceMicMuted = session.voice.microphoneMuted.value
+    return if (categoryIndex == null) {
+        resolveActionWheelTopSlices(
+            slots = normalizedSlots,
+            isSeated = isSeated,
+            masterMuted = masterMuted,
+            micMuted = voiceMicMuted,
+            rlva = rlvaPolicy,
+            strings = strings,
+        )
+    } else {
+        val activeCategory = normalizedSlots.getOrNull(categoryIndex) ?: return emptyList()
+        resolveActionWheelSubSlices(
+            category = activeCategory,
+            gestures = session.activeGestures.value,
+            outfits = session.outfitsInventorySnapshot.value.savedOutfitFolders,
+            cameraBookmarks = host.cameraBookmarks.value,
+            landmarks = landmarks,
+            micMuted = voiceMicMuted,
+            isSeated = isSeated,
+            masterMuted = masterMuted,
+            rlva = rlvaPolicy,
+            strings = strings,
+        )
+    }
+}
+
 /**
  * Target-free gamepad radial Action Wheel overlay mounted over the 3D world viewport.
  *
@@ -600,12 +642,158 @@ internal fun GamepadActionWheelOverlay(
     onToggleTool: (ActiveWorldTool) -> Unit,
     modifier: Modifier = Modifier,
     horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+    wearOutfitFolder: suspend (UUID) -> Unit = { folderId ->
+        val _ = host.session.wearOutfitFolderResult(
+            folderId = folderId,
+            replace = true,
+        )
+    },
 ) {
     val wheelState by host.worldInput.actionWheelState.collectAsStateWithLifecycle()
+    val session = host.session
+    val strings = rememberActionWheelStrings()
+    val scope = rememberCoroutineScope()
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+
+    val latestOnToggleTool by rememberUpdatedState(onToggleTool)
+    val latestWearOutfitFolder by rememberUpdatedState(wearOutfitFolder)
+    val latestStrings by rememberUpdatedState(strings)
+    val latestPerformHaptic by rememberUpdatedState(performHaptic)
+    val latestPerformUiAudio by rememberUpdatedState(performUiAudio)
+
+    val dispatchSlice: (ActionWheelSliceSpec) -> Unit = remember(
+        host,
+        session,
+        renderer,
+        scope,
+    ) {
+        { slice ->
+            if (!slice.enabled) {
+                latestPerformHaptic(HapticEffect.VIEWPORT_PICK)
+            } else {
+                latestPerformHaptic(HapticEffect.VIEWPORT_PICK)
+                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                when (val target = slice.target) {
+                    is ActionWheelSliceTarget.OpenCategory -> {
+                        val normalizedSlots = ActionWheelCategory.normalizeSlots(
+                            host.worldInput.config.value.actionWheelSlots,
+                        )
+                        val categoryIndex = normalizedSlots.indexOf(target.category)
+                        if (categoryIndex >= 0) {
+                            host.worldInput.openActionWheelSubRing(categoryIndex)
+                        }
+                    }
+
+                    ActionWheelSliceTarget.BackToTopLevel -> {
+                        host.worldInput.exitActionWheelSubRing()
+                    }
+
+                    is ActionWheelSliceTarget.PlayGesture -> {
+                        session.playGesture(target.gesture)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.WearOutfit -> {
+                        host.worldInput.closeActionWheel()
+                        scope.launch {
+                            latestWearOutfitFolder(target.folderId)
+                        }
+                    }
+
+                    is ActionWheelSliceTarget.ApplyCameraBookmark -> {
+                        renderer.cameraRig.applyBookmark(target.bookmark)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.SnapCameraPreset -> {
+                        renderer.cameraRig.snapToPreset(target.preset, session.bodyYawRadians)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.ResetCamera -> {
+                        renderer.cameraRig.resetToDefault(session.bodyYawRadians)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.TeleportLandmark -> {
+                        session.teleportToLandmark(target.assetId, target.name)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.TeleportHome -> {
+                        session.teleportHome()
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.ToggleTool -> {
+                        host.worldInput.closeActionWheel()
+                        latestOnToggleTool(target.tool)
+                    }
+
+                    ActionWheelSliceTarget.ToggleVoiceMic -> {
+                        session.voice.setMicrophoneMuted(!session.voice.microphoneMuted.value)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.OpenVoiceControls -> {
+                        host.worldInput.closeActionWheel()
+                        latestOnToggleTool(ActiveWorldTool.VOICE_MIXER)
+                    }
+
+                    ActionWheelSliceTarget.ToggleSitStand -> {
+                        if (session.isSeated.value) {
+                            session.standUp()
+                        } else {
+                            val hit = renderer.pickCenter()
+                            val sitTargetId = hit?.takeUnless { it.isAvatar }?.let { it.fullId ?: it.obj.fullId }
+                            if (sitTargetId != null) {
+                                session.sitOn(sitTargetId)
+                            } else {
+                                val _ = session.sitOnGround()
+                            }
+                        }
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.ToggleAudioMute -> {
+                        host.toggleMasterMute()
+                        host.worldInput.closeActionWheel()
+                    }
+                }
+            }
+        }
+    }
+
+    val latestDispatch by rememberUpdatedState(dispatchSlice)
+
+    LaunchedEffect(host.worldInput) {
+        host.worldInput.actionWheelEvents.collect { event ->
+            when (event) {
+                is ActionWheelEvent.Confirm -> {
+                    val resolvedSlices = resolveCurrentActionWheelSlices(
+                        host = host,
+                        categoryIndex = event.categoryIndex,
+                        strings = latestStrings,
+                    )
+                    val slice = resolvedSlices.getOrNull(event.sliceIndex)
+                    if (slice != null) {
+                        latestDispatch(slice)
+                    } else {
+                        host.worldInput.closeActionWheel()
+                    }
+                }
+
+                ActionWheelEvent.Dismissed -> {
+                    latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
+            }
+        }
+    }
+
     if (!wheelState.isOpen) return
 
     val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
-    val session = host.session
     val activeGestures by session.activeGestures.collectAsStateWithLifecycle()
     val outfitsSnapshot by session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
     val cameraBookmarks by host.cameraBookmarks.collectAsStateWithLifecycle()
@@ -617,7 +805,6 @@ internal fun GamepadActionWheelOverlay(
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
 
-    val strings = rememberActionWheelStrings()
     val rlvaPolicy = remember(rlvaEnabled, rlvaRestrictions) {
         resolveActionWheelRlvaPolicy(rlvaEnabled = rlvaEnabled, session = session)
     }
@@ -663,141 +850,6 @@ internal fun GamepadActionWheelOverlay(
                 rlva = rlvaPolicy,
                 strings = strings,
             )
-        }
-    }
-
-    val scope = rememberCoroutineScope()
-    val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
-
-    val dispatchSlice: (ActionWheelSliceSpec) -> Unit = remember(
-        host,
-        session,
-        renderer,
-        onToggleTool,
-        normalizedSlots,
-        isSeated,
-        voiceMicMuted,
-        rlvaPolicy,
-        performHaptic,
-        performUiAudio,
-    ) {
-        { slice ->
-            if (!slice.enabled) {
-                performHaptic(HapticEffect.VIEWPORT_PICK)
-            } else {
-                performHaptic(HapticEffect.VIEWPORT_PICK)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                when (val target = slice.target) {
-                    is ActionWheelSliceTarget.OpenCategory -> {
-                        val categoryIndex = normalizedSlots.indexOf(target.category)
-                        if (categoryIndex >= 0) {
-                            host.worldInput.openActionWheelSubRing(categoryIndex)
-                        }
-                    }
-
-                    ActionWheelSliceTarget.BackToTopLevel -> {
-                        host.worldInput.exitActionWheelSubRing()
-                    }
-
-                    is ActionWheelSliceTarget.PlayGesture -> {
-                        session.playGesture(target.gesture)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.WearOutfit -> {
-                        host.worldInput.closeActionWheel()
-                        scope.launch {
-                            val _ = session.wearOutfitFolderResult(
-                                folderId = target.folderId,
-                                replace = true,
-                            )
-                        }
-                    }
-
-                    is ActionWheelSliceTarget.ApplyCameraBookmark -> {
-                        renderer.cameraRig.applyBookmark(target.bookmark)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.SnapCameraPreset -> {
-                        renderer.cameraRig.snapToPreset(target.preset, session.bodyYawRadians)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.ResetCamera -> {
-                        renderer.cameraRig.resetToDefault(session.bodyYawRadians)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.TeleportLandmark -> {
-                        session.teleportToLandmark(target.assetId, target.name)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.TeleportHome -> {
-                        session.teleportHome()
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.ToggleTool -> {
-                        host.worldInput.closeActionWheel()
-                        onToggleTool(target.tool)
-                    }
-
-                    ActionWheelSliceTarget.ToggleVoiceMic -> {
-                        session.voice.setMicrophoneMuted(!voiceMicMuted)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.OpenVoiceControls -> {
-                        host.worldInput.closeActionWheel()
-                        onToggleTool(ActiveWorldTool.VOICE_MIXER)
-                    }
-
-                    ActionWheelSliceTarget.ToggleSitStand -> {
-                        if (isSeated) {
-                            session.standUp()
-                        } else {
-                            val hit = renderer.pickCenter()
-                            val sitTargetId = hit?.takeUnless { it.isAvatar }?.let { it.fullId ?: it.obj.fullId }
-                            if (sitTargetId != null) {
-                                session.sitOn(sitTargetId)
-                            } else {
-                                val _ = session.sitOnGround()
-                            }
-                        }
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.ToggleAudioMute -> {
-                        host.toggleMasterMute()
-                        host.worldInput.closeActionWheel()
-                    }
-                }
-            }
-        }
-    }
-
-    val latestSlices by rememberUpdatedState(slices)
-    val latestDispatch by rememberUpdatedState(dispatchSlice)
-
-    LaunchedEffect(host.worldInput) {
-        host.worldInput.actionWheelEvents.collect { event ->
-            when (event) {
-                is ActionWheelEvent.Confirm -> {
-                    val slice = latestSlices.getOrNull(event.sliceIndex)
-                    if (slice != null) {
-                        latestDispatch(slice)
-                    } else {
-                        host.worldInput.closeActionWheel()
-                    }
-                }
-
-                ActionWheelEvent.Dismissed -> {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                }
-            }
         }
     }
 

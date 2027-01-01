@@ -595,6 +595,39 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(720.dp, foldableStudioWidePane.maxWidth)
         assertTrue(foldableStudioWidePane.twoColumn)
+
+        // Separating foldable TABLETOP safePaneHeightDp < 480.dp disables twoColumn and clamps
+        // CREATIVE_STUDIO width to 460.dp even when unfolded windowWidthDp >= 840.dp and
+        // windowHeightDp == 800.dp.
+        val foldableStudioTabletopBelow = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+            safePaneHeightDp = 479.dp,
+        )
+        assertEquals(460.dp, foldableStudioTabletopBelow.maxWidth)
+        assertFalse(foldableStudioTabletopBelow.applyReadingMeasure)
+        assertFalse(foldableStudioTabletopBelow.twoColumn)
+
+        val foldableStudioTabletopAt = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+            safePaneHeightDp = 480.dp,
+        )
+        assertEquals(720.dp, foldableStudioTabletopAt.maxWidth)
+        assertTrue(foldableStudioTabletopAt.twoColumn)
+
+        val foldableStudioTabletopZeroFallback = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneHeightDp = 0.dp,
+        )
+        assertEquals(860.dp, foldableStudioTabletopZeroFallback.maxWidth)
+        assertTrue(foldableStudioTabletopZeroFallback.twoColumn)
     }
 
     @Test

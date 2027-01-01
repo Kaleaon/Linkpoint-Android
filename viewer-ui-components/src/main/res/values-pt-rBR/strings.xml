@@ -2670,6 +2670,7 @@
     <string name="settings_graphics_badge_governor_conserve">Regulador: Economia</string>
     <string name="settings_graphics_badge_hardware_limit">Limite de hardware</string>
     <string name="settings_graphics_badge_high_end_tier">Nível avançado</string>
+    <string name="settings_graphics_badge_low_battery">Bateria baixa</string>
     <string name="settings_graphics_badge_thermal_limit">Limite térmico</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gerenciado pelo Modo de Jogo do Android (Bateria)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gerenciado pela economia de energia do sistema</string>
