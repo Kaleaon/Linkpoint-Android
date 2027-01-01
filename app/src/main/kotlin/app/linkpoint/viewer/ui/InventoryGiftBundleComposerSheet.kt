@@ -136,7 +136,7 @@ internal fun InventoryGiftBundleComposerSheet(
     mutationGate: InventoryMutationGateState,
     onDismiss: () -> Unit,
     onDeliverySuccess: (folderName: String, result: GiftBundleDeliveryResult) -> Unit,
-    runMutation: ((label: String, block: suspend () -> Unit) -> Unit)? = null,
+    runMutation: ((label: String, block: suspend () -> Unit) -> Job?)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -362,7 +362,7 @@ internal fun InventoryGiftBundleComposerSheet(
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { targetValue ->
-            !isDelivering || targetValue != SheetValue.Hidden
+            deliveryJob == null || targetValue != SheetValue.Hidden
         },
     )
 
@@ -416,14 +416,9 @@ internal fun InventoryGiftBundleComposerSheet(
             },
             onSendBundle = { request ->
                 if (isDelivering || !mutationGate.canMutate) return@InventoryGiftBundleComposerContent
-                deliveryResult = null
-                deliveryCancelledNotice = null
-                deliveryProgress = GiftBundleDeliveryProgress(
-                    phase = GiftBundleDeliveryPhase.ASSEMBLING,
-                    completedRecipients = 0,
-                    totalRecipients = request.recipients.size,
-                )
                 val executeDelivery: suspend () -> Unit = {
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
                     try {
                         val result = host.session.deliverGiftBundleAsync(
                             request = request,
@@ -452,7 +447,7 @@ internal fun InventoryGiftBundleComposerSheet(
                         )
                     }
                 }
-                if (runMutation != null) {
+                val launched = if (runMutation != null) {
                     val label = when {
                         targets.size == 1 && targets.first() is InventoryTarget.Item -> "share item"
                         targets.size == 1 && targets.first() is InventoryTarget.Folder -> "share folder"
@@ -462,8 +457,20 @@ internal fun InventoryGiftBundleComposerSheet(
                         executeDelivery()
                     }
                 } else {
-                    deliveryJob = scope.launch {
+                    scope.launch {
                         executeDelivery()
+                    }
+                }
+                if (launched != null && launched.isActive) {
+                    deliveryJob = launched
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
+                    if (deliveryProgress == null) {
+                        deliveryProgress = GiftBundleDeliveryProgress(
+                            phase = GiftBundleDeliveryPhase.ASSEMBLING,
+                            completedRecipients = 0,
+                            totalRecipients = request.recipients.size,
+                        )
                     }
                 }
             },
