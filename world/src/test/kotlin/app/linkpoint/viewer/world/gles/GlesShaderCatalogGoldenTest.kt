@@ -75,21 +75,21 @@ class GlesShaderCatalogGoldenTest {
         val EXPECTED_STANDARD_DIGESTS: Map<Triple<GlesShaderProgramId, Boolean, GlesShaderProfile>, String> =
             mapOf(
                 Triple(GlesShaderProgramId.SKY, false, GlesShaderProfile.STANDARD) to
-                    "72add4c14754da29c8283394162cc7a1199429e3c3ae2e3d9259a0066a0eec74",
+                    "ee049619c0a338a5662c4f0437fdeaea16d40cd5d7c62f92dc0e8d0206530791",
                 Triple(GlesShaderProgramId.SKY, false, GlesShaderProfile.CONSTRAINED) to
-                    "72add4c14754da29c8283394162cc7a1199429e3c3ae2e3d9259a0066a0eec74",
+                    "ee049619c0a338a5662c4f0437fdeaea16d40cd5d7c62f92dc0e8d0206530791",
                 Triple(GlesShaderProgramId.SKY, true, GlesShaderProfile.STANDARD) to
-                    "8dabb6e52574864db089df4bd3b2df86aa63b3e7ce42c4e9364d8618c8432bd7",
+                    "814451e8d4bfdd262224c84f9f87fc39f1f05e972ae3ac89766cbb893ab42968",
                 Triple(GlesShaderProgramId.SKY, true, GlesShaderProfile.CONSTRAINED) to
-                    "8dabb6e52574864db089df4bd3b2df86aa63b3e7ce42c4e9364d8618c8432bd7",
+                    "814451e8d4bfdd262224c84f9f87fc39f1f05e972ae3ac89766cbb893ab42968",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, false, GlesShaderProfile.STANDARD) to
-                    "8937051799fc4054f3442d362445d7df4e731b4feed2283ca9ed3ca9ccdfc3ae",
+                    "8a865a9e2befac309d39817dc008e624dbcce615283cbe430bcd019a3ced6d92",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, false, GlesShaderProfile.CONSTRAINED) to
-                    "8937051799fc4054f3442d362445d7df4e731b4feed2283ca9ed3ca9ccdfc3ae",
+                    "8a865a9e2befac309d39817dc008e624dbcce615283cbe430bcd019a3ced6d92",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, true, GlesShaderProfile.STANDARD) to
-                    "6c767a7e8518f79f7997c44b7c40a5f261d81eb3a6ebdacbb37caa6c1f2014cc",
+                    "4ebc86ce0e25bf7051e24c6ffda4c909e0674eb668ed7400c04323c01487e543",
                 Triple(GlesShaderProgramId.SKY_CLOUDS, true, GlesShaderProfile.CONSTRAINED) to
-                    "6c767a7e8518f79f7997c44b7c40a5f261d81eb3a6ebdacbb37caa6c1f2014cc",
+                    "4ebc86ce0e25bf7051e24c6ffda4c909e0674eb668ed7400c04323c01487e543",
                 Triple(GlesShaderProgramId.TERRAIN, false, GlesShaderProfile.STANDARD) to
                     "0968f8d0bf40c62820adc343493cc2169b18f8fba8666c35182c9dc8822092b6",
                 Triple(GlesShaderProgramId.TERRAIN, false, GlesShaderProfile.CONSTRAINED) to
