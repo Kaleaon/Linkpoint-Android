@@ -10,6 +10,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.MediaVersion
@@ -150,6 +151,7 @@ class ObjectMediaTest {
     @Test fun requestPayloadRoundTripsThroughLlsdXml() {
         val xml = Llsd.toXml(ObjectMedia.requestPayload(UUID(1, 2), version1))
         val parsed = Llsd.parseXml(xml) as Map<*, *>
+        assertEquals("GET", parsed["verb"])
         assertEquals(UUID(1, 2), parsed["object_id"])
         assertEquals(version1, parsed["media_version"])
     }
@@ -562,23 +564,25 @@ class ObjectMediaTest {
 
                 objectMediaUrl -> {
                     val payload = Llsd.parseXml(body).asLlsdMap()!!
-                    if (payload["verb"] == "UPDATE") {
-                        postedPayloads += payload
-                        if (failNextPost) {
-                            HttpResponse(500, "Simulated failure".toByteArray())
-                        } else {
-                            HttpResponse(
-                                200,
-                                Llsd.toXml(
-                                    mapOf(
-                                        "object_media_data" to payload["object_media_data"],
-                                        "media_version" to "x-mv:0000000002/$objId",
-                                    ),
-                                ).toByteArray(),
-                            )
+                    when (payload["verb"]) {
+                        "UPDATE" -> {
+                            postedPayloads += payload
+                            if (failNextPost) {
+                                HttpResponse(500, "Simulated failure".toByteArray())
+                            } else {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "object_media_data" to payload["object_media_data"],
+                                            "media_version" to "x-mv:0000000002/$objId",
+                                        ),
+                                    ).toByteArray(),
+                                )
+                            }
                         }
-                    } else {
-                        HttpResponse(
+
+                        "GET" -> HttpResponse(
                             200,
                             Llsd.toXml(
                                 mapOf(
@@ -587,6 +591,8 @@ class ObjectMediaTest {
                                 ),
                             ).toByteArray(),
                         )
+
+                        else -> HttpResponse(400, "Invalid or missing verb".toByteArray())
                     }
                 }
 
@@ -668,6 +674,105 @@ class ObjectMediaTest {
                 assertFalse("Face 4 hasMedia must roll back to false", rolledBackObj.textures.face(4).hasMedia)
                 assertEquals(m0, rolledBackObj.mediaEntries[0])
                 assertNull(rolledBackObj.mediaEntries[4])
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionFetchObjectMediaSendsGetVerbAndAppliesEntriesToSceneStore() = runBlocking {
+        val seedCapUrl = "https://sim.example.invalid/cap/seed"
+        val objectMediaUrl = "https://sim.example.invalid/cap/ObjectMedia"
+        val objId = UUID.fromString("12345678-1234-5678-9abc-def012345678")
+        val localId = 77L
+        val postedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+        val expectedFace0 = MediaEntry(
+            homeUrl = "https://hud.example.org/home",
+            currentUrl = "https://hud.example.org/panel",
+            autoPlay = true,
+            widthPx = 1024,
+            heightPx = 512,
+        )
+        val expectedFace2 = MediaEntry(
+            homeUrl = "https://hud.example.org/secondary",
+            currentUrl = "https://hud.example.org/secondary",
+            widthPx = 512,
+            heightPx = 256,
+        )
+
+        val fakeHttp = FakeHttp { url, body ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMedia" to objectMediaUrl)).toByteArray(),
+                )
+
+                objectMediaUrl -> {
+                    val payload = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    val _ = postedPayloads.add(payload)
+                    if (payload["verb"] != "GET") {
+                        HttpResponse(400, "Missing or invalid verb".toByteArray())
+                    } else {
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "object_media_data" to listOf(
+                                        ObjectMedia.serializeEntry(expectedFace0),
+                                        null,
+                                        ObjectMedia.serializeEntry(expectedFace2),
+                                    ),
+                                    "media_version" to version1,
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMedia capability") { caps ->
+                    caps["ObjectMedia"]
+                }
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        ObjectPackets.full(
+                            ObjectSpec(
+                                localId = localId,
+                                fullId = objId,
+                                position = Vec3(128f, 128f, 25f),
+                                mediaVersion = version1,
+                            ),
+                        ),
+                        reliable = true,
+                    ),
+                )
+
+                val appliedObj = session.scene.awaitSceneValue(what = "ObjectMedia GET entries applied") { store ->
+                    store.findByFullId(objId)?.takeIf { it.mediaEntries.isNotEmpty() }
+                }
+
+                assertEquals(1, postedPayloads.size)
+                assertEquals("GET", postedPayloads[0]["verb"])
+                assertEquals(objId, postedPayloads[0]["object_id"])
+                assertEquals(version1, postedPayloads[0]["media_version"])
+
+                assertEquals(listOf(expectedFace0, null, expectedFace2), appliedObj.mediaEntries)
+                assertEquals(version1, appliedObj.mediaVersion)
+                assertEquals(3, appliedObj.mediaTextureIds.size)
+                assertNotEquals(ObjectMedia.NULL_ID, appliedObj.mediaTextureIds[0])
+                assertEquals(ObjectMedia.NULL_ID, appliedObj.mediaTextureIds[1])
+                assertNotEquals(ObjectMedia.NULL_ID, appliedObj.mediaTextureIds[2])
             } finally {
                 session.logout()
                 sc.cancel()

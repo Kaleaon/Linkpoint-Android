@@ -11,7 +11,7 @@ import java.util.UUID
  * ObjectMedia is an HTTP capability (`LLObjectMediaDataClient`). The simulator
  * announces a new media version in the ObjectUpdate `MediaURL` field — the
  * string `x-mv:<10-digit version>/<update uuid>` — and the viewer pulls the
- * cap, sending `{object_id, media_version}` and receiving
+ * cap, sending `{verb: "GET", object_id, media_version}` and receiving
  * `{object_media_data: [LLMediaEntry, ...], media_version}`. One entry per
  * face, in texture-index order; a null entry means that face has no media.
  *
@@ -145,8 +145,12 @@ object ObjectMedia {
         }
     }
 
-    /** The RequestGet payload for the ObjectMedia cap: `{object_id, media_version}`. */
-    fun requestPayload(objectId: UUID, version: String): Map<String, Any?> = mapOf("object_id" to objectId, "media_version" to version)
+    /** The RequestGet payload for the ObjectMedia cap: `{verb: "GET", object_id, media_version}`. */
+    fun requestPayload(objectId: UUID, version: String): Map<String, Any?> = linkedMapOf(
+        "verb" to "GET",
+        "object_id" to objectId,
+        "media_version" to version,
+    )
 
     /** Serialize one [MediaEntry] into an LLSD map covering all 15 `LLMediaEntry` fields. */
     fun serializeEntry(entry: MediaEntry): Map<String, Any?> = linkedMapOf(
