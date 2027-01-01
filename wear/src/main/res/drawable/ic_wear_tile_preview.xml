@@ -1,0 +1,110 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp"
+    android:height="192dp"
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+    <!-- Pure OLED black circular Tile canvas (192x192dp round preview) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M96,0a96,96 0,1 0,0 192a96,96 0,1 0,0 -192z" />
+    <!-- Subtle surface rim and emerald presence accent ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M96,4a92,92 0,1 0,0 184a92,92 0,1 0,0 -184z"
+        android:strokeColor="#FF292A2D"
+        android:strokeWidth="2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M96,7a89,89 0,1 0,0 178a89,89 0,1 0,0 -178z"
+        android:strokeColor="#664EDEA3"
+        android:strokeWidth="1.5" />
+
+    <!-- Top status badge ("Online") -->
+    <path
+        android:fillColor="#FF4EDEA3"
+        android:pathData="M78,34h36a3,3 0,0 1,0 6H78a3,3 0,0 1,0 -6z" />
+    <!-- Region title bar ("Ahern") -->
+    <path
+        android:fillColor="#FFE3E2E6"
+        android:pathData="M62,48h68a5,5 0,0 1,0 10H62a5,5 0,0 1,0 -10z" />
+    <!-- Friends & IM metrics bar -->
+    <path
+        android:fillColor="#FFBBCABF"
+        android:pathData="M54,66h84a3,3 0,0 1,0 6H54a3,3 0,0 1,0 -6z" />
+
+    <!-- Left quick-action pill: Active Voice (emerald primaryContainer) -->
+    <path
+        android:fillColor="#FF10B981"
+        android:pathData="M34,88h56a14,14 0,0 1,14 14v0a14,14 0,0 1,-14 14H34a14,14 0,0 1,-14 -14v0a14,14 0,0 1,14 -14z" />
+    <!-- Voice mic glyph on left pill -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42,96a2.5,2.5 0,0 1,5 0v4.5a2.5,2.5 0,0 1,-5 0z"
+        android:strokeColor="#FF003824"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M39.5,100.5a5,5 0,0 0,10 0M44.5,105.5v3"
+        android:strokeColor="#FF003824"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <!-- Voice label bar -->
+    <path
+        android:fillColor="#FF003824"
+        android:pathData="M55,99.5h28a2.5,2.5 0,0 1,0 5H55a2.5,2.5 0,0 1,0 -5z" />
+
+    <!-- Right quick-action pill: Away (dark surfaceContainer) -->
+    <path
+        android:fillColor="#FF1F1F23"
+        android:pathData="M102,88h56a14,14 0,0 1,14 14v0a14,14 0,0 1,-14 14h-56a14,14 0,0 1,-14 -14v0a14,14 0,0 1,14 -14z"
+        android:strokeColor="#FF3C4A42"
+        android:strokeWidth="1" />
+    <!-- Clock glyph on right pill -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M113,102m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0"
+        android:strokeColor="#FFE3E2E6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M113,99v3l2.2,1.4"
+        android:strokeColor="#FFE3E2E6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <!-- Away label bar -->
+    <path
+        android:fillColor="#FFE3E2E6"
+        android:pathData="M124,99.5h26a2.5,2.5 0,0 1,0 5h-26a2.5,2.5 0,0 1,0 -5z" />
+
+    <!-- Bottom edge button pill: Shutter (camera) -->
+    <path
+        android:fillColor="#FF1F1F23"
+        android:pathData="M56,136h80a14,14 0,0 1,14 14v0a14,14 0,0 1,-14 14H56a14,14 0,0 1,-14 -14v0a14,14 0,0 1,14 -14z"
+        android:strokeColor="#FF3C4A42"
+        android:strokeWidth="1" />
+    <!-- Camera glyph on bottom pill -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M71,146.5h2.2l1.2,-1.8h4.2l1.2,1.8H82a1.5,1.5 0,0 1,1.5 1.5v6.5a1.5,1.5 0,0 1,-1.5 1.5H71a1.5,1.5 0,0 1,-1.5 -1.5V148a1.5,1.5 0,0 1,1.5 -1.5z"
+        android:strokeColor="#FFE3E2E6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M76.5,151.25m-2.25,0a2.25,2.25 0,1 1,4.5 0a2.25,2.25 0,1 1,-4.5 0"
+        android:strokeColor="#FFE3E2E6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
+    <!-- Shutter label bar -->
+    <path
+        android:fillColor="#FFE3E2E6"
+        android:pathData="M90,147.5h34a2.5,2.5 0,0 1,0 5H90a2.5,2.5 0,0 1,0 -5z" />
+</vector>

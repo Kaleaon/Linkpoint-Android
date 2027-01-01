@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.layout
 
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class LpLayoutModelMinimiseRestoreTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val vp = LpViewport(1920, 1080)
     private val model = LpLayoutModel

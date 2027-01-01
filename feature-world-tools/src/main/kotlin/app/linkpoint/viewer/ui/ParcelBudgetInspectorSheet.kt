@@ -54,18 +54,21 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData
@@ -1204,35 +1207,48 @@ private fun ParcelBudgetObjectRowCard(
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useRow = !isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = currentEffectiveFontScale(),
                 )
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = badgeColors.containerColor,
-                    borderColor = badgeColors.borderColor,
-                    modifier = Modifier.testTag("parcel_budget_severity_${row.localId}"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_badge_format, badgeMetricText, severityLabel),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColors.textColor,
-                        modifier = Modifier.padding(horizontal = density.itemSpacing, vertical = density.microSpacing),
-                    )
-                }
+                MovableReflowRowOrColumn(
+                    useRow = useRow,
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.microSpacing,
+                    primaryRowModifier = { Modifier.weight(1f) },
+                    secondaryRowModifier = { Modifier },
+                    primaryColumnModifier = { Modifier.fillMaxWidth() },
+                    secondaryColumnModifier = { Modifier },
+                    primaryContent = { slotModifier ->
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentCs.onSurface,
+                            maxLines = if (useRow) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = slotModifier,
+                        )
+                    },
+                    secondaryContent = { slotModifier ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = LocalLinkpointLook.current.tileShape,
+                            containerColor = badgeColors.containerColor,
+                            borderColor = badgeColors.borderColor,
+                            modifier = slotModifier.testTag("parcel_budget_severity_${row.localId}"),
+                        ) {
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_badge_format, badgeMetricText, severityLabel),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeColors.textColor,
+                                modifier = Modifier.padding(horizontal = density.itemSpacing, vertical = density.microSpacing),
+                            )
+                        }
+                    },
+                )
             }
 
             val liText = row.landImpact?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN

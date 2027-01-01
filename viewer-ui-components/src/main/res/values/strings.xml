@@ -1367,6 +1367,8 @@
     <string name="core_syschat_requested_parcel_object_return">Requested object return on parcel</string>
     <string name="core_syschat_requested_sim_wide_return">Requested sim-wide object return for %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Requested undo for last terrain edit</string>
+    <string name="core_syschat_reset_eep_parcel">Reset parcel EEP environment to region default</string>
+    <string name="core_syschat_reset_eep_region">Reset region EEP environment to simulator default</string>
     <string name="core_syschat_reset_script">Reset script</string>
     <string name="core_syschat_restored_item_last_pos">Restored %1$s to last position</string>
     <string name="core_syschat_restoring_item_last_pos">Restoring %1$s to last position…</string>
@@ -2232,7 +2234,15 @@
     <string name="notecard_copying_item">Copying…</string>
     <string name="notecard_embedded_slurls_header">Embedded SLurl Destinations</string>
     <string name="notecard_empty_body">This notecard is empty.</string>
+    <string name="notecard_find_match_case_cd">Match case</string>
+    <string name="notecard_find_match_case_label" translatable="false">Aa</string>
+    <string name="notecard_find_open_cd">Find in notecard</string>
+    <string name="notecard_find_placeholder">Find</string>
+    <string name="notecard_find_replace_open_cd">Find and replace</string>
     <string name="notecard_loading">Loading notecard…</string>
+    <string name="notecard_replace_action">Replace</string>
+    <string name="notecard_replace_all_action">Replace all</string>
+    <string name="notecard_replace_placeholder">Replace with</string>
     <string name="outfits_action_add_count">Add (%1$d)</string>
     <string name="outfits_action_more">More</string>
     <string name="outfits_action_wear_count">Wear (%1$d)</string>

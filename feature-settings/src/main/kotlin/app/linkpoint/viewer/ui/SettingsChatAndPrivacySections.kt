@@ -19,13 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +46,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.PresenceMarkerKind
 import app.linkpoint.viewer.ui.components.PresenceStatusMarker
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedDashedBorder
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
@@ -247,22 +248,30 @@ fun DisplayAccessibilityColorVisionSection(
                 }
                 val blockedBorderColor = contentCs.error
                 val blockedBadgeShape = look.badgeShape
+                val blockedBadgeBorderWidth = look.emphasisBorderWidth(look.controlBorderWidth.coerceAtLeast(1.5.dp))
+                val blockedCircleStrokeWidth = resolveThemedCanvasStrokeWidth(
+                    look = look,
+                    baseWidth = 1.6.dp,
+                )
+                val localDensity = LocalDensity.current
+                val blockedCircleStroke = remember(localDensity, blockedCircleStrokeWidth) {
+                    with(localDensity) {
+                        Stroke(
+                            width = blockedCircleStrokeWidth.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f),
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
-                        .drawBehind {
-                            val strokePx = 1.5.dp.toPx()
-                            val dashPx = 6.dp.toPx()
-                            val gapPx = 4.dp.toPx()
-                            val outline = blockedBadgeShape.createOutline(size, layoutDirection, this)
-                            drawOutline(
-                                outline = outline,
-                                color = blockedBorderColor,
-                                style = Stroke(
-                                    width = strokePx,
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f),
-                                ),
-                            )
-                        }
+                        .themedDashedBorder(
+                            color = blockedBorderColor,
+                            width = blockedBadgeBorderWidth,
+                            shape = blockedBadgeShape,
+                            dashLength = 6.dp,
+                            gapLength = 4.dp,
+                            preserveDashAsNonColorCue = true,
+                        )
                         .padding(
                             horizontal = density.listSpacing,
                             vertical = density.compactSpacing,
@@ -274,10 +283,7 @@ fun DisplayAccessibilityColorVisionSection(
                     Canvas(modifier = Modifier.size(10.dp)) {
                         drawCircle(
                             color = blockedBorderColor,
-                            style = Stroke(
-                                width = 1.6.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f),
-                            ),
+                            style = blockedCircleStroke,
                         )
                     }
                     Text(

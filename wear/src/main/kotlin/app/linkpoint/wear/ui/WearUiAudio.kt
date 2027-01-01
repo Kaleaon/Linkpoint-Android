@@ -6,6 +6,7 @@ import android.view.SoundEffectConstants
 import android.view.View
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -214,6 +215,7 @@ fun WearAudioButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     icon: (@Composable BoxScope.() -> Unit)? = null,
     secondaryLabel: (@Composable RowScope.() -> Unit)? = null,
     transformation: SurfaceTransformation? = null,
@@ -232,6 +234,7 @@ fun WearAudioButton(
         modifier = modifier,
         enabled = enabled,
         colors = colors,
+        contentPadding = contentPadding,
         icon = icon,
         secondaryLabel = secondaryLabel,
         transformation = transformation,

@@ -542,6 +542,7 @@ interface ViewerSessionWorldApi {
         assetId: UUID,
         parcelLocalId: Int? = null,
     ): ParsedEnvironmentSettings?
+    suspend fun resetEnvironmentOnGrid(parcelLocalId: Int? = null): Boolean
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = this.parcel.value): UUID?
     suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport>
     suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport>
@@ -637,7 +638,9 @@ interface ViewerSessionWorldApi {
         simAccess: Int,
         restrictPushObject: Boolean,
         allowParcelChanges: Boolean,
+        allowEnvironmentOverride: Boolean? = null,
     )
+    suspend fun setRegionAllowEnvironmentOverride(allow: Boolean): Boolean
     fun setRegionDebug(
         disableScripts: Boolean,
         disableCollisions: Boolean,

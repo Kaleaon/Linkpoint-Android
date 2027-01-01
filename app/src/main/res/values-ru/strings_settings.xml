@@ -176,6 +176,7 @@
     <string name="enum_palette_family_metal_jewel">Металл и самоцвет</string>
     <string name="enum_palette_family_terminal_neon">Терминал и неон</string>
     <string name="enum_parcel_admin_tab_access">Доступ и возврат</string>
+    <string name="enum_parcel_admin_tab_environment">Окружение</string>
     <string name="enum_parcel_admin_tab_estate">Земля и владение</string>
     <string name="enum_parcel_admin_tab_experiences">Впечатления</string>
     <string name="enum_parcel_admin_tab_general">Общий</string>
