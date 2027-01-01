@@ -18,8 +18,12 @@ import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearCompanionKeys
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -1009,6 +1013,113 @@ class WearTileAndComplicationTest {
             "Expected 'Stale · Updated 12m ago' in stale tile, got $staleTexts",
             staleTexts.contains("Stale · Updated 12m ago"),
         )
+    }
+
+    @Test
+    fun `disconnect presence update clears all seven session-scoped companion caches and preserves watch-local settings`() {
+        WearPresenceStore.tileUpdateDispatcher = {}
+        WearPresenceStore.complicationUpdateDispatcher = {}
+
+        WearPresenceStore.update(
+            context,
+            WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 4,
+                unreadImCount = 2,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.setLocalUiAudioMuted(context, true)
+        WearPresenceStore.setOffWristAwayEnabled(context, true)
+
+        WearPresenceStore.updateUnreadIms(
+            context,
+            WearImUnreadSnapshot(
+                connected = true,
+                threads = listOf(WearImPreview("11111111-1111-1111-1111-111111111111", "Alice", "Hello", 2, 10_000L)),
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateNearbyRadar(
+            context,
+            WearRadarSnapshot(
+                connected = true,
+                avatars = listOf(WearNearbyAvatar("av-1", "Bob", 6.0)),
+                totalCount = 1,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updatePendingOffers(
+            context,
+            WearOffersSnapshot(
+                connected = true,
+                offers = listOf(WearPendingOfferItem("offer-1", WearOfferKind.LURE, "Alice", "Join me")),
+                totalCount = 1,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateRoutines(
+            context,
+            WearRoutinesSnapshot(
+                connected = true,
+                routines = listOf(WearQuickRoutineItem(id = "r1", name = "Arrive Home", summary = "2 steps")),
+                runState = WearRoutineRunState.RUNNING,
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateSavedOutfits(
+            context,
+            WearOutfitsSnapshot(
+                connected = true,
+                activeOutfitId = "o1",
+                activeOutfitTitle = "Casual",
+                outfits = listOf(WearSavedOutfitItem("o1", "Casual")),
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateLocalChat(
+            context,
+            WearLocalChatSnapshot(
+                connected = true,
+                messages = listOf(WearLocalChatMessage(1L, "Alice", "Hi there", 10_000L)),
+                updatedAtMs = 10_000L,
+            ),
+        )
+        WearPresenceStore.updateActiveGestures(
+            context,
+            WearGesturesSnapshot(
+                connected = true,
+                gestures = listOf(WearGestureItem("g1", "Wave", "/wave")),
+                updatedAtMs = 10_000L,
+            ),
+        )
+
+        // Receiving a disconnected presence snapshot clears all seven session-scoped companion caches in memory.
+        WearPresenceStore.update(context, WearPresenceSnapshot.OFFLINE.copy(updatedAtMs = 11_000L))
+        assertEquals(WearImUnreadSnapshot.EMPTY, WearPresenceStore.unreadIms.value)
+        assertEquals(WearRadarSnapshot.EMPTY, WearPresenceStore.nearbyRadar.value)
+        assertEquals(WearOffersSnapshot.EMPTY, WearPresenceStore.pendingOffers.value)
+        assertEquals(WearRoutinesSnapshot.EMPTY, WearPresenceStore.routines.value)
+        assertEquals(WearOutfitsSnapshot.EMPTY, WearPresenceStore.savedOutfits.value)
+        assertEquals(WearLocalChatSnapshot.EMPTY, WearPresenceStore.localChat.value)
+        assertEquals(WearGesturesSnapshot.EMPTY, WearPresenceStore.activeGestures.value)
+        assertTrue(WearPresenceStore.localUiAudioMuted.value)
+        assertTrue(WearPresenceStore.offWristAwayEnabled.value)
+
+        // Simulate cold process restart and verify all seven cleared caches persisted to SharedPreferences
+        // while watch-local settings stayed intact.
+        WearPresenceStore.resetForTesting()
+        val _ = WearPresenceStore.read(context)
+        assertEquals(WearImUnreadSnapshot.EMPTY, WearPresenceStore.unreadIms.value)
+        assertEquals(WearRadarSnapshot.EMPTY, WearPresenceStore.nearbyRadar.value)
+        assertEquals(WearOffersSnapshot.EMPTY, WearPresenceStore.pendingOffers.value)
+        assertEquals(WearRoutinesSnapshot.EMPTY, WearPresenceStore.routines.value)
+        assertEquals(WearOutfitsSnapshot.EMPTY, WearPresenceStore.savedOutfits.value)
+        assertEquals(WearLocalChatSnapshot.EMPTY, WearPresenceStore.localChat.value)
+        assertEquals(WearGesturesSnapshot.EMPTY, WearPresenceStore.activeGestures.value)
+        assertTrue(WearPresenceStore.localUiAudioMuted.value)
+        assertTrue(WearPresenceStore.offWristAwayEnabled.value)
     }
 
     private fun toTestDataMap(snapshot: WearImUnreadSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
