@@ -1588,14 +1588,14 @@ class MetroShellCompactChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h640dp")
+    @Config(qualifiers = "w320dp-h533dp")
     fun ultraCompactWorldOverflow_exposesParcelStatusAndMasksWhenHidden() {
         var parcelStatus by mutableStateOf(sampleParcelStatus())
         var openClicks = 0
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
-                Box(Modifier.size(width = 320.dp, height = 640.dp)) {
+                Box(Modifier.size(width = 320.dp, height = 533.dp)) {
                     LinkpointNavChromeShell(
                         navChrome = NavChrome.TOP_PIVOT,
                         state = makeState(
@@ -1633,7 +1633,7 @@ class MetroShellCompactChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h360dp-land")
+    @Config(qualifiers = "w640dp-h360dp-land")
     fun metroStartRailLandscapeOverflow_exposesParcelStatusWithPrivacyMaskingAndNullOmission() {
         val host = testHost()
         val capturedAudio = mutableListOf<UiInteractionSound>()
@@ -1646,7 +1646,7 @@ class MetroShellCompactChromeRobolectricTest {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
                     CompositionLocalProvider(LocalUiAudioFeedback provides { capturedAudio += it }) {
-                        Box(Modifier.size(width = 800.dp, height = 360.dp)) {
+                        Box(Modifier.size(width = 640.dp, height = 360.dp)) {
                             LinkpointNavChromeShell(
                                 navChrome = NavChrome.TOP_PIVOT,
                                 state = makeState(
@@ -1654,7 +1654,7 @@ class MetroShellCompactChromeRobolectricTest {
                                     isCompactHeight = true,
                                     selected = NavDestination.WORLD,
                                     renderedNavChromeMode = RenderedNavChromeMode.START_RAIL,
-                                    viewportWidthDp = 800.dp,
+                                    viewportWidthDp = 640.dp,
                                     parcelStatus = parcelStatus,
                                     onOpenParcelStatus = onOpenParcelStatus,
                                 ),
