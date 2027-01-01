@@ -123,23 +123,20 @@ class LovenseIntegrationTest {
 
     @Test
     fun uiScreensExposeLovenseSettingsHudBadgeAndPanicStopSheet() {
-        val root = repoRoot()
-        val worldScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val moreScreens = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
-        val socialUi = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val uiSource = KotlinPackageSourceLookup.readPackageSourceAcrossModules("app.linkpoint.viewer.ui")
 
-        assertTrue(worldScreen.contains("LOVENSE_CONTROL"))
-        assertTrue(worldScreen.contains("world_lovense_badge"))
-        assertTrue(worldScreen.contains("world_lovense_panic_stop_chip"))
-        assertTrue(worldScreen.contains("LovenseControlSheet("))
+        assertTrue(uiSource.contains("LOVENSE_CONTROL"))
+        assertTrue(uiSource.contains("world_lovense_badge"))
+        assertTrue(uiSource.contains("world_lovense_panic_stop_chip"))
+        assertTrue(uiSource.contains("LovenseControlSheet("))
 
-        assertTrue(moreScreens.contains("settings_lovense_toggle"))
-        assertTrue(moreScreens.contains("settings_lovense_discover_button"))
-        assertTrue(moreScreens.contains("settings_lovense_test_pulse_button"))
+        assertTrue(uiSource.contains("settings_lovense_toggle"))
+        assertTrue(uiSource.contains("settings_lovense_discover_button"))
+        assertTrue(uiSource.contains("settings_lovense_test_pulse_button"))
 
-        assertTrue(socialUi.contains("fun LovenseControlSheet("))
-        assertTrue(socialUi.contains("fun LovenseConsentBanner("))
-        assertTrue(socialUi.contains("lovense_panic_stop_button"))
-        assertTrue(socialUi.contains("lovense_resume_button"))
+        assertTrue(uiSource.contains("fun LovenseControlSheet("))
+        assertTrue(uiSource.contains("fun LovenseConsentBanner("))
+        assertTrue(uiSource.contains("lovense_panic_stop_button"))
+        assertTrue(uiSource.contains("lovense_resume_button"))
     }
 }

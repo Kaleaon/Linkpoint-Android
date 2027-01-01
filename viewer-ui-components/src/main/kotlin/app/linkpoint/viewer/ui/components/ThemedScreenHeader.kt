@@ -60,11 +60,17 @@ const val SCREEN_HEADER_COMPACT_FONT_SCALE: Float = 1.3f
 /** Narrow viewport width below which [ThemedScreenHeader] collapses to single-line mode. */
 val SCREEN_HEADER_COMPACT_WIDTH_BREAKPOINT: Dp = 360.dp
 
-/** Minimum height of a collapsed single-line [ThemedScreenHeader] at 1.0x font scale. */
+/** Minimum height floor of a collapsed single-line [ThemedScreenHeader] when single-line text fits. */
 val SCREEN_HEADER_COMPACT_MIN_HEIGHT: Dp = 48.dp
 
-/** Maximum height of a collapsed single-line [ThemedScreenHeader] at 1.0x font scale. */
+/** Maximum height ceiling of a collapsed single-line [ThemedScreenHeader] when single-line text fits. */
 val SCREEN_HEADER_COMPACT_MAX_HEIGHT: Dp = 52.dp
+
+/** Resolved height bounds for a collapsed single-line [ThemedScreenHeader]. */
+data class ScreenHeaderCompactHeightBounds(
+    val minHeight: Dp,
+    val maxHeight: Dp,
+)
 
 /**
  * Pure policy helper deciding whether [ThemedScreenHeader] should collapse to a compact
@@ -80,6 +86,30 @@ fun shouldCollapseScreenHeader(
     if (!compactOnNarrowOrLargeFont) return false
     if (fontScale >= SCREEN_HEADER_COMPACT_FONT_SCALE) return true
     return availableWidthDp != Dp.Unspecified && availableWidthDp < SCREEN_HEADER_COMPACT_WIDTH_BREAKPOINT
+}
+
+/**
+ * Resolves compact single-line height bounds for [ThemedScreenHeader] without linearly scaling
+ * the touch-target floor/ceiling by font scale. Bounds remain anchored to
+ * [compactMinHeightFloor]..[compactMaxHeightCeiling] when single-line text plus vertical padding
+ * fits, and expand smoothly only when [scaledTitleLineHeightDp] + [verticalPaddingDp] exceeds them.
+ */
+fun resolveCompactScreenHeaderHeightBounds(
+    minHeight: Dp,
+    scaledTitleLineHeightDp: Dp,
+    verticalPaddingDp: Dp = 0.dp,
+    compactMinHeightFloor: Dp = SCREEN_HEADER_COMPACT_MIN_HEIGHT,
+    compactMaxHeightCeiling: Dp = SCREEN_HEADER_COMPACT_MAX_HEIGHT,
+): ScreenHeaderCompactHeightBounds {
+    val baseCompactMinHeight = minOf(compactMinHeightFloor, minHeight)
+    val requiredTextHeightDp = scaledTitleLineHeightDp.coerceAtLeast(0.dp) +
+        verticalPaddingDp.coerceAtLeast(0.dp)
+    val compactMinHeight = baseCompactMinHeight.coerceAtLeast(requiredTextHeightDp)
+    val compactMaxHeight = compactMaxHeightCeiling.coerceAtLeast(compactMinHeight)
+    return ScreenHeaderCompactHeightBounds(
+        minHeight = compactMinHeight,
+        maxHeight = compactMaxHeight,
+    )
 }
 
 /**
@@ -218,24 +248,28 @@ fun ThemedScreenHeader(
                 else -> 0.dp
             }
         }
-        val baseCompactMinHeight = minOf(SCREEN_HEADER_COMPACT_MIN_HEIGHT, minHeight)
-        val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-            .coerceAtLeast(scaledTitleLineHeightDp)
-        val compactMaxHeight = (SCREEN_HEADER_COMPACT_MAX_HEIGHT * effectiveFontScale)
-            .coerceAtLeast(compactMinHeight)
-
         val resolvedPadding = contentPadding ?: if (applyDefaultContentPadding) {
             PaddingValues(horizontal = densityTokens.listSpacing)
         } else {
             null
         }
+        val verticalPaddingDp = if (resolvedPadding != null) {
+            resolvedPadding.calculateTopPadding() + resolvedPadding.calculateBottomPadding()
+        } else {
+            0.dp
+        }
+        val compactHeightBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = minHeight,
+            scaledTitleLineHeightDp = scaledTitleLineHeightDp,
+            verticalPaddingDp = verticalPaddingDp,
+        )
 
         val renderRow: @Composable () -> Unit = {
             val rowModifier = if (isCompact) {
                 Modifier
                     .fillMaxWidth()
                     .then(contentModifier)
-                    .heightIn(min = compactMinHeight, max = compactMaxHeight)
+                    .heightIn(min = compactHeightBounds.minHeight, max = compactHeightBounds.maxHeight)
                     .then(if (resolvedPadding != null) Modifier.padding(resolvedPadding) else Modifier)
             } else {
                 Modifier

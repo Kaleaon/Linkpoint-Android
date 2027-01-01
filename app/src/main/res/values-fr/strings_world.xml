@@ -2268,12 +2268,12 @@
     <string name="world_parcel_highlight_banner_clear">Effacer</string>
     <string name="world_parcel_highlight_banner_clear_cd">Effacer la surbrillance 3D des objets de parcelle</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="one">%1$d objet de parcelle en surbrillance</item>
         <item quantity="many">%1$d objets de parcelle en surbrillance</item>
         <item quantity="other">%1$d objets de parcelle en surbrillance</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="one">Surbrillance : %1$s · %2$d objet</item>
         <item quantity="many">Surbrillance : %1$s · %2$d objets</item>
         <item quantity="other">Surbrillance : %1$s · %2$d objets</item>
     </plurals>

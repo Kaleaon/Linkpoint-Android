@@ -228,6 +228,7 @@ internal fun createViewerHostCompanionSessionManager(runtime: ViewerHostRuntime,
             parentScope = scope,
             activePrimaryAccountScope = ::activePrimaryCompanionScope,
             activePrimaryCanonicalAccountScope = ::activePrimaryCanonicalCompanionScope,
+            formatException = { error -> ViewerHostBridge.formatExceptionUserFacing(app, error) },
             endpointPolicyForGrid = { grid -> runtime.host.endpointPolicyForGrid(grid) },
             sessionFactory = { grid, _, gridPolicy, sessionScope ->
                 with(runtime.host) {

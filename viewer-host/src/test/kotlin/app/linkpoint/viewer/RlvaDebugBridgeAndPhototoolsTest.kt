@@ -121,6 +121,7 @@ class RlvaDebugBridgeAndPhototoolsTest {
             activeAssetId = assetId,
         )
         assertEquals("setPhototoolsSkyPreset must be ignored while @setenv=n is active", initialSky, host.phototoolsSkyState.value)
+        assertFalse("useSharedEnvironment must return false while @setenv=n is active", host.auroraWeather.useSharedEnvironment())
 
         // Clearing @setenv=n re-enables Phototools sky presets and useSharedEnvironment().
         val _ = host.session.rlva.processCommand(collarId, "Collar", "@setenv=y")
@@ -135,7 +136,7 @@ class RlvaDebugBridgeAndPhototoolsTest {
         assertEquals("Midnight", host.phototoolsSkyState.value.activePreset)
         assertEquals(assetId, host.phototoolsSkyState.value.activeAssetId)
 
-        host.auroraWeather.useSharedEnvironment()
+        assertTrue("useSharedEnvironment must return true once unlocked", host.auroraWeather.useSharedEnvironment())
         assertEquals("Region", host.phototoolsSkyState.value.activePreset)
         assertNull(host.phototoolsSkyState.value.activeAssetId)
     }

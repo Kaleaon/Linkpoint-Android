@@ -121,7 +121,8 @@ internal fun ViewerSession.startGroupSessionImpl(groupId: UUID) {
 internal fun ViewerSession.startGroupSessionResultImpl(groupId: UUID): SessionActionResult {
     requireConnected()
     if (groupId == UUID(0, 0)) return SessionActionResult.Skipped("Invalid group ID")
-    if (!RlvaImGate.checkStartGroupSessionOrNotice(this, groupId)) {
+    val groupName = RlvaImGate.resolveGroupName(this, groupId)
+    if (!RlvaImGate.checkStartGroupSessionOrNotice(this, groupId, groupName = groupName)) {
         return SessionActionResult.BlockedByRlva(
             reason = "Group chat is restricted by RLVa",
             typedReason = SessionNoticeReason.RlvaImRestricted,

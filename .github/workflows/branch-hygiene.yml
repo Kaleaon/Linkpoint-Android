@@ -42,7 +42,7 @@ on:
       orphan_min_age_days:
         description: 'Minimum age in days (safety floor) before drift-aware orphan branch expiry applies'
         type: number
-        default: 1
+        default: 0.25
       archive_ref_prefix:
         description: 'Lightweight archive ref prefix pushed and verified before expiring non-noop branches'
         type: string
@@ -206,7 +206,7 @@ jobs:
           CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"
           CLOSED_SHA_MISMATCH_MAX_AGE_DAYS="${INPUT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS:-14}"
           ORPHAN_SEVERE_DRIFT_COMMITS="${INPUT_ORPHAN_SEVERE_DRIFT_COMMITS:-1000}"
-          ORPHAN_MIN_AGE_DAYS="${INPUT_ORPHAN_MIN_AGE_DAYS:-1}"
+          ORPHAN_MIN_AGE_DAYS="${INPUT_ORPHAN_MIN_AGE_DAYS:-0.25}"
           ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-refs/archives/post-merge/}"
           ARCHIVE_REF_TTL_DAYS="${INPUT_ARCHIVE_REF_TTL_DAYS:-30}"
           ARCHIVE_REF_MAX_DELETIONS="${INPUT_ARCHIVE_REF_MAX_DELETIONS:-50}"
@@ -258,7 +258,7 @@ jobs:
 
           RECOVERY_EXIT=0
           RECOVERY_RAN="false"
-          if [ "${MERGED_EXIT}" -eq 0 ] && [ -f "${MERGED_REPORT}" ]; then
+          if [ -f "${MERGED_REPORT}" ]; then
             RECOVERY_RAN="true"
             RECOVERY_ARGS=(
               --recover-from-report "${MERGED_REPORT}"
@@ -276,7 +276,7 @@ jobs:
 
           STALE_EXIT=0
           STALE_RAN="false"
-          if [ "${MERGED_EXIT}" -eq 0 ] && [ "${PRUNE_STALE}" = "true" ]; then
+          if [ "${PRUNE_STALE}" = "true" ]; then
             STALE_RAN="true"
             STALE_ARGS=(
               --prune-stale-without-pr
@@ -300,7 +300,7 @@ jobs:
 
           AUTOMATED_PR_EXIT=0
           AUTOMATED_PR_RAN="false"
-          if [ "${MERGED_EXIT}" -eq 0 ] && [ "${EXPIRE_STALE_AUTOMATED_PRS}" = "true" ]; then
+          if [ "${EXPIRE_STALE_AUTOMATED_PRS}" = "true" ]; then
             AUTOMATED_PR_RAN="true"
             AUTOMATED_PR_ARGS=(
               --expire-stale-automated-prs
@@ -330,7 +330,7 @@ jobs:
 
           ARCHIVE_PRUNE_EXIT=0
           ARCHIVE_PRUNE_RAN="false"
-          if [ "${MERGED_EXIT}" -eq 0 ] && [ "${PRUNE_ARCHIVE_REFS}" = "true" ]; then
+          if [ "${PRUNE_ARCHIVE_REFS}" = "true" ]; then
             ARCHIVE_PRUNE_RAN="true"
             ARCHIVE_PRUNE_ARGS=(
               --prune-archive-refs
@@ -371,7 +371,7 @@ jobs:
           clean_grace_days = os.environ.get("CLEAN_GRACE_DAYS", "2")
           closed_sha_mismatch_max_age = os.environ.get("CLOSED_SHA_MISMATCH_MAX_AGE_DAYS", "14")
           orphan_severe_drift_commits = os.environ.get("ORPHAN_SEVERE_DRIFT_COMMITS", "1000")
-          orphan_min_age_days = os.environ.get("ORPHAN_MIN_AGE_DAYS", "1")
+          orphan_min_age_days = os.environ.get("ORPHAN_MIN_AGE_DAYS", "0.25")
           archive_ref_prefix = (os.environ.get("ARCHIVE_REF_PREFIX") or "").strip()
           archive_ref_ttl_days = os.environ.get("ARCHIVE_REF_TTL_DAYS", "30")
           archive_ref_max_deletions = os.environ.get("ARCHIVE_REF_MAX_DELETIONS", "50")
@@ -437,32 +437,32 @@ jobs:
                   if "post-merge commits beyond" in line
               ]
 
-          merged_summary = parse_counts(merged_text) if merged_exit == 0 else f"failed (exit {merged_exit})"
+          merged_summary = f"{parse_counts(merged_text)} (exit {merged_exit})" if merged_exit == 0 else f"failed (exit {merged_exit})"
           if not recovery_ran:
-              recovery_summary = "skipped (merged pruning failed)"
+              recovery_summary = "skipped (merged report unavailable)"
           elif recovery_exit != 0:
               recovery_summary = f"failed (exit {recovery_exit})"
           else:
               m_rec = re.search(r"Processed\s+(\d+)/(\d+)\s+clean post-merge", recovery_text)
               if m_rec:
-                  recovery_summary = f"{m_rec.group(1)}/{m_rec.group(2)} processed"
+                  recovery_summary = f"{m_rec.group(1)}/{m_rec.group(2)} processed (exit {recovery_exit})"
               elif "No clean post-merge" in recovery_text:
-                  recovery_summary = "0 candidates"
+                  recovery_summary = f"0 candidates (exit {recovery_exit})"
               else:
-                  recovery_summary = "completed"
+                  recovery_summary = f"completed (exit {recovery_exit})"
           if not prune_stale:
               stale_summary = "skipped (`prune_stale: false`)"
           elif not stale_ran:
-              stale_summary = "skipped (merged pruning failed)"
+              stale_summary = "skipped (not executed)"
           elif stale_exit != 0:
               stale_summary = f"failed (exit {stale_exit})"
           else:
-              stale_summary = parse_counts(stale_text)
+              stale_summary = f"{parse_counts(stale_text)} (exit {stale_exit})"
 
           if not expire_automated_prs:
               automated_pr_summary = "skipped (`expire_stale_automated_prs: false`)"
           elif not automated_pr_ran:
-              automated_pr_summary = "skipped (merged pruning failed)"
+              automated_pr_summary = "skipped (not executed)"
           elif automated_pr_exit != 0:
               automated_pr_summary = f"failed (exit {automated_pr_exit})"
           elif isinstance(automated_pr_report, dict):
@@ -470,22 +470,22 @@ jobs:
                   automated_pr_summary = (
                       f"{automated_pr_report.get('warn_eligible', 0)} to warn, "
                       f"{automated_pr_report.get('wait_grace_count', 0)} waiting grace, "
-                      f"{automated_pr_report.get('close_eligible', 0)} eligible to close (dry-run)"
+                      f"{automated_pr_report.get('close_eligible', 0)} eligible to close (dry-run, exit {automated_pr_exit})"
                   )
               else:
                   automated_pr_summary = (
                       f"warned {automated_pr_report.get('warned', 0)}, "
                       f"waiting grace {automated_pr_report.get('wait_grace_count', 0)}, "
                       f"closed {automated_pr_report.get('closed', 0)}/{automated_pr_report.get('close_eligible', 0)} "
-                      f"(deleted {automated_pr_report.get('deleted_branches', 0)} branch(es))"
+                      f"(deleted {automated_pr_report.get('deleted_branches', 0)} branch(es), exit {automated_pr_exit})"
                   )
           else:
-              automated_pr_summary = "completed"
+              automated_pr_summary = f"completed (exit {automated_pr_exit})"
 
           if not prune_archive_refs:
               archive_prune_summary = "skipped (`prune_archive_refs: false`)"
           elif not archive_prune_ran:
-              archive_prune_summary = "skipped (merged pruning failed)"
+              archive_prune_summary = "skipped (not executed)"
           elif archive_prune_exit != 0:
               archive_prune_summary = f"failed (exit {archive_prune_exit})"
           elif isinstance(archive_prune_report, dict):
@@ -494,17 +494,17 @@ jobs:
                       f"{archive_prune_report.get('eligible_total', 0)} eligible "
                       f"(archives={archive_prune_report.get('eligible_archives', 0)}, "
                       f"legacy_tags={archive_prune_report.get('eligible_legacy_tags', 0)}, "
-                      f"deferred={archive_prune_report.get('deferred', 0)}, dry-run)"
+                      f"deferred={archive_prune_report.get('deferred', 0)}, dry-run, exit {archive_prune_exit})"
                   )
               else:
                   archive_prune_summary = (
                       f"deleted {archive_prune_report.get('deleted', 0)} "
                       f"(archives={archive_prune_report.get('deleted_archives', 0)}, "
                       f"legacy_tags={archive_prune_report.get('deleted_legacy_tags', 0)}, "
-                      f"deferred={archive_prune_report.get('deferred', 0)})"
+                      f"deferred={archive_prune_report.get('deferred', 0)}, exit {archive_prune_exit})"
                   )
           else:
-              archive_prune_summary = "completed"
+              archive_prune_summary = f"completed (exit {archive_prune_exit})"
 
           recovery_cmds = (
               extract_recovery_commands(merged_text)
@@ -577,6 +577,7 @@ jobs:
               *triage_lines,
               "",
               "#### Merged / closed-PR branch reconciliation output",
+              f"Status: {merged_summary}",
               "```text",
               merged_text or "(no output)",
               "```",
@@ -587,9 +588,10 @@ jobs:
           if not prune_stale:
               lines.append("Skipped because `prune_stale` was set to `false`.")
           elif not stale_ran:
-              lines.append("Skipped because the preceding merged-branch pruning step failed.")
+              lines.append("Skipped (phase did not execute).")
           else:
               lines.extend([
+                  f"Status: {stale_summary}",
                   "```text",
                   stale_text or "(no output)",
                   "```",
@@ -599,9 +601,10 @@ jobs:
           if not expire_automated_prs:
               lines.append("Skipped because `expire_stale_automated_prs` was set to `false`.")
           elif not automated_pr_ran:
-              lines.append("Skipped because the preceding merged-branch pruning step failed.")
+              lines.append("Skipped (phase did not execute).")
           else:
               lines.extend([
+                  f"Status: {automated_pr_summary}",
                   "```text",
                   automated_pr_text or "(no output)",
                   "```",
@@ -611,9 +614,10 @@ jobs:
           if not prune_archive_refs:
               lines.append("Skipped because `prune_archive_refs` was set to `false`.")
           elif not archive_prune_ran:
-              lines.append("Skipped because the preceding merged-branch pruning step failed.")
+              lines.append("Skipped (phase did not execute).")
           else:
               lines.extend([
+                  f"Status: {archive_prune_summary}",
                   "```text",
                   archive_prune_text or "(no output)",
                   "```",

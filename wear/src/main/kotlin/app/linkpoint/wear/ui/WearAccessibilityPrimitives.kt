@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +31,13 @@ import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
 import kotlinx.coroutines.delay
+
+/**
+ * Returns the active Wear font scale from [LocalDensity] so Wear screens can reflow compact
+ * horizontal action rows into stacked columns at large accessibility font scales.
+ */
+@Composable
+internal fun currentWearEffectiveFontScale(): Float = LocalDensity.current.fontScale
 
 /**
  * Computes an accessible auto-dismiss timeout honoring Android's accessibility timeout preferences

@@ -33,6 +33,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -55,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -206,6 +211,7 @@ internal fun EepDayCycleTimelineCard(
             ) {
                 ThemedIconButton(
                     onClick = onTogglePlay,
+                    enabled = !working && !envLockedByRlva,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("eep_day_play_pause"),
@@ -219,7 +225,7 @@ internal fun EepDayCycleTimelineCard(
                                 FeatureWorldToolsR.string.world_eep_action_play_cycle
                             },
                         ),
-                        tint = cs.primary,
+                        tint = if (!working && !envLockedByRlva) cs.primary else cs.onSurfaceVariant,
                     )
                 }
                 Text(
@@ -250,6 +256,30 @@ internal fun EepDayCycleTimelineCard(
                     .heightIn(min = 48.dp)
                     .semantics { contentDescription = timelineDescription }
                     .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1).toFloat() }
+                    .linkpointDpadCapture(
+                        shape = look.tileShape,
+                        onCapturedKeyEvent = { event ->
+                            if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                            when (event.key) {
+                                Key.DirectionLeft -> {
+                                    onScrub((draft.timeOfDayFraction - 0.02f).coerceIn(0f, 1f))
+                                    true
+                                }
+
+                                Key.DirectionRight -> {
+                                    onScrub((draft.timeOfDayFraction + 0.02f).coerceIn(0f, 1f))
+                                    true
+                                }
+
+                                Key.Spacebar -> {
+                                    onTogglePlay()
+                                    true
+                                }
+
+                                else -> false
+                            }
+                        },
+                    )
                     .pointerInput(fractions, draft.selectedTrack) {
                         detectTapGestures { offset ->
                             val tappedFrac = (offset.x / trackWidthPx).coerceIn(0f, 1f)

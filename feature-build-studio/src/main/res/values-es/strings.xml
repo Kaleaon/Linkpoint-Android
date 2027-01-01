@@ -449,6 +449,8 @@
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_discard_body">Tienes cambios sin guardar en el objeto. ¿Descartarlos y cerrar el estudio?</string>
     <string name="world_build_studio_display_overlays_section_title">Superposiciones de visualización</string>
+    <string name="world_build_studio_edit_axis_at_root_label">Editar eje en la raíz</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">Anclar los gizmos de mover y rotar en el prim raíz</string>
     <string name="world_build_studio_edit_linked">Editar partes enlazadas</string>
     <string name="world_build_studio_environment">Entorno</string>
     <string name="world_build_studio_eyedropper_apply_color">Aplicar color</string>

@@ -101,7 +101,7 @@ class FixedEnvironmentTest {
             assertSame(sky, s.environment.value.sample(50_000.0).sky)
             assertEquals(KnownSkies.SUNRISE, s.fixedSkyAssetId.value)
 
-            s.clearFixedEnvironment()
+            assertTrue(s.clearFixedEnvironment())
             assertEquals(EnvironmentSelection.REGION, s.environmentSelection.value)
             assertFalse(s.environment.value.isFixed)
             assertSame(RegionEnvironment.FALLBACK, s.environment.value)

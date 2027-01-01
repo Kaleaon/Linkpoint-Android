@@ -130,6 +130,8 @@ internal data class WorldHudLayoutMetrics(
     val showArPassthroughHud: Boolean = false,
     val topLeadingChromeClearanceDp: Dp = 0.dp,
     val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
+    val topCenterChromeClearanceDp: Dp = 0.dp,
+    val topCenterChromeOccupiedWidthDp: Dp = 0.dp,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive

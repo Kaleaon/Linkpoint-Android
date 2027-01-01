@@ -17,10 +17,12 @@ from kotlin_lexing_helpers import (  # noqa: E402
     KOTLIN_TOKEN_RE,
     PACKAGE_DECL_RE,
     extract_class_body_after,
+    discover_compose_stability_config_files,
     extract_class_body_span,
     find_top_level_colon,
     is_package_level_wildcard,
     load_compose_stability_config,
+    load_compose_stability_configs,
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_braces,
     skip_balanced_parens,
@@ -330,6 +332,23 @@ class StabilityConfigHelpersTest(unittest.TestCase):
                 [
                     (3, "app.linkpoint.core.model.Foo"),
                     (5, "app.linkpoint.core.model.Bar.*"),
+                ],
+            )
+
+    def test_discover_and_load_split_compose_stability_configs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg_dir = root / "config/compose-stability"
+            cfg_dir.mkdir(parents=True)
+            (cfg_dir / "world.conf").write_text("// world\napp.linkpoint.viewer.world.A\n", encoding="utf-8")
+            (cfg_dir / "core.conf").write_text("app.linkpoint.core.model.B\n", encoding="utf-8")
+            files = discover_compose_stability_config_files(root)
+            self.assertEqual([p.name for p in files], ["core.conf", "world.conf"])
+            self.assertEqual(
+                load_compose_stability_configs(root),
+                [
+                    ("config/compose-stability/core.conf", 1, "app.linkpoint.core.model.B"),
+                    ("config/compose-stability/world.conf", 2, "app.linkpoint.viewer.world.A"),
                 ],
             )
 
