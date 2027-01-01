@@ -23,6 +23,28 @@
     <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
     <string name="offline_build_collada_inspecting_faces">Vérification des limites de faces des prims…</string>
     <string name="offline_build_collada_scope_title">Portée de l\'export</string>
+    <string name="offline_build_error_group_deed_unsupported">L\'attribution et la cession à un groupe nécessitent une connexion active au simulateur</string>
+    <string name="offline_build_error_linkset_span_exceeded">Impossible de lier les prims : l\'envergure du linkset (%1$s) dépasse la limite Second Life de %2$d m.</string>
+    <string name="offline_build_error_linkset_span_non_finite">distance non finie</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">Impossible de lier %1$d prim : les linksets Second Life ne peuvent pas dépasser %2$d prims.</item>
+        <item quantity="many">Impossible de lier %1$d prims : les linksets Second Life ne peuvent pas dépasser %2$d prims.</item>
+        <item quantity="other">Impossible de lier %1$d prims : les linksets Second Life ne peuvent pas dépasser %2$d prims.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Les textures d\'image locales ne peuvent pas être attribuées comme matériau de base PBR. Utilisez un matériau vide ou un UUID de matériau glTF.</string>
+    <string name="offline_build_error_locked_object">L\'objet est verrouillé. Déverrouillez-le dans l\'onglet Permissions avant de le modifier.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">La duplication de %1$d prim dépasserait la limite de %2$d prims de la scène hors ligne.</item>
+        <item quantity="many">La duplication de %1$d prims dépasserait la limite de %2$d prims de la scène hors ligne.</item>
+        <item quantity="other">La duplication de %1$d prims dépasserait la limite de %2$d prims de la scène hors ligne.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">Le contenu de la note fait %1$d octet, ce qui dépasse la limite de %2$d octets.</item>
+        <item quantity="many">Le contenu de la note fait %1$d octets, ce qui dépasse la limite de %2$d octets.</item>
+        <item quantity="other">Le contenu de la note fait %1$d octets, ce qui dépasse la limite de %2$d octets.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">L\'exécution, la réinitialisation et la recompilation des scripts nécessitent une connexion active au simulateur</string>
+    <string name="offline_build_error_simulator_only">Nécessite une connexion active au simulateur</string>
     <string name="offline_build_li_breakdown_hide">Masquer les poids</string>
     <string name="offline_build_li_breakdown_show">Poids</string>
     <string name="offline_build_outbox_conflict_overwrite">Écraser à distance</string>
@@ -82,7 +104,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">Textures diffuses</string>
     <string name="settings_estate_admin_terrain_mode_pbr">Matériaux PBR</string>
     <string name="settings_estate_admin_terrain_operations">Opérations de terrain</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">Les matériaux PBR de terrain nécessitent la capacité ModifyRegion, indisponible sur cette grille.</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">Les matériaux de terrain PBR ne sont pas pris en charge dans cette région.</string>
     <string name="settings_estate_admin_terrain_raise_limit">Limite haute (m)</string>
     <string name="settings_estate_admin_terrain_range_m">Plage (m)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 Bas</string>
@@ -95,7 +117,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Échec du téléchargement RAW : %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terrain RAW enregistré (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Téléchargement du terrain RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">Échec de la mise à jour des matériaux PBR via ModifyRegion.</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">Impossible de mettre à jour les matériaux de terrain PBR dans cette région.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Échec de l\'envoi RAW : %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terrain RAW envoyé (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Envoi du terrain RAW (%1$d%%)…</string>
@@ -130,8 +152,20 @@
     <string name="upload_camera_decode_failed">Échec du décodage de l\'image capturée</string>
     <string name="upload_camera_encoding">Préparation…</string>
     <string name="upload_camera_frame_hint">Alignez la surface dans le cadre carré 1:1</string>
+    <string name="upload_camera_lens_back">Caméra arrière active</string>
+    <string name="upload_camera_lens_front">Caméra avant active</string>
+    <string name="upload_camera_preview_channel_content_desc">Aperçu %1$s capturé</string>
+    <string name="upload_camera_preview_content_desc">Aperçu de la photo de texture capturée</string>
     <string name="upload_camera_retake">Reprendre</string>
     <string name="upload_camera_snap">Capturer</string>
+    <string name="upload_camera_status_captured">Photo capturée. Aperçu prêt.</string>
+    <string name="upload_camera_status_lens_back">Basculé sur la caméra arrière.</string>
+    <string name="upload_camera_status_lens_front">Basculé sur la caméra avant.</string>
+    <string name="upload_camera_status_retake">Retour au viseur de la caméra.</string>
+    <string name="upload_camera_status_tile_off">Aperçu photo unique.</string>
+    <string name="upload_camera_status_tile_on">Aperçu mosaïque 2×2 activé.</string>
+    <string name="upload_camera_tile_grid_channel_content_desc">Aperçu mosaïque 2×2 de %1$s capturé</string>
+    <string name="upload_camera_tile_grid_content_desc">Aperçu mosaïque 2×2 de la photo de texture capturée</string>
     <string name="upload_camera_tile_preview">Aperçu en mosaïque 2×2</string>
     <string name="upload_camera_use_photo">Utiliser la photo</string>
     <string name="upload_pbr_dialog_title">Scanner un matériau PBR</string>
@@ -232,7 +266,7 @@
     <string name="world_build_refresh_contents_cd">Actualiser le contenu</string>
     <string name="world_build_remove_item_cd">Supprimer l\'élément</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Impact terrain est. (indicatif) : ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">Estimation indicative uniquement ; GetObjectCost du simulateur fait foi une fois connecté.</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Estimation indicative uniquement ; le Land Impact réel de la région fait foi une fois connecté.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Poids indicatifs — Téléchargement : %1$s · Physique : %2$s · Serveur : %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approuver les frais d’envoi de L$%1$d</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirmez la dépense de L$%1$d pour envoyer les textures locales et matériaux PBR avant le rez.</string>
@@ -258,7 +292,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Confirmez la modification des prims actifs existants sur cette parcelle avant de démarrer.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Écraser à distance</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez le Land Impact réel après le rez.</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">Supprimer les prims retirés dans le monde</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Délier et supprimer les prims retirés de la région ; désactivé, ils sont uniquement retirés du manifeste de synchronisation.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
@@ -294,7 +328,7 @@
     <string name="world_build_rez_studio_plan_subtitle">Diffuser un plan .pfs local directement sur cette parcelle</string>
     <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Importer les textures locales référencées</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">Convertir les textures locales en ressources grille avant le rez ; sinon les UUID locaux synthétiques sont retirés.</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Téléverse les textures locales sur la grille avant le rez ; sinon, les textures uniquement locales sont omises.</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Relancez la synchronisation pour réessayer les mises à jour incomplètes.</string>
     <string name="world_build_section_linden_foliage">Végétation Linden (2 m devant)</string>
     <string name="world_build_section_multiselect_linking">Sélection multiple et liaison</string>
@@ -350,6 +384,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Permissions en lot</string>
     <string name="world_build_studio_bulk_content_perms_summary">Mis à jour %1$d · Ignorés %2$d · Échecs %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Annulé · Mis à jour %1$d · Ignorés %2$d · Échecs %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Annulé · Mis à jour %1$d · Ignorés %2$d · Échecs %3$d · Prims ignorés %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Mis à jour %1$d · Ignorés %2$d · Échecs %3$d · Prims ignorés %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Ajuster les permissions du contenu</string>
     <string name="world_build_studio_bumpiness">Relief</string>
     <string name="world_build_studio_bumpiness_custom">Personnalisé (%1$d)</string>
@@ -514,7 +550,7 @@
     <string name="world_build_studio_invalid_number_error">Nombre non valide</string>
     <string name="world_build_studio_invalid_uuid_error">Entrez un UUID valide de 36 caractères ou choisissez parmi l\'inventaire.</string>
     <string name="world_build_studio_legacy_map_clear">Effacer</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">Cette région ne propose pas RenderMaterials. Les modifications de texture diffuse restent disponibles, tandis que les matériaux Blinn-Phong sont désactivés.</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Cette région ne prend pas en charge la modification des matériaux classiques. Les textures diffuses restent disponibles, mais les cartes normales, spéculaires et le mode alpha sont désactivés.</string>
     <string name="world_build_studio_legacy_material_local_texture_error">Les textures locales ne peuvent pas être enregistrées dans les matériaux du simulateur. Téléversez d\'abord la texture.</string>
     <string name="world_build_studio_legacy_tint_color">Couleur de teinte</string>
     <string name="world_build_studio_limit_select_distance_label">Limiter la distance de sélection</string>
@@ -562,7 +598,7 @@
     <string name="world_build_studio_media_auto_scale">Mise à l\'échelle auto</string>
     <string name="world_build_studio_media_auto_zoom">Zoom automatique</string>
     <string name="world_build_studio_media_bound_subtitle">Surface média web liée à %1$s</string>
-    <string name="world_build_studio_media_capability_unavailable">L\'édition du média partagé est indisponible dans cette région (capacité ObjectMedia absente).</string>
+    <string name="world_build_studio_media_capability_unavailable">La création de médias partagés n\'est pas prise en charge dans cette région.</string>
     <string name="world_build_studio_media_control_bar_style">Style de barre de contrôle</string>
     <string name="world_build_studio_media_current_url">URL actuelle</string>
     <string name="world_build_studio_media_empty_subtitle">Saisissez une URL d\'accueil ci-dessous puis appuyez sur Appliquer pour lier un média partagé à %1$s.</string>
@@ -597,6 +633,8 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\" n\'est pas copiable. Le déplacer dans cet objet le retirera de votre inventaire.</string>
     <string name="world_build_studio_move_no_copy_confirm">Déplacer dans l\'objet</string>
     <string name="world_build_studio_move_no_copy_title">Déplacer l\'objet sans copie ?</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_body">\"%1$s\" n\'est pas copiable. Le déplacer vers votre inventaire le retirera de cet objet.</string>
+    <string name="world_build_studio_move_to_inventory_no_copy_confirm">Déplacer vers l\'inventaire</string>
     <string name="world_build_studio_multi_select">Sélection multiple</string>
     <string name="world_build_studio_new_script">Nouveau scénario</string>
     <string name="world_build_studio_next_part">Partie suivante</string>
@@ -639,7 +677,7 @@
     <string name="world_build_studio_pbr_base_material">Matériau de base</string>
     <string name="world_build_studio_pbr_base_material_uuid">Matériel de base UUID</string>
     <string name="world_build_studio_pbr_blue">Bleu</string>
-    <string name="world_build_studio_pbr_capability_unavailable">L\'édition du matériel PBR n\'est pas disponible dans la région actuelle (matérielModifyParams).</string>
+    <string name="world_build_studio_pbr_capability_unavailable">La modification des matériaux PBR n\'est pas prise en charge dans cette région.</string>
     <string name="world_build_studio_pbr_clear">Effacer</string>
     <string name="world_build_studio_pbr_clear_override">Effacer le dépassement</string>
     <string name="world_build_studio_pbr_double_sided">Double-câble</string>
@@ -874,7 +912,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">Effacer les nuances non épinglées ?</string>
     <string name="world_build_studio_swatch_delete_cd">Supprimer le nuancier</string>
     <string name="world_build_studio_swatch_empty_hint">Touchez Choisir une face ou Enregistrer pour stocker jusqu\'à 12 matériaux réutilisables</string>
-    <string name="world_build_studio_swatch_missing_caps_status">La région ne prend pas en charge les capacités requises : %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">les matériaux classiques</string>
+    <string name="world_build_studio_swatch_feature_pbr">les matériaux PBR</string>
+    <string name="world_build_studio_swatch_missing_caps_status">Cette région ne prend pas en charge %1$s.</string>
     <string name="world_build_studio_swatch_no_channels_selected">Sélectionnez au moins un canal de matériau à appliquer</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_swatch_pick_face">Choisir une face</string>
@@ -941,6 +981,23 @@
     <string name="world_build_studio_viewport_loupe_surface_desc">Zone de prélèvement de couleur de la vue 3D figée</string>
     <string name="world_build_studio_viewport_loupe_title">Pipette couleur de la vue</string>
     <string name="world_build_undo_kind_applied">Modification (%1$s) annulée</string>
+    <string name="world_collada_export_button">Exporter .dae</string>
+    <string name="world_collada_export_cancelled_summary">Exportation COLLADA annulée (%1$d sur %2$d textures téléchargées).</string>
+    <string name="world_collada_export_center_at_root_title">Centrer sur la racine</string>
+    <string name="world_collada_export_completed_dae_summary">%1$d prims (%2$d triangles) enregistrés dans COLLADA .dae.</string>
+    <string name="world_collada_export_completed_with_skips">%1$d prims restreints et %2$d textures restreintes exclus.</string>
+    <string name="world_collada_export_completed_zip_summary">%1$d prims (%2$d triangles) et %3$d textures enregistrés dans COLLADA .zip.</string>
+    <string name="world_collada_export_face_policy_label">Politique limite 8 faces</string>
+    <string name="world_collada_export_failed_summary">Échec de l\'exportation COLLADA : %1$s</string>
+    <string name="world_collada_export_include_textures_summary">Regrouper les textures PNG autorisées dans un .zip</string>
+    <string name="world_collada_export_include_textures_title">Inclure les textures autorisées</string>
+    <string name="world_collada_export_interrupted_summary">Déconnecté pendant l\'exportation COLLADA (%1$d sur %2$d textures téléchargées).</string>
+    <string name="world_collada_export_options_title">Options Collada</string>
+    <string name="world_collada_export_output_format_label">Format de sortie</string>
+    <string name="world_collada_export_phase_downloading">Téléchargement de la texture %1$d/%2$d : %3$s</string>
+    <string name="world_collada_export_phase_generating">Génération de la géométrie COLLADA : %1$s</string>
+    <string name="world_collada_export_phase_packaging">Empaquetage de l\'archive COLLADA .zip…</string>
+    <string name="world_collada_export_summary_counts">%1$d/%2$d prims · %3$d/%4$d textures autorisées</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" est verrouillé pour éviter toute modification accidentelle. Voulez-vous vraiment le supprimer de la région ?</string>
     <string name="world_confirm_delete_locked_object_title">Supprimer l\'objet verrouillé ?</string>
     <string name="world_local_mesh_active_badge">Actif</string>
@@ -986,6 +1043,8 @@
     <string name="world_local_mesh_unnamed_attachment">Attache #%1$s</string>
     <string name="world_local_mesh_unnamed_prim">Objet #%1$s</string>
     <string name="world_local_mesh_upload_action">Envoyer</string>
+    <string name="world_object_export_tab_collada">Collada (.dae)</string>
+    <string name="world_object_export_tab_oxp">Sauvegarde (.oxp)</string>
     <string name="world_object_weights_land_impact_short">Impact au sol : %1$s</string>
     <string name="world_oxp_backup_auditing">Vérification des permissions et du contenu…</string>
     <string name="world_oxp_backup_blocked_banner">Aucune prim de cet ensemble ne respecte les règles d\'exportation de la grille.</string>
@@ -1009,8 +1068,8 @@
     <string name="world_oxp_backup_phase_inventory">Récupération du contenu : %1$s</string>
     <string name="world_oxp_backup_phase_writing">Compression de l\'archive .oxp v2…</string>
     <string name="world_oxp_backup_restricted_section">Éléments restreints exclus</string>
-    <string name="world_oxp_backup_subtitle">Exporter les prims, ressources et contenus autorisés vers Firestorm .oxp v2</string>
-    <string name="world_oxp_backup_title">Sauvegarder l\'objet (.oxp)</string>
+    <string name="world_oxp_backup_subtitle">Exporter les prims et textures autorisés du linkset</string>
+    <string name="world_oxp_backup_title">Exporter l\'objet</string>
     <string name="world_oxp_import_archive_section">Résumé de l\'archive</string>
     <string name="world_oxp_import_cancel_button">Annuler</string>
     <string name="world_oxp_import_capacity_label">Capacité de prims :</string>
@@ -1024,7 +1083,7 @@
     <string name="world_oxp_import_confirm_fee_title">Confirmer les frais d\'envoi</string>
     <string name="world_oxp_import_cross_grid_section">Ressources inter-grilles</string>
     <string name="world_oxp_import_error_empty">L\'archive est vide.</string>
-    <string name="world_oxp_import_error_invalid_manifest">Le manifeste de l\'archive n\'est pas un XML LLSD valide.</string>
+    <string name="world_oxp_import_error_invalid_manifest">Le manifeste de l\'archive n\'est pas un fichier XML valide.</string>
     <string name="world_oxp_import_error_invalid_zip">Le fichier n\'est pas une archive ZIP .oxp valide.</string>
     <string name="world_oxp_import_error_missing_manifest">Un manifeste LLSD est manquant dans l\'archive.</string>
     <string name="world_oxp_import_error_open_file">Impossible d\'ouvrir l\'archive sélectionnée.</string>

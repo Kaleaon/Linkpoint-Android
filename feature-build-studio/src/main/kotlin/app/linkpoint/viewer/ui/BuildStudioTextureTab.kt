@@ -482,10 +482,26 @@ private fun BuildStudioTextureSwatchSection(
                         when (outcome) {
                             is SwatchApplyOutcome.Blocked -> {
                                 val msg = when {
-                                    outcome.missingCapabilities.isNotEmpty() -> resources.getString(
-                                        BuildStudioR.string.world_build_studio_swatch_missing_caps_status,
-                                        outcome.missingCapabilities.joinToString(", "),
-                                    )
+                                    outcome.missingCapabilities.isNotEmpty() -> {
+                                        val featureLabels = outcome.missingCapabilities
+                                            .map { cap ->
+                                                when (cap) {
+                                                    BuildStudioTextureContracts.MODIFY_MATERIAL_PARAMS_CAP ->
+                                                        resources.getString(BuildStudioR.string.world_build_studio_swatch_feature_pbr)
+
+                                                    BuildStudioTextureContracts.RENDER_MATERIALS_CAP ->
+                                                        resources.getString(BuildStudioR.string.world_build_studio_swatch_feature_legacy)
+
+                                                    else -> resources.getString(BuildStudioR.string.world_build_studio_swatch_feature_pbr)
+                                                }
+                                            }
+                                            .distinct()
+                                            .joinToString(", ")
+                                        resources.getString(
+                                            BuildStudioR.string.world_build_studio_swatch_missing_caps_status,
+                                            featureLabels,
+                                        )
+                                    }
 
                                     outcome.reason == SwatchApplyBlockReason.NO_CHANNELS_SELECTED -> resources.getString(
                                         BuildStudioR.string.world_build_studio_swatch_no_channels_selected,

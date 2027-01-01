@@ -30,10 +30,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.drawPipBoyViewportReticle
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
 
@@ -292,10 +295,17 @@ private fun BoxScope.WorldCenterReticle(
             isolationState = isolationState,
         )
     ) {
-        val cs = MaterialTheme.colorScheme
-        val lp = LocalLinkpoint.current
-        val look = LocalLinkpointLook.current
-        if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+        WorldCenterReticleVisual()
+    }
+}
+
+@Composable
+internal fun BoxScope.WorldCenterReticleVisual() {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    when {
+        look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON -> {
             Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -315,7 +325,41 @@ private fun BoxScope.WorldCenterReticle(
                     haloPadPx = haloPadPx,
                 )
             }
-        } else {
+        }
+
+        look.navChrome == NavChrome.PIP_BOY -> {
+            val haloColor = resolveViewportDualToneStrokeColors(
+                strokeColor = cs.primary,
+                preferredHalo = lp.reticleHalo,
+                alternateHalo = cs.onSurface,
+                highContrast = look.highContrast,
+            ).halo
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val strokeWidthPx = 1.5.dp.toPx()
+                val haloPadPx = 2.dp.toPx()
+                val tickOverhangPx = 2.dp.toPx()
+                val outerInsetPx = (strokeWidthPx + haloPadPx) * 0.5f
+                val radius = (size.minDimension * 0.5f - outerInsetPx - tickOverhangPx)
+                    .coerceAtLeast(3.dp.toPx())
+                drawPipBoyViewportReticle(
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = radius,
+                    strokeColor = cs.primary,
+                    haloColor = haloColor,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    tickInnerPx = (radius - 1.dp.toPx()).coerceAtLeast(1f),
+                    tickOuterPx = radius + tickOverhangPx,
+                )
+            }
+        }
+
+        else -> {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)

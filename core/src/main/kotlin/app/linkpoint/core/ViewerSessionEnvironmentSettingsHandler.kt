@@ -100,7 +100,7 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
         _fixedSkyAssetId.value = null
         _environment.value = updated
     }
-    system(if (parcelLocalId != null) "Applied EEP environment to parcel" else "Applied EEP environment to region")
+    system(SystemChatReason.AppliedEepEnvironment(toParcel = parcelLocalId != null))
 }
 
 /**

@@ -214,7 +214,7 @@ fun formatFavoriteWearableOutfitResult(
     successText: String,
 ): OutfitStatusMessage = OutfitStatusMessage(
     text = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-        ok.detail?.takeIf { it.isNotBlank() } ?: successText
+        ok.formatLocalizedDetail(context, successText)
     },
     isError = !result.isSuccess,
 )

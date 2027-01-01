@@ -111,15 +111,17 @@ class OfflineOutboxSyncCoordinator(
                 break
             }
 
-            val claim = store.claimForSync(cleanScope, item)
+            val claimResult = store.claimForSync(cleanScope, item)
+            val claim = claimResult.claim
             if (claim == null) {
                 skipped++
-                onProgress?.invoke(store.loadItems(cleanScope))
+                onProgress?.invoke(claimResult.snapshot ?: store.loadItems(cleanScope))
                 continue
             }
 
+            var postMutationSnapshot: List<OfflineOutboxItem>? = null
             try {
-                onProgress?.invoke(store.loadItems(cleanScope))
+                onProgress?.invoke(claim.snapshotAfterClaim)
                 // Progress callbacks and durable claims can race a session/account change.
                 if (!gateway.isConnected() || OfflineOutboxStore.sanitizeScope(gateway.currentAccountScope()) != cleanScope) {
                     val _ = store.finishSyncClaim(claim, OfflineOutboxItemStatus.PENDING)
@@ -184,27 +186,27 @@ class OfflineOutboxSyncCoordinator(
                         }
                     }
                 }
-                val _ = store.removeSyncClaim(claim)
+                postMutationSnapshot = store.removeSyncClaim(claim).snapshot
                 succeeded++
             } catch (e: CancellationException) {
-                val _ = store.finishSyncClaim(claim, OfflineOutboxItemStatus.PENDING)
-                onProgress?.invoke(store.loadItems(cleanScope))
+                val cancelSnapshot = store.finishSyncClaim(claim, OfflineOutboxItemStatus.PENDING).snapshot
+                onProgress?.invoke(cancelSnapshot ?: store.loadItems(cleanScope))
                 throw e
             } catch (e: Exception) {
                 val failureCode = classifyException(e, claim.item.payload)
                 val quotedFee = (e as? OfflineOutboxSyncException)?.quotedUploadFeeLinden?.takeIf { it > 0 }
-                val _ = store.finishSyncClaim(
+                postMutationSnapshot = store.finishSyncClaim(
                     claim = claim,
                     status = OfflineOutboxItemStatus.FAILED,
                     lastErrorCode = failureCode,
                     lastQuotedUploadFeeLinden = quotedFee,
-                )
+                ).snapshot
                 failed++
                 failureCodes += failureCode
             } finally {
                 store.releaseSyncClaim(claim)
             }
-            onProgress?.invoke(store.loadItems(cleanScope))
+            onProgress?.invoke(postMutationSnapshot ?: store.loadItems(cleanScope))
         }
 
         return OfflineOutboxSyncReport(

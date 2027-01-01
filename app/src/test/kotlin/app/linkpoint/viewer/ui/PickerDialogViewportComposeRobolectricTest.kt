@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -257,8 +258,20 @@ class PickerDialogViewportComposeRobolectricTest {
                 label = "empty_inventory_textures_text",
                 maxViewportHeight = COMPACT_LANDSCAPE_HEIGHT,
             )
+            composeRule.onNodeWithTag("appearance_texture_uuid_input").assertDoesNotExist()
+            val manualToggle = composeRule.onNodeWithTag("appearance_texture_manual_uuid_toggle")
             assertVisibleAndUnclipped(
-                node = composeRule.onNodeWithTag("appearance_texture_uuid_input"),
+                node = manualToggle,
+                label = "appearance_texture_manual_uuid_toggle",
+                maxViewportHeight = COMPACT_LANDSCAPE_HEIGHT,
+            )
+            val _ = manualToggle.performClick()
+            composeRule.waitForIdle()
+            val uuidNode = composeRule.onNodeWithTag("appearance_texture_uuid_input")
+            val _ = uuidNode.performScrollTo()
+            composeRule.waitForIdle()
+            assertVisibleAndUnclipped(
+                node = uuidNode,
                 label = "appearance_texture_uuid_input",
                 maxViewportHeight = COMPACT_LANDSCAPE_HEIGHT,
             )
@@ -401,8 +414,22 @@ class PickerDialogViewportComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            composeRule.onNodeWithTag("appearance_texture_uuid_input").assertDoesNotExist()
+            // Inventory rows must not display raw 8-character UUID prefixes.
+            composeRule.onNodeWithText(textures.first().assetId.toString().take(8)).assertDoesNotExist()
+            val manualToggle = composeRule.onNodeWithTag("appearance_texture_manual_uuid_toggle")
             assertVisibleAndUnclipped(
-                node = composeRule.onNodeWithTag("appearance_texture_uuid_input"),
+                node = manualToggle,
+                label = "appearance_texture_manual_uuid_toggle (fontScale=$fontScale)",
+                maxViewportHeight = COMPACT_LANDSCAPE_HEIGHT,
+            )
+            val _ = manualToggle.performClick()
+            composeRule.waitForIdle()
+            val uuidNode = composeRule.onNodeWithTag("appearance_texture_uuid_input")
+            val _ = uuidNode.performScrollTo()
+            composeRule.waitForIdle()
+            assertVisibleAndUnclipped(
+                node = uuidNode,
                 label = "appearance_texture_uuid_input (fontScale=$fontScale)",
                 maxViewportHeight = COMPACT_LANDSCAPE_HEIGHT,
             )

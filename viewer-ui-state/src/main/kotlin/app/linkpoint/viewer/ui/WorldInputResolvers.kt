@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraMode
@@ -232,4 +233,184 @@ fun resolveLocalTurnRate(
     activeTurnRate > 0f && scriptControls.isBlocked(AgentControl.YAW_POS) -> 0f
     activeTurnRate < 0f && scriptControls.isBlocked(AgentControl.YAW_NEG) -> 0f
     else -> activeTurnRate
+}
+
+/** Throttle interaction mode for the adaptive vehicle cockpit HUD. */
+enum class VehicleThrottleMode {
+    /** Sustains forward (`AT_POS`) or reverse (`AT_NEG`) input hands-free until released or auto-slowed. */
+    CONTINUOUS_LATCH,
+
+    /** Sends discrete forward/reverse pulses for tap-for-gear scripted vehicles. */
+    GEAR_STEP,
+}
+
+/**
+ * Resolved adaptive vehicle cockpit activation state and captured `AgentControl` capabilities.
+ *
+ * Preserves existing Release Keys, Fire, and vertical button contracts while allowing the HUD
+ * to switch from walking controls to a vehicle cockpit whenever `isSeated && scriptControls.hasCapturedControls`.
+ */
+data class VehicleCockpitCapabilities(
+    val vehicleControlActive: Boolean,
+    val cockpitActive: Boolean,
+    val hasForwardReverseCapture: Boolean,
+    val hasSteeringCapture: Boolean,
+    val hasVerticalCapture: Boolean,
+    val hasFireCapture: Boolean,
+)
+
+/** Interactive state for the adaptive vehicle cockpit HUD and border-guard auto-slow protection. */
+data class VehicleCockpitControlState(
+    val throttleMode: VehicleThrottleMode = VehicleThrottleMode.CONTINUOUS_LATCH,
+    val latchedThrottle: Int = 0,
+    val steeringTrim: Int = 0,
+    val preferStandardPad: Boolean = false,
+    val autoSlowEnabled: Boolean = true,
+    val autoSlowSpeedThresholdMps: Float = RegionBorderGuardState.DEFAULT_AUTO_SLOW_SPEED_MPS,
+    val autoSlowTriggered: Boolean = false,
+) {
+    companion object {
+        const val MAX_STEERING_TRIM_STEPS: Int = 3
+    }
+}
+
+/** Compact vehicle telemetry snapshot shown inside the cockpit HUD strip. */
+data class VehicleTelemetrySnapshot(
+    val horizontalSpeedMps: Float? = null,
+    val headingDegrees: Int? = null,
+    val altitudeMeters: Float? = null,
+)
+
+private const val VEHICLE_FORWARD_REVERSE_MASK: Long =
+    AgentControl.AT_POS or AgentControl.AT_NEG or AgentControl.NUDGE_AT_POS or AgentControl.NUDGE_AT_NEG
+
+private const val VEHICLE_STEERING_MASK: Long =
+    AgentControl.LEFT_POS or
+        AgentControl.LEFT_NEG or
+        AgentControl.TURN_LEFT or
+        AgentControl.TURN_RIGHT or
+        AgentControl.YAW_POS or
+        AgentControl.YAW_NEG or
+        AgentControl.NUDGE_LEFT_POS or
+        AgentControl.NUDGE_LEFT_NEG
+
+fun resolveVehicleCockpitCapabilities(
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+    preferStandardPad: Boolean = false,
+): VehicleCockpitCapabilities {
+    val vehicleActive = isSeated && scriptControls.hasCapturedControls
+    return VehicleCockpitCapabilities(
+        vehicleControlActive = vehicleActive,
+        cockpitActive = vehicleActive && !preferStandardPad,
+        hasForwardReverseCapture = (scriptControls.capturedMask and VEHICLE_FORWARD_REVERSE_MASK) != 0L,
+        hasSteeringCapture = (scriptControls.capturedMask and VEHICLE_STEERING_MASK) != 0L,
+        hasVerticalCapture = scriptControls.hasVerticalCapture,
+        hasFireCapture = scriptControls.hasButtonCapture,
+    )
+}
+
+fun shouldActivateVehicleCockpit(
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+    preferStandardPad: Boolean = false,
+): Boolean = resolveVehicleCockpitCapabilities(
+    isSeated = isSeated,
+    scriptControls = scriptControls,
+    preferStandardPad = preferStandardPad,
+).cockpitActive
+
+fun resolveEffectiveVehicleForwardInput(
+    controlState: VehicleCockpitControlState,
+    vehicleControlActive: Boolean,
+    manualForward: Int,
+): Int {
+    if (manualForward != 0) return manualForward.coerceIn(-1, 1)
+    if (!vehicleControlActive || controlState.preferStandardPad) return 0
+    if (controlState.throttleMode != VehicleThrottleMode.CONTINUOUS_LATCH) return 0
+    return controlState.latchedThrottle.coerceIn(-1, 1)
+}
+
+fun applyVehicleThrottleLatchToggle(
+    controlState: VehicleCockpitControlState,
+    direction: Int,
+): VehicleCockpitControlState {
+    val normalized = direction.coerceIn(-1, 1)
+    val nextLatch = if (normalized == 0 || controlState.latchedThrottle == normalized) 0 else normalized
+    return controlState.copy(
+        latchedThrottle = nextLatch,
+        autoSlowTriggered = false,
+    )
+}
+
+fun applyVehicleThrottleModeChange(
+    controlState: VehicleCockpitControlState,
+    mode: VehicleThrottleMode,
+): VehicleCockpitControlState = controlState.copy(
+    throttleMode = mode,
+    latchedThrottle = if (mode == VehicleThrottleMode.GEAR_STEP) 0 else controlState.latchedThrottle,
+    autoSlowTriggered = false,
+)
+
+fun applyVehicleSteeringTrimNudge(
+    controlState: VehicleCockpitControlState,
+    direction: Int,
+): VehicleCockpitControlState {
+    val step = direction.coerceIn(-1, 1)
+    val nextTrim = (controlState.steeringTrim + step).coerceIn(
+        -VehicleCockpitControlState.MAX_STEERING_TRIM_STEPS,
+        VehicleCockpitControlState.MAX_STEERING_TRIM_STEPS,
+    )
+    return controlState.copy(steeringTrim = nextTrim)
+}
+
+fun shouldResetVehicleCockpitState(
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+    regionCrossingFailed: Boolean = false,
+): Boolean = !isSeated || !scriptControls.hasCapturedControls || regionCrossingFailed
+
+fun applyVehicleCockpitReset(
+    controlState: VehicleCockpitControlState,
+    clearStandardPadPreference: Boolean = false,
+): VehicleCockpitControlState = controlState.copy(
+    latchedThrottle = 0,
+    steeringTrim = 0,
+    preferStandardPad = if (clearStandardPadPreference) false else controlState.preferStandardPad,
+    autoSlowTriggered = false,
+)
+
+fun applyVehicleAutoSlow(
+    controlState: VehicleCockpitControlState,
+    borderGuard: RegionBorderGuardState,
+): VehicleCockpitControlState {
+    if (!controlState.autoSlowEnabled) {
+        return if (controlState.autoSlowTriggered) controlState.copy(autoSlowTriggered = false) else controlState
+    }
+    if (controlState.latchedThrottle > 0 && borderGuard.shouldTriggerAutoSlow(controlState.autoSlowSpeedThresholdMps)) {
+        return controlState.copy(
+            latchedThrottle = 0,
+            autoSlowTriggered = true,
+        )
+    }
+    if (!borderGuard.isWarningActive && controlState.autoSlowTriggered) {
+        return controlState.copy(autoSlowTriggered = false)
+    }
+    return controlState
+}
+
+fun formatCompassCardinal(headingDegrees: Int?): String? {
+    val deg = headingDegrees ?: return null
+    val normalized = ((deg % 360) + 360) % 360
+    val index = ((normalized + 22) / 45) % 8
+    return when (index) {
+        0 -> "N"
+        1 -> "NE"
+        2 -> "E"
+        3 -> "SE"
+        4 -> "S"
+        5 -> "SW"
+        6 -> "W"
+        else -> "NW"
+    }
 }

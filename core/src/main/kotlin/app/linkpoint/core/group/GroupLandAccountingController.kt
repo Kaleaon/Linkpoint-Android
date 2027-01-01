@@ -15,6 +15,7 @@ import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Outgoing
@@ -48,6 +49,7 @@ class GroupLandAccountingController(
     private val requestAgentDataUpdate: () -> Unit,
     private val requestGroupProfile: (UUID) -> Unit,
     private val onSystemMessage: (String) -> Unit,
+    private val onTypedSystemMessage: ((SystemChatReason) -> Unit)? = null,
     private val onErrorNotice: (String) -> Unit = {},
     private val onTypedErrorNotice: ((SessionNoticeReason, String) -> Unit)? = null,
     private val scope: CoroutineScope? = null,
@@ -57,6 +59,10 @@ class GroupLandAccountingController(
     private fun emitErrorNotice(reason: SessionNoticeReason, message: String) {
         onTypedErrorNotice?.invoke(reason, message)
         onErrorNotice(message)
+    }
+
+    private fun emitSystemMessage(reason: SystemChatReason) {
+        onTypedSystemMessage?.invoke(reason) ?: onSystemMessage(reason.toDiagnosticEnglish())
     }
     private class ParcelBuffer(
         val groupId: UUID,
@@ -264,7 +270,7 @@ class GroupLandAccountingController(
             )
             return GroupContributionResult.NotConnected
         }
-        onSystemMessage("Updated group land tier contribution to $contribution m²")
+        emitSystemMessage(SystemChatReason.UpdatedGroupLandContribution(contribution))
         return GroupContributionResult.Submitted
     }
 

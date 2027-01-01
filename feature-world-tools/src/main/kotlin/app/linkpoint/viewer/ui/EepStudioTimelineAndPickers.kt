@@ -60,17 +60,17 @@ import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal enum class EepTextureSlot(
-    val tagKey: String,
+    val tagPrefix: String,
     @param:StringRes val labelRes: Int,
     val isWaterSlot: Boolean = false,
 ) {
-    SUN("sun", FeatureWorldToolsR.string.world_eep_texture_sun),
-    MOON("moon", FeatureWorldToolsR.string.world_eep_texture_moon),
-    CLOUD("cloud", FeatureWorldToolsR.string.world_eep_texture_cloud_noise),
-    BLOOM("bloom", FeatureWorldToolsR.string.world_eep_texture_bloom),
-    RAINBOW("rainbow", FeatureWorldToolsR.string.world_eep_texture_rainbow),
-    HALO("halo", FeatureWorldToolsR.string.world_eep_texture_halo),
-    WATER_NORMAL("water_normal", FeatureWorldToolsR.string.world_eep_texture_water_normal, isWaterSlot = true),
+    SUN("eep_tex_sun", FeatureWorldToolsR.string.world_eep_texture_sun_disc),
+    MOON("eep_tex_moon", FeatureWorldToolsR.string.world_eep_texture_moon_disc),
+    CLOUD("eep_tex_cloud", FeatureWorldToolsR.string.world_eep_texture_cloud_noise),
+    BLOOM("eep_tex_bloom", FeatureWorldToolsR.string.world_eep_texture_bloom),
+    RAINBOW("eep_tex_rainbow", FeatureWorldToolsR.string.world_eep_texture_rainbow),
+    HALO("eep_tex_halo", FeatureWorldToolsR.string.world_eep_texture_halo),
+    WATER_NORMAL("eep_tex_water_normal", FeatureWorldToolsR.string.world_eep_texture_water_normal, isWaterSlot = true),
     ;
 
     fun currentId(draft: EepDraftState): UUID? = when (this) {
@@ -80,7 +80,7 @@ internal enum class EepTextureSlot(
         BLOOM -> draft.bloomId
         RAINBOW -> draft.rainbowId
         HALO -> draft.haloId
-        WATER_NORMAL -> draft.normalMapId
+        WATER_NORMAL -> draft.waterNormalMap
     }
 
     fun isDefault(draft: EepDraftState): Boolean = when (this) {
@@ -90,7 +90,7 @@ internal enum class EepTextureSlot(
         BLOOM -> draft.bloomId == Env.DEFAULT_BLOOM
         RAINBOW -> draft.rainbowId == Env.DEFAULT_RAINBOW
         HALO -> draft.haloId == Env.DEFAULT_HALO
-        WATER_NORMAL -> draft.normalMapId == Env.DEFAULT_WATER_NORMAL
+        WATER_NORMAL -> draft.waterNormalMap == Env.DEFAULT_WATER_NORMAL
     }
 
     fun applyTexture(draft: EepDraftState, assetId: UUID): EepDraftState = when (this) {
@@ -100,7 +100,7 @@ internal enum class EepTextureSlot(
         BLOOM -> draft.copy(bloomId = assetId).syncSkySliderEdit()
         RAINBOW -> draft.copy(rainbowId = assetId).syncSkySliderEdit()
         HALO -> draft.copy(haloId = assetId).syncSkySliderEdit()
-        WATER_NORMAL -> draft.copy(normalMapId = assetId).syncWaterSliderEdit()
+        WATER_NORMAL -> draft.copy(waterNormalMap = assetId).syncWaterSliderEdit()
     }
 
     fun resetToDefault(draft: EepDraftState): EepDraftState = when (this) {
@@ -110,7 +110,7 @@ internal enum class EepTextureSlot(
         BLOOM -> draft.copy(bloomId = Env.DEFAULT_BLOOM).syncSkySliderEdit()
         RAINBOW -> draft.copy(rainbowId = Env.DEFAULT_RAINBOW).syncSkySliderEdit()
         HALO -> draft.copy(haloId = Env.DEFAULT_HALO).syncSkySliderEdit()
-        WATER_NORMAL -> draft.copy(normalMapId = Env.DEFAULT_WATER_NORMAL).syncWaterSliderEdit()
+        WATER_NORMAL -> draft.copy(waterNormalMap = Env.DEFAULT_WATER_NORMAL).syncWaterSliderEdit()
     }
 }
 
@@ -425,107 +425,6 @@ internal fun EepDayCycleTimelineCard(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * Inline inventory texture picker row matching the approved EEP Environment Studio mockup, with
- * thumbnail icon container, label + resolved texture name, "Change" action, and Reset-to-default
- * icon button, all enforcing >= 48 dp touch targets.
- */
-@Composable
-internal fun EepTexturePickerRow(
-    slot: EepTextureSlot,
-    draft: EepDraftState,
-    resolvedName: String?,
-    enabled: Boolean,
-    onPickTexture: () -> Unit,
-    onResetTexture: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
-    val slotLabel = stringResource(slot.labelRes)
-    val currentUuid = slot.currentId(draft)
-    val isDefault = slot.isDefault(draft)
-    val valueSummary = when {
-        currentUuid == null -> stringResource(FeatureWorldToolsR.string.world_eep_texture_none)
-        isDefault -> stringResource(FeatureWorldToolsR.string.world_eep_texture_default)
-        !resolvedName.isNullOrBlank() -> resolvedName
-        else -> currentUuid.toString().take(8)
-    }
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        ThemedSurface(
-            onClick = { if (enabled) onPickTexture() },
-            containerColor = cs.surfaceContainerLow,
-            shape = look.tileShape,
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 52.dp)
-                .semantics { role = Role.Button }
-                .testTag("eep_texture_${slot.tagKey}_pick"),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedSurface(
-                    containerColor = cs.surfaceContainerHigh,
-                    shape = look.tileShape,
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = when (slot) {
-                                EepTextureSlot.WATER_NORMAL -> LinkpointIcons.World.Water
-                                EepTextureSlot.SUN -> LinkpointIcons.World.EnvironmentSun
-                                else -> LinkpointIcons.Inventory.Texture
-                            },
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = "$slotLabel · $valueSummary",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_eep_action_change_texture),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        ThemedIconButton(
-            onClick = onResetTexture,
-            enabled = enabled && !isDefault,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("eep_texture_${slot.tagKey}_reset"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.ResetUndo,
-                contentDescription = stringResource(FeatureWorldToolsR.string.world_eep_action_reset_texture, slotLabel),
-                tint = if (!isDefault) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
-            )
         }
     }
 }

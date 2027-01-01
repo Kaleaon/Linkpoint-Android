@@ -8345,6 +8345,211 @@ jobs:
                     repo_root=Path(repo_root),
                 )
 
+    def test_strict_pending_calibration_enforces_bounded_staleness_and_active_target(self) -> None:
+        from datetime import datetime, timezone
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
+        base_doc = report_benchmarks.load_baseline(
+            baseline_path,
+            require_commit=True,
+            require_max_spread=True,
+        )
+        assert base_doc is not None
+
+        records = {
+            "heavy-combined::loginDurationMs": {
+                "suite": "heavy-combined",
+                "metric": "loginDurationMs",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 1800.0,
+                "p95": 2100.0,
+            }
+        }
+
+        with self.subTest(case="within bounded staleness window warns instead of failing"):
+            fresh_now = datetime(2026, 12, 27, 0, 0, 0, tzinfo=timezone.utc)
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                base_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=fresh_now,
+                in_ci=False,
+            )
+            self.assertEqual(comp["failures"], [])
+            self.assertTrue(
+                any(w.get("kind") == "unbaselined_pending_calibration" for w in comp["warnings"]),
+                comp["warnings"],
+            )
+
+        with self.subTest(case="exceeding staleness window via commit.timestampUtc fails closed"):
+            stale_now = datetime(2027, 1, 20, 0, 0, 0, tzinfo=timezone.utc)
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                base_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=stale_now,
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "stale" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="expired expiresAtUtc fails closed even within age window"):
+            expired_doc = json.loads(json.dumps(base_doc))
+            expired_doc["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = "2026-12-25T00:00:00Z"
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                expired_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2026, 12, 26, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "expired" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="missing UTC timestamp fails closed under strict mode"):
+            no_ts_doc = json.loads(json.dumps(base_doc))
+            no_ts_doc["commit"]["timestampUtc"] = ""
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                no_ts_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                now_utc=datetime(2026, 12, 25, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "no valid UTC timestamp" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="mismatched targetManifestSha256 lacks active promotion target"):
+            bad_target_doc = json.loads(json.dumps(base_doc))
+            bad_target_doc["workloadContract"]["pendingCalibration"]["targetManifestSha256"] = "0" * 64
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                bad_target_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                now_utc=datetime(2026, 12, 25, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "targetManifestSha256" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="empty reason lacks active promotion target"):
+            no_reason_doc = json.loads(json.dumps(base_doc))
+            no_reason_doc["workloadContract"]["pendingCalibration"]["reason"] = "   "
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                no_reason_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                now_utc=datetime(2026, 12, 25, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "reason" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="CLI --strict-pending-calibration and --max-pending-calibration-age-days"):
+            with tempfile.TemporaryDirectory() as tmp:
+                reports_dir = os.path.join(tmp, "reports")
+                os.makedirs(reports_dir, exist_ok=True)
+                report_path = os.path.join(reports_dir, "heavy-combined-report.json")
+                with open(report_path, "w", encoding="utf-8") as fh:
+                    json.dump(
+                        {
+                            "suite": "heavy-combined",
+                            "cases": [
+                                {
+                                    "metric": "loginDurationMs",
+                                    "unit": "ms",
+                                    "direction": "lower_is_better",
+                                    "sampleCount": 5,
+                                    "median": 1800.0,
+                                    "p95": 2100.0,
+                                }
+                            ],
+                        },
+                        fh,
+                    )
+                old_baseline_path = os.path.join(tmp, "stale_baseline.json")
+                old_doc = json.loads(json.dumps(base_doc))
+                old_doc["commit"]["timestampUtc"] = "2020-01-01T00:00:00Z"
+                with open(old_baseline_path, "w", encoding="utf-8") as fh:
+                    json.dump(old_doc, fh)
+
+                stdout_stale = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_stale):
+                    rc_stale = report_benchmarks.main([
+                        "--results-dir", reports_dir,
+                        "--baseline", old_baseline_path,
+                        "--suite", "heavy-combined",
+                        "--fail-on-new",
+                        "--strict-pending-calibration",
+                    ])
+                self.assertEqual(rc_stale, 1, stdout_stale.getvalue())
+                self.assertIn("strict pendingCalibration enforcement", stdout_stale.getvalue())
+
+                fresh_baseline_path = os.path.join(tmp, "fresh_baseline.json")
+                fresh_doc = json.loads(json.dumps(base_doc))
+                fresh_doc["commit"]["timestampUtc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                with open(fresh_baseline_path, "w", encoding="utf-8") as fh:
+                    json.dump(fresh_doc, fh)
+
+                stdout_fresh = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_fresh):
+                    rc_fresh = report_benchmarks.main([
+                        "--results-dir", reports_dir,
+                        "--baseline", fresh_baseline_path,
+                        "--suite", "heavy-combined",
+                        "--fail-on-new",
+                        "--max-pending-calibration-age-days", "14",
+                    ])
+                self.assertEqual(rc_fresh, 0, stdout_fresh.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

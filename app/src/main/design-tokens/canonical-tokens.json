@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
   "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
-  "contentHash": "sha256:840c0fc5fc12bfc30ece93b83dbf69ddec3d82566a2cadd35b5ac7ad859660b2",
+  "contentHash": "sha256:8c67ec6c9e4b8973b6d6306d374ddb164869cd52c703bbcba3175296acc3ffa5",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -5540,7 +5540,7 @@
       "colors": {
         "bg": "#1A2525",
         "surf": "#293434",
-        "surf2": "#414F4E",
+        "surf2": "#354444",
         "ink": "#EBF4F4",
         "ink2": "#C1D4D2",
         "muted": "#6F8AAC",

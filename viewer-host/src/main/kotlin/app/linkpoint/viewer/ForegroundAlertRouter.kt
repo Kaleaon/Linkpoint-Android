@@ -90,6 +90,8 @@ class ForegroundAlertRouter(
         override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
 
         override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+
+        override fun keywordMatcher(accountScope: String): KeywordAlertMatcher? = keywordMatcherProvider()
     },
     private val reconnectRestoreWatermark: StateFlow<ReconnectRestoreWatermark> =
         MutableStateFlow(ReconnectRestoreWatermark.EMPTY),
@@ -585,7 +587,7 @@ class ForegroundAlertRouter(
         val isCompanionVipFriend: (UUID) -> Boolean = { companionFilterPolicy.isVipFriend(accountScope, it) }
         val classification = AlertEventClassifier.classifyChat(
             entry,
-            keywordMatcher = keywordMatcherProvider(),
+            keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope),
             isVipFriend = isCompanionVipFriend,
         ) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
@@ -653,7 +655,7 @@ class ForegroundAlertRouter(
         if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId)) return
         val classification = AlertEventClassifier.classifyGroupNotice(
             notice = notice,
-            keywordMatcher = keywordMatcherProvider(),
+            keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope),
         ) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
         val senderId = classification.senderId
