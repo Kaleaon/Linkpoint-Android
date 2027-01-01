@@ -510,47 +510,10 @@ private fun FloorplanCanvasPane(
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         modifier = modifier.testTag("floorplan_canvas_pane"),
     ) {
-        // Tool selector chips (48dp minimum touch targets).
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            FloorplanToolChip(
-                label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
-                icon = LinkpointIcons.Action.Edit,
-                selected = activeTool == FloorplanEditorTool.DRAW_WALL,
-                tag = "floorplan_tool_draw_wall",
-                onClick = { onSelectTool(FloorplanEditorTool.DRAW_WALL) },
-            )
-            FloorplanToolChip(
-                label = viewerStringResource("world_build_floorplan_tool_door", "Doorway"),
-                icon = LinkpointIcons.Action.AddBox,
-                selected = activeTool == FloorplanEditorTool.ADD_DOORWAY,
-                tag = "floorplan_tool_add_doorway",
-                onClick = { onSelectTool(FloorplanEditorTool.ADD_DOORWAY) },
-            )
-            FloorplanToolChip(
-                label = viewerStringResource("world_build_floorplan_tool_window", "Window"),
-                icon = LinkpointIcons.Layout.Layers,
-                selected = activeTool == FloorplanEditorTool.ADD_WINDOW,
-                tag = "floorplan_tool_add_window",
-                onClick = { onSelectTool(FloorplanEditorTool.ADD_WINDOW) },
-            )
-            FloorplanToolChip(
-                label = viewerStringResource("world_build_floorplan_tool_erase", "Erase"),
-                icon = LinkpointIcons.Action.DeleteOutline,
-                selected = activeTool == FloorplanEditorTool.ERASE,
-                tag = "floorplan_tool_erase",
-                onClick = { onSelectTool(FloorplanEditorTool.ERASE) },
-            )
-            FloorplanToolChip(
-                label = viewerStringResource("world_build_floorplan_tool_pan", "Pan"),
-                icon = LinkpointIcons.Action.MoveObject,
-                selected = activeTool == FloorplanEditorTool.PAN,
-                tag = "floorplan_tool_pan",
-                onClick = { onSelectTool(FloorplanEditorTool.PAN) },
-            )
-        }
+        FloorplanToolSelector(
+            activeTool = activeTool,
+            onToolSelected = onSelectTool,
+        )
 
         // Undo, Redo, New Chain, Room Preset, Clear.
         FlowRow(
@@ -734,6 +697,56 @@ private fun FloorplanInspectorPane(
                 modifier = Modifier.testTag("floorplan_export_status"),
             )
         }
+    }
+}
+
+@Composable
+private fun FloorplanToolSelector(
+    activeTool: FloorplanEditorTool,
+    onToolSelected: (FloorplanEditorTool) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+
+    // Tool selector chips (48dp minimum touch targets).
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
+            icon = LinkpointIcons.Action.Edit,
+            selected = activeTool == FloorplanEditorTool.DRAW_WALL,
+            tag = "floorplan_tool_draw_wall",
+            onClick = { onToolSelected(FloorplanEditorTool.DRAW_WALL) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_door", "Doorway"),
+            icon = LinkpointIcons.Action.AddBox,
+            selected = activeTool == FloorplanEditorTool.ADD_DOORWAY,
+            tag = "floorplan_tool_add_doorway",
+            onClick = { onToolSelected(FloorplanEditorTool.ADD_DOORWAY) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_window", "Window"),
+            icon = LinkpointIcons.Layout.Layers,
+            selected = activeTool == FloorplanEditorTool.ADD_WINDOW,
+            tag = "floorplan_tool_add_window",
+            onClick = { onToolSelected(FloorplanEditorTool.ADD_WINDOW) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_erase", "Erase"),
+            icon = LinkpointIcons.Action.DeleteOutline,
+            selected = activeTool == FloorplanEditorTool.ERASE,
+            tag = "floorplan_tool_erase",
+            onClick = { onToolSelected(FloorplanEditorTool.ERASE) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_pan", "Pan"),
+            icon = LinkpointIcons.Action.MoveObject,
+            selected = activeTool == FloorplanEditorTool.PAN,
+            tag = "floorplan_tool_pan",
+            onClick = { onToolSelected(FloorplanEditorTool.PAN) },
+        )
     }
 }
 
