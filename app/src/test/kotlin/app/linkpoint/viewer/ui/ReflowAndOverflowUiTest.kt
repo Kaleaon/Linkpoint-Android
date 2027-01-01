@@ -45,10 +45,18 @@ class ReflowAndOverflowUiTest {
     private fun readUiSource(file: File): String = file.readText()
 
     private fun uiFile(relativePath: String): String {
-        val file = File(uiRootDir(), relativePath)
-        if (!file.isFile) {
-            error("Could not locate UI source file: $relativePath (cwd=${File(".").absolutePath})")
-        }
+        // Production UI files moved across feature/viewer modules during
+        // modularization; search every module's ui root (app first, per
+        // DEFAULT_ANDROID_MODULES ordering) instead of only the app root.
+        // The UI_KOTLIN_SOURCE_ROOTS audit-walk scope is unchanged.
+        val repoRoot = repoRootDir()
+        val file = KotlinPackageSourceLookup.androidModules(repoRoot)
+            .asSequence()
+            .map { module ->
+                File(repoRoot, "$module/src/main/kotlin/app/linkpoint/viewer/ui/$relativePath")
+            }
+            .firstOrNull { it.isFile }
+            ?: error("Could not locate UI source file: $relativePath (cwd=${File(".").absolutePath})")
         return readUiSource(file)
     }
 

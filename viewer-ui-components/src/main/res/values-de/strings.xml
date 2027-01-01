@@ -2420,6 +2420,9 @@
         <item quantity="one">Makro %1$s abgeschlossen (%2$d Schritt).</item>
         <item quantity="other">Makro %1$s abgeschlossen (%2$d Schritte).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">Löschen</string>
+    <string name="script_dialog_macro_delete_confirm_message">\"%1$s\" löschen? Dieses gespeicherte Skriptdialog-Makro kann nicht wiederhergestellt werden.</string>
+    <string name="script_dialog_macro_delete_confirm_title">Skript-Makro löschen?</string>
     <string name="script_dialog_macro_halted_cancelled">Makro %1$s angehalten.</string>
     <string name="script_dialog_macro_halted_different_object">Makro %1$s pausiert: Ein anderes Objekt hat einen Dialog geöffnet.</string>
     <string name="script_dialog_macro_halted_disconnected">Makro %1$s pausiert: Verbindung zum Simulator getrennt.</string>

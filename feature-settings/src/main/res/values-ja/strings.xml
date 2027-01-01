@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">オフ — ローカルチャットで周囲の住人に入力状態を送信しません</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">オン — ローカルチャットで周囲の住人に入力状態を送信します</string>
     <string name="settings_chat_send_local_typing_indicators_title">ローカルチャットの入力状態を送信</string>
+    <string name="settings_chat_text_colors_reset_undo">チャット文字色をテーマの既定値にリセットしました</string>
     <string name="settings_chat_text_colors_source_friends">フレンド</string>
     <string name="settings_chat_text_colors_source_group">グループ</string>
     <string name="settings_chat_text_colors_source_im">ダイレクトメッセージ</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
     <string name="settings_chat_translation_manage_packs_action">オフライン言語パックを管理</string>
     <string name="settings_chat_translation_pack_delete">削除</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">削除</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">%1$s のダウンロード済みオフライン翻訳モデルを削除しますか？オフライン翻訳を使うには再ダウンロードが必要です。</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">オフライン言語パックを削除しますか？</string>
     <string name="settings_chat_translation_pack_download">ダウンロード</string>
     <string name="settings_chat_translation_pack_downloaded">ダウンロード済み · オフライン対応</string>
     <string name="settings_chat_translation_pack_downloading">ダウンロード中…</string>
@@ -876,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d秒</string>
     <string name="settings_graphics_progressive_draw_distance_summary">ログインやテレポート時に32mから開始し、目標の描画距離まで段階的に2倍にします</string>
     <string name="settings_graphics_progressive_draw_distance_title">段階的な描画距離の拡大</string>
+    <string name="settings_graphics_reset_undo">グラフィックを %1$s にリセットしました</string>
     <string name="settings_graphics_section_aurora_shaders">オーロラ大気とシェーダー</string>
     <string name="settings_graphics_section_custom">カスタムグラフィック設定</string>
     <string name="settings_graphics_section_quality_speed">品質と速度 (低〜ウルトラ)</string>

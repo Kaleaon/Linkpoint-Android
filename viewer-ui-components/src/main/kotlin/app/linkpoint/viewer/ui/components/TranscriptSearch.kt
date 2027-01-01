@@ -64,6 +64,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
@@ -504,6 +505,10 @@ fun InlineTranscriptSearchBar(
                 val inputShape = inputLook.inputShape
                 val placeholderText = viewerStringResource("chat_inline_search_placeholder", "Search messages…")
                 val queryValue = currentQuery.value
+                val searchEndPadding = resolveTranscriptSearchInputEndPadding(
+                    look = inputLook,
+                    isQueryEmpty = queryValue.isEmpty(),
+                )
                 val searchInteractionSource = remember { MutableInteractionSource() }
                 Row(
                     modifier = inputModifier
@@ -533,7 +538,7 @@ fun InlineTranscriptSearchBar(
                                         ),
                                     )
                                     .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
-                                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 2.dp)
+                                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = searchEndPadding)
                             },
                         ),
                     verticalAlignment = Alignment.CenterVertically,
@@ -913,4 +918,19 @@ fun ImInboxEmptyFilterState(
             Text(stringResource(UiComponentsR.string.chat_im_inbox_filter_reset))
         }
     }
+}
+
+/**
+ * Resolves the trailing end padding for the inline transcript search input row.
+ * Under LCARS (`CardStyle.CAP`) with an empty query, applies `LcarsChromeTokens.pillInputEndClearance`
+ * so placeholder text and cursor stay clear of the curved pill cap; when the 48 dp clear button is
+ * visible or under non-LCARS styles, keeps `2.dp` end padding.
+ */
+fun resolveTranscriptSearchInputEndPadding(
+    look: ResolvedLook,
+    isQueryEmpty: Boolean,
+): Dp = if (look.look.card == CardStyle.CAP && isQueryEmpty) {
+    look.lcars.pillInputEndClearance
+} else {
+    2.dp
 }

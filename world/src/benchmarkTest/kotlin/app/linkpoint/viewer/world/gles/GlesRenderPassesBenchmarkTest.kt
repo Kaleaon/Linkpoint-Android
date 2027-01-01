@@ -349,6 +349,38 @@ class GlesRenderPassesBenchmarkTest {
             return acc
         }
 
+        val localProbeSh = FloatArray(27) { idx ->
+            when (idx) {
+                0 -> 0.14f
+                1 -> 0.12f
+                2 -> 0.09f
+                else -> 0.01f * ((idx % 5) - 2)
+            }
+        }
+        fun runInteriorLightingWithLocalProbeBatch(iterations: Int): Long {
+            var acc = 0L
+            for (i in 0 until iterations) {
+                interiorLighting.ambient = baseAmbient
+                val ambiance = ((i and 7) * 0.125f)
+                val localLightLum = 0.05f + (i and 15) * 0.04f
+                val ev = syncGlesInteriorLighting(
+                    lighting = interiorLighting,
+                    bounceLight = bounceLight,
+                    adaptiveExposure = adaptiveExposure,
+                    bounceLightLevel = 1,
+                    adaptiveExposureEnabled = true,
+                    dtSeconds = 1f / 60f,
+                    sky = eepV2Sky,
+                    look = CinematicLookSettings.DEFAULT,
+                    probeSh = if ((i and 3) != 3) localProbeSh else null,
+                    localProbeAmbiance = ambiance,
+                    localLightLuminance = localLightLum,
+                )
+                acc += ev.toBits().toLong() + interiorLighting.ambient[0].toBits().toLong()
+            }
+            return acc
+        }
+
         fun runSrgbMediaTextureSetupBatch(iterations: Int): Long {
             var acc = 0L
             for (i in 0 until iterations) {
@@ -394,6 +426,7 @@ class GlesRenderPassesBenchmarkTest {
                 blackhole.consume(runBrdfLutBatch())
                 blackhole.consume(runPostBloomUniformsBatch(iterations = 100))
                 blackhole.consume(runEepV2ExposureAndPostPolicyBatch(iterations = 1_000))
+                blackhole.consume(runInteriorLightingWithLocalProbeBatch(iterations = 500))
                 blackhole.consume(runSrgbMediaTextureSetupBatch(iterations = 8))
                 blackhole.consume(runParticleSoftFadeBatch(iterations = 50_000))
             }
@@ -403,9 +436,11 @@ class GlesRenderPassesBenchmarkTest {
             val brdfLutSamplesNs = LongArray(samples)
             val postBloomSamplesNs = LongArray(samples)
             val eepV2PolicySamplesNs = LongArray(samples)
+            val localProbeInteriorSamplesNs = LongArray(samples)
             val srgbMediaSamplesNs = LongArray(samples)
             val particleSoftFadeSamplesNs = LongArray(samples)
             val eepRepeatsPerSample = 8
+            val localProbeRepeatsPerSample = 4
             val particleFadeRepeatsPerSample = 10
 
             for (s in 0 until samples) {
@@ -436,6 +471,16 @@ class GlesRenderPassesBenchmarkTest {
             }
 
             for (s in 0 until samples) {
+                val tLocal = System.nanoTime()
+                var localAcc = 0L
+                repeat(localProbeRepeatsPerSample) {
+                    localAcc += runInteriorLightingWithLocalProbeBatch(iterations = 2_000)
+                }
+                localProbeInteriorSamplesNs[s] = System.nanoTime() - tLocal
+                blackhole.consume(localAcc)
+            }
+
+            for (s in 0 until samples) {
                 val t4 = System.nanoTime()
                 val mediaAcc = runSrgbMediaTextureSetupBatch(iterations = 50)
                 srgbMediaSamplesNs[s] = System.nanoTime() - t4
@@ -453,7 +498,7 @@ class GlesRenderPassesBenchmarkTest {
             }
 
             val flushed = blackhole.flush()
-            assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 6L)
+            assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 7L)
             assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushed)
 
             BenchmarkReporter.recordNanos(
@@ -476,6 +521,12 @@ class GlesRenderPassesBenchmarkTest {
                 metric = "eep_v2_exposure_and_offscreen_post_policy_1000_frames",
                 samplesNanos = eepV2PolicySamplesNs,
                 scaleDivisor = 1_000_000.0 * eepRepeatsPerSample,
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "sync_interior_lighting_with_local_probe_2000_frames",
+                samplesNanos = localProbeInteriorSamplesNs,
+                scaleDivisor = 1_000_000.0 * localProbeRepeatsPerSample,
             )
             BenchmarkReporter.recordNanos(
                 suite = "GlesRenderPassesBenchmarkTest",

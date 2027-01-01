@@ -73,6 +73,13 @@ import java.util.UUID
 
 class AccessibleControlsTest {
     private fun resolveAppFile(relativePath: String): File {
+        // Source files may have moved to a feature/viewer module during
+        // modularization; resolve them across modules. Directory roots keep
+        // the historical candidate list below so audit walk scope does not
+        // silently widen.
+        if (relativePath.endsWith(".kt")) {
+            return KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
+        }
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
@@ -3785,12 +3792,27 @@ class AccessibleControlsTest {
     fun infiniteTransitionSourceGuardrailRequiresReducedMotionGate() {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         assertTrue("Expected UI directory to exist: ${uiDir.path}", uiDir.isDirectory)
+        // Infinite transitions live in several modules (app, viewer-ui-components,
+        // feature-social, ...), so audit every module UI root, not just :app.
+        val repoRoot =
+            generateSequence(uiDir.canonicalFile) { it.parentFile }
+                .firstOrNull { File(it, "settings.gradle.kts").isFile }
+        assertTrue("Expected repo root above ${uiDir.path}", repoRoot != null)
+        val uiDirs =
+            (repoRoot!!.listFiles()?.filter { it.isDirectory } ?: emptyList())
+                .map { File(it, "src/main/kotlin/app/linkpoint/viewer/ui") }
+                .filter { it.isDirectory }
+                .distinctBy { it.canonicalPath }
+        assertTrue("Expected module UI directories under ${repoRoot.path}", uiDirs.isNotEmpty())
         val ktFiles =
-            uiDir
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            uiDirs
+                .flatMap { dir ->
+                    dir
+                        .walkTopDown()
+                        .filter { it.isFile && it.extension == "kt" }
+                        .toList()
+                }
                 .sortedBy { it.path }
-                .toList()
         val transitionCallPattern = Regex("""\brememberInfiniteTransition\s*\(""")
         val funDeclPattern = Regex("""\bfun\s+(?:<[^>]+>\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
         val violations = mutableListOf<String>()
@@ -3884,21 +3906,31 @@ class AccessibleControlsTest {
                 } else {
                     val (fnName, start, end) = enclosing
                     val body = source.substring(start, end)
-                    if (!body.contains("rememberReducedMotionEnabled()")) {
+                    // rememberEffectiveLinkpointMotion() internally calls
+                    // rememberReducedMotionEnabled() and collapses motion tokens when
+                    // system/in-app reduced motion is on; requiring isMotionCollapsed
+                    // in the body prevents presence-only gaming of that gate.
+                    val hasReducedMotionGate =
+                        body.contains("rememberReducedMotionEnabled()") ||
+                            (
+                                body.contains("rememberEffectiveLinkpointMotion(") &&
+                                    body.contains("isMotionCollapsed")
+                            )
+                    if (!hasReducedMotionGate) {
                         violations +=
                             "${file.name}:$line ($fnName) calls rememberInfiniteTransition without " +
-                            "rememberReducedMotionEnabled()"
+                            "a reduced-motion gate"
                     }
                 }
             }
         }
 
         assertTrue(
-            "Expected at least 2 rememberInfiniteTransition call sites to be audited, found $checkedCallSites",
-            checkedCallSites >= 2,
+            "Expected at least 10 rememberInfiniteTransition call sites to be audited, found $checkedCallSites",
+            checkedCallSites >= 10,
         )
         assertTrue(
-            "Found rememberInfiniteTransition call sites missing a rememberReducedMotionEnabled() gate:\n" +
+            "Found rememberInfiniteTransition call sites missing a reduced-motion gate:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

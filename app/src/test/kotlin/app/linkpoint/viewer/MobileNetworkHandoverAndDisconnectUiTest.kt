@@ -16,7 +16,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 
@@ -139,17 +138,12 @@ class MobileNetworkHandoverAndDisconnectUiTest {
 
     @Test
     fun shellsAndScreensExposeRecoveryBannersCancelAndReconnectControls() {
-        val rootDir =
-            listOf(File("."), File("..")).first {
-                File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
-            }
         val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
         val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val designPackSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         val recoverySrc =
-            File(
-                rootDir,
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
+            KotlinPackageSourceLookup.resolveAppSourceFile(
+                "src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
             ).readText()
         val loginSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
 
@@ -171,9 +165,11 @@ class MobileNetworkHandoverAndDisconnectUiTest {
 
         val primitivesSrc =
             listOf(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt",
-            ).joinToString("\n") { File(rootDir, it).readText() }
+                "src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt",
+            ).joinToString("\n") {
+                KotlinPackageSourceLookup.resolveAppSourceFile(it).readText()
+            }
         // ShellTopBarFrame renders ErrorRecoveryBanner(host) in the Scaffold topBar slot and all 4 DesignPackShells mount it.
         assertTrue(primitivesSrc.contains("ErrorRecoveryBanner(host)"))
         val topBarBannerOccurrences =

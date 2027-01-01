@@ -642,7 +642,7 @@ internal fun paletteSlateg(): PaletteDef =
             onTertiaryContainer = 0xFFEBF4F4,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF354444,
+            surfaceVariant = 0xFF414F4E,
             outline = 0xFF94ABA8,
         ),
     )
@@ -684,11 +684,11 @@ internal fun paletteCobalt(): PaletteDef =
         ),
         surfaceDim = 0xFF030712,
         surfaceContainerLowest = 0xFF030712,
-        surfaceContainerLow = 0xFF111827,
+        surfaceContainerLow = 0xFF0C1322,
         surfaceContainer = 0xFF111827,
-        surfaceContainerHigh = 0xFF1F2937,
+        surfaceContainerHigh = 0xFF1A2333,
         surfaceContainerHighest = 0xFF1F2937,
-        surfaceBright = 0xFF1F2937,
+        surfaceBright = 0xFF2B374B,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
@@ -811,11 +811,11 @@ internal fun paletteGold(): PaletteDef =
         ),
         surfaceDim = 0xFF0A0D14,
         surfaceContainerLowest = 0xFF0A0D14,
-        surfaceContainerLow = 0xFF141722,
+        surfaceContainerLow = 0xFF10141E,
         surfaceContainer = 0xFF141722,
-        surfaceContainerHigh = 0xFF1F293D,
+        surfaceContainerHigh = 0xFF1A2131,
         surfaceContainerHighest = 0xFF1F293D,
-        surfaceBright = 0xFF1F293D,
+        surfaceBright = 0xFF2A364F,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
@@ -1023,7 +1023,7 @@ internal fun paletteCelestial(): PaletteDef =
             onTertiaryContainer = 0xFFEAF3FF,
             errorContainer = 0xFF592B32,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF1C2D49,
+            surfaceVariant = 0xFF1F3048,
             outline = 0xFF7C8CA5,
         ),
     )
@@ -1150,7 +1150,7 @@ internal fun paletteXmbWave(): PaletteDef =
             onTertiaryContainer = 0xFFF0F5FF,
             errorContainer = 0xFF592B31,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF1F2E52,
+            surfaceVariant = 0xFF242D50,
             outline = 0xFF8C9CBC,
         ),
     )

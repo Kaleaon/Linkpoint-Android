@@ -130,6 +130,10 @@ internal class WorldScreenState(
     skyHyperlapseCustomStartElevationState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.SUNSET.elevationDeg),
     skyHyperlapseCustomEndAzimuthState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.azimuthDeg),
     skyHyperlapseCustomEndElevationState: MutableState<Float> = mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.elevationDeg),
+    theaterCockpitTabState: MutableState<TouchCockpitTab> = mutableStateOf(TouchCockpitTab.TRACKPAD),
+    selectedPickState: MutableState<PickHit?> = mutableStateOf(null),
+    selectedPickPresentationState: MutableState<WorldPickPresentation> = mutableStateOf(WorldPickPresentation.ACTION_SHEET),
+    inspectAvatarAttachmentsTargetState: MutableState<InspectAvatarAttachmentsTarget?> = mutableStateOf(null),
 ) {
     var isActive by mutableStateOf(initialIsActive)
     var zenMode by mutableStateOf(false)
@@ -250,14 +254,14 @@ internal class WorldScreenState(
     var surfaceViewRef by mutableStateOf<WorldSurfaceView?>(null)
     var composeHudFocused by mutableStateOf(false)
     var surfaceHasViewFocus by mutableStateOf(true)
-    var theaterCockpitTab by mutableStateOf(TouchCockpitTab.TRACKPAD)
+    var theaterCockpitTab by theaterCockpitTabState
     var stereoHeadTrackingPaused by mutableStateOf(false)
     var touchFirePressed by mutableStateOf(false)
-    var selectedPick by mutableStateOf<PickHit?>(null)
-    var selectedPickPresentation by mutableStateOf(WorldPickPresentation.ACTION_SHEET)
+    var selectedPick by selectedPickState
+    var selectedPickPresentation by selectedPickPresentationState
     var sharedMediaTarget by mutableStateOf<SharedMediaTarget?>(null)
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
-    var inspectAvatarAttachmentsTarget by mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
+    var inspectAvatarAttachmentsTarget by inspectAvatarAttachmentsTargetState
     var arSpatialInspectorSubject by mutableStateOf<ArSpatialInspectorSubject?>(null)
     var activeRegionSpatialPins by mutableStateOf<List<SpatialPin>>(emptyList())
     var inspectedSpatialPinId by mutableStateOf<UUID?>(null)

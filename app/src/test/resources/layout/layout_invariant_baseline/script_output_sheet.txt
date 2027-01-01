@@ -1,2 +1,0 @@
-script_output_sheet|overlay_matrix_phone_412dp|collapsed_node|text='Script & LSL Console'
-script_output_sheet|overlay_matrix_phone_412dp|min_touch_target|tag='script_debug_close_button'

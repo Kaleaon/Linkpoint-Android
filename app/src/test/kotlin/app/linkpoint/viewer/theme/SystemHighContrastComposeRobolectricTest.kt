@@ -521,4 +521,71 @@ class SystemHighContrastComposeRobolectricTest {
             ShadowLooper.idleMainLooper()
         }
     }
+
+    @Test
+    fun linkpointThemeProvidesTypedLocalCrtStatusAcrossAllPolicies() {
+        var crtPref by mutableStateOf(true)
+        var highContrastOverride by mutableStateOf(false)
+        var uiEffectsState by mutableStateOf(
+            UiEffectsPolicy.resolve(
+                crtPreference = true,
+                glassPreference = true,
+            ),
+        )
+        var observedStatus = CrtStatus.OFF
+        var observedEnabled = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy"),
+                layout = LayoutPacks.byKey("pipboy"),
+                crtEffectsEnabled = crtPref,
+                uiEffectsState = uiEffectsState,
+                highContrastOverride = highContrastOverride,
+            ) {
+                observedStatus = LocalCrtStatus.current
+                observedEnabled = LocalCrtEffectsEnabled.current
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(CrtStatus.ON, observedStatus)
+        assertTrue(observedEnabled)
+
+        uiEffectsState = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            appBatterySaver = true,
+        )
+        composeRule.waitForIdle()
+        assertEquals(CrtStatus.PAUSED_POWER, observedStatus)
+        assertFalse(observedEnabled)
+
+        uiEffectsState = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            reducedMotion = true,
+        )
+        composeRule.waitForIdle()
+        assertEquals(CrtStatus.PAUSED_A11Y, observedStatus)
+        assertFalse(observedEnabled)
+
+        uiEffectsState = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+        )
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        assertEquals(CrtStatus.PAUSED_A11Y, observedStatus)
+        assertFalse(observedEnabled)
+
+        crtPref = false
+        uiEffectsState = UiEffectsPolicy.resolve(
+            crtPreference = false,
+            glassPreference = true,
+        )
+        composeRule.waitForIdle()
+        assertEquals(CrtStatus.OFF, observedStatus)
+        assertFalse(observedEnabled)
+    }
 }
