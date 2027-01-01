@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.RegionBorderDirection
 import app.linkpoint.core.RegionBorderGuardState
@@ -52,6 +53,19 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+
+internal val VEHICLE_COCKPIT_MAX_WIDTH: Dp = 304.dp
+
+internal fun resolveVehicleCockpitMaxWidthDp(
+    bookLeadingPaneWidthDp: Dp?,
+): Dp {
+    val bookWidth = bookLeadingPaneWidthDp?.takeIf { it.value.isFinite() && it > 0.dp }
+    return if (bookWidth != null) {
+        minOf(VEHICLE_COCKPIT_MAX_WIDTH, bookWidth)
+    } else {
+        VEHICLE_COCKPIT_MAX_WIDTH
+    }
+}
 
 /**
  * Adaptive vehicle cockpit HUD replacing the walking joystick/D-pad when seated on a scripted
@@ -125,6 +139,10 @@ fun VehicleCockpitOverlay(
         else -> stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_center_value)
     }
 
+    val windowWidthDp = rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+    val maxOverlayWidthDp = resolveVehicleCockpitMaxWidthDp(bookLeadingPaneWidthDp)
+
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
@@ -133,7 +151,7 @@ fun VehicleCockpitOverlay(
         borderColor = borderColor,
         contentPadding = PaddingValues(densityTokens.cardPadding),
         modifier = modifier
-            .widthIn(max = 304.dp)
+            .widthIn(max = maxOverlayWidthDp)
             .testTag("world_vehicle_cockpit_overlay"),
     ) {
         val surfaceCs = MaterialTheme.colorScheme

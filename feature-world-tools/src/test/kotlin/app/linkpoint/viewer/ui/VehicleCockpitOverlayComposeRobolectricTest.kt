@@ -382,4 +382,13 @@ class VehicleCockpitOverlayComposeRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun resolveVehicleCockpitMaxWidthDp_clampsToBookPaneWidthAndPreservesDefaultCap() {
+        assertEquals(304.dp, resolveVehicleCockpitMaxWidthDp(null))
+        assertEquals(304.dp, resolveVehicleCockpitMaxWidthDp(0.dp))
+        assertEquals(304.dp, resolveVehicleCockpitMaxWidthDp(360.dp))
+        assertEquals(296.dp, resolveVehicleCockpitMaxWidthDp(296.dp))
+        assertEquals(288.dp, resolveVehicleCockpitMaxWidthDp(288.dp))
+    }
 }
