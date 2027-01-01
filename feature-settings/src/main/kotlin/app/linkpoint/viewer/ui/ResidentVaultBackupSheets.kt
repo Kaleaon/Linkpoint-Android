@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -52,7 +53,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @StringRes
@@ -74,8 +74,8 @@ internal fun ResidentStoreGroup.summaryResId(): Int = when (this) {
 internal fun formatVaultByteSize(bytes: Long): String {
     val safe = bytes.coerceAtLeast(0L)
     return when {
-        safe >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", safe.toDouble() / (1024.0 * 1024.0))
-        safe >= 1024L -> String.format(Locale.US, "%.1f KB", safe.toDouble() / 1024.0)
+        safe >= 1024L * 1024L -> LocaleFormatters.formatDecimal(safe.toDouble() / (1024.0 * 1024.0), decimals = 1, template = "%s MB")
+        safe >= 1024L -> LocaleFormatters.formatDecimal(safe.toDouble() / 1024.0, decimals = 1, template = "%s KB")
         else -> "$safe B"
     }
 }
@@ -182,7 +182,7 @@ fun ExportResidentVaultSheet(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ThemedFlowActionRow(horizontalSpacing = LocalLinkpointDensity.current.compactSpacing) {
+                ThemedFlowActionRow(horizontalSpacing = LocalLinkpointDensity.current.compactSpacing, fillMaxWidth = false) {
                     ThemedButton(
                         onClick = { onSelectedStoreGroupsChange(ResidentStoreGroup.entries.toSet()) },
                         shape = buttonShape,

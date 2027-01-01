@@ -564,6 +564,7 @@ private fun GroupTitleRowCard(
                     ThemedFlowActionRow(
                         horizontalSpacing = compactSpacing,
                         verticalSpacing = microSpacing,
+                        fillMaxWidth = false,
                     ) {
                         if (row.isActiveTag) {
                             ThemedTintedBadge(
