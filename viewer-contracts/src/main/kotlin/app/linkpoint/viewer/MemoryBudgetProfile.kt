@@ -119,6 +119,30 @@ data class MemoryBudgetProfile(
     val legacyMaterialCacheBytes: Long
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
+    /** Effective GPU texture VRAM budget in MiB after physical RAM, Java heap, and constrained-tier ceilings. */
+    val effectiveVramBudgetMb: Int
+        get() = RenderMemoryBudget.effectiveVramBudgetMb(
+            requestedMb = vramBudgetMb,
+            memoryProfile = DeviceMemoryProfile(
+                totalPhysicalRamBytes = totalDeviceRamBytes,
+                isLowRamDevice = isLowRamDevice,
+                maxJavaHeapBytes = maxHeapBytes,
+            ),
+            deviceTier = deviceTier,
+        )
+
+    /** Maximum effective GPU texture VRAM budget ceiling in MiB allowed for this device and tier. */
+    val maxAllowedVramBudgetMb: Int
+        get() = RenderMemoryBudget.effectiveVramBudgetMb(
+            requestedMb = RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+            memoryProfile = DeviceMemoryProfile(
+                totalPhysicalRamBytes = totalDeviceRamBytes,
+                isLowRamDevice = isLowRamDevice,
+                maxJavaHeapBytes = maxHeapBytes,
+            ),
+            deviceTier = deviceTier,
+        )
+
     /**
      * Structured breakdown of all 25 independent JVM-heap-resident cache byte budgets.
      *

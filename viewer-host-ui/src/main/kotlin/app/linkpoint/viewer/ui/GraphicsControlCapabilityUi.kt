@@ -207,6 +207,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
     val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     return remember(
         renderBackendStatus,
         deviceTier,
@@ -216,6 +217,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         osPowerSaveMode,
         gameModeBattery,
         maxAllowedTextureDimension,
+        maxAllowedVramBudgetMb,
         backendLabels,
     ) {
         resolveGraphicsControlCapabilities(
@@ -228,6 +230,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
             osPowerSaveMode = osPowerSaveMode,
             gameModeBattery = gameModeBattery,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
+            maxAllowedVramBudgetMb = maxAllowedVramBudgetMb,
         )
     }
 }
@@ -388,6 +391,21 @@ fun textureResolutionSummaryText(
     TextureResolutionSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_max_texture_res_summary_constrained, maxAllowedDimension)
     TextureResolutionSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_max_texture_res_summary_hardware, maxAllowedDimension)
     TextureResolutionSummaryKey.UNRESTRICTED -> stringResource(UiComponentsR.string.settings_graphics_max_texture_res_summary)
+}
+
+@Composable
+fun vramBudgetSummaryText(
+    summaryKey: VramBudgetSummaryKey,
+    maxAllowedVramBudgetMb: Int,
+): String = when (summaryKey) {
+    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_constrained, maxAllowedVramBudgetMb)
+
+    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_hardware, maxAllowedVramBudgetMb)
+
+    VramBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
+        "settings_graphics_vram_budget_summary",
+        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+    )
 }
 
 @Composable

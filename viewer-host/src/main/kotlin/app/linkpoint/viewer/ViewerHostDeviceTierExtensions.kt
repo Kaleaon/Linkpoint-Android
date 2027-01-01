@@ -439,6 +439,8 @@ internal fun ViewerHost.applyRenderMemoryBudgetImpl(requestedVramMb: Int) {
         deviceTier = deviceTier,
     )
     memoryBudgetProfile = profile
+    runtime._effectiveVramBudgetMb.value = profile.effectiveVramBudgetMb
+    runtime._maxAllowedVramBudgetMb.value = profile.maxAllowedVramBudgetMb
     sharedRenderPool.applyBudgetProfile(profile)
     applyMeshCacheLimits(profile)
     materials.updateCacheLimits(profile.materialCacheBytes)

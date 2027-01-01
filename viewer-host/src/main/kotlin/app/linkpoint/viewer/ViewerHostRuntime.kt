@@ -183,6 +183,8 @@ interface ViewerHostRuntimeApi {
     val showLandOwners: MutableStateFlow<Boolean>
     val banLineMode: MutableStateFlow<BanLineMode>
     val vramBudgetMb: MutableStateFlow<Int>
+    val effectiveVramBudgetMb: StateFlow<Int>
+    val maxAllowedVramBudgetMb: StateFlow<Int>
     val assetBlacklistStore: AssetBlacklistStore
     val isInPictureInPictureMode: StateFlow<Boolean>
     val playTypingAnimation: MutableStateFlow<Boolean>
@@ -677,6 +679,16 @@ internal class ViewerHostRuntime(
         vramBudgetMb = prefs.vramBudgetMb,
         deviceTier = deviceTier,
     )
+
+    internal val _effectiveVramBudgetMb = MutableStateFlow(memoryBudgetProfile.effectiveVramBudgetMb)
+
+    /** Reactive effective GPU texture VRAM budget in MiB after RAM, heap, and constrained-tier ceilings. */
+    override val effectiveVramBudgetMb: StateFlow<Int> = _effectiveVramBudgetMb.asStateFlow()
+
+    internal val _maxAllowedVramBudgetMb = MutableStateFlow(memoryBudgetProfile.maxAllowedVramBudgetMb)
+
+    /** Reactive maximum allowed GPU texture VRAM ceiling in MiB for the active device and tier. */
+    override val maxAllowedVramBudgetMb: StateFlow<Int> = _maxAllowedVramBudgetMb.asStateFlow()
 
     override val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
 

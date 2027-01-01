@@ -1108,13 +1108,51 @@ internal fun GraphicsHardwareTabSection(
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
     val controlCap = runtimePolicy.capabilities
 
+    val effectiveVramBudgetMb = controlCap.effectiveVramBudgetMb(vramBudgetMb)
+    val vramBudgetCapped = effectiveVramBudgetMb < vramBudgetMb
+    val vramBadgeLabel = if (vramBudgetCapped) {
+        controlCap.vramBudgetBadgeKey?.localizedLabel()
+    } else {
+        null
+    }
+    val vramEffectiveLabel = if (vramBudgetCapped) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            AccessibleControlsDefaults.formatSliderValue(vramBudgetMb.toFloat(), SliderValueUnit.MEGABYTES),
+            AccessibleControlsDefaults.formatSliderValue(effectiveVramBudgetMb.toFloat(), SliderValueUnit.MEGABYTES),
+        )
+    } else {
+        null
+    }
+    val vramSummary = if (vramBudgetCapped) {
+        vramBudgetSummaryText(
+            summaryKey = controlCap.vramBudgetSummaryKey,
+            maxAllowedVramBudgetMb = controlCap.maxAllowedVramBudgetMb,
+        )
+    } else {
+        viewerStringResource(
+            "settings_graphics_vram_budget_summary",
+            "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+        )
+    }
     ThemedLabeledSlider(
         label = viewerStringResource("settings_graphics_vram_budget_label", "GPU Texture Memory (VRAM Budget)"),
-        summary = viewerStringResource("settings_graphics_vram_budget_summary", "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance"),
+        summary = vramSummary,
         value = vramBudgetMb.toFloat(),
         onValueChange = { host.setVramBudgetMb(it.toInt()) },
         valueRange = 64f..1024f,
         unit = SliderValueUnit.MEGABYTES,
+        valueFormatter = vramEffectiveLabel?.let { label -> { label } },
+        titleAccessory = vramBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_vram_budget_badge"),
+                    mergeSemantics = true,
+                )
+            }
+        },
         sliderModifier = Modifier.testTag("settings_vram_slider"),
     )
     val textureBadgeLabel = controlCap.textureResolutionBadgeKey?.localizedLabel()

@@ -14,6 +14,7 @@ import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.BudgetTier
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import kotlin.math.roundToInt
 
 /**
@@ -36,6 +37,12 @@ enum class GraphicsCapabilityBadgeKey {
 }
 
 enum class TextureResolutionSummaryKey {
+    CONSTRAINED_TIER,
+    HARDWARE_LIMIT,
+    UNRESTRICTED,
+}
+
+enum class VramBudgetSummaryKey {
     CONSTRAINED_TIER,
     HARDWARE_LIMIT,
     UNRESTRICTED,
@@ -259,6 +266,9 @@ data class GraphicsControlCapabilities(
     val maxAllowedTextureDimension: Int = TextureFetcher.MAX_SUPPORTED_DIMENSION,
     val textureResolutionBadgeKey: GraphicsCapabilityBadgeKey? = null,
     val textureResolutionSummaryKey: TextureResolutionSummaryKey = TextureResolutionSummaryKey.UNRESTRICTED,
+    val maxAllowedVramBudgetMb: Int = RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+    val vramBudgetBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val vramBudgetSummaryKey: VramBudgetSummaryKey = VramBudgetSummaryKey.UNRESTRICTED,
     val osPowerSaveMode: Boolean = false,
     val gameModeBattery: Boolean = false,
     val batterySaverEnforcedBySystem: Boolean = osPowerSaveMode || gameModeBattery,
@@ -283,6 +293,10 @@ data class GraphicsControlCapabilities(
     fun isTextureDimensionEnabled(dimension: Int): Boolean = dimension <= maxAllowedTextureDimension
 
     fun effectiveMaxTextureDimension(rawDimension: Int): Int = rawDimension.coerceAtMost(maxAllowedTextureDimension)
+
+    fun effectiveVramBudgetMb(rawVramBudgetMb: Int): Int = rawVramBudgetMb
+        .coerceIn(RenderMemoryBudget.MIN_VRAM_BUDGET_MB, RenderMemoryBudget.MAX_VRAM_BUDGET_MB)
+        .coerceAtMost(maxAllowedVramBudgetMb)
 
     fun effectiveBatterySaverChecked(rawEnabled: Boolean): Boolean = batterySaverEnabled || rawEnabled
 
@@ -575,6 +589,11 @@ fun resolveGraphicsControlCapabilities(
     osPowerSaveMode: Boolean = false,
     gameModeBattery: Boolean = false,
     maxAllowedTextureDimension: Int = TextureMemoryTier.fromDeviceTier(deviceTier).maxAllowedDimension,
+    maxAllowedVramBudgetMb: Int = if (deviceTier == DeviceTier.CONSTRAINED) {
+        RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB
+    } else {
+        RenderMemoryBudget.MAX_VRAM_BUDGET_MB
+    },
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -597,6 +616,24 @@ fun resolveGraphicsControlCapabilities(
         textureCappedByConstrainedTier -> TextureResolutionSummaryKey.CONSTRAINED_TIER
         textureCappedByHardware -> TextureResolutionSummaryKey.HARDWARE_LIMIT
         else -> TextureResolutionSummaryKey.UNRESTRICTED
+    }
+    val resolvedMaxVramBudgetMb = maxAllowedVramBudgetMb.coerceIn(
+        RenderMemoryBudget.MIN_VRAM_BUDGET_MB,
+        RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+    )
+    val vramCappedByConstrainedTier = isConstrainedTier &&
+        resolvedMaxVramBudgetMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
+    val vramCappedByHardware = !vramCappedByConstrainedTier &&
+        resolvedMaxVramBudgetMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
+    val vramBudgetBadgeKey = when {
+        vramCappedByConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        vramCappedByHardware -> GraphicsCapabilityBadgeKey.HARDWARE_LIMIT
+        else -> null
+    }
+    val vramBudgetSummaryKey = when {
+        vramCappedByConstrainedTier -> VramBudgetSummaryKey.CONSTRAINED_TIER
+        vramCappedByHardware -> VramBudgetSummaryKey.HARDWARE_LIMIT
+        else -> VramBudgetSummaryKey.UNRESTRICTED
     }
     val batterySaverEnforcedBySystem = osPowerSaveMode || gameModeBattery
     val batterySaverBadgeKey = when {
@@ -873,6 +910,9 @@ fun resolveGraphicsControlCapabilities(
         maxAllowedTextureDimension = resolvedMaxTextureDim,
         textureResolutionBadgeKey = textureResolutionBadgeKey,
         textureResolutionSummaryKey = textureResolutionSummaryKey,
+        maxAllowedVramBudgetMb = resolvedMaxVramBudgetMb,
+        vramBudgetBadgeKey = vramBudgetBadgeKey,
+        vramBudgetSummaryKey = vramBudgetSummaryKey,
         osPowerSaveMode = osPowerSaveMode,
         gameModeBattery = gameModeBattery,
         batterySaverEnforcedBySystem = batterySaverEnforcedBySystem,

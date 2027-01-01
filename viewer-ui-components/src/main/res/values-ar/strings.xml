@@ -3014,6 +3014,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
     <string name="settings_graphics_ssr_summary_off">متوقفة - تستخدم انعكاسات السماء IBL فقط (الضباب على وحدات التعبئة العامة المتنقلة)</string>
     <string name="settings_graphics_ssr_summary_on">النشاط - يعكس سطحاً مجاوراً على طابقين معدنيين من طراز PBR والمياه</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">محدود عند %1$d ميجابايت على الأجهزة المحدودة لحماية ذاكرة الأنسجة. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">محدود عند %1$d ميجابايت بسبب حدود ذاكرة الجهاز. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_vsync_live_target_compact">الهدف المباشر: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">الكائنات المبرمجة النشطة (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">الجلسة</string>
