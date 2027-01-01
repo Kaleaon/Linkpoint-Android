@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.MiniMapMarkColor
@@ -50,6 +51,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -57,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
@@ -796,6 +800,160 @@ fun MinimapResidentCalloutPill(
                     onClearColor = onClearMarkColor,
                     testTagPrefix = "minimap_mark",
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun MinimapParcelInspectionCallout(
+    coords: Pair<Float, Float>,
+    inspectedParcel: ParcelInfo?,
+    inspectedParcelLoading: Boolean,
+    inspectedParcelOwnerName: String?,
+    rlvaCanShowLocation: Boolean,
+    rlvaCanShowNames: Boolean,
+    onOpenAboutLand: () -> Unit,
+    onTeleportHere: () -> Unit,
+    onDropPinHere: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val coordsLabel = if (rlvaCanShowLocation) {
+        "${coords.first.roundToInt()}, ${coords.second.roundToInt()}"
+    } else {
+        null
+    }
+    val titleText = when {
+        inspectedParcelLoading -> stringResource(FeatureSocialR.string.world_minimap_parcel_loading)
+
+        inspectedParcel != null -> inspectedParcel.name.takeIf { it.isNotBlank() }
+            ?: stringResource(FeatureSocialR.string.world_minimap_parcel_unnamed)
+
+        else -> stringResource(FeatureSocialR.string.world_minimap_parcel_unnamed)
+    }
+    val maskedResidentName = stringResource(FeatureSocialR.string.world_minimap_masked_resident_name)
+    val groupOwnedFallback = stringResource(FeatureSocialR.string.world_minimap_parcel_group_owned)
+    val ownerDisplay = if (!rlvaCanShowNames) {
+        maskedResidentName
+    } else {
+        inspectedParcelOwnerName?.takeIf { it.isNotBlank() }
+            ?: if (inspectedParcel?.isGroupOwned == true) groupOwnedFallback else "—"
+    }
+    val metadataText = when {
+        inspectedParcelLoading -> coordsLabel.orEmpty()
+
+        inspectedParcel != null -> {
+            val areaDisplay = stringResource(
+                FeatureSocialR.string.world_minimap_parcel_area_sqm,
+                LocaleFormatters.formatInteger(inspectedParcel.areaSqm),
+            )
+            listOfNotNull(ownerDisplay, areaDisplay, coordsLabel).joinToString(" · ")
+        }
+
+        else -> coordsLabel.orEmpty()
+    }
+    val showSaleBadge = !inspectedParcelLoading && inspectedParcel != null && inspectedParcel.salePrice > 0
+
+    ThemedHudSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("minimap_long_press_callout"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                ),
+            verticalArrangement = Arrangement.spacedBy(compactSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("minimap_parcel_callout_title"),
+                )
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_parcel_callout_dismiss_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(FeatureSocialR.string.world_minimap_parcel_callout_dismiss_cd),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            if (showSaleBadge) {
+                ThemedStatusBadge(
+                    label = stringResource(
+                        FeatureSocialR.string.world_minimap_parcel_for_sale_price,
+                        LocaleFormatters.formatInteger(inspectedParcel.salePrice),
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    modifier = Modifier.testTag("minimap_parcel_sale_badge"),
+                )
+            }
+            if (metadataText.isNotEmpty()) {
+                Text(
+                    text = metadataText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("minimap_parcel_callout_metadata"),
+                )
+            }
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                ThemedHudChip(
+                    label = stringResource(FeatureSocialR.string.world_minimap_about_land),
+                    icon = LinkpointIcons.Nav.WorldMap,
+                    accent = cs.primary,
+                    active = true,
+                    onClick = onOpenAboutLand,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_about_land_action"),
+                )
+                ThemedHudChip(
+                    label = stringResource(FeatureSocialR.string.spatial_pin_minimap_teleport_here),
+                    icon = LinkpointIcons.World.Navigation,
+                    accent = cs.secondary,
+                    onClick = onTeleportHere,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_teleport_here_action"),
+                )
+                if (onDropPinHere != null) {
+                    ThemedHudChip(
+                        label = stringResource(FeatureSocialR.string.spatial_pin_minimap_drop_here),
+                        icon = LinkpointIcons.World.LandmarkPin,
+                        accent = cs.primary,
+                        onClick = onDropPinHere,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("minimap_drop_pin_action"),
+                    )
+                }
             }
         }
     }

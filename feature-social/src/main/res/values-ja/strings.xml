@@ -932,6 +932,11 @@
     <string name="world_minimap_menu_cd">ミニマップオプション</string>
     <string name="world_minimap_nearest_avatar_fallback">最も近いアバター</string>
     <string name="world_minimap_north_up">北を上に固定</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">土地の詳細を閉じる</string>
+    <string name="world_minimap_parcel_for_sale_price">販売中 · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">グループ所有</string>
+    <string name="world_minimap_parcel_loading">土地を読み込み中…</string>
+    <string name="world_minimap_parcel_unnamed">土地</string>
     <string name="world_minimap_recenter">中央に戻す</string>
     <string name="world_minimap_relationship_blocked">ブロック済み</string>
     <string name="world_minimap_relationship_friend">フレンド</string>

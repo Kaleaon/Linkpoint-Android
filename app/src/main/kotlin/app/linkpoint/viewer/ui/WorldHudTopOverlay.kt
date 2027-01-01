@@ -1719,7 +1719,14 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     maxHeightDp = effectiveMinimapBudget.totalHeightDp,
                                     showHintLine = effectiveMinimapBudget.showHintLine,
                                     minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
-                                    onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
+                                    onOpenAboutLand = {
+                                        host.setAboutLandTargetParcel(null)
+                                        onOpenMoreDestination("PARCEL")
+                                    },
+                                    onOpenAboutLandForInspectedParcel = { inspectedParcel ->
+                                        host.setAboutLandTargetParcel(inspectedParcel)
+                                        onOpenMoreDestination("PARCEL")
+                                    },
                                     onOpenWorldMap = onOpenWorldMap,
                                     onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
                                     onLongPressDropPin = { x, y ->
