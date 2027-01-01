@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSlot
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -206,6 +207,7 @@ fun LindenPaymentModal(
     var showGuardrailsDialog by remember(targetKey) { mutableStateOf(false) }
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
     var showCustomAmountKeypad by rememberSaveable(targetKey) { mutableStateOf(false) }
+    var showBuyLindenSheet by rememberSaveable(targetKey) { mutableStateOf(false) }
 
     LaunchedEffect(balance) {
         submitRejectedReason = null
@@ -296,7 +298,7 @@ fun LindenPaymentModal(
         guestHandoffActive = guestHandoffState.active,
         biometricPaymentEnabled = biometricPaymentEnabled,
         biometricPaymentThreshold = biometricPaymentThreshold,
-        spendGuardrails = spendGuardrails, buyCurrencyUrl = buyCurrencyUrl,
+        spendGuardrails = spendGuardrails, activeGrid = activeGrid, buyCurrencyUrl = buyCurrencyUrl,
         targetKey = targetKey, biometricAttemptGuard = biometricAttemptGuard,
         handleDismiss = handleDismiss, recipientNameVerified = recipientNameVerified,
         verifyingRecipientName = verifyingRecipientName, recipientName = recipientName,
@@ -323,6 +325,7 @@ fun LindenPaymentModal(
         getShowGuardrailsDialog = { showGuardrailsDialog }, setShowGuardrailsDialog = { showGuardrailsDialog = it },
         getShowDiscardConfirm = { showDiscardConfirm }, setShowDiscardConfirm = { showDiscardConfirm = it },
         getShowCustomAmountKeypad = { showCustomAmountKeypad }, setShowCustomAmountKeypad = { showCustomAmountKeypad = it },
+        getShowBuyLindenSheet = { showBuyLindenSheet }, setShowBuyLindenSheet = { showBuyLindenSheet = it },
         getNameLookupTimedOut = { nameLookupTimedOut }, setNameLookupTimedOut = { nameLookupTimedOut = it },
     )
     LindenPaymentModalEffects(modalState)
@@ -841,6 +844,7 @@ internal fun BalanceAndPaymentsDialogContent(
     var refreshAttempt by remember { mutableIntStateOf(0) }
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showReceiveLindenSheet by remember { mutableStateOf(false) }
+    var showBuyLindenSheet by remember { mutableStateOf(false) }
     val selfId = session.selfId
     val selfDisplayName = session.selfName?.takeIf { it.isNotBlank() }
         ?: selfId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
@@ -1099,11 +1103,11 @@ internal fun BalanceAndPaymentsDialogContent(
                 horizontalSpacing = spacing,
                 verticalSpacing = spacing,
                 actions = buildList {
-                    if (buyCurrencyUrl != null) {
+                    if (activeGrid.helperUri.isNotBlank() || buyCurrencyUrl != null) {
                         add(
                             AdaptiveCardButtonAction(
                                 label = buyLabel,
-                                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                onClick = { showBuyLindenSheet = true },
                                 variant = if (onOpenTransactions != null) {
                                     ThemedButtonVariant.OUTLINED
                                 } else {
@@ -1146,7 +1150,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 if (onOpenTransactions != null) {
                     add(CompactChromeAdaptiveListSlot(key = "balance_open_transactions_button", content = openTransactionsButtonContent))
                 }
-                if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
+                if (activeGrid.helperUri.isNotBlank() || buyCurrencyUrl != null || transactionHistoryUrl != null) {
                     add(CompactChromeAdaptiveListSlot(key = "balance_external_links", content = externalLinksContent))
                 }
             },
@@ -1185,6 +1189,21 @@ internal fun BalanceAndPaymentsDialogContent(
             onSave = { updated ->
                 host.updateLindenSpendGuardrails(updated)
                 showGuardrailsDialog = false
+            },
+        )
+    }
+
+    if (showBuyLindenSheet) {
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            session = session,
+            onDismiss = { showBuyLindenSheet = false },
+            onPurchaseSuccess = {
+                showBuyLindenSheet = false
+                val _ = runConnectedSessionAction(session) {
+                    requestRefresh()
+                }
             },
         )
     }

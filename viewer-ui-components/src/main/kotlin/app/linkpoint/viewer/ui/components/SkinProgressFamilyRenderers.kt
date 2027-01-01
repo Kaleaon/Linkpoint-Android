@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -26,16 +27,46 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal fun resolveSegmentedBlocksLinearBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackOutline: Color,
+): Color = if (look.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+    look.wireframeInactiveBorderColor(colorScheme)
+} else {
+    trackOutline
+}
+
+internal fun resolveSegmentedBlocksCircularBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackColor: Color,
+    trackOutline: Color,
+): Color {
+    if (look.chromeProfile != ChromeProfile.TERMINAL_CRT) return trackOutline
+    val opaqueTrack = trackColor.copy(alpha = 1f)
+    val wireframeBorder = look.wireframeInactiveBorderColor(colorScheme).copy(alpha = 1f)
+    val isLightTrack = ColorContrast.relativeLuminance(opaqueTrack) > 0.35
+    return ColorContrast.blend(
+        a = opaqueTrack,
+        b = wireframeBorder,
+        fraction = if (isLightTrack) 0.68f else 0.45f,
+    )
+}
 
 /**
  * Skin-native segmented-blocks linear progress indicator for `BOTTOM_TERMINAL` and `PIP_BOY`.
@@ -58,12 +89,17 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
         durationMillis = 1100,
         label = "segmented_blocks_linear_progress",
     )
+    val borderColor = resolveSegmentedBlocksLinearBorderColor(
+        look = look,
+        colorScheme = cs,
+        trackOutline = lp.trackOutline,
+    )
     val colors = resolveSkinProgressColors(
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = borderColor,
         highContrast = highContrast,
         glassEnabled = false,
     )
@@ -150,12 +186,18 @@ internal fun SkinSegmentedBlocksCircularProgressIndicator(
         label = "segmented_blocks_circular_progress",
     )
     val activeStep = floor(phase * segmentCount).toInt().mod(segmentCount)
+    val borderColor = resolveSegmentedBlocksCircularBorderColor(
+        look = look,
+        colorScheme = cs,
+        trackColor = trackColor,
+        trackOutline = lp.trackOutline,
+    )
     val colors = resolveSkinProgressColors(
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = borderColor,
         highContrast = highContrast,
         glassEnabled = false,
     )

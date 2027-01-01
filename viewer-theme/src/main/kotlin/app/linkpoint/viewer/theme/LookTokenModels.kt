@@ -571,6 +571,14 @@ enum class ChromeProfile {
     TERMINAL_CRT,
     BRUTALIST,
     STANDARD,
+    ;
+
+    /**
+     * Whether this chrome profile enforces opaque wireframe fills, solid borders, and default
+     * wireframe container outlines ([BRUTALIST] and [TERMINAL_CRT]).
+     */
+    val usesWireframeChromePolicy: Boolean
+        get() = this == BRUTALIST || this == TERMINAL_CRT
 }
 
 /**
@@ -1299,11 +1307,11 @@ data class ResolvedLook(
         get() = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
 
     /**
-     * Whether this look enforces opaque wireframe feedback-card and tinted-badge chrome
-     * ([ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]).
+     * Whether this look enforces opaque wireframe feedback-card, surface, border, and tinted-badge
+     * chrome ([ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]).
      */
     val usesWireframeChromePolicy: Boolean
-        get() = chromeProfile == ChromeProfile.BRUTALIST || chromeProfile == ChromeProfile.TERMINAL_CRT
+        get() = chromeProfile.usesWireframeChromePolicy
 
     /**
      * Canonical inactive wireframe border color for [colorScheme]: [ColorScheme.primary] for
