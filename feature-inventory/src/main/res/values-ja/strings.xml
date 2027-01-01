@@ -628,7 +628,7 @@
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 箱は、内容をフォルダーにコピーし、次にクリーンアップします</string>
     <string name="social_info_take_off">テイクオフ</string>
     <string name="social_info_teleport_to_landmark_2">ランドマークへのテレポート…</string>
-    <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy コンテンツ)</string>
+    <string name="social_info_unpack_box_rez_copy_contents">ボックスを展開（レズして内容をコピー）</string>
     <string name="social_info_updates_wearable_layer_outfit">%1$s ウェアラブルレイヤー &amp; 現在のアウトフィットを更新</string>
     <string name="social_info_wear">着用</string>
     <string name="social_info_wear_add_outfit_items">アウトフィットを着用（置換）</string>

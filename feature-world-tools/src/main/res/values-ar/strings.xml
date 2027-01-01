@@ -251,7 +251,7 @@
     <string name="commerce_upload_j2c_lossless_alpha">ألفا بدون فقدان</string>
     <string name="commerce_upload_j2c_pot">قوة 2 (POT)</string>
     <string name="commerce_upload_j2c_resized_pot">مُعاد التحجيم إلى POT</string>
-    <string name="commerce_upload_land_impact_breakdown">التأثير الأرضي: %1$s ; Download %2$s ; Physics %3$s ; Server %4$s</string>
+    <string name="commerce_upload_land_impact_breakdown">التأثير الأرضي: %1$s · التنزيل %2$s · الفيزياء %3$s · الخادم %4$s</string>
     <plurals name="commerce_upload_lines_count">
         <item quantity="zero">%1$d سطر</item>
         <item quantity="one">سطر واحد (%1$d)</item>

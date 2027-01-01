@@ -628,7 +628,7 @@
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 상자, 복사 내용을 폴더에 복사 한 다음 정리</string>
     <string name="social_info_take_off">기타 제품</string>
     <string name="social_info_teleport_to_landmark_2">랜드마크로 텔레포트…</string>
-    <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy 내용)</string>
+    <string name="social_info_unpack_box_rez_copy_contents">상자 열기(레즈 및 내용 복사)</string>
     <string name="social_info_updates_wearable_layer_outfit">업데이트 %1$s 착용 층 및 현재 아웃핏</string>
     <string name="social_info_wear">착용</string>
     <string name="social_info_wear_add_outfit_items">웨어 아웃핏 (Replace)</string>

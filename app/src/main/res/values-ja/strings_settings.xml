@@ -611,7 +611,7 @@
     <string name="settings_graphics_sky_aurora_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_slider_effective_value">%1$s (有効 %2$s)</string>
-    <string name="settings_graphics_ssr_summary_battery_saver">フレームのパッシングを保護するために、バッテリーセーバーがアクティブである間、パユース</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">フレームペーシングを保護するため、バッテリーセーバー有効時は一時停止します</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU フレーム時間を予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_ssr_summary_gles">スクリーンスペース反射には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_ssr_summary_thermal">端末温度を安全に保つため熱保護が有効な間は一時停止しています</string>
