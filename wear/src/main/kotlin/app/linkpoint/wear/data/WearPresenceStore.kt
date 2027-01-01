@@ -187,6 +187,11 @@ object WearPresenceStore {
             }
             _snapshot.value = normalized
             if (!normalized.connected) {
+                _unreadIms.value = WearImUnreadSnapshot.EMPTY
+                _nearbyRadar.value = WearRadarSnapshot.EMPTY
+                _pendingOffers.value = WearOffersSnapshot.EMPTY
+                _routines.value = WearRoutinesSnapshot.EMPTY
+                _savedOutfits.value = WearOutfitsSnapshot.EMPTY
                 _localChat.value = WearLocalChatSnapshot.EMPTY
                 _activeGestures.value = WearGesturesSnapshot.EMPTY
             }
@@ -194,8 +199,7 @@ object WearPresenceStore {
         }
         saveToPreferences(context, normalized)
         if (!normalized.connected) {
-            saveJsonPreference(context, KEY_LOCAL_CHAT_JSON, WearLocalChatSnapshot.EMPTY.toJsonString())
-            saveJsonPreference(context, KEY_GESTURES_JSON, WearGesturesSnapshot.EMPTY.toJsonString())
+            clearCompanionCachesInPreferences(context)
         }
         val _ = runCatching { localeApplier(context, normalized.appLanguageTag) }
         if (changed) {
@@ -516,6 +520,24 @@ object WearPresenceStore {
         val _ = runCatching {
             prefs.edit {
                 putBoolean(key, value)
+            }
+        }
+    }
+
+    private fun clearCompanionCachesInPreferences(context: Context) {
+        val prefs = runCatching {
+            (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+
+        val _ = runCatching {
+            prefs.edit {
+                putString(KEY_IM_UNREAD_JSON, WearImUnreadSnapshot.EMPTY.toJsonString())
+                putString(KEY_RADAR_JSON, WearRadarSnapshot.EMPTY.toJsonString())
+                putString(KEY_OFFERS_JSON, WearOffersSnapshot.EMPTY.toJsonString())
+                putString(KEY_ROUTINES_JSON, WearRoutinesSnapshot.EMPTY.toJsonString())
+                putString(KEY_OUTFITS_JSON, WearOutfitsSnapshot.EMPTY.toJsonString())
+                putString(KEY_LOCAL_CHAT_JSON, WearLocalChatSnapshot.EMPTY.toJsonString())
+                putString(KEY_GESTURES_JSON, WearGesturesSnapshot.EMPTY.toJsonString())
             }
         }
     }
