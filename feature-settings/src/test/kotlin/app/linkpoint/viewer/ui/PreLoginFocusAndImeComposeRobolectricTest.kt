@@ -1,0 +1,529 @@
+package app.linkpoint.viewer.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.viewer.DiscoveredLanGrid
+import app.linkpoint.viewer.LanGridDiscoveryClient
+import app.linkpoint.viewer.LocalGridStatus
+import app.linkpoint.viewer.LoginUi
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import app.linkpoint.feature.settings.R as FeatureSettingsR
+
+@RunWith(RobolectricTestRunner::class)
+class PreLoginFocusAndImeComposeRobolectricTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val createdHosts = mutableListOf<ViewerHost>()
+
+    @Before
+    fun setUpResourceBridge() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { name ->
+                val id = app.resources.getIdentifier(name, "string", app.packageName)
+                if (id != 0) id else FeatureSettingsR.string.shell_login_add_grid
+            },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
+
+    private fun createHost(prefsName: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+        val host = ViewerHost(app, prefs)
+        val _ = createdHosts.add(host)
+        runBlocking<Unit> {
+            host.renderBackendProbeJob?.join()
+        }
+        return host
+    }
+
+    private fun noOpDiscoveryClientFactory(): (Context) -> LanGridDiscoveryClient = {
+        object : LanGridDiscoveryClient {
+            override fun start(
+                onGridsChanged: (List<DiscoveredLanGrid>) -> Unit,
+                onScanningChanged: (Boolean) -> Unit,
+            ) = Unit
+
+            override fun stop() = Unit
+        }
+    }
+
+    private fun noopCallbacks(
+        onNameChange: (String) -> Unit = {},
+        onPasswordChange: (String) -> Unit = {},
+        onMfaChange: (String) -> Unit = {},
+        onCustomStartInputChange: (String) -> Unit = {},
+    ): LoginFormCallbacks = LoginFormCallbacks(
+        onShowDisconnectChatSheetChange = {},
+        onSelectLoginMode = {},
+        onSelectAccount = { _, _ -> },
+        onSelectCustomProfile = {},
+        onRequestRemoveAccount = { _, _ -> },
+        onSelectGrid = {},
+        onEditCustomGrid = {},
+        onDeleteCustomGrid = {},
+        onRequestAddCustomGrid = {},
+        onNameChange = onNameChange,
+        onPasswordChange = onPasswordChange,
+        onBeforeSubmitLogin = {},
+        onTogglePasswordVisible = {},
+        onMfaChange = onMfaChange,
+        onRequestCredentialManager = {},
+        onRequestBiometricUnlock = { _, _ -> },
+        onStartMenuChange = {},
+        onSelectPresetStart = {},
+        onSelectFavorite = {},
+        onSelectRecent = {},
+        onSelectCustomMode = {},
+        onCustomStartInputChange = onCustomStartInputChange,
+        onApplyScannedSlurl = { _, _ -> },
+        onConfirmScannedLocalRegion = {},
+        onRememberMeChange = {},
+        onSavePasswordChange = {},
+        onClearSavedPassword = {},
+        onTosAcceptedChange = {},
+        onSaveProfile = {},
+        onOpenOfflineHub = {},
+        onOpenOfflineBuildStudio = {},
+    )
+
+    private fun buildFormState(
+        grid: Grid = Grid.AGNI,
+        name: String = "Test Resident",
+        password: String = "secret",
+        mfa: String = "",
+        working: Boolean = false,
+        ui: LoginUi = LoginUi.Idle,
+        customStartMode: Boolean = false,
+        customStartInput: String = "",
+        passwordFocusRequester: FocusRequester = FocusRequester(),
+        mfaFocusRequester: FocusRequester = FocusRequester(),
+        customStartFocusRequester: FocusRequester = FocusRequester(),
+    ): LoginFormViewState = LoginFormViewState(
+        grid = grid,
+        gridKey = grid.key,
+        presetGrids = Grid.ONLINE_PRESETS,
+        customGrids = emptyList(),
+        allCustomGrids = emptyList(),
+        offlineCustomWorlds = emptyList(),
+        savedAccounts = emptyList(),
+        name = name,
+        password = password,
+        passwordVisible = false,
+        passwordOptional = false,
+        passwordEditedManually = false,
+        rememberMe = true,
+        savePassword = false,
+        mfa = mfa,
+        tosAccepted = true,
+        working = working,
+        ui = ui,
+        localGridStatus = LocalGridStatus.Stopped,
+        pendingInboundUpload = null,
+        pendingInboundTextShare = null,
+        pendingShortcutAction = null,
+        autoReconnectState = AutoReconnectState.Idle,
+        disconnectNotice = null,
+        hasRetainedDisconnectChat = false,
+        showDisconnectChatSheet = false,
+        start = "last",
+        customStartMode = customStartMode,
+        customStartInput = customStartInput,
+        selectedDest = null,
+        selectedFavoriteName = null,
+        favoriteOptions = emptyList(),
+        recentOptions = emptyList(),
+        hostRecentTeleports = emptyList(),
+        startMenu = false,
+        credentialManagerLoading = false,
+        hasSavedPasswordForAccount = false,
+        unlockedAccountKey = null,
+        biometricAccountUnlockEnabled = false,
+        biometricUnlockError = null,
+        biometricUnlockFeedback = null,
+        biometricUnlockToken = 0L,
+        biometricUnlockAnnounce = false,
+        saveProfileFeedbackMessage = null,
+        saveProfileFeedbackIsError = false,
+        saveProfileFeedbackToken = 0L,
+        passwordFocusRequester = passwordFocusRequester,
+        mfaFocusRequester = mfaFocusRequester,
+        customStartFocusRequester = customStartFocusRequester,
+        hasOfflineData = false,
+    )
+
+    @After
+    fun tearDown() {
+        for (host in createdHosts) {
+            host.leaveWorld()
+            host.close()
+        }
+        createdHosts.clear()
+    }
+
+    @Test
+    fun passwordImeNextFocusesMfaInputSkippingIntermediateButtons() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                val passwordFocusRequester = remember { FocusRequester() }
+                val mfaFocusRequester = remember { FocusRequester() }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    LoginCredentialsFieldsSection(
+                        gridKey = Grid.AGNI.key,
+                        name = "Test Resident",
+                        onNameChange = {},
+                        password = "secret",
+                        onPasswordChange = {},
+                        passwordVisible = false,
+                        onTogglePasswordVisible = {},
+                        passwordOptional = false,
+                        working = false,
+                        credentialManagerLoading = false,
+                        hasSavedPasswordForAccount = false,
+                        unlockedAccountKey = null,
+                        biometricAccountUnlockEnabled = false,
+                        biometricUnlockError = null,
+                        biometricUnlockFeedback = null,
+                        biometricUnlockToken = 0L,
+                        biometricUnlockAnnounce = false,
+                        passwordFocusRequester = passwordFocusRequester,
+                        needsMfa = LoginUi.NeedsMfa(message = "Enter 6-digit code"),
+                        showMfaField = true,
+                        mfa = "",
+                        onMfaChange = {},
+                        canSubmit = true,
+                        onSubmitLogin = {},
+                        onRequestCredentialManager = {},
+                        onRequestBiometricUnlock = { _, _ -> },
+                        mfaFocusRequester = mfaFocusRequester,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("login_password_input")
+            .performScrollTo()
+            .performClick()
+            .assertIsFocused()
+            .performImeAction()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_mfa_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("login_password_visibility_button").assertIsNotFocused()
+        val _ = composeRule.onNodeWithTag("login_use_saved_credential_button").assertIsNotFocused()
+    }
+
+    @Test
+    fun customStartInputImeDoneSubmitsOnlyWhenCanSubmitIsTrue() {
+        val host = createHost("pre_login_custom_start_done_test")
+        var canSubmitState by mutableStateOf(false)
+        var submitCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                val customStartFocusRequester = remember { FocusRequester() }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    LoginStartLocationSection(
+                        host = host,
+                        start = "uri:Ahern&128&128&30",
+                        customStartMode = true,
+                        customStartInput = "Ahern/128/128/30",
+                        selectedDest = null,
+                        selectedFavoriteName = null,
+                        favoriteOptions = emptyList(),
+                        recentOptions = emptyList(),
+                        startMenu = false,
+                        working = false,
+                        onStartMenuChange = {},
+                        onSelectPresetStart = {},
+                        onSelectFavorite = {},
+                        onSelectRecent = {},
+                        onSelectCustomMode = {},
+                        onCustomStartInputChange = {},
+                        onApplyScannedSlurl = { _, _ -> },
+                        onConfirmScannedLocalRegion = {},
+                        customStartFocusRequester = customStartFocusRequester,
+                        canSubmit = canSubmitState,
+                        onSubmitLogin = { submitCount += 1 },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("login_custom_start_input")
+            .performScrollTo()
+            .performClick()
+            .assertIsFocused()
+            .performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(0, submitCount)
+
+        canSubmitState = true
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("login_custom_start_input").performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(1, submitCount)
+    }
+
+    @Test
+    fun postureTransitionRestoresFocusOnMfaAndCustomStartInputs() {
+        val host = createHost("pre_login_posture_restore_test")
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 410, top = 0, right = 430, bottom = 768),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                CompositionLocalProvider(LocalWindowPosture provides posture) {
+                    val passwordFocusRequester = remember { FocusRequester() }
+                    val mfaFocusRequester = remember { FocusRequester() }
+                    val customStartFocusRequester = remember { FocusRequester() }
+                    val state = remember(passwordFocusRequester, mfaFocusRequester, customStartFocusRequester) {
+                        buildFormState(
+                            ui = LoginUi.NeedsMfa(message = "Enter 6-digit code"),
+                            customStartMode = true,
+                            customStartInput = "Ahern/128/128/30",
+                            passwordFocusRequester = passwordFocusRequester,
+                            mfaFocusRequester = mfaFocusRequester,
+                            customStartFocusRequester = customStartFocusRequester,
+                        )
+                    }
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        LoginFormCard(
+                            host = host,
+                            state = state,
+                            callbacks = noopCallbacks(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("login_mfa_input")
+            .performScrollTo()
+            .performClick()
+            .assertIsFocused()
+
+        posture = bookPosture
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_mfa_input").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("login_custom_start_input")
+            .performScrollTo()
+            .performClick()
+            .assertIsFocused()
+
+        posture = WindowPostureState.FLAT
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_custom_start_input").assertIsFocused()
+    }
+
+    @Test
+    fun addCustomGridDialogAddModeUriNextFocusesLabelAndDoneSubmits() {
+        val added = mutableListOf<Pair<String, String>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                AddCustomGridDialog(
+                    onDismiss = {},
+                    onAddGrid = { rawUri, nickname ->
+                        added += rawUri to nickname
+                    },
+                    discoveryClientFactory = noOpDiscoveryClientFactory(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performClick()
+            .performTextInput("https://grid.example.org:8002/")
+        composeRule.onNodeWithTag("custom_grid_uri_input").performImeAction()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("custom_grid_label_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_cleartext_switch").assertIsNotFocused()
+        val _ = composeRule.onNodeWithTag("custom_grid_allow_insecure_tls_switch").assertIsNotFocused()
+
+        composeRule.onNodeWithTag("custom_grid_label_input")
+            .performTextInput("Example Grid")
+        composeRule.onNodeWithTag("custom_grid_label_input").performImeAction()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("https://grid.example.org:8002/" to "Example Grid"), added)
+    }
+
+    @Test
+    fun addCustomGridDialogEditModeUriNextFocusesLabelAndDoneValidatesAndSaves() {
+        val existing = Grid(
+            key = "custom_example",
+            label = "Example Grid",
+            loginUrl = "https://grid.example.org:8002/",
+        )
+        val saved = mutableListOf<Triple<String, String, String>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                AddCustomGridDialog(
+                    onDismiss = {},
+                    onAddGrid = { _, _ -> },
+                    discoveryClientFactory = noOpDiscoveryClientFactory(),
+                    editingGrid = existing,
+                    onSaveEditedGrid = { key, rawUri, nickname, _, _ ->
+                        saved += Triple(key, rawUri, nickname)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performClick()
+            .performImeAction()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("custom_grid_label_input").assertIsFocused()
+
+        // Cleartext http:// without allowCleartextCaps enabled must be rejected by EndpointPolicy on Done.
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performClick()
+            .performTextClearance()
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performTextInput("http://grid.example.org:8002/")
+        composeRule.onNodeWithTag("custom_grid_label_input")
+            .performClick()
+            .performImeAction()
+        composeRule.waitForIdle()
+
+        assertTrue("Expected cleartext URI submission via Done to be blocked", saved.isEmpty())
+        val _ = composeRule.onNodeWithTag("custom_grid_error", useUnmergedTree = true).assertIsDisplayed()
+
+        // Valid HTTPS URI submits via Done.
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performClick()
+            .performTextClearance()
+        composeRule.onNodeWithTag("custom_grid_uri_input")
+            .performTextInput("https://grid.example.org:8002/")
+        composeRule.onNodeWithTag("custom_grid_label_input")
+            .performClick()
+            .performImeAction()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(Triple("custom_example", "https://grid.example.org:8002/", "Example Grid")),
+            saved,
+        )
+    }
+
+    @Test
+    fun offlineWorldDisplayNameImeDoneEntersWorldOnlyWhenNotWorking() {
+        val host = createHost("pre_login_offline_world_done_test")
+        var working by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                val state = buildFormState(
+                    grid = Grid.MY_WORLD,
+                    name = "Offline Explorer",
+                    working = working,
+                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    LoginFormCard(
+                        host = host,
+                        state = state,
+                        callbacks = noopCallbacks(),
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("world_display_name_input")
+            .performScrollTo()
+            .performClick()
+            .assertIsFocused()
+            .performImeAction()
+        composeRule.waitForIdle()
+        assertNull("Expected IME Done to be ignored while working", host.worldSession.value)
+
+        working = false
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_display_name_input").performImeAction()
+        composeRule.waitForIdle()
+        assertEquals("Offline Explorer", host.worldSession.value?.displayName)
+    }
+
+    @Test
+    fun gridSplashPanelWebDialogMountsInsideImePaddedModalOverlay() {
+        val host = createHost("pre_login_grid_splash_modal_test")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                GridSplashPanel(
+                    host = host,
+                    grid = Grid.AGNI,
+                    selectedDestination = null,
+                    onSelectDestination = {},
+                    onClearDestination = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("grid_splash_open_button")
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_splash_web_dialog_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("grid_splash_web_dialog").assertIsDisplayed()
+    }
+}
