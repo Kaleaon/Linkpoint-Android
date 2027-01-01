@@ -199,6 +199,7 @@ class WorldRenderer(
     internal val textureDestroyer = FilamentTextureDestroyer(engine)
     internal val materials = createMaterials(preloadedCorePayloads, deferOptionalMaterials)
     internal val gpuTextures = createGpuTextures(textureFetcher)
+    internal val syntheticPbrFormatProfile: SyntheticPbrFormatProfile = probeSyntheticPbrFormatProfile(engine)
     internal val textureFetcherRef = textureFetcher
     val lighting = Lighting()
     // The flat-colour skybox is handed directly to ReflectionsManager below, which

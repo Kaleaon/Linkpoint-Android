@@ -28,6 +28,7 @@ import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
 import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
+import app.linkpoint.viewer.world.shared.SyntheticPbrPackCompressionConfig
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import app.linkpoint.viewer.world.trimParcelOverlayResources
 import java.util.Collections
@@ -175,6 +176,9 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         isEs3 = es3Pipeline,
         maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
     )
+    // OpenGL ES synthetic PBR GPU caches upload uncompressed RGBA8/RG8 textures; reset and
+    // invalidate any Filament-compressed CPU repack entries across backend swaps.
+    sharedPool.configureSyntheticPbrCompression(SyntheticPbrPackCompressionConfig.UNCOMPRESSED)
     val texCache =
         GlesTextureCache(
             fetcher = textureFetcher,

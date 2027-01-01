@@ -6,6 +6,7 @@ import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
 import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
 import com.google.android.filament.Engine
@@ -112,10 +113,8 @@ internal class FilamentSplitTransmissionThicknessCache(
             val uploaded = uploadPackedFilamentTexture(
                 engine = engine,
                 data = packed.data,
-                expectedPixelFormat = TexturePixelFormat.RG8,
-                internalFormat = Texture.InternalFormat.RG8,
-                uploadFormat = Texture.Format.RG,
-                bytesPerPixel = 2,
+                expectedUncompressedFormat = TexturePixelFormat.RG8,
+                colorSpace = TextureColorSpace.LINEAR,
                 stagingPool = stagingPool,
             ) ?: return null
             return Entry(
