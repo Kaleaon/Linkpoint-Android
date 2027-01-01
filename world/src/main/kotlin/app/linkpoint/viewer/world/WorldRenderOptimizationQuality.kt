@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
@@ -292,6 +293,22 @@ internal fun WorldRenderOptimization.resolveEffectiveViewSsrEnabledImpl(
     profileSsrEnabled: Boolean,
     usesLowTierLitMaterials: Boolean,
 ): Boolean = profileSsrEnabled && !usesLowTierLitMaterials
+
+internal fun WorldRenderOptimization.resolveEffectiveViewShadowTypeImpl(
+    planShadowType: FilamentShadowType,
+    shadowsSupported: Boolean,
+    usesLowTierLitMaterials: Boolean,
+): FilamentShadowType = when {
+    !shadowsSupported || usesLowTierLitMaterials -> FilamentShadowType.PCF
+    planShadowType == FilamentShadowType.PCSS -> FilamentShadowType.PCSS
+    else -> FilamentShadowType.PCF
+}
+
+internal fun WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabledImpl(
+    taaMotionVectorsEnabled: Boolean,
+    usesLowTierLitMaterials: Boolean,
+    temporalSuspended: Boolean = false,
+): Boolean = taaMotionVectorsEnabled && !temporalSuspended && !usesLowTierLitMaterials
 
 internal fun WorldRenderOptimization.resolveViewDitheringImpl(
     viewQualityDithering: FilamentDithering,

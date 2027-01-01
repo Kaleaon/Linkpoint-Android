@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -96,7 +97,13 @@ class LowTierLitMaterialBundleTest {
             IblDiffuseShBindingLogic.PARAM_SH3,
         )
 
-        for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat", "terrain_low.mat")) {
+        for (fileName in listOf(
+            "prim_lit_low.mat",
+            "prim_lit_low_instanced.mat",
+            "prim_lit_mask_low.mat",
+            "prim_lit_mask_low_instanced.mat",
+            "terrain_low.mat",
+        )) {
             val expanded = expandMat(fileName)
             val parsed = MatFileParser.parse(expanded)
             assertEquals("$fileName must declare quality : low", "low", parsed.quality)
@@ -105,7 +112,8 @@ class LowTierLitMaterialBundleTest {
             assertNull("$fileName must omit specularAmbientOcclusion : bentNormals", parsed.specularAmbientOcclusion)
             assertFalse("$fileName must omit multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
             assertFalse("$fileName must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
-            assertFalse("$fileName must never list vsm in variantFilter", "vsm" in parsed.variantFilter)
+            assertTrue("$fileName must list vsm in variantFilter", "vsm" in parsed.variantFilter)
+            assertTrue("$fileName must list motionVectors in variantFilter", "motionVectors" in parsed.variantFilter)
             assertEquals("$fileName must keep lit shadingModel", "lit", parsed.shadingModel)
             assertEquals("$fileName must keep postLightingBlending : transparent", "transparent", parsed.postLightingBlending)
         }
@@ -219,22 +227,68 @@ class LowTierLitMaterialBundleTest {
             assertFalse("QualityPostOptionsProfile.ssrEnabled must be false on CONSTRAINED for preset $presetLevel", postProfile.ssrEnabled)
         }
 
-        // View-level guard must enforce SSR off whenever low-tier materials are active, even if profile requests SSR.
+        // View-level guards must enforce SSR off, PCF shadows, and motionVectors off whenever low-tier materials are active.
         assertFalse(WorldRenderOptimization.resolveEffectiveViewSsrEnabled(profileSsrEnabled = true, usesLowTierLitMaterials = true))
         assertFalse(WorldRenderOptimization.resolveEffectiveViewSsrEnabled(profileSsrEnabled = false, usesLowTierLitMaterials = true))
         assertTrue(WorldRenderOptimization.resolveEffectiveViewSsrEnabled(profileSsrEnabled = true, usesLowTierLitMaterials = false))
         assertFalse(WorldRenderOptimization.resolveEffectiveViewSsrEnabled(profileSsrEnabled = false, usesLowTierLitMaterials = false))
 
-        // Warmup variant masks for low-tier materials must never set the SSR variant bit.
+        assertEquals(
+            FilamentShadowType.PCF,
+            WorldRenderOptimization.resolveEffectiveViewShadowType(
+                planShadowType = FilamentShadowType.PCSS,
+                shadowsSupported = true,
+                usesLowTierLitMaterials = true,
+            ),
+        )
+        assertEquals(
+            FilamentShadowType.PCSS,
+            WorldRenderOptimization.resolveEffectiveViewShadowType(
+                planShadowType = FilamentShadowType.PCSS,
+                shadowsSupported = true,
+                usesLowTierLitMaterials = false,
+            ),
+        )
+        assertEquals(
+            FilamentShadowType.PCF,
+            WorldRenderOptimization.resolveEffectiveViewShadowType(
+                planShadowType = FilamentShadowType.PCSS,
+                shadowsSupported = false,
+                usesLowTierLitMaterials = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabled(
+                taaMotionVectorsEnabled = true,
+                usesLowTierLitMaterials = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabled(
+                taaMotionVectorsEnabled = true,
+                usesLowTierLitMaterials = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabled(
+                taaMotionVectorsEnabled = true,
+                usesLowTierLitMaterials = false,
+                temporalSuspended = true,
+            ),
+        )
+
+        // Warmup variant masks for low-tier materials must never set the SSR or VSM variant bits.
         for (lowName in listOf(
             Materials.MATERIAL_PRIM_LIT_LOW,
+            Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_MASK_LOW,
+            Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
             Materials.MATERIAL_TERRAIN_LOW,
         )) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(
                 name = lowName,
                 ssrEnabled = true,
-                vsmEnabled = false,
+                vsmEnabled = true,
                 allowShadows = true,
                 allowSkinning = true,
             )
@@ -242,6 +296,11 @@ class LowTierLitMaterialBundleTest {
                 "$lowName warmup mask must never include UserVariantFilterBit.SSR",
                 0,
                 mask and Material.UserVariantFilterBit.SSR,
+            )
+            assertEquals(
+                "$lowName warmup mask must never include UserVariantFilterBit.VSM",
+                0,
+                mask and Material.UserVariantFilterBit.VSM,
             )
         }
     }
