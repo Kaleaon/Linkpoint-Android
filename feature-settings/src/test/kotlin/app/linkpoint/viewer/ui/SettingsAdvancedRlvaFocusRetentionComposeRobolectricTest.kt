@@ -42,11 +42,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w600dp-h800dp-port")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsAdvancedRlvaFocusRetentionComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
