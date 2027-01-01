@@ -477,6 +477,7 @@ private fun SceneStore.cleanUpRemovedObject(
     }
     if (removed.isAvatar && removed.fullId != null) {
         serverAvatarAnimations.remove(removed.fullId)
+        avatarAnimationCorrelations.remove(removed.fullId)
         localPreviewAnimations.remove(removed.fullId)
         val removedRecent = recentAvatarAnimations.remove(removed.fullId) != null
         return avatarStates.remove(removed.fullId) != null || removedRecent

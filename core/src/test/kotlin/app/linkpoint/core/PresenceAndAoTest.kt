@@ -1249,11 +1249,12 @@ class PresenceAndAoTest {
         assertNull(rtOff.playingAssetId)
         assertFalse(rtOff.yieldedToFurnitureSit)
 
-        // HUD AO yield retains higher precedence than sit override mode (ALWAYS).
+        // When a seat animation source is active, sit override policy (ALWAYS) takes precedence
+        // over yieldToHudAo so client AO overrides scripted furniture as requested.
         val hudYieldAlwaysProfile = smartProfile.copy(
             sets = listOf(baseSet.copy(sitOverrideMode = AoSitOverrideMode.ALWAYS, yieldToHudAo = true)),
         )
-        val (uHudYield, rtHudYield) = controller.evaluate(
+        val (uAlwaysScriptedWithConflict, rtAlwaysScriptedWithConflict) = controller.evaluate(
             profile = hudYieldAlwaysProfile,
             locomotion = AoLocomotionState(isSeated = true),
             nowMs = 6_000L,
@@ -1262,10 +1263,24 @@ class PresenceAndAoTest {
             worldAnimationSourceActive = true,
             worldAnimationSourceName = "AVsitter Sofa",
         )
-        assertTrue(uHudYield.isEmpty())
-        assertTrue(rtHudYield.yieldedToHudAo)
-        assertFalse(rtHudYield.yieldedToFurnitureSit)
-        assertNull(rtHudYield.playingAssetId)
+        assertEquals(listOf(sit.assetId to true), uAlwaysScriptedWithConflict)
+        assertFalse(rtAlwaysScriptedWithConflict.yieldedToHudAo)
+        assertFalse(rtAlwaysScriptedWithConflict.yieldedToFurnitureSit)
+        assertEquals(sit.assetId, rtAlwaysScriptedWithConflict.playingAssetId)
+
+        // When seated on an unscripted seat (no seat animation source), HUD AO yield still applies.
+        val (uHudYieldUnscripted, rtHudYieldUnscripted) = controller.evaluate(
+            profile = hudYieldAlwaysProfile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 6_500L,
+            hudAoConflictDetected = true,
+            hudAoConflictSourceName = "HUD AO",
+            worldAnimationSourceActive = false,
+        )
+        assertEquals(listOf(sit.assetId to false), uHudYieldUnscripted)
+        assertTrue(rtHudYieldUnscripted.yieldedToHudAo)
+        assertFalse(rtHudYieldUnscripted.yieldedToFurnitureSit)
+        assertNull(rtHudYieldUnscripted.playingAssetId)
 
         // GROUND_SIT is never gated by SMART/OFF sit override mode or world animation sources.
         val (uGroundSit, rtGroundSit) = controller.evaluate(
