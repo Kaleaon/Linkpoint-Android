@@ -1536,6 +1536,9 @@ exit 2
         self.assertIn("default: production-release", sync_text)
         self.assertIn("- production-release", sync_text)
         self.assertIn("- physical-device-lab", sync_text)
+        self.assertIn("- pr-automation", sync_text)
+        self.assertIn("- ruleset-admin", sync_text)
+        self.assertIn("- all", sync_text)
         self.assertIn("RULESET_PHASE: ${{ inputs.phase || 'phase2' }}", sync_text)
         self.assertIn("SYNC_BRANCHES_ONLY: ${{ inputs.sync_branches_only || false }}", sync_text)
         self.assertIn("ENVIRONMENTS_ONLY: ${{ inputs.environments_only || false }}", sync_text)
@@ -1858,6 +1861,145 @@ exit 2
         self.assertIn("Ruleset Sync Applied & Verified (environments-only: physical-device-lab)", apply_env_summary_text)
         self.assertIn("scope=`environments-only (physical-device-lab)`", apply_env_summary_text)
 
+        # Case 7b: ENVIRONMENTS_ONLY=true with TARGET_ENVIRONMENT=pr-automation and ruleset-admin
+        for extra_env in ("pr-automation", "ruleset-admin"):
+            with self.subTest(target_environment=extra_env):
+                if invocations_log.exists():
+                    invocations_log.unlink()
+                summary_dry_extra = tmpdir / f"summary_dry_{extra_env}.md"
+                env_extra_dry = env_unset.copy()
+                env_extra_dry["ENVIRONMENTS_ONLY"] = "true"
+                env_extra_dry["TARGET_ENVIRONMENT"] = extra_env
+                env_extra_dry["GITHUB_STEP_SUMMARY"] = str(summary_dry_extra)
+                res_dry_extra = subprocess.run(
+                    ["bash", "-c", dry_step["run"]],
+                    cwd=fake_repo,
+                    env=env_extra_dry,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    res_dry_extra.returncode,
+                    0,
+                    msg=f"stdout:\n{res_dry_extra.stdout}\nstderr:\n{res_dry_extra.stderr}",
+                )
+                self.assertEqual(
+                    invocations_log.read_text(encoding="utf-8").splitlines(),
+                    [f"ARGS=--repo Kaleaon/Linkpoint-Android --environments-only --environment {extra_env} --dry-run|GH_TOKEN=|GITHUB_TOKEN=read-only-default-token"],
+                )
+
+                invocations_log.unlink()
+                summary_apply_extra = tmpdir / f"summary_apply_{extra_env}.md"
+                env_extra_apply = env_set.copy()
+                env_extra_apply["ENVIRONMENTS_ONLY"] = "true"
+                env_extra_apply["TARGET_ENVIRONMENT"] = extra_env
+                env_extra_apply["GITHUB_STEP_SUMMARY"] = str(summary_apply_extra)
+                res_apply_extra = subprocess.run(
+                    ["bash", "-c", script],
+                    cwd=fake_repo,
+                    env=env_extra_apply,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    res_apply_extra.returncode,
+                    0,
+                    msg=f"stdout:\n{res_apply_extra.stdout}\nstderr:\n{res_apply_extra.stderr}",
+                )
+                self.assertEqual(
+                    invocations_log.read_text(encoding="utf-8").splitlines(),
+                    [
+                        f"ARGS=--repo Kaleaon/Linkpoint-Android --environments-only --environment {extra_env}|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                        f"ARGS=--repo Kaleaon/Linkpoint-Android --environments-only --environment {extra_env} --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                    ],
+                )
+                apply_extra_summary = summary_apply_extra.read_text(encoding="utf-8")
+                self.assertIn(f"Ruleset Sync Applied & Verified (environments-only: {extra_env})", apply_extra_summary)
+                self.assertIn(f"scope=`environments-only ({extra_env})`", apply_extra_summary)
+
+        # Case 7c: ENVIRONMENTS_ONLY=true with TARGET_ENVIRONMENT=all -> passes all four --environment flags
+        all_flags = "--environment production-release --environment physical-device-lab --environment pr-automation --environment ruleset-admin"
+        invocations_log.unlink()
+        summary_dry_all = tmpdir / "summary_dry_all.md"
+        env_all_dry = env_unset.copy()
+        env_all_dry["ENVIRONMENTS_ONLY"] = "true"
+        env_all_dry["TARGET_ENVIRONMENT"] = "all"
+        env_all_dry["GITHUB_STEP_SUMMARY"] = str(summary_dry_all)
+        res_dry_all = subprocess.run(
+            ["bash", "-c", dry_step["run"]],
+            cwd=fake_repo,
+            env=env_all_dry,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_dry_all.returncode, 0, msg=f"stdout:\n{res_dry_all.stdout}\nstderr:\n{res_dry_all.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            [f"ARGS=--repo Kaleaon/Linkpoint-Android --environments-only {all_flags} --dry-run|GH_TOKEN=|GITHUB_TOKEN=read-only-default-token"],
+        )
+        dry_all_summary = summary_dry_all.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Sync Dry-Run Passed (environments-only: all)", dry_all_summary)
+        self.assertIn("scope=`environments-only (all)`", dry_all_summary)
+        for env_name in ("production-release", "physical-device-lab", "pr-automation", "ruleset-admin"):
+            self.assertIn(f"`{env_name}`", dry_all_summary)
+
+        invocations_log.unlink()
+        summary_unset_all = tmpdir / "summary_unset_all.md"
+        env_all_unset = env_unset.copy()
+        env_all_unset["ENVIRONMENTS_ONLY"] = "true"
+        env_all_unset["TARGET_ENVIRONMENT"] = "all"
+        env_all_unset["GITHUB_STEP_SUMMARY"] = str(summary_unset_all)
+        res_unset_all = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_all_unset,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_unset_all.returncode, 0)
+        self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run when RULESET_ADMIN_TOKEN is unset for all")
+        unset_all_summary = summary_unset_all.read_text(encoding="utf-8")
+        self.assertIn("scope=`environments-only (all)`", unset_all_summary)
+        self.assertIn(
+            f"./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only {all_flags}",
+            unset_all_summary,
+        )
+        self.assertIn(
+            f"./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only {all_flags} --verify",
+            unset_all_summary,
+        )
+
+        summary_apply_all = tmpdir / "summary_apply_all.md"
+        env_all_apply = env_set.copy()
+        env_all_apply["ENVIRONMENTS_ONLY"] = "true"
+        env_all_apply["TARGET_ENVIRONMENT"] = "all"
+        env_all_apply["GITHUB_STEP_SUMMARY"] = str(summary_apply_all)
+        res_apply_all = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_all_apply,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_apply_all.returncode, 0, msg=f"stdout:\n{res_apply_all.stdout}\nstderr:\n{res_apply_all.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            [
+                f"ARGS=--repo Kaleaon/Linkpoint-Android --environments-only {all_flags}|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                f"ARGS=--repo Kaleaon/Linkpoint-Android --environments-only {all_flags} --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+            ],
+        )
+        apply_all_summary = summary_apply_all.read_text(encoding="utf-8")
+        self.assertIn("Ruleset Sync Applied & Verified (environments-only: all)", apply_all_summary)
+        self.assertIn("scope=`environments-only (all)`", apply_all_summary)
+        for env_name in ("production-release", "physical-device-lab", "pr-automation", "ruleset-admin"):
+            self.assertIn(f"`{env_name}`", apply_all_summary)
+
         # Case 8: Invalid TARGET_ENVIRONMENT -> fails closed in both dry-run and apply steps
         for label, step_script in (("dry-run", dry_step["run"]), ("apply", script)):
             if invocations_log.exists():
@@ -1913,6 +2055,166 @@ exit 2
             self.assertNotEqual(res_conflict.returncode, 0, f"{label} must fail closed for conflicting scope")
             self.assertFalse(invocations_log.exists(), f"{label} must not invoke apply_main_ruleset.sh for conflicting scope")
             self.assertIn("Conflicting sync scope", res_conflict.stdout)
+
+    def test_environment_policy_drift_check_workflow_contracts_and_behavior(self) -> None:
+        wf_path = REPO_ROOT / ".github/workflows/environment-policy-drift-check.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                    'puts JSON.generate(wf)'
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wf = json.loads(ruby_extract.stdout)
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        triggers = wf.get("on") or wf.get("true") or {}
+        self.assertIn("schedule", triggers)
+        self.assertIn("push", triggers)
+        self.assertIn("workflow_dispatch", triggers)
+        self.assertEqual(triggers["schedule"], [{"cron": "15 */6 * * *"}])
+
+        jobs = wf.get("jobs", {})
+        self.assertEqual(len(jobs), 1)
+        job = next(iter(jobs.values()))
+        steps = job.get("steps", [])
+        checkout_steps = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
+        self.assertEqual(len(checkout_steps), 1)
+        self.assertRegex(checkout_steps[0]["uses"], r"^actions/checkout@[0-9a-f]{40}$")
+
+        dry_step = next(s for s in steps if "Dry-run" in str(s.get("name", "")))
+        verify_step = next(s for s in steps if "Verify" in str(s.get("name", "")))
+        self.assertEqual(verify_step.get("env", {}).get("GITHUB_TOKEN"), "${{ secrets.GITHUB_TOKEN }}")
+
+        all_envs = ("production-release", "physical-device-lab", "pr-automation", "ruleset-admin")
+
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        runner_temp = tmpdir / "runner_temp"
+        runner_temp.mkdir()
+        fake_repo = tmpdir / "repo"
+        fake_ci = fake_repo / "tools/ci"
+        fake_ci.mkdir(parents=True)
+        invocations_log = tmpdir / "invocations.log"
+        fail_envs_file = tmpdir / "fail_envs.txt"
+        fake_apply = fake_ci / "apply_main_ruleset.sh"
+        fake_apply.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            f'printf "%s\\n" "$*" >> "{invocations_log}"\n'
+            'target_env=""\n'
+            'args=("$@")\n'
+            'for ((i=0; i<${#args[@]}; i++)); do\n'
+            '  if [ "${args[$i]}" = "--environment" ] && [ $((i + 1)) -lt ${#args[@]} ]; then\n'
+            '    target_env="${args[$((i + 1))]}"\n'
+            '  fi\n'
+            'done\n'
+            f'if [ -f "{fail_envs_file}" ] && [ -n "${{target_env}}" ] && grep -Fxq "${{target_env}}" "{fail_envs_file}"; then\n'
+            '  echo "apply_main_ruleset verify error (environment ${target_env}): deployment_branch_policy=nil" >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'echo "[apply_main_ruleset] Verified environment ${target_env}"\n',
+            encoding="utf-8",
+        )
+        fake_apply.chmod(fake_apply.stat().st_mode | stat.S_IXUSR)
+
+        base_env = os.environ.copy()
+        base_env["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
+        base_env["GITHUB_TOKEN"] = "read-only-token"
+        base_env["RUNNER_TEMP"] = str(runner_temp)
+
+        # 1. Dry-run step covers all four environments in --environments-only --dry-run mode.
+        res_dry = subprocess.run(
+            ["bash", "-c", dry_step["run"]],
+            cwd=fake_repo,
+            env=base_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_dry.returncode, 0, msg=f"stdout:\n{res_dry.stdout}\nstderr:\n{res_dry.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            [
+                "--repo Kaleaon/Linkpoint-Android --environments-only "
+                "--environment production-release --environment physical-device-lab "
+                "--environment pr-automation --environment ruleset-admin --dry-run"
+            ],
+        )
+
+        # 2. Verify step passes and writes per-environment PASS summaries when all four environments are compliant.
+        invocations_log.unlink()
+        summary_pass = tmpdir / "summary_pass.md"
+        env_pass = base_env.copy()
+        env_pass["GITHUB_STEP_SUMMARY"] = str(summary_pass)
+        res_pass = subprocess.run(
+            ["bash", "-c", verify_step["run"]],
+            cwd=fake_repo,
+            env=env_pass,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_pass.returncode, 0, msg=f"stdout:\n{res_pass.stdout}\nstderr:\n{res_pass.stderr}")
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            [
+                f"--repo Kaleaon/Linkpoint-Android --environments-only --environment {name} --verify"
+                for name in all_envs
+            ],
+        )
+        pass_summary_text = summary_pass.read_text(encoding="utf-8")
+        self.assertIn("### Environment Policy Drift Check Passed", pass_summary_text)
+        for name in all_envs:
+            self.assertIn(f"- `{name}`: PASS", pass_summary_text)
+
+        # 3. Verify step fails closed when pr-automation and ruleset-admin drift, still checking all four environments
+        #    and emitting copy-paste --environments-only remediation commands.
+        invocations_log.unlink()
+        fail_envs_file.write_text("pr-automation\nruleset-admin\n", encoding="utf-8")
+        summary_fail = tmpdir / "summary_fail.md"
+        env_fail = base_env.copy()
+        env_fail["GITHUB_STEP_SUMMARY"] = str(summary_fail)
+        res_fail = subprocess.run(
+            ["bash", "-c", verify_step["run"]],
+            cwd=fake_repo,
+            env=env_fail,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_fail.returncode, 1)
+        self.assertEqual(
+            invocations_log.read_text(encoding="utf-8").splitlines(),
+            [
+                f"--repo Kaleaon/Linkpoint-Android --environments-only --environment {name} --verify"
+                for name in all_envs
+            ],
+        )
+        self.assertIn("::error title=Environment policy drift detected::", res_fail.stdout)
+        self.assertIn("pr-automation, ruleset-admin", res_fail.stdout)
+        fail_summary_text = summary_fail.read_text(encoding="utf-8")
+        self.assertIn("### Environment Policy Drift Check Failed", fail_summary_text)
+        self.assertIn("- `production-release`: PASS", fail_summary_text)
+        self.assertIn("- `physical-device-lab`: PASS", fail_summary_text)
+        self.assertIn("- `pr-automation`: FAIL", fail_summary_text)
+        self.assertIn("- `ruleset-admin`: FAIL", fail_summary_text)
+        self.assertIn("deployment_branch_policy=nil", fail_summary_text)
+        self.assertIn(
+            "./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment pr-automation --environment ruleset-admin",
+            fail_summary_text,
+        )
+        self.assertIn(
+            "./tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Android --environments-only --environment pr-automation --environment ruleset-admin --verify",
+            fail_summary_text,
+        )
 
     def test_check_main_merge_commit_baseline_override_selects_newer_descendant_and_catches_new_direct_push(
         self,
