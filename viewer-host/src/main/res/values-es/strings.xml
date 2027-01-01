@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">Matriz</string>
     <string name="enum_build_studio_tab_create">Crear</string>
     <string name="enum_build_studio_tab_features">Funciones</string>
+    <string name="enum_build_studio_tab_particles">Partículas</string>
     <string name="enum_build_studio_tab_shape">Forma</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">Cámara SL y Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Stick izq.: mover y girar; D-Pad: orbitar cámara; LT/RT: zoom; LB: sentar/levantar; RB: vista de ratón; R3: restablecer cámara</string>
@@ -367,6 +368,7 @@
     <string name="shell_subview_build_contents_short">CONT</string>
     <string name="shell_subview_build_create_short">NUEV</string>
     <string name="shell_subview_build_features_short">FUNC</string>
+    <string name="shell_subview_build_particles_short">PRT</string>
     <string name="shell_subview_build_perms_short">PERM</string>
     <string name="shell_subview_build_shape_short">FORM</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
