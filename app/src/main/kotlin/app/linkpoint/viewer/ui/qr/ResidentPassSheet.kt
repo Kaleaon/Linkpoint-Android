@@ -20,11 +20,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
 import app.linkpoint.viewer.NfcAvailabilityChecker
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.LindenPaymentModalDefaults
 import app.linkpoint.viewer.ui.buildAgentProfileUri
@@ -200,7 +200,7 @@ fun ResidentPassSheet(
                                     testTag = "resident_pass_tab_request",
                                 ),
                             ),
-                            modifier = Modifier.padding(4.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.microSpacing),
                             strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
                             horizontalSpacing = densityTokens.listSpacing,
                             verticalSpacing = densityTokens.listSpacing,

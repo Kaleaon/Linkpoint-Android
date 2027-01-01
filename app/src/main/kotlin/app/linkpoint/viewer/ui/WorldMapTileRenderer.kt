@@ -70,6 +70,8 @@ internal fun WorldMapTileLayer(
     mapServerUrl: String?,
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
+    doubleTapTeleportEnabled: Boolean = false,
+    onDoubleTapTile: (MapTapResult) -> Unit = {},
     mapTileLoader: MapTileLoader? = null,
     worldZoomLevel: Int = 1,
     tileSpan: Int = 1,
@@ -206,6 +208,8 @@ internal fun WorldMapTileLayer(
                         mapTileLoader = mapTileLoader,
                         showRegionLabels = showRegionLabels,
                         onSelectTile = onSelectTile,
+                        doubleTapTeleportEnabled = doubleTapTeleportEnabled,
+                        onDoubleTapTile = onDoubleTapTile,
                         onTileLoadStateChange = onTileLoadStateChange,
                         onTileDisposed = onTileDisposed,
                     )
@@ -238,6 +242,8 @@ internal fun WorldMapTile(
     tileSpan: Int,
     localTerrainTile: ImageBitmap?,
     onSelectTile: (MapTapResult) -> Unit,
+    doubleTapTeleportEnabled: Boolean = false,
+    onDoubleTapTile: (MapTapResult) -> Unit = {},
     mapTileLoader: MapTileLoader? = null,
     showRegionLabels: Boolean = true,
     onTileLoadStateChange: ((String, MapTileLoadState, Boolean) -> Unit)? = null,
@@ -269,26 +275,29 @@ internal fun WorldMapTile(
     val targetGx = block?.x ?: if (isCurrent) regionGridX else gx
     val targetGy = block?.y ?: if (isCurrent) regionGridY else gy
     val fallbackTileRegionName = stringResource(R.string.world_map_region_coords_fallback, targetGx, targetGy)
-    val selectTileCoords: (Float, Float) -> Unit = { localX, localY ->
+    val resolveTileTapResult: (Float, Float) -> MapTapResult = { localX, localY ->
         if (isOnline) {
             val resolvedName = tileRegionName ?: fallbackTileRegionName
-            onSelectTile(
-                MapTapResult.OnlineRegion(
-                    gridX = targetGx,
-                    gridY = targetGy,
-                    localX = localX,
-                    localY = localY,
-                    regionName = resolvedName,
-                    access = resolvedAccess,
-                    regionHandle = MapScreenAccessibility.regionHandleForGrid(targetGx, targetGy),
-                ),
+            MapTapResult.OnlineRegion(
+                gridX = targetGx,
+                gridY = targetGy,
+                localX = localX,
+                localY = localY,
+                regionName = resolvedName,
+                access = resolvedAccess,
+                regionHandle = MapScreenAccessibility.regionHandleForGrid(targetGx, targetGy),
             )
         } else {
-            onSelectTile(MapTapResult.OfflineWater(gx, gy))
+            MapTapResult.OfflineWater(gx, gy)
         }
+    }
+    val selectTileCoords: (Float, Float) -> Unit = { localX, localY ->
+        onSelectTile(resolveTileTapResult(localX, localY))
     }
 
     val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
+    val currentOnSelectTile by rememberUpdatedState(onSelectTile)
+    val currentOnDoubleTapTile by rememberUpdatedState(onDoubleTapTile)
     val tileSelectActionLabel = stringResource(R.string.world_map_select_region_center_teleport_action)
     val keyboardActivation = remember(gx, gy, isOnline) { MapTileKeyboardActivation() }
 
@@ -306,17 +315,33 @@ internal fun WorldMapTile(
                 shape = RectangleShape,
                 allowOnTonal = true,
             )
-            .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan) {
-                detectTapGestures { offset ->
-                    val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
-                        tapX = offset.x,
-                        tapY = offset.y,
-                        tileWidth = size.width.toFloat(),
-                        tileHeight = size.height.toFloat(),
-                    )
-                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                    selectTileCoords(localX, localY)
-                }
+            .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan, doubleTapTeleportEnabled) {
+                detectTapGestures(
+                    onDoubleTap = if (doubleTapTeleportEnabled) {
+                        { offset ->
+                            val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
+                                tapX = offset.x,
+                                tapY = offset.y,
+                                tileWidth = size.width.toFloat(),
+                                tileHeight = size.height.toFloat(),
+                            )
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                            currentOnDoubleTapTile(resolveTileTapResult(localX, localY))
+                        }
+                    } else {
+                        null
+                    },
+                    onTap = { offset ->
+                        val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(
+                            tapX = offset.x,
+                            tapY = offset.y,
+                            tileWidth = size.width.toFloat(),
+                            tileHeight = size.height.toFloat(),
+                        )
+                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        currentOnSelectTile(resolveTileTapResult(localX, localY))
+                    },
+                )
             }
             .themedEnabledState(isOnline)
             .onFocusChanged { focusState ->

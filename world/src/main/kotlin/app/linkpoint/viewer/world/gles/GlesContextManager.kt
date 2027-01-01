@@ -533,6 +533,81 @@ internal object GlesEglConfigPolicy {
 }
 
 /**
+ * Per-format OpenGL ES 3.0 multisampled renderbuffer sample count caps probed via
+ * `GLES30.glGetInternalformativ(GL_RENDERBUFFER, internalFormat, GL_SAMPLES, ...)`.
+ */
+data class GlesFormatMsaaCaps(
+    val maxRgba8Samples: Int = 0,
+    val maxR11fG11fB10fSamples: Int = 0,
+    val maxRgba16fSamples: Int = 0,
+) {
+    /** Highest supported multisample count among the HDR floating-point scene renderbuffer formats. */
+    val maxHdrSamples: Int
+        get() = maxOf(maxR11fG11fB10fSamples, maxRgba16fSamples)
+
+    fun maxSamplesForFormat(internalFormat: Int): Int = when (internalFormat) {
+        GlesOffscreenFormatPolicy.GL_RGBA8 -> maxRgba8Samples
+        GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F -> maxR11fG11fB10fSamples
+        GlesOffscreenFormatPolicy.GL_RGBA16F -> maxRgba16fSamples
+        else -> 0
+    }
+}
+
+/**
+ * Pure-JVM policy for probing per-format ES 3.0 renderbuffer multisample counts via
+ * `glGetInternalformativ`, safely draining GL errors on buggy drivers so a failing format
+ * resolves to `0` samples without leaking errors into subsequent GL calls.
+ */
+internal object GlesMsaaCapsPolicy {
+    const val MAX_SAMPLE_COUNT_QUERY_SIZE: Int = 64
+
+    fun resolveFormatMaxSamples(
+        globalMaxSamples: Int,
+        drainErrors: () -> Boolean,
+        queryNumSampleCounts: () -> Int,
+        querySamples: (bufSize: Int) -> IntArray,
+        getError: () -> Int,
+        glNoError: Int = 0,
+    ): Int {
+        if (globalMaxSamples <= 0 || !drainErrors()) return 0
+        val numCounts = queryNumSampleCounts()
+        if (getError() != glNoError) {
+            return if (drainErrors()) 0 else 0
+        }
+        if (numCounts <= 0) return 0
+        val bufSize = numCounts.coerceAtMost(MAX_SAMPLE_COUNT_QUERY_SIZE)
+        val samples = querySamples(bufSize)
+        if (getError() != glNoError) {
+            return if (drainErrors()) 0 else 0
+        }
+        var maxFound = 0
+        for (sampleCount in samples) {
+            if (sampleCount > maxFound) {
+                maxFound = sampleCount
+            }
+        }
+        return minOf(maxFound, globalMaxSamples)
+    }
+
+    fun resolveCaps(
+        glMajorVersion: Int,
+        globalMaxSamples: Int,
+        queryFormatMaxSamples: (internalFormat: Int) -> Int,
+    ): GlesFormatMsaaCaps {
+        val safeGlobalMax = globalMaxSamples.coerceAtLeast(0)
+        if (glMajorVersion < 3 || safeGlobalMax <= 0) {
+            return GlesFormatMsaaCaps()
+        }
+        return GlesFormatMsaaCaps(
+            maxRgba8Samples = queryFormatMaxSamples(GlesOffscreenFormatPolicy.GL_RGBA8).coerceIn(0, safeGlobalMax),
+            maxR11fG11fB10fSamples = queryFormatMaxSamples(GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F)
+                .coerceIn(0, safeGlobalMax),
+            maxRgba16fSamples = queryFormatMaxSamples(GlesOffscreenFormatPolicy.GL_RGBA16F).coerceIn(0, safeGlobalMax),
+        )
+    }
+}
+
+/**
  * Manages an [EGL14] display, OpenGL ES 3.0 (with automatic ES 2.0 fallback) context,
  * a persistent 1x1 offscreen pbuffer surface, and the active [Surface] window surface.
  *
@@ -563,6 +638,10 @@ class GlesContextManager {
     var maxVertexUniformVectors: Int = 128
         private set
     var maxSamples: Int = 0
+        private set
+    var maxHdrMsaaSamples: Int = 0
+        private set
+    var msaaFormatCaps: GlesFormatMsaaCaps = GlesFormatMsaaCaps()
         private set
     var eglConfigSamples: Int = 0
         private set
@@ -797,6 +876,8 @@ class GlesContextManager {
         }
         config = null
         maxSamples = 0
+        maxHdrMsaaSamples = 0
+        msaaFormatCaps = GlesFormatMsaaCaps()
         eglConfigSamples = 0
         es2WindowMsaaHardwareFallback = false
         compressionProfile = TextureCompressionProfile.UNCOMPRESSED
@@ -871,9 +952,48 @@ class GlesContextManager {
         if (glMajorVersion >= 3) {
             tmp[0] = 0
             GLES20.glGetIntegerv(GLES30.GL_MAX_SAMPLES, tmp, 0)
-            maxSamples = tmp[0].coerceAtLeast(0)
+            val globalMaxSamples = tmp[0].coerceAtLeast(0)
+            msaaFormatCaps = GlesMsaaCapsPolicy.resolveCaps(
+                glMajorVersion = glMajorVersion,
+                globalMaxSamples = globalMaxSamples,
+                queryFormatMaxSamples = { internalFormat ->
+                    GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+                        globalMaxSamples = globalMaxSamples,
+                        drainErrors = { GlesPostBloomPass.drainGlErrors() },
+                        queryNumSampleCounts = {
+                            val countBuf = IntArray(1)
+                            GLES30.glGetInternalformativ(
+                                GLES30.GL_RENDERBUFFER,
+                                internalFormat,
+                                GLES30.GL_NUM_SAMPLE_COUNTS,
+                                1,
+                                countBuf,
+                                0,
+                            )
+                            countBuf[0]
+                        },
+                        querySamples = { bufSize ->
+                            IntArray(bufSize).also { samplesBuf ->
+                                GLES30.glGetInternalformativ(
+                                    GLES30.GL_RENDERBUFFER,
+                                    internalFormat,
+                                    GLES30.GL_SAMPLES,
+                                    bufSize,
+                                    samplesBuf,
+                                    0,
+                                )
+                            }
+                        },
+                        getError = GLES20::glGetError,
+                    )
+                },
+            )
+            maxSamples = msaaFormatCaps.maxRgba8Samples
+            maxHdrMsaaSamples = msaaFormatCaps.maxHdrSamples
         } else {
+            msaaFormatCaps = GlesFormatMsaaCaps()
             maxSamples = 0
+            maxHdrMsaaSamples = 0
         }
         // glGetString(GL_EXTENSIONS) is not valid in core ES 3.0 (indexed queries
         // are required); strict ES 3.0 drivers return null there, silently losing

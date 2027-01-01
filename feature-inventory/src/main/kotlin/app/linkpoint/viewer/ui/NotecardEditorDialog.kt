@@ -560,11 +560,11 @@ fun NotecardEditorDialog(
                         size = 16.dp,
                         label = stringResource(FeatureInventoryR.string.commerce_notecard_saving_label),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_saving))
                 } else {
                     Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         stringResource(
                             if (isCreate) FeatureInventoryR.string.commerce_notecard_create_action else ViewerResourceBridge.stringResByName("commerce_notecard_save_action"),
@@ -631,7 +631,7 @@ fun NotecardEditorDialog(
                                         .testTag("notecard_editor_attach_button"),
                                 ) {
                                     Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(FeatureInventoryR.string.notecard_editor_attach_item))
                                 }
                             }
@@ -651,7 +651,7 @@ fun NotecardEditorDialog(
                                             look = LocalLinkpointLook.current,
                                             defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
                                         ),
-                                        vertical = 6.dp,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing,
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()

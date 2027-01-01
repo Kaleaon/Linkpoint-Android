@@ -3628,11 +3628,11 @@ class WorkflowConfigTest(unittest.TestCase):
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
         workflow = self._load_workflow_yaml(PR_AUDIT_WORKFLOW_PATH)
 
-        # Header comment reflects 30-minute cadence.
-        self.assertIn("every 30 minutes", workflow_text)
-        self.assertNotIn("requests hourly", workflow_text)
+        # Header comment reflects staggered hourly (:25) cadence and single-flight guard.
+        self.assertIn("hourly at :25", workflow_text)
+        self.assertNotIn("every 30 minutes", workflow_text)
 
-        # Schedule block under `on:` runs every 30 minutes.
+        # Schedule block under `on:` runs hourly at :25 (avoiding :00/:30 peaks).
         on_block = self._extract_top_level_block(workflow_text, "on")
         self.assertTrue(on_block, "Expected top-level `on:` block in pr-audit.yml")
         schedule_lines: list[str] = []
@@ -3647,7 +3647,8 @@ class WorkflowConfigTest(unittest.TestCase):
                 break
             schedule_lines.append(stripped)
 
-        self.assertIn("- cron: '*/30 * * * *'", schedule_lines)
+        self.assertIn("- cron: '25 * * * *'", schedule_lines)
+        self.assertNotIn("- cron: '*/30 * * * *'", schedule_lines)
         self.assertNotIn("- cron: '*/15 * * * *'", schedule_lines)
         self.assertNotIn("- cron: '0 * * * *'", schedule_lines)
 
@@ -3682,15 +3683,22 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
         self.assertNotIn("cancel-in-progress: false", concurrency_lines)
 
-        # Verify partitioned routing across schedule, workflow_dispatch, and pull_request_review
-        # (including non-qualifying runs isolated into per-run noop groups).
+        # Verify partitioned routing across schedule (unique per-run group), workflow_dispatch,
+        # and pull_request_review (including non-qualifying runs isolated into per-run noop groups).
         base_repo = "Kaleaon/Linkpoint-Android"
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
                 {"github": {"event_name": "schedule", "run_id": 1001, "repository": base_repo}, "inputs": {}},
             ),
-            "pr-audit-sweep",
+            "pr-audit-schedule-1001",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {"github": {"event_name": "schedule", "run_id": 1099, "repository": base_repo}, "inputs": {}},
+            ),
+            "pr-audit-schedule-1099",
         )
         self.assertEqual(
             self._eval_gha_concurrency_group(
@@ -3880,6 +3888,23 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertEqual(checkout_with.get("fetch-depth"), 1)
         self.assertEqual(checkout_with.get("filter"), "blob:none")
         self.assertIs(checkout_with.get("persist-credentials"), False)
+
+        # In-job single-flight guard runs on schedule before token minting and main audit script.
+        guard_steps = [step for step in audit_steps if step.get("id") == "scheduled-guard"]
+        self.assertEqual(len(guard_steps), 1, "Expected a scheduled-guard step in pr-audit.yml")
+        guard_step = guard_steps[0]
+        self.assertEqual(guard_step.get("if"), "github.event_name == 'schedule'")
+        guard_env = guard_step.get("env") or {}
+        self.assertEqual(guard_env.get("WORKFLOW_FILE"), "pr-audit.yml")
+        self.assertEqual(guard_env.get("CURRENT_RUN_ID"), "${{ github.run_id }}")
+        self.assertIn("guard_scheduled_run.py", str(guard_step.get("run") or ""))
+        self.assertNotIn("${{", str(guard_step.get("run") or ""))
+        guard_index = audit_steps.index(guard_step)
+        for downstream in audit_steps[guard_index + 1 :]:
+            self.assertIn(
+                "steps.scheduled-guard.outputs.should_run != 'false'",
+                str(downstream.get("if") or ""),
+            )
 
     def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")

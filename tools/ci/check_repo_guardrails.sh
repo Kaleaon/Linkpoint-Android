@@ -2594,7 +2594,7 @@ else
         end
       end
     end
-    required_app_compile_tasks = discovered_android_library_modules.map { |mod| "#{mod}:compileDebugKotlin" } + %w[
+    required_app_compile_tasks = discovered_android_library_modules.flat_map { |mod| ["#{mod}:compileDebugKotlin", "#{mod}:compileDebugUnitTestKotlin"] } + %w[
       :app:compileDebugKotlin
       :app:compileDebugUnitTestKotlin
     ]
@@ -2999,6 +2999,7 @@ else
   stage1b_release_jobs = %w[
     app-build
     app-lint-release
+    lib-lint-release
   ]
   stage1b_release_jobs.each do |rel_job_id|
     rel_job = reusable_jobs[rel_job_id]
@@ -3158,6 +3159,7 @@ active_verification_job_ids = %w[
   app-lint-debug
   lib-lint-debug
   app-lint-release
+  lib-lint-release
 ]
 dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
   job = reusable_jobs[job_id]
@@ -3851,7 +3853,8 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "warm-lint-caches.yml" => ["warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }
 

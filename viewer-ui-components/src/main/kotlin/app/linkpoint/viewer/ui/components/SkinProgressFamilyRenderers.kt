@@ -27,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -665,7 +666,10 @@ internal fun SkinHairlineRuleLinearProgressIndicator(
         highContrast = highContrast,
         glassEnabled = false,
     )
-    val tickStroke = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val tickStroke = resolveHighContrastHairlineWidth(
+        highContrast = highContrast,
+        baseWidth = look.controlBorderWidth,
+    )
 
     Box(
         modifier = modifier
@@ -756,7 +760,10 @@ internal fun SkinHairlineRuleCircularProgressIndicator(
         glassEnabled = false,
     )
     val strokeCap = resolveThemedCircularProgressStrokeCap(look)
-    val ruleStroke = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val ruleStroke = resolveHighContrastHairlineWidth(
+        highContrast = highContrast,
+        baseWidth = look.controlBorderWidth,
+    )
 
     Box(
         modifier = modifier

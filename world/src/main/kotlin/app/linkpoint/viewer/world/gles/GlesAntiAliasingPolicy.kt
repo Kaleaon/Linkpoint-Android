@@ -144,6 +144,9 @@ internal object GlesAntiAliasingPolicy {
         allowOptionalPost: Boolean = true,
         msaaUnsupported: Boolean = false,
         es2EglMsaaSamples: Int = 0,
+        preferHdrColorTarget: Boolean = false,
+        maxHdrSamples: Int = maxSamples,
+        hdrMsaaUnsupported: Boolean = false,
     ): GlesAntiAliasingPlan {
         if (requestedMode == AntiAliasingMode.NONE || isSoftwareRenderer || !allowOptionalPost) {
             return disabledPlan(requestedMode)
@@ -172,8 +175,10 @@ internal object GlesAntiAliasingPolicy {
             AntiAliasingMode.FXAA, AntiAliasingMode.TAA -> fxaaPlan(requestedMode)
 
             AntiAliasingMode.MSAA_4X -> {
-                val clampedSamples = clampMsaaSamples(DEFAULT_MSAA_SAMPLES, maxSamples)
-                val canUseMsaa = !msaaUnsupported &&
+                val effectiveMaxSamples = if (preferHdrColorTarget) maxHdrSamples else maxSamples
+                val effectiveMsaaUnsupported = msaaUnsupported || (preferHdrColorTarget && hdrMsaaUnsupported)
+                val clampedSamples = clampMsaaSamples(DEFAULT_MSAA_SAMPLES, effectiveMaxSamples)
+                val canUseMsaa = !effectiveMsaaUnsupported &&
                     !dofActive &&
                     !depthTextureRequired &&
                     clampedSamples >= MIN_MSAA_SAMPLES
