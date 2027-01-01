@@ -289,9 +289,10 @@ internal fun M3ExpressiveShell(
                 val navBarInterTabSpacing = 2.dp
                 val nonScrollTabHorizontalPadding = 2.dp
                 val explicitViewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp }
-                val bookLeadingPaneWidthDp = explicitViewportWidthDp?.let {
-                    rememberBookLeadingPaneWidthDp(viewportWidthDp = it)
-                }
+                val effectiveViewportWidthDp = explicitViewportWidthDp ?: rememberWindowWidthDp()
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                    viewportWidthDp = effectiveViewportWidthDp,
+                )
                 val horizontalInsetWidthDp = if (explicitViewportWidthDp != null) {
                     rememberSafeAreaChromeHorizontalInsetWidthDp(
                         bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
@@ -305,10 +306,31 @@ internal fun M3ExpressiveShell(
                 val selectedBarIconColor = selectedCompressedRailTextColor
                 Column {
                     if (portraitNavTopDividerThickness != null) {
-                        ThemedHorizontalDivider(
-                            thickness = portraitNavTopDividerThickness,
-                            modifier = Modifier.testTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG),
-                        )
+                        val dividerContent: @Composable () -> Unit = {
+                            ThemedHorizontalDivider(
+                                thickness = portraitNavTopDividerThickness,
+                                modifier = Modifier
+                                    .then(
+                                        if (bookLeadingPaneWidthDp != null) {
+                                            Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .fillMaxWidth()
+                                    .testTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG),
+                            )
+                        }
+                        if (bookLeadingPaneWidthDp != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.BottomStart,
+                            ) {
+                                dividerContent()
+                            }
+                        } else {
+                            dividerContent()
+                        }
                     }
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
