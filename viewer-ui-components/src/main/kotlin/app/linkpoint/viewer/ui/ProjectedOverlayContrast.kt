@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.ParcelBudgetSeverity
@@ -61,6 +62,64 @@ fun resolveProjectedSpatialPinBorderAlpha(
     look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
 } else {
     0.85f
+}
+
+/**
+ * Resolves the border alpha for projected 3D overlay frames (such as render metadata badges).
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) honor
+ * [ResolvedLook.hudOverlayBorderAlpha] (`1f` in Brutalist); other packs retain [translucentAlpha]
+ * clamped to `[0f, 1f]` (defaulting to `0.85f`).
+ */
+fun resolveProjectedOverlayBorderAlpha(
+    look: ResolvedLook,
+    translucentAlpha: Float = 0.85f,
+): Float = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+} else {
+    translucentAlpha.coerceIn(0f, 1f)
+}
+
+/**
+ * Resolves the anchor stem alpha for projected spatial pins.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) honor
+ * [ResolvedLook.hudOverlayBorderAlpha] (`1f` in Brutalist); other packs retain `0.95f` (selected)
+ * and `0.72f` (unselected).
+ */
+fun resolveProjectedSpatialPinStemAlpha(
+    look: ResolvedLook,
+    isSelected: Boolean,
+): Float = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+} else if (isSelected) {
+    0.95f
+} else {
+    0.72f
+}
+
+/**
+ * Resolves the anchor stem [StrokeCap] for projected spatial pins.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) use
+ * [StrokeCap.Butt] for crisp 0px-radius geometry; other packs retain [StrokeCap.Round].
+ */
+fun resolveProjectedSpatialPinStemCap(look: ResolvedLook): StrokeCap = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    StrokeCap.Butt
+} else {
+    StrokeCap.Round
+}
+
+/**
+ * Resolves the anchor shadow ring alpha for projected spatial pins.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) disable
+ * the shadow ring (`0f`); other packs retain `0.55f`.
+ */
+fun resolveProjectedSpatialPinAnchorShadowAlpha(look: ResolvedLook): Float = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    0f
+} else {
+    0.55f
 }
 
 /**

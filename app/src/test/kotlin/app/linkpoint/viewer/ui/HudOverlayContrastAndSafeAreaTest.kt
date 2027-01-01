@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.ParcelBudgetSeverity
@@ -2160,16 +2161,48 @@ class HudOverlayContrastAndSafeAreaTest {
                 failures += "$tag/lookAt: border contrast < ${look.chromeFloor}"
             }
 
-            // 5. Spatial pin & voice/X-Ray emphasis border tokens enforce 1.dp and 1.0f alpha.
+            // 5. Spatial pin, render metadata, sharp frame & voice/X-Ray emphasis border tokens enforce 1.dp and 1.0f alpha.
             for (selected in listOf(false, true)) {
                 val pinWidth = resolveProjectedSpatialPinBorderWidth(look, isSelected = selected)
                 val pinAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = selected)
+                val stemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = selected)
                 if (pinWidth != 1.dp) {
                     failures += "$tag/spatialPin(selected=$selected): borderWidth $pinWidth != 1.dp"
                 }
                 if (pinAlpha != 1f) {
                     failures += "$tag/spatialPin(selected=$selected): borderAlpha $pinAlpha != 1f"
                 }
+                if (stemAlpha != 1f) {
+                    failures += "$tag/spatialPin(selected=$selected): stemAlpha $stemAlpha != 1f"
+                }
+            }
+            val stemCap = resolveProjectedSpatialPinStemCap(look)
+            if (stemCap != StrokeCap.Butt) {
+                failures += "$tag/spatialPin: stemCap $stemCap != StrokeCap.Butt"
+            }
+            val anchorShadowAlpha = resolveProjectedSpatialPinAnchorShadowAlpha(look)
+            if (anchorShadowAlpha != 0f) {
+                failures += "$tag/spatialPin: anchorShadowAlpha $anchorShadowAlpha != 0f"
+            }
+            val metadataBorderAlpha = resolveProjectedOverlayBorderAlpha(look)
+            if (metadataBorderAlpha != 1f) {
+                failures += "$tag/renderMetadata: borderAlpha $metadataBorderAlpha != 1f"
+            }
+            val clampedSharpBorder = resolveSharpProjectedLabelBorderColor(
+                frameStyle = frameStyle,
+                borderColor = cs.primary.copy(alpha = 0.85f),
+                alphaScale = 1f,
+            )
+            if (clampedSharpBorder.alpha != 1f) {
+                failures += "$tag/sharpBorderClamp(alphaScale=1f): alpha ${clampedSharpBorder.alpha} != 1f"
+            }
+            val fadedSharpBorder = resolveSharpProjectedLabelBorderColor(
+                frameStyle = frameStyle,
+                borderColor = cs.primary.copy(alpha = 0.4f),
+                alphaScale = 0.4f,
+            )
+            if (kotlin.math.abs(fadedSharpBorder.alpha - 0.4f) > 0.005f) {
+                failures += "$tag/sharpBorderClamp(alphaScale=0.4f): alpha ${fadedSharpBorder.alpha} != 0.4f"
             }
             val emphasisWidth = resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp)
             if (emphasisWidth != 1.dp) {
@@ -2261,6 +2294,35 @@ class HudOverlayContrastAndSafeAreaTest {
                 "${pack.key}: unselected spatial pin border alpha should remain 0.85f",
                 0.85f,
                 resolveProjectedSpatialPinBorderAlpha(look, isSelected = false),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: render metadata border alpha should remain 0.85f",
+                0.85f,
+                resolveProjectedOverlayBorderAlpha(look),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: selected spatial pin stem alpha should remain 0.95f",
+                0.95f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = true),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin stem alpha should remain 0.72f",
+                0.72f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = false),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: spatial pin stem cap should remain StrokeCap.Round",
+                StrokeCap.Round,
+                resolveProjectedSpatialPinStemCap(look),
+            )
+            assertEquals(
+                "${pack.key}: spatial pin anchor shadow alpha should remain 0.55f",
+                0.55f,
+                resolveProjectedSpatialPinAnchorShadowAlpha(look),
                 0.0001f,
             )
             assertEquals(

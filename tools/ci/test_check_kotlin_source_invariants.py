@@ -5579,9 +5579,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
             "        drawCircle(color = fingerRingStrokeColor)\n"
             "    }\n"
-            "    drawProjectedLabelFrame(\n"
-            "        borderColor = cs.primary.copy(alpha = 0.85f),\n"
-            "    )\n"
             "    Modifier.background(cs.surface).drawBehind {\n"
             "        drawLine(color = cs.onSurface.copy(alpha = 0.24f))\n"
             "    }\n"
@@ -5594,6 +5591,24 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+        offending_projected_label_frame = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun UnsafeProjectedLabelOverlay(cs: ColorScheme) {\n"
+            "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
+            "        drawCircle(color = cs.primary)\n"
+            "        drawProjectedLabelFrame(\n"
+            "            borderColor = cs.primary.copy(alpha = 0.85f),\n"
+            "        )\n"
+            "    }\n"
+            "}\n"
+        )
+        plf_violations = find_unguarded_brutalist_ui_wash_violations(
+            offending_projected_label_frame,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/UnsafeProjectedLabelOverlay.kt",
+        )
+        self.assertEqual(len(plf_violations), 1, msg=f"Expected 1 violation, got: {plf_violations}")
+        self.assertIn("UnsafeProjectedLabelOverlay.kt:6:", plf_violations[0])
 
     def test_unguarded_brutalist_ui_wash_allows_helpers_opaque_scrims_and_exempt_overlays(self) -> None:
         from ui_semantic_token_invariants import (

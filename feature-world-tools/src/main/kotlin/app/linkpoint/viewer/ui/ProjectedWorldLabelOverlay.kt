@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -475,6 +474,11 @@ private fun DrawScope.drawProjectedWorldLabels(
     val pinSelectedBorderWidthPx = resolveProjectedSpatialPinBorderWidth(look, isSelected = true).toPx()
     val pinUnselectedBorderWidthPx = resolveProjectedSpatialPinBorderWidth(look, isSelected = false).toPx()
     val pinUnselectedBorderAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = false)
+    val pinSelectedStemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = true)
+    val pinUnselectedStemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = false)
+    val pinStemCap = resolveProjectedSpatialPinStemCap(look)
+    val pinAnchorShadowAlpha = resolveProjectedSpatialPinAnchorShadowAlpha(look)
+    val renderMetadataBorderAlpha = resolveProjectedOverlayBorderAlpha(look)
     val chamferCutPx = frameStyle.chamferCutDp.toPx()
     val edgeInset = 8.dp.toPx()
     val minLeftBound = safeLeftPx + edgeInset
@@ -636,17 +640,19 @@ private fun DrawScope.drawProjectedWorldLabels(
 
             // Vertical anchor stem & colored dot
             drawLine(
-                color = accentColor.copy(alpha = if (isSelected) 0.95f else 0.72f),
+                color = accentColor.copy(alpha = if (isSelected) pinSelectedStemAlpha else pinUnselectedStemAlpha),
                 start = Offset(anchorX, pillBottom),
                 end = Offset(anchorX, anchorY),
                 strokeWidth = if (isSelected) 2.dp.toPx() else 1.5.dp.toPx(),
-                cap = StrokeCap.Round,
+                cap = pinStemCap,
             )
-            drawCircle(
-                color = ColorContrast.BLACK.copy(alpha = 0.55f),
-                radius = dotRadiusPx + 1.5.dp.toPx(),
-                center = Offset(anchorX, anchorY),
-            )
+            if (pinAnchorShadowAlpha > 0f) {
+                drawCircle(
+                    color = ColorContrast.BLACK.copy(alpha = pinAnchorShadowAlpha),
+                    radius = dotRadiusPx + 1.5.dp.toPx(),
+                    center = Offset(anchorX, anchorY),
+                )
+            }
             drawCircle(
                 color = accentColor,
                 radius = dotRadiusPx,
@@ -967,6 +973,9 @@ private fun DrawScope.drawProjectedWorldLabels(
                 useFrostedGlass = frameStyle.useFrostedGlass,
                 useAquaPorcelain = frameStyle.useAquaPorcelain,
                 glassEnabled = glassEnabled,
+                aeroBaseColor = nameplateFill,
+                aeroBorderColor = baseBorderColor,
+                alphaScale = labelAlpha,
             )
             val textAreaLeft = left + padH + measured.voiceLeadingWidth
             val textAreaWidth = (pillW - padH * 2f - measured.voiceLeadingWidth).coerceAtLeast(0f)
@@ -1183,7 +1192,7 @@ private fun DrawScope.drawProjectedWorldLabels(
                 chamferCutPx = chamferCutPx,
                 cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
                 fillColor = nameplateFill,
-                borderColor = metaAccentColor.copy(alpha = 0.85f),
+                borderColor = metaAccentColor.copy(alpha = renderMetadataBorderAlpha),
                 borderWidthPx = maxOf(borderWidth, labelBorderWidth),
                 useAeroGloss = frameStyle.useAeroGloss,
                 useFrostedGlass = frameStyle.useFrostedGlass,

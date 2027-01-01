@@ -5694,7 +5694,10 @@ _BRUTALIST_UI_WASH_GUARD_RE = re.compile(
 _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
     r"(?:\.width\s*\(\s*[12]\.dp\s*\)|\.height\s*\(\s*[12]\.dp\s*\)|width\s*=\s*6\.dp)"
 )
-_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"(?:\bdraw[A-Z]\w*\s*\(|\bCanvas\s*\()")
+_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(
+    r"(?:\bdraw(?!ProjectedLabelFrame\b)[A-Z]\w*\s*\(|\bCanvas\s*\()"
+)
+_BRUTALIST_UI_WASH_PROJECTED_LABEL_FRAME_RE = re.compile(r"\bdrawProjectedLabelFrame\s*\(")
 _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE = re.compile(r"\bCanvas\s*\(")
 _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE = re.compile(
     r"(?:\bstateTokens\.disabledAlpha\b|\bdisabledAlpha\b|\bHIGH_CONTRAST_DISABLED_ALPHA\b|\bDISABLED_ALPHA\b)"
@@ -5884,8 +5887,18 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 continue
             canvas_start = max(fn_start_idx, idx - 12)
             canvas_end = min(n_lines, idx + 20)
-            if (
-                _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
+            canvas_prefix = "\n".join(masked_lines[canvas_start : idx + 1])
+            in_projected_label_frame = False
+            last_plf = None
+            for plf_match in _BRUTALIST_UI_WASH_PROJECTED_LABEL_FRAME_RE.finditer(canvas_prefix):
+                last_plf = plf_match
+            if last_plf is not None:
+                close_paren = _find_matching_paren(canvas_prefix, last_plf.end() - 1)
+                match_offset = len(canvas_prefix) - len(mline) + match.start()
+                if close_paren < 0 or close_paren >= match_offset:
+                    in_projected_label_frame = True
+            if not in_projected_label_frame and (
+                _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search(canvas_prefix) is not None
                 or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
             ):
                 continue
