@@ -98,7 +98,7 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverla
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 835
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 874
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 947
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 601
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 575
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt::GestureEditorDialogContent 630
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDetailInspector.kt::InventoryDetailInspector 656
