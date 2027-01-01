@@ -364,14 +364,14 @@ class GlesDrawListBenchmarkTest {
         }
 
         // Warmup JIT
-        repeat(10) {
-            blackhole.consume(runPerObjectCachePatch(iterations = 2))
-            blackhole.consume(runBatchCachePatch(iterations = 2))
-            blackhole.consume(runPerObjectScratchSplice(iterations = 4))
-            blackhole.consume(runBatchScratchSplice(iterations = 4))
+        repeat(25) {
+            blackhole.consume(runPerObjectCachePatch(iterations = 4))
+            blackhole.consume(runBatchCachePatch(iterations = 4))
+            blackhole.consume(runPerObjectScratchSplice(iterations = 10))
+            blackhole.consume(runBatchScratchSplice(iterations = 10))
         }
 
-        val samples = 25
+        val samples = 30
         val perObjectPatchNs = LongArray(samples)
         val batchPatchNs = LongArray(samples)
         val perObjectSpliceNs = LongArray(samples)
