@@ -60,42 +60,26 @@ DEPENDABOT_AUTHOR_LOGINS: frozenset[str] = frozenset(
 )
 KNOWN_BOT_AUTHOR_LOGINS: frozenset[str] = frozenset(
     {
-        "github-actions",
-        "github-actions[bot]",
-        "dependabot",
-        "dependabot[bot]",
         "coderabbitai",
         "coderabbitai[bot]",
         "revyl",
         "revyl[bot]",
         "google-labs-stitch",
         "google-labs-stitch[bot]",
-        "google-labs-jules",
-        "google-labs-jules[bot]",
-        "renovate",
-        "renovate[bot]",
         "codecov",
         "codecov[bot]",
+        "renovate",
+        "renovate[bot]",
         "sonarcloud",
         "sonarcloud[bot]",
-        "copilot",
-        "copilot[bot]",
-        "copilot-pull-request-reviewer",
-        "copilot-pull-request-reviewer[bot]",
-        "gemini-code-assist",
-        "gemini-code-assist[bot]",
         "mergify",
         "mergify[bot]",
-        "pre-commit-ci",
-        "pre-commit-ci[bot]",
-        "allcontributors",
-        "allcontributors[bot]",
-        "netlify",
-        "netlify[bot]",
-        "vercel",
-        "vercel[bot]",
-        "cursor",
-        "cursor[bot]",
+        "copilot",
+        "copilot[bot]",
+        "copilot-swe-agent",
+        "copilot-swe-agent[bot]",
+        "github-advanced-security",
+        "github-advanced-security[bot]",
     }
 )
 
@@ -120,9 +104,8 @@ DRAFT_MANAGED_LABELS: frozenset[str] = frozenset(
 )
 
 DUPLICATE_JACCARD_THRESHOLD = 0.70
-DUPLICATE_AUTO_CLOSE_JACCARD_THRESHOLD = 0.90
+AUTOMATED_DUPLICATE_JACCARD_THRESHOLD = 0.90
 DUPLICATE_MIN_OVERLAPPING_FILES = 2
-_DIFF_HUNK_HEADER_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
 _STITCH_BRANCH_SLUG_RE = re.compile(
     r"^(?:refs/heads/)?stitch/([a-z0-9][a-z0-9._-]*?)-jm\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
@@ -290,7 +273,7 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
           nodes {
             isResolved
             isOutdated
-            comments(first: 100) {
+            comments(first: 20) {
               pageInfo {
                 hasNextPage
               }
@@ -399,7 +382,7 @@ query($id: ID!, $cursor: String!) {
         nodes {
           isResolved
           isOutdated
-          comments(first: 100) {
+          comments(first: 20) {
             pageInfo {
               hasNextPage
             }
@@ -676,30 +659,14 @@ class ExistingComment:
     body: str
     author_login: str = ""
     created_at: str = ""
-    author_type: str = ""
+    author_typename: str = ""
 
 
 @dataclass(frozen=True)
 class PullRequestReview:
     author_login: str
     state: str
-    author_type: str = ""
-
-
-@dataclass(frozen=True)
-class PullRequestReviewThreadComment:
-    author_login: str
-    author_type: str = ""
-
-
-@dataclass(frozen=True)
-class DiffComparisonResult:
-    verified: bool
-    is_byte_identical: bool
-    is_strict_subset: bool
-    unique_files: tuple[str, ...] = ()
-    files_with_unique_hunks: tuple[str, ...] = ()
-    failure_reason: str = ""
+    author_typename: str = ""
 
 
 @dataclass(frozen=True)
@@ -760,9 +727,9 @@ class PullRequestSnapshot:
     replaces_pr_number: int | None = None
     updated_at: str = ""
     head_commit_committed_at: str = ""
-    author_type: str = ""
+    author_typename: str = ""
     comments_complete: bool = True
-    review_thread_comments: tuple[PullRequestReviewThreadComment, ...] = ()
+    review_thread_authors: tuple[tuple[str, str], ...] = ()
     review_thread_comments_complete: bool = True
 
     def __post_init__(self) -> None:
@@ -810,7 +777,7 @@ class DuplicatePrInfo:
     branch_slug: str = ""
     superseded_by_merged_sibling: bool = False
     canonical_mergeable: str = ""
-    unique_files_to_preserve: tuple[str, ...] = ()
+    unique_files: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -2037,21 +2004,201 @@ def extract_recorded_canonical_pr_number(
     return latest
 
 
+@dataclass(frozen=True)
+class ParsedFileDiff:
+    path: str
+    is_binary: bool = False
+    file_status: str = "modified"  # "modified" | "added" | "deleted" | "renamed"
+    rename_from: str = ""
+    old_mode: str = ""
+    new_mode: str = ""
+    hunks: tuple[tuple[str, ...], ...] = ()
+
+
+@dataclass(frozen=True)
+class DiffSubsetComparison:
+    is_identical: bool
+    is_subset: bool
+    unique_files: tuple[str, ...] = ()
+
+
+_DIFF_GIT_HEADER_RE = re.compile(r'^diff --git (?:"a/(.+?)"|a/(\S+)) (?:"b/(.+?)"|b/(\S+))$')
+
+
+def _unquote_git_path(raw_path: str) -> str:
+    cleaned = raw_path.strip()
+    if len(cleaned) >= 2 and cleaned[0] == '"' and cleaned[-1] == '"':
+        cleaned = cleaned[1:-1]
+    return normalize_repo_path(cleaned)
+
+
+def parse_unified_diff(diff_text: str) -> dict[str, ParsedFileDiff] | None:
+    """Parse a git unified diff into per-file status/hunk records; return None if unparseable."""
+    if not isinstance(diff_text, str):
+        return None
+    stripped = diff_text.strip()
+    if not stripped:
+        return {}
+    lines = diff_text.splitlines()
+    files: dict[str, ParsedFileDiff] = {}
+    current_path: str | None = None
+    current_binary = False
+    current_status = "modified"
+    current_rename_from = ""
+    current_old_mode = ""
+    current_new_mode = ""
+    current_hunks: list[tuple[str, ...]] = []
+    active_hunk: list[str] | None = None
+
+    def _flush() -> None:
+        nonlocal active_hunk
+        if current_path is None:
+            return
+        if active_hunk is not None:
+            current_hunks.append(tuple(active_hunk))
+            active_hunk = None
+        files[current_path] = ParsedFileDiff(
+            path=current_path,
+            is_binary=current_binary,
+            file_status=current_status,
+            rename_from=current_rename_from,
+            old_mode=current_old_mode,
+            new_mode=current_new_mode,
+            hunks=tuple(current_hunks),
+        )
+
+    for line in lines:
+        if line.startswith("diff --git "):
+            _flush()
+            match = _DIFF_GIT_HEADER_RE.match(line)
+            if not match:
+                return None
+            raw_b = match.group(3) or match.group(4) or ""
+            current_path = _unquote_git_path(raw_b)
+            if not current_path:
+                return None
+            current_binary = False
+            current_status = "modified"
+            current_rename_from = ""
+            current_old_mode = ""
+            current_new_mode = ""
+            current_hunks = []
+            active_hunk = None
+            continue
+        if current_path is None:
+            continue
+        if line.startswith("@@ "):
+            if active_hunk is not None:
+                current_hunks.append(tuple(active_hunk))
+            active_hunk = []
+            continue
+        if active_hunk is not None:
+            if line.startswith((" ", "+", "-", "\\")):
+                active_hunk.append(line)
+                continue
+        if line.startswith("new file mode "):
+            current_status = "added"
+            current_new_mode = line[len("new file mode "):].strip()
+        elif line.startswith("deleted file mode "):
+            current_status = "deleted"
+            current_old_mode = line[len("deleted file mode "):].strip()
+        elif line.startswith("old mode "):
+            current_old_mode = line[len("old mode "):].strip()
+        elif line.startswith("new mode "):
+            current_new_mode = line[len("new mode "):].strip()
+        elif line.startswith("rename from "):
+            current_status = "renamed"
+            current_rename_from = _unquote_git_path(line[len("rename from "):])
+        elif line.startswith("rename to "):
+            current_status = "renamed"
+            renamed_to = _unquote_git_path(line[len("rename to "):])
+            if renamed_to:
+                current_path = renamed_to
+        elif line.startswith("Binary files ") or line == "GIT binary patch":
+            current_binary = True
+
+    _flush()
+    if not files:
+        return None
+    return files
+
+
+def compare_unified_diffs(
+    duplicate_diff: str,
+    canonical_diff: str,
+) -> DiffSubsetComparison | None:
+    """Compare two PR unified diffs and verify if duplicate_diff is identical to or a strict subset of canonical_diff."""
+    dup_parsed = parse_unified_diff(duplicate_diff)
+    canon_parsed = parse_unified_diff(canonical_diff)
+    if not dup_parsed or not canon_parsed:
+        return None
+
+    has_binary_in_dup = any(item.is_binary for item in dup_parsed.values())
+    if not has_binary_in_dup and duplicate_diff.strip() == canonical_diff.strip():
+        return DiffSubsetComparison(is_identical=True, is_subset=True, unique_files=())
+
+    unique_files: list[str] = []
+    all_hunks_equal = set(dup_parsed.keys()) == set(canon_parsed.keys())
+
+    for path in sorted(dup_parsed):
+        dup_file = dup_parsed[path]
+        canon_file = canon_parsed.get(path)
+        if canon_file is None:
+            unique_files.append(path)
+            all_hunks_equal = False
+            continue
+        if dup_file.is_binary or canon_file.is_binary:
+            unique_files.append(path)
+            all_hunks_equal = False
+            continue
+        if (
+            dup_file.file_status != canon_file.file_status
+            or dup_file.rename_from != canon_file.rename_from
+            or dup_file.old_mode != canon_file.old_mode
+            or dup_file.new_mode != canon_file.new_mode
+        ):
+            unique_files.append(path)
+            all_hunks_equal = False
+            continue
+        dup_counts = Counter(dup_file.hunks)
+        canon_counts = Counter(canon_file.hunks)
+        if any(canon_counts[hunk] < count for hunk, count in dup_counts.items()):
+            unique_files.append(path)
+            all_hunks_equal = False
+            continue
+        if dup_counts != canon_counts:
+            all_hunks_equal = False
+
+    if unique_files:
+        return DiffSubsetComparison(
+            is_identical=False,
+            is_subset=False,
+            unique_files=tuple(sorted(set(unique_files))),
+        )
+    return DiffSubsetComparison(
+        is_identical=all_hunks_equal,
+        is_subset=True,
+        unique_files=(),
+    )
+
+
 def _is_automated_bot_login(
     author_login: str,
     *,
-    author_type: str = "",
     allowed_bot_logins: Iterable[str] | None = None,
+    author_typename: str = "",
 ) -> bool:
-    """Return True when author is an automated bot account; fail closed on empty/human accounts."""
-    cleaned_type = str(author_type or "").strip().lower()
-    if cleaned_type == "bot":
+    """Return True when author is an automated bot account; fail closed on empty/human logins."""
+    cleaned_typename = str(author_typename or "").strip()
+    if cleaned_typename == "Bot":
         return True
     cleaned = str(author_login or "").strip().lower()
     if not cleaned:
         return False
     if is_allowed_bot_author(cleaned, allowed_bot_logins=allowed_bot_logins):
         return True
+    if cleaned_typename and cleaned_typename != "Bot":
+        return False
     if is_dependabot_author(cleaned):
         return True
     if cleaned in KNOWN_BOT_AUTHOR_LOGINS:
@@ -2064,12 +2211,12 @@ def has_human_review_or_comment(
     *,
     allowed_bot_logins: Iterable[str] | None = None,
 ) -> bool:
-    """Return True when a PR has any human review approval/comment or truncated review data (fail closed)."""
+    """Return True when a PR has any human review approval/comment or truncated review/comment data (fail closed)."""
     if (
         not pr.reviews_complete
-        or not pr.comments_complete
         or not pr.threads_complete
         or not pr.review_thread_comments_complete
+        or not pr.comments_complete
     ):
         return True
     if pr.review_decision.upper() == "APPROVED":
@@ -2077,122 +2224,27 @@ def has_human_review_or_comment(
     for review in pr.latest_reviews:
         if _is_automated_bot_login(
             review.author_login,
-            author_type=review.author_type,
             allowed_bot_logins=allowed_bot_logins,
+            author_typename=review.author_typename,
         ):
             continue
         if review.state.upper() in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}:
             return True
+    for thread_author_login, thread_author_typename in pr.review_thread_authors:
+        if not _is_automated_bot_login(
+            thread_author_login,
+            allowed_bot_logins=allowed_bot_logins,
+            author_typename=thread_author_typename,
+        ):
+            return True
     for comment in pr.comments:
         if not _is_automated_bot_login(
             comment.author_login,
-            author_type=comment.author_type,
             allowed_bot_logins=allowed_bot_logins,
-        ):
-            return True
-    for thread_comment in pr.review_thread_comments:
-        if not _is_automated_bot_login(
-            thread_comment.author_login,
-            author_type=thread_comment.author_type,
-            allowed_bot_logins=allowed_bot_logins,
+            author_typename=comment.author_typename,
         ):
             return True
     return False
-
-
-def extract_diff_hunks(patch: str) -> tuple[tuple[str, ...], ...]:
-    """Extract normalized unified-diff hunks (exact body lines, independent of shifted line offsets)."""
-    if not isinstance(patch, str) or not patch:
-        return ()
-    hunks: list[tuple[str, ...]] = []
-    current: list[str] | None = None
-    for line in patch.splitlines():
-        if _DIFF_HUNK_HEADER_RE.match(line):
-            if current is not None:
-                hunks.append(tuple(current))
-            current = []
-        elif current is not None:
-            current.append(line)
-    if current is not None:
-        hunks.append(tuple(current))
-    return tuple(hunks)
-
-
-def compare_pr_diffs(
-    dup_patches: Mapping[str, str] | None,
-    canon_patches: Mapping[str, str] | None,
-) -> DiffComparisonResult:
-    """Verify whether duplicate PR file patches are byte-identical to or a strict file-and-hunk subset of canonical."""
-    if dup_patches is None or canon_patches is None:
-        return DiffComparisonResult(
-            verified=False,
-            is_byte_identical=False,
-            is_strict_subset=False,
-            failure_reason="diff patches unavailable",
-        )
-    dup_norm: dict[str, str] = {}
-    for path, patch in dup_patches.items():
-        norm_path = normalize_repo_path(str(path))
-        if not norm_path or not isinstance(patch, str):
-            return DiffComparisonResult(
-                verified=False,
-                is_byte_identical=False,
-                is_strict_subset=False,
-                failure_reason="incomplete duplicate diff patch",
-            )
-        dup_norm[norm_path] = patch
-
-    canon_norm: dict[str, str] = {}
-    for path, patch in canon_patches.items():
-        norm_path = normalize_repo_path(str(path))
-        if not norm_path or not isinstance(patch, str):
-            return DiffComparisonResult(
-                verified=False,
-                is_byte_identical=False,
-                is_strict_subset=False,
-                failure_reason="incomplete canonical diff patch",
-            )
-        canon_norm[norm_path] = patch
-
-    unique_files = tuple(sorted(set(dup_norm) - set(canon_norm)))
-    is_byte_identical = (
-        not unique_files
-        and set(dup_norm) == set(canon_norm)
-        and all(dup_norm[path] == canon_norm[path] for path in dup_norm)
-    )
-    if is_byte_identical:
-        return DiffComparisonResult(
-            verified=True,
-            is_byte_identical=True,
-            is_strict_subset=True,
-        )
-
-    files_with_unique_hunks: list[str] = []
-    for path in sorted(dup_norm):
-        if path not in canon_norm:
-            continue
-        dup_patch = dup_norm[path]
-        canon_patch = canon_norm[path]
-        if dup_patch == canon_patch:
-            continue
-        dup_hunks = extract_diff_hunks(dup_patch)
-        canon_hunks = extract_diff_hunks(canon_patch)
-        if not dup_hunks or not canon_hunks:
-            files_with_unique_hunks.append(path)
-            continue
-        dup_counts = Counter(dup_hunks)
-        canon_counts = Counter(canon_hunks)
-        if any(dup_counts[hunk] > canon_counts.get(hunk, 0) for hunk in dup_counts):
-            files_with_unique_hunks.append(path)
-
-    is_strict_subset = not unique_files and not files_with_unique_hunks
-    return DiffComparisonResult(
-        verified=True,
-        is_byte_identical=False,
-        is_strict_subset=is_strict_subset,
-        unique_files=unique_files,
-        files_with_unique_hunks=tuple(files_with_unique_hunks),
-    )
 
 
 def evaluate_superseded_closure(
@@ -2208,7 +2260,7 @@ def evaluate_superseded_closure(
     propagated_merged_replacement: PropagatedMergedReplacement | None = None,
     merged_by_branch_slug: dict[str, PullRequestMergeState] | None = None,
     open_prs_by_number: Mapping[int, PullRequestSnapshot | DuplicatePrCandidate] | None = None,
-    lookup_file_patches: Any = None,
+    fetch_pr_diff: Any = None,
     unique_files_out: list[str] | None = None,
 ) -> str | None:
     """Return a closure reason if an open non-draft PR is provably superseded, else None (fail closed)."""
@@ -2287,11 +2339,33 @@ def evaluate_superseded_closure(
         return None
     # Never close a pull request whose open canonical sibling is still open unless
     # opt-in automated duplicate pre-merge closure is enabled and all safety criteria hold.
+    # Zero-diff PRs whose canonical sibling is itself non-viable (empty/conflicting)
+    # fall through to Condition 3 so empty PRs clean up in a single sweep.
     if (
         duplicate_info is not None
         and duplicate_info.canonical_pr_number is not None
         and not duplicate_info.superseded_by_merged_sibling
+        and (duplicate_info.canonical_is_viable or bool(pr.changed_files))
     ):
+        canonical_pr = (
+            open_prs_by_number.get(duplicate_info.canonical_pr_number)
+            if open_prs_by_number is not None
+            else None
+        )
+        dup_files = _normalize_changed_files_set(pr.changed_files)
+        canon_files = (
+            _normalize_changed_files_set(canonical_pr.changed_files)
+            if canonical_pr is not None and canonical_pr.files_complete
+            else frozenset()
+        )
+        file_only_unique = (
+            sorted(dup_files - canon_files)
+            if canonical_pr is not None and canonical_pr.files_complete and bool(canon_files)
+            else []
+        )
+        if file_only_unique and unique_files_out is not None:
+            unique_files_out[:] = file_only_unique
+
         if (
             close_automated_duplicates
             and pr.base_ref_name == "main"
@@ -2299,7 +2373,6 @@ def evaluate_superseded_closure(
             and open_prs_by_number is not None
         ):
             dup_slug = extract_branch_slug(pr.head_ref_name)
-            canonical_pr = open_prs_by_number.get(duplicate_info.canonical_pr_number)
             if (
                 dup_slug
                 and canonical_pr is not None
@@ -2314,72 +2387,76 @@ def evaluate_superseded_closure(
                 and bool(canonical_pr.changed_files)
                 and not has_human_review_or_comment(pr, allowed_bot_logins=allowed_bot_logins)
             ):
+                # Never auto-close a PR that modifies files absent from the canonical PR.
+                if file_only_unique:
+                    return None
+
                 canon_slug = extract_branch_slug(getattr(canonical_pr, "head_ref_name", ""))
                 exact_branch_slug_match = bool(canon_slug) and dup_slug == canon_slug
                 dup_title = normalize_pr_title(pr.title)
                 canon_title = normalize_pr_title(canonical_pr.title)
                 exact_title_match = bool(dup_title) and dup_title == canon_title
-                dup_files = _normalize_changed_files_set(pr.changed_files)
-                canon_files = _normalize_changed_files_set(canonical_pr.changed_files)
-                unique_file_paths = tuple(sorted(dup_files - canon_files))
-                if unique_file_paths:
-                    if unique_files_out is not None:
-                        unique_files_out.extend(unique_file_paths)
-                    return None
-                if not dup_files:
-                    return (
-                        f"Automated empty-diff duplicate of open mergeable canonical PR #{canonical_pr.number} "
-                        "on `main`"
-                    )
                 jaccard, overlap = _compute_file_jaccard(dup_files, canon_files)
-                high_file_overlap = (
-                    overlap >= 1 and jaccard >= DUPLICATE_AUTO_CLOSE_JACCARD_THRESHOLD
+                high_file_overlap_match = (
+                    overlap >= DUPLICATE_MIN_OVERLAPPING_FILES
+                    and jaccard >= AUTOMATED_DUPLICATE_JACCARD_THRESHOLD
                 )
-                if exact_branch_slug_match or exact_title_match or high_file_overlap:
-                    if callable(lookup_file_patches):
-                        dup_patches = lookup_file_patches(pr.number)
-                        canon_patches = lookup_file_patches(canonical_pr.number)
-                        diff_cmp = compare_pr_diffs(dup_patches, canon_patches)
-                        if not diff_cmp.verified:
-                            return None
-                        if not (diff_cmp.is_byte_identical or diff_cmp.is_strict_subset):
-                            if unique_files_out is not None:
-                                unique_files_out.extend(
-                                    sorted(
-                                        set(diff_cmp.unique_files)
-                                        | set(diff_cmp.files_with_unique_hunks)
-                                    )
-                                )
-                            return None
-                        diff_kind = (
-                            "byte-identical diff"
-                            if diff_cmp.is_byte_identical
-                            else "strict file-and-hunk subset diff"
+
+                if not (exact_branch_slug_match or exact_title_match or high_file_overlap_match):
+                    return None
+
+                diff_cmp: DiffSubsetComparison | None = None
+                if callable(fetch_pr_diff):
+                    dup_diff = fetch_pr_diff(pr.number)
+                    canon_diff = fetch_pr_diff(canonical_pr.number)
+                    if dup_diff is not None and canon_diff is not None:
+                        diff_cmp = compare_unified_diffs(dup_diff, canon_diff)
+
+                if diff_cmp is not None and not diff_cmp.is_subset:
+                    if unique_files_out is not None and diff_cmp.unique_files:
+                        unique_files_out[:] = list(diff_cmp.unique_files)
+                    return None
+
+                if exact_branch_slug_match:
+                    if diff_cmp is not None:
+                        kind = (
+                            "verified byte-identical diff"
+                            if diff_cmp.is_identical
+                            else "verified strict file-and-hunk subset"
                         )
-                        if exact_branch_slug_match:
-                            return (
-                                f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
-                                f"(matching branch slug `{dup_slug}`, {diff_kind}) on `main`"
-                            )
-                        if exact_title_match:
-                            return (
-                                f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
-                                f"(matching normalized title, {diff_kind}) on `main`"
-                            )
                         return (
                             f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
-                            f"(file overlap Jaccard {jaccard:.2f}, {diff_kind}) on `main`"
+                            f"(matching branch slug `{dup_slug}`, {kind}) on `main`"
                         )
-                    if exact_branch_slug_match:
+                    return (
+                        f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
+                        f"(matching branch slug `{dup_slug}`) on `main`"
+                    )
+                if exact_title_match:
+                    if diff_cmp is not None:
+                        kind = (
+                            "verified byte-identical diff"
+                            if diff_cmp.is_identical
+                            else "verified strict file-and-hunk subset"
+                        )
                         return (
                             f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
-                            f"(matching branch slug `{dup_slug}`) on `main`"
+                            f"matching normalized title ({kind}) on `main`"
                         )
-                    if exact_title_match:
-                        return (
-                            f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
-                            "matching normalized title on `main`"
-                        )
+                    return (
+                        f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
+                        "matching normalized title on `main`"
+                    )
+                if high_file_overlap_match and diff_cmp is not None and diff_cmp.is_subset:
+                    kind = (
+                        "verified byte-identical diff"
+                        if diff_cmp.is_identical
+                        else "verified strict file-and-hunk subset"
+                    )
+                    return (
+                        f"Automated duplicate of open mergeable canonical PR #{canonical_pr.number} "
+                        f"(high file overlap Jaccard={jaccard:.2f}, {kind}) on `main`"
+                    )
         return None
 
     # Condition 2a: GraphQL confirms recorded canonical sibling merged into main
@@ -2451,7 +2528,7 @@ def evaluate_superseded_closure(
     ):
         if LABEL_DUPLICATE_PR in pr.labels:
             return "PR has 0 changed files against `main` while labeled `duplicate-pr`"
-        return "PR has 0 changed files against `main` with no human comments"
+        return "PR has 0 changed files against `main` with no human review or comment"
 
     return None
 
@@ -2774,11 +2851,10 @@ def render_triage_comment(
                 siblings_text = ", ".join(f"#{n}" for n in other_siblings)
                 lines.append(f"- **Other duplicate sibling(s)**: {siblings_text}")
             lines.append(f"- **Match reason**: {format_duplicate_match_reason(dup)}")
-            if dup.unique_files_to_preserve:
-                preserved_list = ", ".join(f"`{path}`" for path in dup.unique_files_to_preserve)
-                lines.append(
-                    f"- **Unique files to preserve (manual salvage required)**: {preserved_list}"
-                )
+            if dup.unique_files and not decision.should_close:
+                lines.append("- **Unique files to preserve (manual salvage required)**:")
+                for unique_path in dup.unique_files:
+                    lines.append(f"  - `{unique_path}`")
         else:
             lines.append(
                 "Existing `duplicate-pr` status was preserved during single-PR audit; "
@@ -3863,32 +3939,31 @@ class GitHubClient:
                 unresolved_count = sum(
                     1 for t in thread_nodes if isinstance(t, dict) and not bool(t.get("isResolved"))
                 )
-                review_thread_comments_list: list[PullRequestReviewThreadComment] = []
+                review_thread_authors_list: list[tuple[str, str]] = []
                 review_thread_comments_complete = True
                 for t in thread_nodes:
                     if not isinstance(t, dict):
                         continue
-                    thread_comments_conn = t.get("comments")
-                    if not isinstance(thread_comments_conn, dict):
+                    t_comments = t.get("comments")
+                    if not isinstance(t_comments, dict):
                         continue
-                    if bool((thread_comments_conn.get("pageInfo") or {}).get("hasNextPage")):
+                    if bool((t_comments.get("pageInfo") or {}).get("hasNextPage")):
                         review_thread_comments_complete = False
-                    for tc in thread_comments_conn.get("nodes") or []:
+                    for tc in t_comments.get("nodes") or []:
                         if not isinstance(tc, dict):
                             continue
                         tc_author = tc.get("author") or {}
-                        review_thread_comments_list.append(
-                            PullRequestReviewThreadComment(
-                                author_login=str(tc_author.get("login") or ""),
-                                author_type=str(tc_author.get("__typename") or ""),
+                        review_thread_authors_list.append(
+                            (
+                                str(tc_author.get("login") or ""),
+                                str(tc_author.get("__typename") or ""),
                             )
                         )
-                review_thread_comments = tuple(review_thread_comments_list)
                 latest_reviews = tuple(
                     PullRequestReview(
                         author_login=str((r.get("author") or {}).get("login") or ""),
                         state=str(r.get("state") or ""),
-                        author_type=str((r.get("author") or {}).get("__typename") or ""),
+                        author_typename=str((r.get("author") or {}).get("__typename") or ""),
                     )
                     for r in review_nodes
                     if isinstance(r, dict) and r.get("state")
@@ -3899,7 +3974,7 @@ class GitHubClient:
                         body=str(c.get("body") or ""),
                         author_login=str((c.get("author") or {}).get("login") or ""),
                         created_at=str(c.get("createdAt") or ""),
-                        author_type=str((c.get("author") or {}).get("__typename") or ""),
+                        author_typename=str((c.get("author") or {}).get("__typename") or ""),
                     )
                     for c in comment_nodes
                     if isinstance(c, dict) and c.get("databaseId") is not None
@@ -3953,9 +4028,9 @@ class GitHubClient:
                         replaces_pr_number=parsed_replaces,
                         updated_at=str(node.get("updatedAt") or ""),
                         head_commit_committed_at=str(latest_commit.get("committedDate") or ""),
-                        author_type=str((node.get("author") or {}).get("__typename") or ""),
+                        author_typename=str((node.get("author") or {}).get("__typename") or ""),
                         comments_complete=comments_complete,
-                        review_thread_comments=review_thread_comments,
+                        review_thread_authors=tuple(review_thread_authors_list),
                         review_thread_comments_complete=review_thread_comments_complete,
                     )
                 )
@@ -4164,6 +4239,28 @@ class GitHubClient:
                 cursor = str(end_cursor)
         return merged_prs
 
+    def fetch_pull_request_diff(self, pr_number: int) -> str | None:
+        """Fetch the unified diff of a pull request via REST API; return None on failure (fail closed)."""
+        if pr_number <= 0:
+            return None
+        url = f"{self.api_base}/repos/{self.repo}/pulls/{pr_number}"
+        headers = {
+            "Accept": "application/vnd.github.v3.diff",
+            "Authorization": f"Bearer {self.token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "linkpoint-pr-audit",
+        }
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+            print(
+                f"[audit_open_prs] warning: failed to fetch diff for PR #{pr_number}: {exc}",
+                file=sys.stderr,
+            )
+            return None
+
     def fetch_pull_request_merge_state(self, pr_number: int) -> PullRequestMergeState | None:
         """Query GraphQL for a PR's merge state; return None on lookup failure (fail closed)."""
         if pr_number <= 0:
@@ -4228,47 +4325,6 @@ class GitHubClient:
         mergeable = str(pr_node.get("mergeable") or "UNKNOWN").upper()
         merge_state_status = str(pr_node.get("mergeStateStatus") or "UNKNOWN").upper()
         return (mergeable, merge_state_status)
-
-    def fetch_pull_request_file_patches(
-        self,
-        pr_number: int,
-        *,
-        max_pages: int = MAX_PAGINATION_PAGES,
-    ) -> dict[str, str] | None:
-        """Fetch complete per-file unified diff patches for a PR; return None on error, truncation, or missing patch (fail closed)."""
-        if pr_number <= 0 or max_pages <= 0:
-            return None
-        patches: dict[str, str] = {}
-        for page in range(1, max_pages + 1):
-            url = f"{self.api_base}/repos/{self.repo}/pulls/{pr_number}/files?per_page=100&page={page}"
-            try:
-                data = self._request_json("GET", url)
-            except RuntimeError as exc:
-                print(
-                    f"[audit_open_prs] warning: failed to fetch diff patches for PR #{pr_number}: {exc}",
-                    file=sys.stderr,
-                )
-                return None
-            if not isinstance(data, list):
-                return None
-            for item in data:
-                if not isinstance(item, dict):
-                    return None
-                raw_filename = item.get("filename")
-                patch = item.get("patch")
-                if not isinstance(raw_filename, str) or not raw_filename.strip():
-                    return None
-                if not isinstance(patch, str):
-                    # Fail closed on binary files, pure renames, or GitHub-truncated patches.
-                    return None
-                norm_path = normalize_repo_path(raw_filename)
-                if not norm_path:
-                    return None
-                patches[norm_path] = patch
-            if len(data) < 100:
-                return patches
-        # Reached max_pages with a full page; treat as truncated and fail closed.
-        return None
 
     def close_pull_request(self, pull_request_id: str) -> bool:
         """Close a pull request via GraphQL closePullRequest mutation."""
@@ -4860,11 +4916,30 @@ def audit_pull_requests(
     git_unshallowed: bool | None = None
     prepared_base_shas: dict[str, str | None] = {}
     merge_state_cache: dict[int, PullRequestMergeState | None] = {}
-    file_patches_cache: dict[int, dict[str, str] | None] = {}
+    pr_diff_cache: dict[int, str | None] = {}
     fetch_merge_state = getattr(client, "fetch_pull_request_merge_state", None)
     fetch_mergeability = getattr(client, "fetch_pull_request_mergeability", None)
     fetch_recent_merged = getattr(client, "fetch_recent_merged_pull_requests", None)
-    fetch_file_patches = getattr(client, "fetch_pull_request_file_patches", None)
+    raw_fetch_pr_diff = getattr(client, "fetch_pull_request_diff", None)
+
+    def lookup_pr_diff(target_number: int) -> str | None:
+        if target_number in pr_diff_cache:
+            return pr_diff_cache[target_number]
+        if not callable(raw_fetch_pr_diff):
+            pr_diff_cache[target_number] = None
+            return None
+        try:
+            diff_text = raw_fetch_pr_diff(target_number)
+        except Exception as exc:
+            print(
+                f"[audit_open_prs] warning: diff lookup failed for PR #{target_number}: {exc}",
+                file=sys.stderr,
+            )
+            diff_text = None
+        pr_diff_cache[target_number] = diff_text if isinstance(diff_text, str) else None
+        return pr_diff_cache[target_number]
+
+    fetch_pr_diff_fn = lookup_pr_diff if callable(raw_fetch_pr_diff) else None
 
     def lookup_merge_state(target_number: int) -> PullRequestMergeState | None:
         if target_number in merge_state_cache:
@@ -4875,25 +4950,6 @@ def audit_pull_requests(
         state = fetch_merge_state(target_number)
         merge_state_cache[target_number] = state
         return state
-
-    def lookup_file_patches(target_number: int) -> dict[str, str] | None:
-        if target_number in file_patches_cache:
-            return file_patches_cache[target_number]
-        if not callable(fetch_file_patches):
-            file_patches_cache[target_number] = None
-            return None
-        try:
-            patches = fetch_file_patches(target_number)
-        except Exception as exc:
-            print(
-                f"[audit_open_prs] warning: failed to fetch file patches for PR #{target_number}: {exc}",
-                file=sys.stderr,
-            )
-            patches = None
-        file_patches_cache[target_number] = patches
-        return patches
-
-    effective_lookup_file_patches = lookup_file_patches if callable(fetch_file_patches) else None
 
     effective_preserve_duplicate = preserve_duplicate_state and not all_open_prs
     inbound_merged_by_base: dict[str, dict[int, PullRequestMergeState]] = {}
@@ -5117,7 +5173,7 @@ def audit_pull_requests(
                 )
 
         open_prs_by_number[enriched.number] = enriched
-        unique_files_to_preserve: list[str] = []
+        unique_files_found: list[str] = []
         close_reason = evaluate_superseded_closure(
             enriched,
             duplicate_info,
@@ -5130,31 +5186,13 @@ def audit_pull_requests(
             propagated_merged_replacement=propagated_merged_map.get(enriched.number),
             merged_by_branch_slug=merged_slugs_for_base,
             open_prs_by_number=open_prs_by_number,
-            lookup_file_patches=effective_lookup_file_patches,
-            unique_files_out=unique_files_to_preserve,
+            fetch_pr_diff=fetch_pr_diff_fn,
+            unique_files_out=unique_files_found,
         )
-        if (
-            duplicate_info is not None
-            and duplicate_info.canonical_pr_number is not None
-            and not duplicate_info.superseded_by_merged_sibling
-            and close_reason is None
-        ):
-            canonical_pr_item = open_prs_by_number.get(duplicate_info.canonical_pr_number)
-            if (
-                canonical_pr_item is not None
-                and enriched.files_complete
-                and canonical_pr_item.files_complete
-            ):
-                extra_unique = _normalize_changed_files_set(
-                    enriched.changed_files
-                ) - _normalize_changed_files_set(canonical_pr_item.changed_files)
-                combined_unique = tuple(sorted(set(unique_files_to_preserve) | extra_unique))
-            else:
-                combined_unique = tuple(sorted(set(unique_files_to_preserve)))
-            if combined_unique:
-                duplicate_info = DuplicatePrInfo(
-                    **{**duplicate_info.__dict__, "unique_files_to_preserve": combined_unique}
-                )
+        if duplicate_info is not None and unique_files_found and not close_reason:
+            duplicate_info = DuplicatePrInfo(
+                **{**duplicate_info.__dict__, "unique_files": tuple(unique_files_found)}
+            )
 
         decision = classify_pr(
             enriched,
@@ -5507,8 +5545,8 @@ def audit_pull_requests(
                 if decision.duplicate_info is not None
                 else None
             ),
-            "unique_files_to_preserve": (
-                list(decision.duplicate_info.unique_files_to_preserve)
+            "unique_files": (
+                list(decision.duplicate_info.unique_files)
                 if decision.duplicate_info is not None
                 else []
             ),

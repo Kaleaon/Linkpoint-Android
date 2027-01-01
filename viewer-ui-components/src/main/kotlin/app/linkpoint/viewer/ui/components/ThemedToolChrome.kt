@@ -863,18 +863,14 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val effectiveContentColor = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
-            calibrateNestedFrostedForeground(
-                rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
-                look = resolvedLook,
-                colorScheme = cs,
-                isLight = lp.isLight,
-                insetColor = nestedInsetContainerColor,
-                minRatio = resolvedLook.textFloor,
-            )
-        } else {
-            style.bodyContentColor.takeIf { it != Color.Unspecified }
-        }
+        val effectiveContentColor = resolveThemedToolPanelContentColor(
+            style = style,
+            nestedInFrostedHost = nestedInFrostedHost,
+            nestedInsetContainerColor = nestedInsetContainerColor,
+            resolvedLook = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+        )
         HingeSafeModalFrame(
             modifier = baseSurfaceModifier,
             paneContentAlignment = Alignment.TopCenter,
@@ -909,6 +905,26 @@ fun ThemedToolPanel(
             }
         }
     }
+}
+
+private fun resolveThemedToolPanelContentColor(
+    style: PanelChromeStyle,
+    nestedInFrostedHost: Boolean,
+    nestedInsetContainerColor: Color?,
+    resolvedLook: ResolvedLook,
+    colorScheme: androidx.compose.material3.ColorScheme,
+    isLight: Boolean,
+): Color? = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
+    calibrateNestedFrostedForeground(
+        rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: colorScheme.onSurface,
+        look = resolvedLook,
+        colorScheme = colorScheme,
+        isLight = isLight,
+        insetColor = nestedInsetContainerColor,
+        minRatio = resolvedLook.textFloor,
+    )
+} else {
+    style.bodyContentColor.takeIf { it != Color.Unspecified }
 }
 
 @Composable
