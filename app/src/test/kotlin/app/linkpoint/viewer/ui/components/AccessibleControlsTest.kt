@@ -73,6 +73,13 @@ import java.util.UUID
 
 class AccessibleControlsTest {
     private fun resolveAppFile(relativePath: String): File {
+        // Source files may have moved to a feature/viewer module during
+        // modularization; resolve them across modules. Directory roots keep
+        // the historical candidate list below so audit walk scope does not
+        // silently widen.
+        if (relativePath.endsWith(".kt")) {
+            return KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
+        }
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
