@@ -84,6 +84,7 @@ internal fun WearOverviewScreen(
     onNavigate: (WearDestination) -> Unit,
     onRequestTeleportHome: () -> Unit,
     modifier: Modifier = Modifier,
+    nowMs: Long = System.currentTimeMillis(),
 ) {
     val unreadThreads = unreadIms.normalized().threads
     val nearbyAvatars = nearbyRadar.normalized().avatars
@@ -92,6 +93,8 @@ internal fun WearOverviewScreen(
     val normOutfits = savedOutfits.normalized()
     val normLocalChat = localChat.normalized()
     val normGestures = activeGestures.normalized()
+    val freshness = evaluateWearSnapshotFreshness(norm.updatedAtMs, nowMs)
+    val isEmptySnapshot = !norm.connected && freshness.tier == WearSnapshotFreshnessTier.EMPTY
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
     val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
@@ -104,6 +107,17 @@ internal fun WearOverviewScreen(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
+        if (!norm.connected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.OVERVIEW_OFFLINE_BANNER),
+                )
+            }
+        }
+
         item {
             val statusLabel = when {
                 !norm.connected -> stringResource(R.string.wear_presence_offline)
@@ -112,11 +126,14 @@ internal fun WearOverviewScreen(
                 else -> stringResource(R.string.wear_presence_online)
             }
             val statusColor = palette.statusColor(norm.connected, norm.presenceStatus)
-            val regionTitle = if (norm.connected) {
-                norm.regionName?.let { isolateWearDynamicName(it) }
-                    ?: stringResource(R.string.wear_region_unknown)
-            } else {
-                stringResource(R.string.wear_presence_offline)
+            val regionTitle = when {
+                norm.connected ->
+                    norm.regionName?.let { isolateWearDynamicName(it) }
+                        ?: stringResource(R.string.wear_region_unknown)
+
+                isEmptySnapshot -> stringResource(R.string.wear_overview_empty_headline)
+
+                else -> stringResource(R.string.wear_presence_offline)
             }
 
             WearAudioTitleCard(
@@ -150,34 +167,58 @@ internal fun WearOverviewScreen(
                     .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.REGION_CARD),
             ) {
-                if (norm.connected) {
-                    val friendsText = pluralStringResource(
-                        R.plurals.wear_friends_count,
-                        norm.onlineFriendsCount,
-                        norm.onlineFriendsCount,
-                    )
-                    val summary = if (norm.unreadImCount > 0) {
-                        val imText = pluralStringResource(
-                            R.plurals.wear_unread_im_count,
-                            norm.unreadImCount,
-                            norm.unreadImCount,
+                when {
+                    norm.connected -> {
+                        val friendsText = pluralStringResource(
+                            R.plurals.wear_friends_count,
+                            norm.onlineFriendsCount,
+                            norm.onlineFriendsCount,
                         )
-                        "$friendsText · $imText"
-                    } else {
-                        friendsText
+                        val summary = if (norm.unreadImCount > 0) {
+                            val imText = pluralStringResource(
+                                R.plurals.wear_unread_im_count,
+                                norm.unreadImCount,
+                                norm.unreadImCount,
+                            )
+                            "$friendsText · $imText"
+                        } else {
+                            friendsText
+                        }
+                        Text(
+                            text = summary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        text = summary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.wear_status_disconnected_hint),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+
+                    isEmptySnapshot -> {
+                        Text(
+                            text = stringResource(R.string.wear_overview_empty_body),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    else -> {
+                        Text(
+                            text = stringResource(R.string.wear_status_disconnected_hint),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+            }
+        }
+
+        if (freshness.tier != WearSnapshotFreshnessTier.EMPTY) {
+            item {
+                WearSnapshotFreshnessBadge(
+                    freshness = freshness,
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.SNAPSHOT_FRESHNESS_BADGE),
+                )
             }
         }
 

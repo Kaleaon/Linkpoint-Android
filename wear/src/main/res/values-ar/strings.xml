@@ -84,6 +84,12 @@
     <string name="wear_emotes_kind_gesture">إيماءة</string>
     <string name="wear_emotes_no_gestures">لا توجد إيماءات محمّلة</string>
     <string name="wear_emotes_title">التعبيرات</string>
+    <string name="wear_freshness_age_days">%1$d يوم</string>
+    <string name="wear_freshness_age_hours">%1$d س</string>
+    <string name="wear_freshness_age_minutes">%1$d د</string>
+    <string name="wear_freshness_aging">تم التحديث قبل %1$s</string>
+    <string name="wear_freshness_fresh">تم التحديث للتو</string>
+    <string name="wear_freshness_stale">بيانات قديمة · قبل %1$s</string>
     <plurals name="wear_friends_count">
         <item quantity="zero">%1$d صديق</item>
         <item quantity="one">صديق واحد (%1$d)</item>
@@ -200,6 +206,8 @@
     <string name="wear_outfits_empty">لا توجد أزياء محفوظة</string>
     <string name="wear_outfits_title">الأزياء المحفوظة</string>
     <string name="wear_outfits_wearing_hint">الزي المرتدى حالياً</string>
+    <string name="wear_overview_empty_body">وصّل هاتفك لمزامنة المنطقة والحالة والإجراءات السريعة.</string>
+    <string name="wear_overview_empty_headline">لا توجد لقطة عالم بعد</string>
     <string name="wear_presence_away">غائب</string>
     <string name="wear_presence_busy">مشغول</string>
     <string name="wear_presence_offline">غير متصل</string>
@@ -216,10 +224,13 @@
 <string name="wear_section_companion">المرافق</string>
 <string name="wear_section_presence_voice">الحضور والصوت</string>
 <string name="wear_section_safety_watch">الأمان والساعة</string>
-    <string name="wear_status_disconnected_hint">اتصل عبر الهاتف للتحكم بالجلسة</string>
+    <string name="wear_status_disconnected_hint">انقطع اتصال الهاتف — تم إيقاف عناصر التحكم حتى يعود الاتصال</string>
     <string name="wear_teleport_confirm_body">هل تريد مغادرة المنطقة الحالية والانتقال إلى المنزل؟</string>
     <string name="wear_teleport_confirm_title">الانتقال إلى المنزل؟</string>
+    <string name="wear_tile_action_open_companion">فتح التطبيق المصاحب</string>
     <string name="wear_tile_description">راقب حالة Second Life وبدّل كتم الصوت أو حالة الغياب.</string>
+    <string name="wear_tile_empty_body">افتح Linkpoint على الهاتف</string>
+    <string name="wear_tile_empty_headline">في انتظار المزامنة</string>
     <string name="wear_tile_label">حضور Linkpoint</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="zero">%1$d عرض</item>

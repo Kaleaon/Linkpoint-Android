@@ -103,12 +103,11 @@ internal fun WearOffersScreen(
 
         if (!effectiveConnected) {
             item {
-                Text(
-                    text = stringResource(R.string.wear_status_disconnected_hint),
-                    color = palette.textSecondary,
-                    textAlign = TextAlign.Center,
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.OFFERS_OFFLINE_TEXT),
                 )
             }
@@ -134,7 +133,7 @@ internal fun WearOffersScreen(
                     val badgeColor = if (offer.requiresAcceptConfirmation) {
                         palette.away
                     } else {
-                        palette.online
+                        palette.positive
                     }
                     WearInfoCard(
                         containerColor = palette.cardSurface,
@@ -228,8 +227,8 @@ internal fun WearOffersScreen(
                             },
                             enabled = canMutate,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.voiceLive,
-                                contentColor = palette.onVoiceLive,
+                                containerColor = palette.confirm,
+                                contentColor = palette.onConfirm,
                             ),
                             contentPadding = actionContentPadding,
                             icon = {
@@ -372,8 +371,8 @@ internal fun WearOffersScreen(
                     },
                     enabled = canMutate,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.voiceLive,
-                        contentColor = palette.onVoiceLive,
+                        containerColor = palette.confirm,
+                        contentColor = palette.onConfirm,
                     ),
                     audioCue = null,
                     label = {

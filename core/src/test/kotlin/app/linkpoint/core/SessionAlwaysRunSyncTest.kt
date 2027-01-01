@@ -705,4 +705,91 @@ class SessionAlwaysRunSyncTest {
             }
         }
     }
+
+    @Test
+    fun standUpSyncsSimulatorAlwaysRunAfterTransientSprintAndPreservesPersistentAlwaysRun() = runBlocking {
+        FakeSim("StandUpAlwaysRunSyncSim").use { sim ->
+            val scope = liveIoTestScope()
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                foregroundIdleUpdateIntervalMs = 60_000L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                // Enter ground sit, then trigger transient sprint movement flags.
+                assertTrue(session.sitOnGround())
+                session.setMovement(forward = 1, strafe = 0, fast = true)
+                val _ = sim.awaitState(what = "SetAlwaysRun(true) from transient sprint") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                assertTrue(session.locomotion.value.isRunning)
+
+                // Standing up must clear transientRunActive and emit SetAlwaysRun(false) before/with STAND_UP.
+                sim.packets.clear()
+                assertTrue(session.standUp())
+                val _ = sim.awaitState(what = "SetAlwaysRun(false) and clean STAND_UP on standUp") {
+                    val flags = alwaysRunFlags(it)
+                    val updates = agentUpdateControlFlags(it)
+                    if (flags == listOf(false) && updates.any { u -> (u and AgentControl.STAND_UP) != 0L && (u and AgentControl.FAST_AT) == 0L }) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+                val setAlwaysRunIdx = sim.packets.indexOfFirst { it.first == Msg.SetAlwaysRun }
+                val standUpUpdateIdx = sim.packets.indexOfFirst { (msg, body) ->
+                    if (msg != Msg.AgentUpdate) {
+                        false
+                    } else {
+                        val r = WireReader(body)
+                        val _ = r.uuid()
+                        val _ = r.uuid()
+                        val _ = r.vec3()
+                        val _ = r.vec3()
+                        val _ = r.u8()
+                        val _ = r.vec3()
+                        val _ = r.vec3()
+                        val _ = r.vec3()
+                        val _ = r.vec3()
+                        val _ = r.f32()
+                        (r.u32() and AgentControl.STAND_UP) != 0L
+                    }
+                }
+                assertTrue("SetAlwaysRun(false) must be sent before STAND_UP AgentUpdate", setAlwaysRunIdx in 0 until standUpUpdateIdx)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0, session.locomotion.value.forward)
+
+                // Now enable persistent alwaysRun, sit on ground, hold movement, and stand up:
+                // SetAlwaysRun(false) must NOT be emitted and alwaysRun must remain true.
+                sim.packets.clear()
+                session.setAlwaysRun(true)
+                val _ = sim.awaitState(what = "persistent SetAlwaysRun(true)") {
+                    alwaysRunFlags(it).takeIf { f -> f == listOf(true) }
+                }
+                assertTrue(session.sitOnGround())
+                session.setMovement(forward = 1, strafe = 0, fast = false)
+                assertTrue(session.locomotion.value.isRunning)
+
+                sim.packets.clear()
+                assertTrue(session.standUp())
+                val _ = sim.awaitState(what = "STAND_UP with persistent alwaysRun") {
+                    agentUpdateControlFlags(it).firstOrNull { u ->
+                        (u and AgentControl.STAND_UP) != 0L && (u and AgentControl.FAST_AT) == 0L
+                    }
+                }
+                assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
+                assertTrue(session.alwaysRun.value)
+                assertFalse(session.locomotion.value.isRunning)
+                assertEquals(0, session.locomotion.value.forward)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

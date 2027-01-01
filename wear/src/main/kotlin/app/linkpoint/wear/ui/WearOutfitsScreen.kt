@@ -72,12 +72,11 @@ internal fun WearOutfitsScreen(
 
         if (!effectiveConnected) {
             item {
-                Text(
-                    text = stringResource(R.string.wear_status_disconnected_hint),
-                    color = palette.textSecondary,
-                    textAlign = TextAlign.Center,
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.OUTFITS_OFFLINE_TEXT),
                 )
             }
@@ -90,7 +89,7 @@ internal fun WearOutfitsScreen(
                     containerColor = palette.cardSurface,
                     contentColor = palette.textSecondary,
                     titleColor = palette.textPrimary,
-                    timeColor = palette.online,
+                    timeColor = palette.active,
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
@@ -102,7 +101,7 @@ internal fun WearOutfitsScreen(
                     time = {
                         Text(
                             text = stringResource(R.string.wear_outfits_active_badge),
-                            color = palette.online,
+                            color = palette.active,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -149,9 +148,9 @@ internal fun WearOutfitsScreen(
                     enabled = canMutate && !isActive,
                     colors = if (isActive) {
                         ButtonDefaults.buttonColors(
-                            containerColor = palette.voiceLive,
-                            contentColor = palette.onVoiceLive,
-                            secondaryContentColor = palette.onVoiceLive,
+                            containerColor = palette.active,
+                            contentColor = palette.onActive,
+                            secondaryContentColor = palette.onActive,
                         )
                     } else {
                         ButtonDefaults.filledTonalButtonColors()

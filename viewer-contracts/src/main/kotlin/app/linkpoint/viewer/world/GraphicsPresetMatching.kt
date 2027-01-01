@@ -11,21 +11,25 @@ object GraphicsPresetMatching {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = GraphicsPreset.entries.firstOrNull { preset ->
         preset.toSnapshot().approxEquals(
             snapshot,
             scope = scope,
             excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
 
     fun matchingWorldPreset(
         snapshot: GraphicsQualitySnapshot,
         activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = matchingPreset(
         snapshot = snapshot,
         scope = GraphicsPresetApplyScope.WORLD_ONLY,
         excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     private const val UNLIMITED_AVATAR_COMPLEXITY_SCORE_VALUE: Float =
@@ -40,10 +44,17 @@ object GraphicsPresetMatching {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): Float {
         var score = 0f
         if (scope != GraphicsPresetApplyScope.AVATAR_ONLY) {
             val aaPenalty = if (excludeAntiAliasing || preset.antiAliasingMode == snapshot.antiAliasingMode) 0f else 0.5f
+            val presetEffectiveTexDim = maxAllowedTextureDimension?.let {
+                minOf(preset.maxTextureDimension, it)
+            } ?: preset.maxTextureDimension
+            val snapshotEffectiveTexDim = maxAllowedTextureDimension?.let {
+                minOf(snapshot.maxTextureDimension, it)
+            } ?: snapshot.maxTextureDimension
             score +=
                 abs(preset.drawDistanceMeters - snapshot.drawDistanceMeters) / 64f +
                 abs(preset.maxDrawnObjects - snapshot.maxDrawnObjects) / 400f +
@@ -58,7 +69,7 @@ object GraphicsPresetMatching {
                 aaPenalty +
                 abs(preset.ssaoQuality.ordinal - snapshot.ssaoQuality.ordinal) * 0.4f +
                 (if (preset.ssrEnabled == snapshot.ssrEnabled) 0f else 0.6f) +
-                (if (preset.maxTextureDimension == snapshot.maxTextureDimension) 0f else 0.5f) +
+                (if (presetEffectiveTexDim == snapshotEffectiveTexDim) 0f else 0.5f) +
                 abs(preset.vramBudgetMb - snapshot.vramBudgetMb) / 1024f * 0.2f +
                 (if (preset.keepWorldSceneInBackground == snapshot.keepWorldSceneInBackground) 0f else 0.15f) +
                 (if (preset.predictiveTexturePreloading == snapshot.predictiveTexturePreloading) 0f else 0.1f) +
@@ -93,11 +104,13 @@ object GraphicsPresetMatching {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): Int {
         matchingPreset(
             snapshot,
             scope = scope,
             excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )?.let { return it.level }
         var best = GraphicsPreset.MID
         var bestScore = Float.MAX_VALUE
@@ -107,6 +120,7 @@ object GraphicsPresetMatching {
                 snapshot = snapshot,
                 scope = scope,
                 excludeAntiAliasing = excludeAntiAliasing,
+                maxAllowedTextureDimension = maxAllowedTextureDimension,
             )
             if (score < bestScore) {
                 bestScore = score

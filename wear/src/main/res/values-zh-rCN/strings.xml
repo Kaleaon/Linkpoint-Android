@@ -59,6 +59,12 @@
     <string name="wear_emotes_kind_gesture">手势</string>
     <string name="wear_emotes_no_gestures">未加载手势</string>
     <string name="wear_emotes_title">表情动作</string>
+    <string name="wear_freshness_age_days">%1$d天</string>
+    <string name="wear_freshness_age_hours">%1$d小时</string>
+    <string name="wear_freshness_age_minutes">%1$d分钟</string>
+    <string name="wear_freshness_aging">%1$s前更新</string>
+    <string name="wear_freshness_fresh">刚刚更新</string>
+    <string name="wear_freshness_stale">数据已过期 · %1$s前更新</string>
     <plurals name="wear_friends_count">
         <item quantity="other">%1$d 位好友</item>
     </plurals>
@@ -135,6 +141,8 @@
     <string name="wear_outfits_empty">暂无已保存装扮</string>
     <string name="wear_outfits_title">已保存装扮</string>
     <string name="wear_outfits_wearing_hint">当前穿着的装扮</string>
+    <string name="wear_overview_empty_body">请连接手机以同步区域、在线状态和快捷操作。</string>
+    <string name="wear_overview_empty_headline">暂无世界状态快照</string>
     <string name="wear_presence_away">离开</string>
     <string name="wear_presence_busy">忙碌</string>
     <string name="wear_presence_offline">离线</string>
@@ -151,10 +159,13 @@
 <string name="wear_section_companion">伴侣工具</string>
 <string name="wear_section_presence_voice">在线状态与语音</string>
 <string name="wear_section_safety_watch">安全与手表</string>
-    <string name="wear_status_disconnected_hint">请在手机上连接以控制会话</string>
+    <string name="wear_status_disconnected_hint">手机已断开 — 连接恢复前已暂停操作</string>
     <string name="wear_teleport_confirm_body">离开当前区域并传送回家？</string>
     <string name="wear_teleport_confirm_title">传送回家？</string>
+    <string name="wear_tile_action_open_companion">打开伴侣应用</string>
     <string name="wear_tile_description">查看 Second Life 状态，并切换语音静音或离开状态。</string>
+    <string name="wear_tile_empty_body">在手机上打开 Linkpoint</string>
+    <string name="wear_tile_empty_headline">等待同步</string>
     <string name="wear_tile_label">Linkpoint 在线状态</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="other">%1$d 条请求</item>

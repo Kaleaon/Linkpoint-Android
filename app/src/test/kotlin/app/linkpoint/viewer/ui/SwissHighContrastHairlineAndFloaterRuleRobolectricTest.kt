@@ -53,6 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -291,6 +292,7 @@ class SwissHighContrastHairlineAndFloaterRuleRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun swissDesktopBars_renderSingleEdgeHairlinesAndScaleFrom1dpTo2dpInHighContrast() {
         var highContrast by mutableStateOf(false)
         var capturedLook: ResolvedLook? = null

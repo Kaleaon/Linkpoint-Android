@@ -69,6 +69,12 @@
     <string name="wear_emotes_kind_gesture">Geste</string>
     <string name="wear_emotes_no_gestures">Aucun geste chargé</string>
     <string name="wear_emotes_title">Expressions</string>
+    <string name="wear_freshness_age_days">%1$d j</string>
+    <string name="wear_freshness_age_hours">%1$d h</string>
+    <string name="wear_freshness_age_minutes">%1$d min</string>
+    <string name="wear_freshness_aging">Mis à jour il y a %1$s</string>
+    <string name="wear_freshness_fresh">Mis à jour à l\'instant</string>
+    <string name="wear_freshness_stale">Obsolète · Il y a %1$s</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d ami</item>
         <item quantity="many">%1$d amis</item>
@@ -161,6 +167,8 @@
     <string name="wear_outfits_empty">Aucune tenue enregistrée</string>
     <string name="wear_outfits_title">Tenues enregistrées</string>
     <string name="wear_outfits_wearing_hint">Tenue portée actuellement</string>
+    <string name="wear_overview_empty_body">Connectez votre téléphone pour synchroniser la région, la présence et les actions rapides.</string>
+    <string name="wear_overview_empty_headline">Aucun instantané du monde</string>
     <string name="wear_presence_away">Absent</string>
     <string name="wear_presence_busy">Occupé</string>
     <string name="wear_presence_offline">Hors ligne</string>
@@ -177,10 +185,13 @@
 <string name="wear_section_companion">Compagnon</string>
 <string name="wear_section_presence_voice">Présence et voix</string>
 <string name="wear_section_safety_watch">Sécurité et montre</string>
-    <string name="wear_status_disconnected_hint">Connectez-vous sur le téléphone pour contrôler la session</string>
+    <string name="wear_status_disconnected_hint">Téléphone déconnecté — commandes en pause jusqu\'à la reconnexion</string>
     <string name="wear_teleport_confirm_body">Quitter la région actuelle et vous téléporter à la maison ?</string>
     <string name="wear_teleport_confirm_title">Téléporter à la maison ?</string>
+    <string name="wear_tile_action_open_companion">Ouvrir le compagnon</string>
     <string name="wear_tile_description">Surveillez le statut Second Life et activez ou coupez le micro ou le mode Absent.</string>
+    <string name="wear_tile_empty_body">Ouvrez Linkpoint sur le téléphone</string>
+    <string name="wear_tile_empty_headline">Synchronisation en attente</string>
     <string name="wear_tile_label">Présence Linkpoint</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="one">%1$d offre</item>
