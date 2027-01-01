@@ -469,4 +469,22 @@
     <string name="upload_perm_modify">تعديل</string>
     <string name="upload_perm_transfer">التحويل</string>
     <string name="upload_section_details">3 - تفاصيل المخزون</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="zero">تمت إضافة %1$d مقطع صوتي إلى قائمة التسعير المفصّل.</item>
+        <item quantity="one">تمت إضافة مقطع صوتي واحد (%1$d) إلى قائمة التسعير المفصّل.</item>
+        <item quantity="two">تمت إضافة مقطعين صوتيين (%1$d) إلى قائمة التسعير المفصّل.</item>
+        <item quantity="few">تمت إضافة %1$d مقاطع صوتية إلى قائمة التسعير المفصّل.</item>
+        <item quantity="many">تمت إضافة %1$d مقطعًا صوتيًا إلى قائمة التسعير المفصّل.</item>
+        <item quantity="other">تمت إضافة %1$d مقطع صوتي إلى قائمة التسعير المفصّل.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">تم ربط %1$d من أصل %2$d معرّفات UUID للمقاطع. ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</string>
+    <string name="upload_sound_studio_lsl_banner_title">مشغل LSL المرافق · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">تم نسخ نص LSL %1$s إلى الحافظة.</string>
+    <string name="upload_sound_studio_lsl_save_failed">تعذر حفظ نص LSL في المخزون.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">لا يتوفر مجلد مخزون وجهة بعد.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">حفظ النص في المخزون</string>
+    <string name="upload_sound_studio_lsl_saved_notice">تم حفظ %1$s في المخزون.</string>
+    <string name="upload_sound_studio_lsl_saving">جارٍ حفظ النص…</string>
+    <string name="upload_sound_studio_lsl_script_description">مشغل صوت LSL متسلسل لـ %1$s</string>
+    <string name="upload_sound_studio_opened_long_wav">تم فتح ملف WAV بمدة %1$.1f ث في استوديو الصوت للقص أو التقسيم التلقائي.</string>
 </resources>

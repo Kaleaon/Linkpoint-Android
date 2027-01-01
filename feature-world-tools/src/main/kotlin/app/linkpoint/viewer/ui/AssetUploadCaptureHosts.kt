@@ -262,6 +262,9 @@ fun AssetUploadCaptureDialogs(
     onDismissCamera: () -> Unit,
     onMicRecorded: (ByteArray, String) -> Unit,
     onDismissMic: () -> Unit,
+    onMicMultiChunkExport: ((SoundStudioMultiChunkExport) -> Unit)? = null,
+    initialMicPcm: ShortArray? = null,
+    initialMicClipName: String? = null,
     initialCameraBitmap: Bitmap? = null,
     pngEncoder: (Bitmap) -> ByteArray = LocalTextureBitmapHelper::encodeBitmapToPngBytes,
     cameraSessionBinderFactory: ((maxDimension: Int) -> CameraSessionBinder)? = null,
@@ -312,7 +315,10 @@ fun AssetUploadCaptureDialogs(
     if (showMicRecordDialog) {
         MicSoundRecorderDialog(
             host = host,
+            initialRecordedPcm = initialMicPcm,
+            initialClipName = initialMicClipName,
             onRecorded = onMicRecorded,
+            onMultiChunkExport = onMicMultiChunkExport,
             onDismiss = onDismissMic,
             audioFocusCoordinator = audioFocusCoordinator ?: host?.audioFocusCoordinator,
         )

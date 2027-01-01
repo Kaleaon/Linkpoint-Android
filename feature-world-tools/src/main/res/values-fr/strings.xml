@@ -1466,6 +1466,37 @@
     <string name="upload_mic_status_recording">Enregistrement</string>
     <string name="upload_mic_stop">Arrêter</string>
     <string name="upload_mic_stop_play">Arrêter l’aperçu</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="one">%1$d segment (%2$.1f s) · Frais totaux de téléversement L$%3$d</item>
+        <item quantity="many">%1$d segments (%2$.1f s chacun) · Frais totaux de téléversement L$%3$d</item>
+        <item quantity="other">%1$d segments (%2$.1f s chacun) · Frais totaux de téléversement L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Découpage automatique pour Second Life</string>
+    <string name="upload_mic_studio_chunk_label">Segment %1$d · %2$.1f s</string>
+    <string name="upload_mic_studio_copy_lsl">Copier le LSL</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f s / %2$.0f s</string>
+    <string name="upload_mic_studio_fade_in">Fondu entrant</string>
+    <string name="upload_mic_studio_fade_out">Fondu sortant</string>
+    <string name="upload_mic_studio_loop">Boucle</string>
+    <string name="upload_mic_studio_lsl_done">Terminé</string>
+    <string name="upload_mic_studio_lsl_preview_title">Lecteur séquentiel LSL</string>
+    <string name="upload_mic_studio_lsl_toggle_label">Générer le script LSL de lecture séquentielle</string>
+    <string name="upload_mic_studio_normalize">Normaliser</string>
+    <string name="upload_mic_studio_preview_lsl">Aperçu LSL</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="one">Ajouter %1$d segment</item>
+        <item quantity="many">Ajouter %1$d segments</item>
+        <item quantity="other">Ajouter %1$d segments</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="one">Ajouter %1$d segment + LSL</item>
+        <item quantity="many">Ajouter %1$d segments + LSL</item>
+        <item quantity="other">Ajouter %1$d segments + LSL</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">%1$.1f s sélectionnées</string>
+    <string name="upload_mic_studio_subtitle">PCM mono 44,1 kHz · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">Poignée de rognage de fin</string>
+    <string name="upload_mic_studio_trim_start_a11y">Poignée de rognage de début</string>
     <string name="upload_mic_use_clip">Utiliser l’enregistrement</string>
     <string name="upload_pbr_apply_after_upload">Appliquer à la face prévisualisée après l\'envoi</string>
     <string name="upload_pbr_error_incomplete_texture_set">Ensemble de textures confirmées incomplet</string>

@@ -1466,6 +1466,37 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_status_recording">In registrazione</string>
     <string name="upload_mic_stop">Ferma</string>
     <string name="upload_mic_stop_play">Ferma anteprima</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="one">%1$d parte (%2$.1f s) · Tariffa totale di caricamento L$%3$d</item>
+        <item quantity="many">%1$d parti (%2$.1f s ciascuna) · Tariffa totale di caricamento L$%3$d</item>
+        <item quantity="other">%1$d parti (%2$.1f s ciascuna) · Tariffa totale di caricamento L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Divisione automatica per Second Life</string>
+    <string name="upload_mic_studio_chunk_label">Parte %1$d · %2$.1f s</string>
+    <string name="upload_mic_studio_copy_lsl">Copia LSL</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f s / %2$.0f s</string>
+    <string name="upload_mic_studio_fade_in">Dissolvenza in ingresso</string>
+    <string name="upload_mic_studio_fade_out">Dissolvenza in uscita</string>
+    <string name="upload_mic_studio_loop">Ciclo</string>
+    <string name="upload_mic_studio_lsl_done">Fatto</string>
+    <string name="upload_mic_studio_lsl_preview_title">Lettore sequenziale LSL</string>
+    <string name="upload_mic_studio_lsl_toggle_label">Genera script LSL per riproduzione sequenziale</string>
+    <string name="upload_mic_studio_normalize">Normalizza</string>
+    <string name="upload_mic_studio_preview_lsl">Anteprima LSL</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="one">Accoda %1$d parte</item>
+        <item quantity="many">Accoda %1$d parti</item>
+        <item quantity="other">Accoda %1$d parti</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="one">Accoda %1$d parte + LSL</item>
+        <item quantity="many">Accoda %1$d parti + LSL</item>
+        <item quantity="other">Accoda %1$d parti + LSL</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">%1$.1f s selezionati</string>
+    <string name="upload_mic_studio_subtitle">PCM mono 44,1 kHz · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">Maniglia di taglio finale</string>
+    <string name="upload_mic_studio_trim_start_a11y">Maniglia di taglio iniziale</string>
     <string name="upload_mic_use_clip">Usa registrazione</string>
     <string name="upload_pbr_apply_after_upload">Applica alla faccia in anteprima dopo il caricamento</string>
     <string name="upload_pbr_error_incomplete_texture_set">Set di texture confermate incompleto</string>

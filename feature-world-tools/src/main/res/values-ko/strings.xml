@@ -1398,6 +1398,31 @@
     <string name="upload_mic_status_recording">녹음 중</string>
     <string name="upload_mic_stop">중지</string>
     <string name="upload_mic_stop_play">미리듣기 중지</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="other">%1$d개 청크 (각 %2$.1f초) · 총 업로드 비용 L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Second Life 자동 분할</string>
+    <string name="upload_mic_studio_chunk_label">청크 %1$d · %2$.1f초</string>
+    <string name="upload_mic_studio_copy_lsl">LSL 복사</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f초 / %2$.0f초</string>
+    <string name="upload_mic_studio_fade_in">페이드 인</string>
+    <string name="upload_mic_studio_fade_out">페이드 아웃</string>
+    <string name="upload_mic_studio_loop">반복</string>
+    <string name="upload_mic_studio_lsl_done">완료</string>
+    <string name="upload_mic_studio_lsl_preview_title">LSL 순차 재생기</string>
+    <string name="upload_mic_studio_lsl_toggle_label">LSL 순차 재생 스크립트 생성</string>
+    <string name="upload_mic_studio_normalize">노멀라이즈</string>
+    <string name="upload_mic_studio_preview_lsl">LSL 미리보기</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="other">%1$d개 청크 대기열에 추가</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="other">%1$d개 청크 + LSL 대기열에 추가</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">%1$.1f초 선택됨</string>
+    <string name="upload_mic_studio_subtitle">44.1 kHz 모노 PCM · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">종료 트림 핸들</string>
+    <string name="upload_mic_studio_trim_start_a11y">시작 트림 핸들</string>
     <string name="upload_mic_use_clip">녹음 사용</string>
     <string name="upload_pbr_apply_after_upload">업로드 후 미리보기 면에 적용</string>
     <string name="upload_pbr_error_incomplete_texture_set">확인된 텍스처 세트가 불완전합니다</string>

@@ -433,4 +433,19 @@
     <string name="upload_perm_modify">Modificar</string>
     <string name="upload_perm_transfer">Transferência</string>
     <string name="upload_section_details">3. Detalhes do inventário e Permissões</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="one">%1$d parte de som enfileirada para cotação detalhada de taxas.</item>
+        <item quantity="many">%1$d partes de som enfileiradas para cotação detalhada de taxas.</item>
+        <item quantity="other">%1$d partes de som enfileiradas para cotação detalhada de taxas.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%1$d de %2$d UUIDs de partes vinculados. Envie as partes primeiro ou salve o script com os nomes das partes.</string>
+    <string name="upload_sound_studio_lsl_banner_title">Reprodutor LSL complementar · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">Script LSL %1$s copiado para a área de transferência.</string>
+    <string name="upload_sound_studio_lsl_save_failed">Não foi possível salvar o script LSL no inventário.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">Nenhuma pasta de destino do inventário está disponível ainda.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">Salvar script no inventário</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s salvo no inventário.</string>
+    <string name="upload_sound_studio_lsl_saving">Salvando script…</string>
+    <string name="upload_sound_studio_lsl_script_description">Reprodutor sequencial de som LSL para %1$s</string>
+    <string name="upload_sound_studio_opened_long_wav">WAV de %1$.1f s aberto no Estúdio de Som para recorte ou divisão automática.</string>
 </resources>
