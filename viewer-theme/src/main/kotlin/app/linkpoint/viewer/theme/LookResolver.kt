@@ -95,7 +95,8 @@ object LookResolver {
     /** Resolves semantic world chat chrome tokens from [NavChrome]. */
     fun worldChatChromeFor(navChrome: NavChrome): WorldChatChromeTokens = resolveWorldChatChrome(navChrome)
 
-    fun radialHudStyleFor(navChrome: NavChrome): RadialHudStyle = resolveRadialHudStyle(navChrome)
+    /** Resolves semantic radial HUD chrome profile from [NavChrome]. */
+    fun radialHudChromeProfileFor(navChrome: NavChrome): RadialHudChromeProfile = resolveRadialHudChromeProfile(navChrome)
 
     /** Resolves semantic radar chrome profile from [NavChrome]. */
     fun radarChromeProfileFor(navChrome: NavChrome): RadarChromeProfile = resolveRadarChromeProfile(navChrome)
@@ -1785,7 +1786,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
             radarChrome = radarChromeProfileFor(layout.navChrome),
-            radialHudStyle = radialHudStyleFor(layout.navChrome),
+            radialHudChrome = radialHudChromeProfileFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),

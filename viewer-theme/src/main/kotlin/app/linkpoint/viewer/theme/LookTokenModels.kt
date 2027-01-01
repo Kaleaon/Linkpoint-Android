@@ -1165,7 +1165,7 @@ data class ResolvedLook(
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,
     val radarChrome: RadarChromeProfile,
-    val radialHudStyle: RadialHudStyle = RadialHudStyle.STANDARD,
+    val radialHudChrome: RadialHudChromeProfile = resolveRadialHudChromeProfile(NavChrome.BOTTOM_DOCK),
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,

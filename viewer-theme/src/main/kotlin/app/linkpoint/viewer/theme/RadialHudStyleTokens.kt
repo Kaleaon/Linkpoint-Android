@@ -17,42 +17,125 @@ data class RadarChromeProfile(
 )
 
 /**
- * Exhaustive radial HUD geometry style for 3D viewport radial controls (radial pie menu, virtual
- * touch joystick, mouselook center reticle, stylus hover reticle, and precision loupe), resolved
- * strictly by [NavChrome] in [LookResolver.radialHudStyleFor].
+ * Exhaustive outer perimeter chrome treatment for 3D viewport radial wheels (`WorldRadialPieMenu`
+ * and `GamepadActionWheelOverlay`), resolved per [NavChrome] by
+ * [LookResolver.radialHudChromeProfileFor].
  */
-enum class RadialHudStyle {
+enum class RadialHudPerimeterStyle {
     CYBERPUNK_OCTAGON,
+    PIP_BOY_SCOPE,
+    STARGATE_CHEVRONS,
+    FRUTIGER_AERO_RIM,
+    MAC_AQUA_PORCELAIN,
     STANDARD,
 }
 
 /**
- * Resolves the [RadialHudStyle] strictly from [navChrome] so only [NavChrome.CYBERPUNK]
- * renders octagonal wireframe geometry while sibling chamfered packs such as
- * [NavChrome.STARGATE_COMMAND] retain their existing circular/tactical geometry.
+ * Exhaustive focus ring shape policy for radial wheel slice targets, resolved per [NavChrome]
+ * by [LookResolver.radialHudChromeProfileFor].
  */
-fun resolveRadialHudStyle(navChrome: NavChrome): RadialHudStyle = when (navChrome) {
-    NavChrome.CYBERPUNK -> RadialHudStyle.CYBERPUNK_OCTAGON
+enum class RadialHudSliceFocusRingPolicy {
+    BUTTON_SHAPE,
+    CIRCLE,
+}
 
-    NavChrome.BOTTOM_DOCK,
+/**
+ * Exhaustive mouselook center reticle geometry style for `WorldCenterReticleVisual`, resolved per
+ * [NavChrome] by [LookResolver.radialHudChromeProfileFor].
+ */
+enum class RadialHudCenterReticleStyle {
+    CYBERPUNK_OCTAGON,
+    PIP_BOY_CROSSHAIR,
+    STARGATE_TACTICAL,
+    SHARP_BUTTON_BORDER,
+    CIRCLE,
+}
+
+/**
+ * Exhaustive resolved radial HUD chrome profile shared across 3D viewport radial overlays
+ * (`WorldRadialPieMenu`, `GamepadActionWheelOverlay`, `WorldCenterReticleVisual`,
+ * `VirtualTouchJoystick`, `StylusHoverReticleOverlay`, and `HudPrecisionLoupeOverlay`), resolved
+ * strictly by [NavChrome] in [LookResolver.radialHudChromeProfileFor].
+ */
+@Immutable
+data class RadialHudChromeProfile(
+    val perimeterStyle: RadialHudPerimeterStyle,
+    val sliceFocusRingPolicy: RadialHudSliceFocusRingPolicy,
+    val centerReticleStyle: RadialHudCenterReticleStyle,
+    val tightSliceLabelTracking: Boolean = false,
+    val useOctagonGeometry: Boolean = false,
+)
+
+/**
+ * Resolves an exhaustive [RadialHudChromeProfile] across all 21 [NavChrome] layout packs.
+ *
+ * - Octagon geometry ([RadialHudChromeProfile.useOctagonGeometry]) is gated strictly on
+ *   [NavChrome.CYBERPUNK] so sibling chamfered packs such as [NavChrome.STARGATE_COMMAND] retain
+ *   their circular/tactical geometry.
+ * - All 10 non-Stargate `CornerProfile.SHARP` packs resolve
+ *   [RadialHudSliceFocusRingPolicy.BUTTON_SHAPE] while [NavChrome.STARGATE_COMMAND] and all 10
+ *   `ROUNDED`/`PILLED` packs retain [RadialHudSliceFocusRingPolicy.CIRCLE].
+ * - [NavChrome.STARGATE_COMMAND] enables tight `0.sp` slice label tracking and tactical 7-chevron
+ *   reticle alignment.
+ */
+fun resolveRadialHudChromeProfile(navChrome: NavChrome): RadialHudChromeProfile = when (navChrome) {
+    NavChrome.CYBERPUNK -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.CYBERPUNK_OCTAGON,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.BUTTON_SHAPE,
+        centerReticleStyle = RadialHudCenterReticleStyle.CYBERPUNK_OCTAGON,
+        useOctagonGeometry = true,
+    )
+
+    NavChrome.PIP_BOY -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.PIP_BOY_SCOPE,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.BUTTON_SHAPE,
+        centerReticleStyle = RadialHudCenterReticleStyle.PIP_BOY_CROSSHAIR,
+    )
+
+    NavChrome.STARGATE_COMMAND -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.STARGATE_CHEVRONS,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.CIRCLE,
+        centerReticleStyle = RadialHudCenterReticleStyle.STARGATE_TACTICAL,
+        tightSliceLabelTracking = true,
+    )
+
+    NavChrome.FRUTIGER_AERO -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.FRUTIGER_AERO_RIM,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.CIRCLE,
+        centerReticleStyle = RadialHudCenterReticleStyle.CIRCLE,
+    )
+
+    NavChrome.MAC_AQUA -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.MAC_AQUA_PORCELAIN,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.CIRCLE,
+        centerReticleStyle = RadialHudCenterReticleStyle.CIRCLE,
+    )
+
     NavChrome.BOTTOM_TERMINAL,
-    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
     NavChrome.TOP_PIVOT,
     NavChrome.LEFT_RAIL,
     NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.WINAMP_CLASSIC,
+    -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.STANDARD,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.BUTTON_SHAPE,
+        centerReticleStyle = RadialHudCenterReticleStyle.SHARP_BUTTON_BORDER,
+    )
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.ORBITAL_HUD,
     NavChrome.COMPACT_DOCK,
-    NavChrome.PIP_BOY,
-    NavChrome.STARGATE_COMMAND,
     NavChrome.LIQUID_GLASS,
     NavChrome.M3_EXPRESSIVE,
-    NavChrome.WINAMP_CLASSIC,
-    NavChrome.WIN95_CLASSIC,
-    NavChrome.FRUTIGER_AERO,
     NavChrome.PSP_XMB,
-    NavChrome.MAC_AQUA,
-    NavChrome.SWISS_GRID,
-    NavChrome.BRUTALIST,
     NavChrome.SKEUOMORPH,
-    -> RadialHudStyle.STANDARD
+    -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.STANDARD,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.CIRCLE,
+        centerReticleStyle = RadialHudCenterReticleStyle.CIRCLE,
+    )
 }

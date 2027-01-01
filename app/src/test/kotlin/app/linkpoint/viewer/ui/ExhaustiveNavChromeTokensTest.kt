@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -15,6 +17,9 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
+import app.linkpoint.viewer.theme.RadialHudCenterReticleStyle
+import app.linkpoint.viewer.theme.RadialHudPerimeterStyle
+import app.linkpoint.viewer.theme.RadialHudSliceFocusRingPolicy
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
@@ -67,7 +72,106 @@ class ExhaustiveNavChromeTokensTest {
             val look = LookResolver.resolve(pack, cs, extra)
             assertEquals(LookResolver.worldChatChromeFor(pack.navChrome), look.worldChatChrome)
             assertEquals(LookResolver.radarChromeProfileFor(pack.navChrome), look.radarChrome)
-            assertEquals(LookResolver.radialHudStyleFor(pack.navChrome), look.radialHudStyle)
+            assertEquals(LookResolver.radialHudChromeProfileFor(pack.navChrome), look.radialHudChrome)
+        }
+    }
+
+    @Test
+    fun radialHudChromeProfileCoversAll21PacksWithSharpFocusRingStargateExceptionAndReticleParity() {
+        assertEquals(21, LayoutPacks.ALL.size)
+        assertEquals(21, NavChrome.entries.size)
+
+        val expectedSharpFocusRingPacks = setOf(
+            NavChrome.WIN95_CLASSIC,
+            NavChrome.SWISS_GRID,
+            NavChrome.TOP_PIVOT,
+            NavChrome.WINAMP_CLASSIC,
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.BOTTOM_TERMINAL,
+            NavChrome.PIP_BOY,
+            NavChrome.CYBERPUNK,
+            NavChrome.LEFT_RAIL,
+            NavChrome.BRUTALIST,
+        )
+        val expectedPerimeterStyles = mapOf(
+            NavChrome.CYBERPUNK to RadialHudPerimeterStyle.CYBERPUNK_OCTAGON,
+            NavChrome.PIP_BOY to RadialHudPerimeterStyle.PIP_BOY_SCOPE,
+            NavChrome.STARGATE_COMMAND to RadialHudPerimeterStyle.STARGATE_CHEVRONS,
+            NavChrome.FRUTIGER_AERO to RadialHudPerimeterStyle.FRUTIGER_AERO_RIM,
+            NavChrome.MAC_AQUA to RadialHudPerimeterStyle.MAC_AQUA_PORCELAIN,
+        )
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val profile = LookResolver.radialHudChromeProfileFor(pack.navChrome)
+
+            assertEquals("ResolvedLook.radialHudChrome must match LookResolver for ${pack.key}", profile, look.radialHudChrome)
+            assertEquals(
+                "Only CYBERPUNK may enable useOctagonGeometry (${pack.key})",
+                pack.navChrome == NavChrome.CYBERPUNK,
+                profile.useOctagonGeometry,
+            )
+            assertEquals(
+                "Only STARGATE_COMMAND may enable tightSliceLabelTracking (${pack.key})",
+                pack.navChrome == NavChrome.STARGATE_COMMAND,
+                profile.tightSliceLabelTracking,
+            )
+            assertEquals(
+                "Unexpected perimeterStyle for ${pack.key}",
+                expectedPerimeterStyles[pack.navChrome] ?: RadialHudPerimeterStyle.STANDARD,
+                profile.perimeterStyle,
+            )
+
+            if (pack.navChrome in expectedSharpFocusRingPacks) {
+                assertEquals(CornerProfile.SHARP, pack.cornerProfile)
+                assertEquals(
+                    "Sharp pack ${pack.key} must use BUTTON_SHAPE focus ring policy",
+                    RadialHudSliceFocusRingPolicy.BUTTON_SHAPE,
+                    profile.sliceFocusRingPolicy,
+                )
+                assertEquals(
+                    "Sharp pack ${pack.key} must resolve look.buttonShape for slice focus ring",
+                    look.buttonShape,
+                    resolveRadialPieSliceFocusRingShape(look),
+                )
+                assertFalse(
+                    "Sharp pack ${pack.key} must not fall back to CircleShape focus ring",
+                    resolveRadialPieSliceFocusRingShape(look) == CircleShape,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} must use CIRCLE focus ring policy",
+                    RadialHudSliceFocusRingPolicy.CIRCLE,
+                    profile.sliceFocusRingPolicy,
+                )
+                assertEquals(
+                    "${pack.key} must retain CircleShape slice focus ring",
+                    CircleShape,
+                    resolveRadialPieSliceFocusRingShape(look),
+                )
+            }
+
+            val expectedReticleStyle = when (pack.navChrome) {
+                NavChrome.CYBERPUNK -> RadialHudCenterReticleStyle.CYBERPUNK_OCTAGON
+
+                NavChrome.PIP_BOY -> RadialHudCenterReticleStyle.PIP_BOY_CROSSHAIR
+
+                NavChrome.STARGATE_COMMAND -> RadialHudCenterReticleStyle.STARGATE_TACTICAL
+
+                else -> if (pack.cornerProfile == CornerProfile.SHARP) {
+                    RadialHudCenterReticleStyle.SHARP_BUTTON_BORDER
+                } else {
+                    RadialHudCenterReticleStyle.CIRCLE
+                }
+            }
+            assertEquals(
+                "Unexpected centerReticleStyle for ${pack.key}",
+                expectedReticleStyle,
+                profile.centerReticleStyle,
+            )
         }
     }
 
