@@ -34,11 +34,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -330,6 +332,7 @@ fun Hud2dSnapGridOverlay(
     val extra = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val gridStyle = remember(layout, look) { resolveHud2dSnapGridStyle(layout, look) }
     val colors = remember(cs, extra, look.highContrast) {
         resolveHud2dSnapGridContrastColors(cs, extra, highContrast = look.highContrast)
@@ -349,6 +352,7 @@ fun Hud2dSnapGridOverlay(
             layoutSettings = layoutSettings,
             trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
             imeBottomInsetDp = imeBottomInsetDp.value,
+            isRtl = isRtl,
         )
         val left = (safeAreaDp.left * density.density).coerceIn(0f, size.width)
         val top = (safeAreaDp.top * density.density).coerceIn(0f, size.height)
