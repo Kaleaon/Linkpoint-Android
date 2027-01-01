@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -541,45 +543,20 @@ internal fun DesktopTaskbar(
                         }
 
                         // 3. CAM HUD toggle
-                        DesktopTaskbarToggleButton(
-                            accessibleLabel = stringResource(R.string.shell_desktop_cam_hud_cd),
+                        DesktopTaskbarCamHudToggle(
                             active = desktop.camHudActive,
-                            enabled = true,
-                            onClick = desktop.onToggleCamHud,
+                            onToggle = desktop.onToggleCamHud,
                             shape = controlShape,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
-                            activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
-                            sound = { nextVisible ->
-                                if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE
+                            labelTextTransform = taskbarLabelTextTransform,
+                            labelLetterSpacing = taskbarLabelLetterSpacing,
+                            labelFontWeight = if (taskbarChrome.useMonospaceDockLabels) {
+                                FontWeight.SemiBold
+                            } else if (desktop.camHudActive) {
+                                taskbarChrome.activeLabelFontWeight
+                            } else {
+                                taskbarChrome.inactiveLabelFontWeight
                             },
-                            modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
-                        ) { contentColor ->
-                            Icon(
-                                imageVector = LinkpointIcons.Media.Video,
-                                contentDescription = null,
-                                tint = contentColor,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = LookResolver.applyDesktopTextTransform(
-                                    stringResource(R.string.shell_desktop_cam_hud),
-                                    taskbarLabelTextTransform,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                letterSpacing = taskbarLabelLetterSpacing,
-                                fontWeight = if (taskbarChrome.useMonospaceDockLabels) {
-                                    FontWeight.SemiBold
-                                } else if (desktop.camHudActive) {
-                                    taskbarChrome.activeLabelFontWeight
-                                } else {
-                                    taskbarChrome.inactiveLabelFontWeight
-                                },
-                                color = contentColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        )
 
                         // 4. 8 default dock buttons from the 12-item CBTN palette
                         DesktopTaskbarOverflowStrip(
@@ -656,6 +633,53 @@ internal fun DesktopTaskbar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DesktopTaskbarCamHudToggle(
+    active: Boolean,
+    onToggle: () -> Unit,
+    shape: Shape,
+    labelTextTransform: DesktopTextTransform,
+    labelLetterSpacing: TextUnit,
+    labelFontWeight: FontWeight,
+) {
+    DesktopTaskbarToggleButton(
+        accessibleLabel = stringResource(R.string.shell_desktop_cam_hud_cd),
+        active = active,
+        enabled = true,
+        onClick = onToggle,
+        shape = shape,
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+            vertical = LocalLinkpointDensity.current.microSpacing,
+        ),
+        activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
+        sound = { nextVisible ->
+            if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE
+        },
+        modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
+    ) { contentColor ->
+        Icon(
+            imageVector = LinkpointIcons.Media.Video,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = LookResolver.applyDesktopTextTransform(
+                stringResource(R.string.shell_desktop_cam_hud),
+                labelTextTransform,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            letterSpacing = labelLetterSpacing,
+            fontWeight = labelFontWeight,
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
