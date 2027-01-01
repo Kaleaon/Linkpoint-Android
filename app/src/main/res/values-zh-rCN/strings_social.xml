@@ -588,11 +588,13 @@
     <string name="social_group_notice_meta_from">来自 %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 来自 %2$s</string>
     <string name="social_group_tab_bans">封禁</string>
+    <string name="social_group_tab_experiences">体验</string>
     <string name="social_group_tab_land_and_money">土地与资金</string>
     <string name="social_group_tab_members">成员</string>
     <string name="social_group_tab_notices">公告</string>
     <string name="social_group_tab_overview">概览</string>
     <string name="social_group_tab_roles">角色</string>
+    <string name="social_group_tab_titles">头衔</string>
     <string name="social_groups_grid_sent_no_groups">网格（尚）未发送您的群组。</string>
     <string name="social_info_attached_badge">已附着</string>
     <string name="social_info_by_sender">由%1$s编辑</string>

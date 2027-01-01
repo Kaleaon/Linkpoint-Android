@@ -10,6 +10,9 @@ import app.linkpoint.viewer.world.shared.PackedClearcoatResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of OpenGL ES 3.0 synthetic linear `GL_RG8` GPU textures
@@ -128,6 +131,20 @@ internal class GlesSplitClearcoatCache(
     }
 
     fun peek(key: SplitClearcoatKey): Entry? = lru.get(key)
+
+    /**
+     * Evicts all cached synthetic GL clearcoat textures whose [SplitClearcoatKey] references
+     * [sourceId] in either slot, invoking [onBeforeDestroyTexture], removing from
+     * [anisotropicEligibleGlIds], and deleting each GL texture. Must be called on the GL thread
+     * with a current EGL context.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached synthetic GL clearcoat textures referencing any synthetic Local Texture
+     * UUID. Must be called on the GL thread with a current EGL context.
+     */
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
 
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
         lru.resize(newMaxEntries, newMaxBytes)

@@ -235,7 +235,7 @@ internal fun ContactsScreen(
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner editor and LazyColumn own scroll insets
+            contentPadding = PaddingValues(),
         ) {
             val e = editing
             if (e != null) {
@@ -849,7 +849,7 @@ private fun ContactsDirectoryHeader(
                 .testTag("contacts_add_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.social_contacts_add_contact))
         }
     }

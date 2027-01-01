@@ -843,7 +843,7 @@ private fun SplitWipeDividerChrome(
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
                     .padding(top = beforeBadgeExtraTopPadding)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.compactSpacing)
                     .testTag(beforeBadgeTestTag),
             )
             SplitBadgePill(
@@ -851,7 +851,7 @@ private fun SplitWipeDividerChrome(
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopRight)
                     .padding(top = afterBadgeExtraTopPadding)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.compactSpacing)
                     .testTag(afterBadgeTestTag),
             )
         }
@@ -1016,7 +1016,7 @@ private fun SplitBadgePill(
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(look),
     ) {
-        Box(modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)) {
+        Box(modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,

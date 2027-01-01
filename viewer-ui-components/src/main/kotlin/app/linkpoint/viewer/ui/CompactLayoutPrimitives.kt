@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Measurable
@@ -26,6 +29,8 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableFocusController
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
 
 /**
  * Effective font scale threshold at or above which compact layout primitives stack controls
@@ -685,19 +690,37 @@ fun AdaptiveCompactLeadingMediaRow(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val fontScale = currentEffectiveFontScale()
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val currentLeading = rememberUpdatedState(leading)
+    val currentContent = rememberUpdatedState(content)
+    val focusController = remember { MovableFocusController(null) }
+    val movableLeading = remember {
+        movableContentOf {
+            currentLeading.value()
+        }
+    }
+    val movableContent = remember {
+        movableContentOf<Modifier> { contentModifier ->
+            Column(modifier = contentModifier) {
+                currentContent.value(this)
+            }
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .movableFocusPreserving(focusController),
+    ) {
         val stackLeadingAbove =
             maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
                 fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+        focusController.onTransitionKey(stackLeadingAbove)
         if (stackLeadingAbove) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                leading()
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    content()
-                }
+                movableLeading()
+                movableContent(Modifier.fillMaxWidth())
             }
         } else {
             Row(
@@ -705,10 +728,8 @@ fun AdaptiveCompactLeadingMediaRow(
                 verticalAlignment = verticalAlignment,
                 horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
             ) {
-                leading()
-                Column(modifier = Modifier.weight(1f)) {
-                    content()
-                }
+                movableLeading()
+                movableContent(Modifier.weight(1f))
             }
         }
     }

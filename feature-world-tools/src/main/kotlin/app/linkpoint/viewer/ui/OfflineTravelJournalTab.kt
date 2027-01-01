@@ -350,7 +350,7 @@ fun OfflineTravelJournalTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = headerExtraBottomSpace)
+                        .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = headerExtraBottomSpace)
                         .testTag("offline_hub_journal_group_$headerKey"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -927,7 +927,7 @@ private fun OfflineJournalEntryCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_hub_journal_card_${entry.id}"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed 16:9 journal thumbnail header
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
@@ -1044,7 +1044,7 @@ private fun OfflineJournalEntryCard(
                     ThemedButton(
                         onClick = { onConnectAndTeleport(landmarkItem) },
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1055,7 +1055,7 @@ private fun OfflineJournalEntryCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             text = stringResource(ViewerResourceBridge.stringResByName("offline_hub_landmarks_connect_teleport")),
                             maxLines = 1,
@@ -1066,13 +1066,13 @@ private fun OfflineJournalEntryCard(
 
                 ThemedHorizontalDivider(
                     style = ThemedDividerStyle.SUBTLE,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
                 )
 
                 ThemedButton(
                     onClick = onRemoveEntry,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -1083,7 +1083,7 @@ private fun OfflineJournalEntryCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_remove))
                 }
             }

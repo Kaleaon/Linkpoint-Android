@@ -640,6 +640,64 @@ internal fun InventoryContextualActionSheetHost(
                         }
                     }
                 },
+                onCopyToMarketplace = { item, marketplaceId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        runMutation("copy to Marketplace Listings") {
+                            val _ = host.session.copyInventoryItemAsync(item.id, marketplaceId)
+                            outfitNotice = ctx.getString(
+                                R.string.inventory_copied_to_marketplace_notice,
+                                LocaleFormatters.isolateBidi(item.name),
+                            )
+                        }
+                    }
+                },
+                onMoveToMarketplace = { item, marketplaceId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        val noticeMessage = ctx.getString(
+                            R.string.inventory_moved_to_marketplace_notice,
+                            LocaleFormatters.isolateBidi(item.name),
+                        )
+                        val canUndoMove = item.parentId != marketplaceId && inv.isValidDestinationFolder(
+                            destinationFolderId = item.parentId,
+                            movingFolderId = null,
+                            allowTrash = false,
+                        )
+                        if (canUndoMove) {
+                            val destinationName = inv.folders[marketplaceId]?.name
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "Marketplace Listings"
+                            runReversibleMutation(
+                                "move to Marketplace Listings",
+                                InventoryUndoCommand.Move(
+                                    entries = listOf(
+                                        InventoryUndoCommand.MovedEntry(
+                                            id = item.id,
+                                            isFolder = false,
+                                            name = item.name,
+                                            previousParentId = item.parentId,
+                                        ),
+                                    ),
+                                    destinationFolderId = marketplaceId,
+                                    destinationName = destinationName,
+                                ),
+                                noticeMessage,
+                            ) {
+                                host.session.moveInventoryItemAsync(item.id, marketplaceId)
+                            }
+                        } else {
+                            runMutation("move to Marketplace Listings") {
+                                host.session.moveInventoryItemAsync(item.id, marketplaceId)
+                                outfitNotice = noticeMessage
+                            }
+                        }
+                    }
+                },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null
                     val clipboardItem = InventoryClipboardItem.from(

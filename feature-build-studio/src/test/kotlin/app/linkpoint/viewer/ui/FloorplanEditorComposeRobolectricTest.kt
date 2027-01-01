@@ -16,7 +16,9 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FloorplanDocument
 import app.linkpoint.core.scene.FloorplanGeometryUtils
+import app.linkpoint.core.scene.FloorplanPoint
 import app.linkpoint.core.scene.FloorplanSlabOptions
+import app.linkpoint.core.scene.FloorplanWallSegment
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -199,5 +201,107 @@ class FloorplanEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floorplan_preflight_warning_0")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun floorplanEditorOfflineModeBlocksOversizedSpanUntilAutoSplitEnabled() {
+        val wideDoc = FloorplanDocument(
+            name = "Wide Offline Hall",
+            walls = FloorplanGeometryUtils.createRectangularRoomWalls(60f, 10f),
+            slabs = FloorplanSlabOptions(includeFloor = false, includeCeiling = false),
+        )
+        var queuedProject: PrimforgeProject? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    initialDocument = wideDoc,
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                    onQueueOfflineProject = { queuedProject = it },
+                )
+            }
+        }
+
+        // > 54m single linkset blocks both Insert into Scene and Queue for Sync in offline mode.
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_queue_outbox")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_preflight_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Enabling Auto-Split Linksets clears the structural blocker and enables both actions.
+        val _ = composeRule.onNodeWithTag("floorplan_toggle_auto_partition")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_queue_outbox")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val queued = requireNotNull(queuedProject)
+        assertEquals("Wide Offline Hall", queued.manifest.projectName)
+        assertTrue(queued.prims.size >= 4)
+    }
+
+    @Test
+    fun floorplanEditorOfflineModeBlocksPrimLimitExceededUntilAutoSplitEnabled() {
+        val denseWalls = (0 until 260).map { idx ->
+            val y = (idx % 20) * 0.5f
+            val xStart = (idx / 20) * 1.0f
+            FloorplanWallSegment(
+                id = "w_$idx",
+                start = FloorplanPoint(xStart, y),
+                end = FloorplanPoint(xStart + 0.5f, y),
+            )
+        }
+        val denseDoc = FloorplanDocument(
+            name = "Dense Offline Plan",
+            walls = denseWalls,
+            slabs = FloorplanSlabOptions(includeFloor = false, includeCeiling = false),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    initialDocument = denseDoc,
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                    onQueueOfflineProject = {},
+                )
+            }
+        }
+
+        // > 255 prims in a single linkset blocks both Insert into Scene and Queue for Sync offline.
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_queue_outbox")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_preflight_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Enabling Auto-Split Linksets clears the linkset limit blocker.
+        val _ = composeRule.onNodeWithTag("floorplan_toggle_auto_partition")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_queue_outbox")
+            .performScrollTo()
+            .assertIsEnabled()
     }
 }

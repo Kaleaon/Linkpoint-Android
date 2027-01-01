@@ -11209,6 +11209,118 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsDisplayed()
     }
 
+    @Test
+    fun artDecoTaskbar_rendersUppercaseTrackedWindowPillsAndCamHudWhileNonArtDecoKeepsMixedCase() {
+        var currentLayout by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var currentPalette by mutableStateOf(Palettes.byKey("deco"))
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 3)
+                "friends" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette,
+                layout = currentLayout,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 120.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Art Deco taskbar pills and CAM HUD must render uppercase with 0.18em letter spacing.
+        val artDecoInventoryPill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+        val artDecoFriendsPill = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused", useUnmergedTree = true)
+        val artDecoRadarPill = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized", useUnmergedTree = true)
+        val artDecoCamHud = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle", useUnmergedTree = true)
+
+        val _ = artDecoInventoryPill.performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_badge_inventory", useUnmergedTree = true).assertIsDisplayed()
+        val artDecoInventoryLabel = composeRule.onNode(
+            hasText("INVENTORY") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        )
+        val _ = artDecoInventoryLabel.assertIsDisplayed()
+        val artDecoPillStyle = readTextStyle(artDecoInventoryLabel, "Art Deco inventory taskbar pill")
+        assertEquals(0.18.em, artDecoPillStyle.letterSpacing)
+
+        val _ = artDecoFriendsPill.performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("FRIENDS") and hasAnyAncestor(hasTestTag("desktop_floater_pill_friends_unfocused")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val _ = artDecoRadarPill.performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("RADAR") and hasAnyAncestor(hasTestTag("desktop_floater_pill_radar_minimized")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val _ = artDecoCamHud.assertIsDisplayed()
+        val artDecoCamHudLabel = composeRule.onNode(
+            hasText("CAM HUD") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        )
+        val _ = artDecoCamHudLabel.assertIsDisplayed()
+        val artDecoCamHudStyle = readTextStyle(artDecoCamHudLabel, "Art Deco CAM HUD toggle")
+        assertEquals(0.18.em, artDecoCamHudStyle.letterSpacing)
+
+        // Switching to a non-Art Deco layout must restore mixed-case pill labels and default letter spacing.
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.DEFAULT
+            currentPalette = Palettes.ALL.first()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val defaultInventoryLabel = composeRule.onNode(
+            hasText("Inventory") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        )
+        val _ = defaultInventoryLabel.assertIsDisplayed()
+        val defaultPillStyle = readTextStyle(defaultInventoryLabel, "Default inventory taskbar pill")
+        assertNotEquals(0.18.em, defaultPillStyle.letterSpacing)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("Friends") and hasAnyAncestor(hasTestTag("desktop_floater_pill_friends_unfocused")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("Radar") and hasAnyAncestor(hasTestTag("desktop_floater_pill_radar_minimized")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val defaultCamHudLabel = composeRule.onNode(
+            hasText("CAM HUD") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        )
+        val _ = defaultCamHudLabel.assertIsDisplayed()
+        val defaultCamHudStyle = readTextStyle(defaultCamHudLabel, "Default CAM HUD toggle")
+        assertNotEquals(0.18.em, defaultCamHudStyle.letterSpacing)
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

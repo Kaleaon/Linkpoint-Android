@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +33,7 @@ import app.linkpoint.core.scene.ProceduralArraySourceMode
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -443,7 +445,8 @@ fun BuildStudioArrayTab(
         }
 
         // 4. Auto-link & Preflight summary card
-        val spanFormatted = formatArrayDecimal(solution.maxSpanMeters, decimals = 1)
+        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+        val spanFormatted = formatArrayDecimal(solution.maxSpanMeters, decimals = 1, locale = activeLocale)
         val preflightStateText = when {
             !preflight.canGenerate -> stringResource(BuildStudioR.string.world_build_array_preflight_blocked)
             preflight.exceedsLinkDistance -> stringResource(BuildStudioR.string.world_build_array_preflight_unlinked)
@@ -501,7 +504,11 @@ fun BuildStudioArrayTab(
         // 5. Preflight warning / blocker banners
         if (preflight.exceedsLinkDistance && preflight.canGenerate) {
             ThemedInlineStatusBanner(
-                message = stringResource(BuildStudioR.string.world_build_array_warning_span_unlinked, spanFormatted, formatArrayDecimal(LinksetRules.MAX_LINK_DISTANCE_METERS, decimals = 0)),
+                message = stringResource(
+                    BuildStudioR.string.world_build_array_warning_span_unlinked,
+                    spanFormatted,
+                    formatArrayDecimal(LinksetRules.MAX_LINK_DISTANCE_METERS, decimals = 0, locale = activeLocale),
+                ),
                 tone = StatusBadgeTone.WARNING,
                 modifier = Modifier.testTag("build_array_span_warning_banner"),
             )
@@ -601,11 +608,12 @@ private fun ArrayAnglePresetRow(
     enabled: Boolean,
     onSelectAngle: (Float) -> Unit,
 ) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val unitDeg = stringResource(BuildStudioR.string.world_build_array_unit_degrees)
     val matchedPreset = presets.firstOrNull { abs(selectedAngleDeg - it) < 0.5f }
     ThemedSegmentedSelector(
         options = presets.map { angle ->
-            val label = "${formatArrayDecimal(angle, decimals = 0)}$unitDeg"
+            val label = "${formatArrayDecimal(angle, decimals = 0, locale = activeLocale)}$unitDeg"
             ThemedSegmentedOption(
                 value = angle as Float?,
                 label = label,
@@ -695,9 +703,11 @@ private fun ArrayIntStepperSliderRow(
     onValueChange: (Int) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val decreaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_decrease_cd, label)
     val increaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_increase_cd, label)
+    val formattedValue = formatArrayDecimal(value.toFloat(), decimals = 0, locale = activeLocale)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -720,7 +730,7 @@ private fun ArrayIntStepperSliderRow(
                 Text("−")
             }
             Text(
-                text = formatArrayDecimal(value.toFloat(), decimals = 0),
+                text = formattedValue,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.primary,
@@ -747,7 +757,7 @@ private fun ArrayIntStepperSliderRow(
                 .fillMaxWidth()
                 .semantics {
                     contentDescription = label
-                    stateDescription = formatArrayDecimal(value.toFloat(), decimals = 0)
+                    stateDescription = formattedValue
                 }
                 .testTag("${tagPrefix}_slider"),
         )
@@ -767,10 +777,11 @@ private fun ArrayFloatStepperSliderRow(
     onValueChange: (Float) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val decreaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_decrease_cd, label)
     val increaseCd = stringResource(BuildStudioR.string.world_build_array_stepper_increase_cd, label)
-    val formatted = "${formatArrayDecimal(value, decimals = decimals)}$unitSuffix"
+    val formatted = "${formatArrayDecimal(value, decimals = decimals, locale = activeLocale)}$unitSuffix"
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -878,7 +889,11 @@ private fun ProceduralArrayPreflightBlocker.tagSuffix(): String = when (this) {
     ProceduralArrayPreflightBlocker.ParcelCreateDenied -> "parcel_forbids"
 }
 
-private fun formatArrayDecimal(value: Float, decimals: Int): String = String.format(Locale.getDefault(), "%.${decimals}f", value)
+internal fun formatArrayDecimal(
+    value: Float,
+    decimals: Int,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatDecimal(value, decimals = decimals, locale = locale)
 
 private val RADIAL_ANGLE_PRESETS = listOf(90f, 180f, 270f, 360f)
 private val ARCH_ANGLE_PRESETS = listOf(90f, 180f, 270f)

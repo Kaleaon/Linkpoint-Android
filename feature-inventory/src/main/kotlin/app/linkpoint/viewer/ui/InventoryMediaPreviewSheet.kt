@@ -570,7 +570,7 @@ fun InventoryMediaPreviewSheetContent(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 14.dp,
                                     label = stringResource(FeatureInventoryR.string.inventory_preview_status_loading_sound),
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     labelStyle = MaterialTheme.typography.labelMedium,
                                 )
@@ -594,7 +594,7 @@ fun InventoryMediaPreviewSheetContent(
                                     color = MaterialTheme.colorScheme.error,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 )
                             }
                             Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
@@ -610,7 +610,7 @@ fun InventoryMediaPreviewSheetContent(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(text = stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
                             }
                         }
@@ -683,7 +683,7 @@ fun InventoryMediaPreviewSheetContent(
                                     .testTag("inventory_preview_status_pill"),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
