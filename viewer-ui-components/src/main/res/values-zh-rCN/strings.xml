@@ -2480,6 +2480,7 @@
     <string name="settings_graphics_badge_governor_conserve">调控器：节能</string>
     <string name="settings_graphics_badge_hardware_limit">硬件限制</string>
     <string name="settings_graphics_badge_high_end_tier">高端档位</string>
+    <string name="settings_graphics_badge_low_battery">低电量</string>
     <string name="settings_graphics_badge_thermal_limit">温度限制</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">由 Android 游戏模式（电池）管理</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">由系统省电模式管理</string>

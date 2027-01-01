@@ -31,6 +31,7 @@ enum class GraphicsCapabilityBadgeKey {
     BATTERY_SAVER,
     OS_POWER_SAVER,
     GAME_MODE_BATTERY,
+    LOW_BATTERY,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
     HIGH_END_TIER,
@@ -335,6 +336,7 @@ data class GraphicsControlCapabilities(
         gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
         else -> null
     },
+    val lowBatteryActive: Boolean = false,
 ) {
     /**
      * Returns the active governor or constrained-tier badge key for a graphics slider when its
@@ -616,6 +618,8 @@ data class GraphicsControlCapabilities(
 
         batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
 
+        lowBatteryActive -> GraphicsCapabilityBadgeKey.LOW_BATTERY
+
         tierPolicy.tier == DeviceTier.CONSTRAINED && userFrameRateCap == FrameRateCap.AUTO ->
             GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
 
@@ -892,6 +896,7 @@ fun resolveGraphicsControlCapabilities(
         ),
         deviceTier = deviceTier,
     ),
+    lowBatteryActive: Boolean = false,
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -978,7 +983,6 @@ fun resolveGraphicsControlCapabilities(
 
     val sunMoonDisabledByPolicy = effectiveBatterySaver ||
         thermalProtectionActive ||
-        (backend.isGlesActive && isConstrainedTier) ||
         governorConserveActive
     val sunMoonShadowEnabled = backend.sunMoonEnabled && !sunMoonDisabledByPolicy
     val sunMoonShadowBadgeKey = when {
@@ -1281,5 +1285,6 @@ fun resolveGraphicsControlCapabilities(
         gameModeBattery = gameModeBattery,
         batterySaverEnforcedBySystem = batterySaverEnforcedBySystem,
         batterySaverBadgeKey = batterySaverBadgeKey,
+        lowBatteryActive = lowBatteryActive,
     )
 }

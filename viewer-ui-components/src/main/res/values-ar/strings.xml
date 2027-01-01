@@ -2960,6 +2960,7 @@
     <string name="settings_graphics_badge_governor_conserve">المنظّم: توفير</string>
     <string name="settings_graphics_badge_hardware_limit">حد العتاد</string>
     <string name="settings_graphics_badge_high_end_tier">فئة عالية الأداء</string>
+    <string name="settings_graphics_badge_low_battery">بطارية منخفضة</string>
     <string name="settings_graphics_badge_thermal_limit">حدّ الحرارة</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">يُدار بواسطة وضع ألعاب Android (البطارية)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">يُدار بواسطة موفر طاقة النظام</string>

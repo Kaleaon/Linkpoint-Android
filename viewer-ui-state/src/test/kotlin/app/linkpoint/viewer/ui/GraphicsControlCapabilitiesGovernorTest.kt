@@ -270,6 +270,67 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertTrue(constrainedAuto.isBatterySaverControlEnabled)
         assertNull(constrainedAuto.batterySaverBadgeKey)
         assertEquals(BatterySaverSummaryKey.OFF, constrainedAuto.batterySaverSummaryKey(rawEnabled = false))
+
+        // Low unplugged battery surfaces LOW_BATTERY badge on Frame Rate Cap without forcing Battery Saver.
+        val lowBatteryOnly = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            lowBatteryActive = true,
+        )
+        assertTrue(lowBatteryOnly.lowBatteryActive)
+        assertFalse(lowBatteryOnly.batterySaverEnabled)
+        assertTrue(lowBatteryOnly.glowBloomEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, lowBatteryOnly.frameRateCapBadgeKey(FrameRateCap.AUTO))
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, lowBatteryOnly.frameRateCapBadgeKey(FrameRateCap.FPS_60))
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, lowBatteryOnly.frameRateCapBadgeKey(FrameRateCap.FPS_30))
+
+        // Low battery outranks CONSTRAINED_TIER AUTO cap.
+        val constrainedLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, constrainedLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+        assertEquals(GraphicsCapabilityBadgeKey.LOW_BATTERY, constrainedLowBattery.frameRateCapBadgeKey(FrameRateCap.FPS_60))
+
+        // Higher-priority thermal, OS Power Saver, Game Mode Battery, and in-app Battery Saver outrank lowBatteryActive.
+        val thermalOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            thermalProtectionActive = true,
+            osPowerSaveMode = true,
+            gameModeBattery = true,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+
+        val osSaverOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            osPowerSaveMode = true,
+            gameModeBattery = true,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.OS_POWER_SAVER, osSaverOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+
+        val gameModeOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            gameModeBattery = true,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY, gameModeOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
+
+        val appSaverOverLowBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = true,
+            lowBatteryActive = true,
+        )
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, appSaverOverLowBattery.frameRateCapBadgeKey(FrameRateCap.AUTO))
     }
 
     @Test

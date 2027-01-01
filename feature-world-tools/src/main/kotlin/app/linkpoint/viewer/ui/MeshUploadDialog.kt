@@ -390,7 +390,6 @@ fun UploadStudioHeaderBalancePill(
     ThemedChip(
         onClick = onRefresh,
         enabled = connected,
-        shape = MaterialTheme.shapes.small,
         leadingIcon = {
             Icon(
                 imageVector = LinkpointIcons.System.Wallet,

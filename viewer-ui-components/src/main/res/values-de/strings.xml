@@ -2576,6 +2576,7 @@
     <string name="settings_graphics_badge_governor_conserve">Regler: Sparen</string>
     <string name="settings_graphics_badge_hardware_limit">Hardwarelimit</string>
     <string name="settings_graphics_badge_high_end_tier">High-End-Stufe</string>
+    <string name="settings_graphics_badge_low_battery">Akku niedrig</string>
     <string name="settings_graphics_badge_thermal_limit">Thermisches Limit</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Vom Android-Spielmodus (Akku) verwaltet</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Vom System-Energiesparmodus verwaltet</string>
