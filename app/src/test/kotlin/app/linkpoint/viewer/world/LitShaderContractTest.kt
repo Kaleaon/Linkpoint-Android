@@ -1826,4 +1826,115 @@ class LitShaderContractTest {
             }
         }
     }
+
+    @Test
+    fun postLightingDiffuseTermsAttenuateByTransmissionWhileKeepingSpecularUnattenuated() {
+        val refractiveMaterials = listOf(
+            "prim_lit_refract.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_refract_thin.mat",
+            "prim_lit_refract_thin_fl2.mat",
+        )
+        val standardLitMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_low.mat",
+        )
+        val extendedLitMaterials = listOf(
+            "prim_lit_ext.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_proj.mat",
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl3.mat",
+        )
+        val terrainMaterials = listOf(
+            "terrain.mat",
+            "terrain_low.mat",
+        )
+        val subsurfaceMaterials = listOf(
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+
+        val corePostMaterials = refractiveMaterials + standardLitMaterials + terrainMaterials + subsurfaceMaterials
+        for (fileName in corePostMaterials) {
+            val src = mat(fileName)
+            assertTrue(
+                "$fileName must initialize postDiffuseTransmissionScale and guard diffuseTransmission/transmission fields",
+                src.contains("float postDiffuseTransmissionScale = 1.0;") &&
+                    src.contains("#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)\n        postDiffuseTransmissionScale *= (1.0 - material.diffuseTransmission);\n#endif") &&
+                    src.contains("#ifdef PBR_LIT_REFRACTIVE\n        postDiffuseTransmissionScale *= (1.0 - material.transmission);\n#endif"),
+            )
+            assertEquals(
+                "$fileName must pass attenuated baseColor.rgb to both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(src).count(),
+            )
+            assertTrue(
+                "$fileName must attenuate amblitTerm by postDiffuseTransmissionScale",
+                src.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+            assertTrue(
+                "$fileName must keep projF0 unattenuated",
+                src.contains("vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);") &&
+                    src.contains("vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);"),
+            )
+            if (fileName in terrainMaterials) {
+                assertTrue("$fileName must define TERRAIN_SKIP_LOCAL_BOX_PROBE", src.contains("#define TERRAIN_SKIP_LOCAL_BOX_PROBE 1"))
+            }
+            if (fileName in subsurfaceMaterials) {
+                assertTrue("$fileName must define PBR_LIT_SUBSURFACE", src.contains("#define PBR_LIT_SUBSURFACE 1"))
+            }
+            if (fileName in refractiveMaterials) {
+                assertTrue("$fileName must define PBR_LIT_REFRACTIVE", src.contains("#define PBR_LIT_REFRACTIVE 1"))
+            }
+        }
+
+        for (fileName in extendedLitMaterials) {
+            val src = mat(fileName)
+            assertTrue(
+                "$fileName must compute postDiffuseTransmissionScale from material.diffuseTransmission",
+                src.contains("float postDiffuseTransmissionScale = 1.0 - material.diffuseTransmission;"),
+            )
+            assertEquals(
+                "$fileName must pass attenuated baseColor.rgb to both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(src).count(),
+            )
+            assertTrue(
+                "$fileName must attenuate amblitTerm by postDiffuseTransmissionScale",
+                src.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+            assertTrue(
+                "$fileName must keep projF0 unattenuated",
+                src.contains("vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);") &&
+                    src.contains("vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);"),
+            )
+        }
+
+        val localProbeMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_refract_thin_fl2.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "avatar_skin_sss.mat",
+        )
+        for (fileName in localProbeMaterials) {
+            val src = mat(fileName)
+            assertTrue(
+                "$fileName must attenuate probeDiffuseColor by postDiffuseTransmissionScale while preserving probeDiffuseSh and unattenuated specular probeF0",
+                src.contains("vec3 probeDiffuseColor = c.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    src.contains("vec3 probeDiffuseColor = material.baseColor.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    src.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
+                    src.contains("vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);") &&
+                    src.contains("vec3 probeF0 = mix(probeDielectricF0, material.baseColor.rgb, material.metallic);"),
+            )
+        }
+    }
 }
