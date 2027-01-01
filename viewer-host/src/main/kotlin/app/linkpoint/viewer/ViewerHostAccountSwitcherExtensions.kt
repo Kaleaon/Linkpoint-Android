@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.provider.Settings
 import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.chat.DefaultAutoReplaceLists
 import app.linkpoint.core.login.Grid
@@ -27,7 +28,6 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
-import app.linkpoint.viewer.data.accountNotificationChannelRevision
 import app.linkpoint.viewer.data.accountNotificationChannelRevisions
 import app.linkpoint.viewer.data.clearMfaHash
 import app.linkpoint.viewer.data.clearRecentPeople
@@ -37,7 +37,6 @@ import app.linkpoint.viewer.data.mfaHash
 import app.linkpoint.viewer.data.removeSavedAccount
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.savedPasswordCount
-import app.linkpoint.viewer.data.setAccountNotificationChannelRevision
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.data.updateSavedAccountIdentity
 import app.linkpoint.viewer.data.upsertSavedAccount
@@ -115,7 +114,10 @@ internal fun ViewerHost.updateSavedAccountIdentityImpl(
 ) {
     val targetIdentity = profile.normalizedIdentity()
     val previous = savedAccounts.value.firstOrNull { it.normalizedIdentity() == targetIdentity } ?: profile
-    val normalizedTone = normalizeNotificationToneUri(notificationToneUri)
+    val normalizedTone = normalizeNotificationToneUri(
+        toneUri = notificationToneUri,
+        systemDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
+    )
     val updatedList = prefs.updateSavedAccountIdentity(
         gridKey = profile.gridKey,
         residentName = profile.residentName,
@@ -130,36 +132,13 @@ internal fun ViewerHost.updateSavedAccountIdentityImpl(
     val badge = updatedProfile.sanitizedRoleBadge()
     val displayName = if (badge != null) "${updatedProfile.residentName} ($badge)" else updatedProfile.residentName
     val toneChanged = previous.notificationToneUri != updatedProfile.notificationToneUri
-    if (updatedProfile.useDistinctNotificationGroup && toneChanged) {
-        for (channel in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
-            val prevRevision = prefs.accountNotificationChannelRevision(accountScope, channel.channelId)
-            val _ = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
-                context = app,
-                prefs = prefs,
-                accountScope = accountScope,
-                channel = channel,
-                previousRevision = prevRevision,
-                toneUri = updatedProfile.notificationToneUri,
-                rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
-                    backgroundNotifications.rotateAccountChannelTone(
-                        accountScope = scopeKey,
-                        channel = ch,
-                        previousRevision = prevRev,
-                        newRevision = nextRev,
-                        toneUri = uri,
-                        displayName = displayName,
-                    )
-                },
-                persistRevision = { nextRev ->
-                    prefs.setAccountNotificationChannelRevision(accountScope, channel.channelId, nextRev)
-                },
-                onDndOverrideLost = { lost ->
-                    val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(prefs, lost)
-                },
-            )
-        }
-    }
-    syncAccountNotificationGroupsImpl()
+    toneRequestCoordinator.enqueueAccountIdentityToneSync(
+        accountScope = accountScope,
+        updatedProfile = updatedProfile,
+        displayName = displayName,
+        previousToneUri = previous.notificationToneUri,
+        toneChanged = toneChanged,
+    )
 }
 
 internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {

@@ -64,6 +64,7 @@ class AndroidBackgroundNotificationPoster(
     },
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val canSendIm: (UUID?) -> Boolean = { true },
+    private val activeAccountScopeProvider: () -> String? = { null },
 ) : BackgroundNotificationPoster {
 
     private val channelLock = Any()
@@ -450,7 +451,6 @@ class AndroidBackgroundNotificationPoster(
             if (existingSpec != null) {
                 activeAccountGroups[cleanScope] = existingSpec.copy(
                     displayName = label,
-                    toneUri = toneUri,
                     channelRevisions = existingSpec.channelRevisions + (channel to newRevision.coerceAtLeast(1)),
                 )
             }
@@ -516,10 +516,37 @@ class AndroidBackgroundNotificationPoster(
         expectedToneUri: String?,
     ): Boolean = currentChannelSoundMatchesWithContext(context, channel, revision, expectedToneUri)
 
-    override fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean {
+    override fun currentAccountChannelSoundMatches(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean {
+        val cleanScope = accountScope.trim()
+        if (cleanScope.isEmpty() || !channel.isAccountScopedHighSignal) return true
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        val channelId = channel.accountScopedChannelId(cleanScope, revision.coerceAtLeast(1))
+        val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
+        return Companion.channelSoundMatches(
+            existingSound = existing.sound,
+            expectedToneUri = expectedToneUri,
+            resolveSound = { uri -> Companion.resolveSoundUri(context, uri) },
+        )
+    }
+
+    override fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = canChannelBypassDnd(
+        channel = channel,
+        accountScope = activeAccountScopeProvider(),
+    )
+
+    override fun canChannelBypassDnd(
+        channel: BackgroundNotificationChannel,
+        accountScope: String?,
+    ): Boolean {
         ensureChannelsRegistered()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val existing = runCatching { nm.getNotificationChannel(activeChannelId(channel)) }.getOrNull()
+        val channelId = resolveDeliveryChannelId(channel, accountScope)
+        val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull()
             ?: return false
         return existing.canBypassDnd()
     }
