@@ -5,6 +5,7 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.LindenLedgerRecord
 import app.linkpoint.viewer.data.LindenLedgerStore
@@ -214,6 +215,43 @@ class LindenLedgerController(
     }
 
     /**
+     * Updates and persists a manual [SpendCategory] override (or `null` to revert to automatic
+     * classification) for the ledger notice identified by [noticeId].
+     */
+    fun updateCategoryOverride(
+        accountKey: String,
+        noticeId: Long,
+        category: SpendCategory?,
+    ) {
+        val normalizedKey = accountKey.trim()
+        val targetRecordKey: String?
+        synchronized(lock) {
+            if (activeAccountKey.isNotEmpty() && activeAccountKey != normalizedKey) return
+            val sessionKey = sessionNoticeToRecordKey[noticeId]
+            val resolvedKey = sessionKey ?: historicalDisplayIds.entries
+                .firstOrNull { it.value == noticeId }
+                ?.key
+            if (resolvedKey == null) return
+            val existing = hydratedRecords[resolvedKey] ?: return
+            val updated = existing.copy(categoryOverride = category)
+            hydratedRecords[resolvedKey] = updated
+            lastPersistedByRecordKey[resolvedKey] = updated
+            if (sessionKey != null) {
+                currentSessionNotices = currentSessionNotices.map { item ->
+                    if (item.id == noticeId) item.copy(categoryOverride = category) else item
+                }
+            }
+            targetRecordKey = resolvedKey
+            rebuildMergedStateLocked()
+        }
+        if (targetRecordKey != null && normalizedKey.isNotEmpty()) {
+            val _ = scope.launch(ioDispatcher) {
+                val _ = store.updateCategoryOverride(normalizedKey, targetRecordKey, category)
+            }
+        }
+    }
+
+    /**
      * Reconciles the latest [sessionNotices] snapshot from `ViewerSession.paymentNotices`:
      * - When [sessionNotices] becomes empty (disconnect / session reset), retains hydrated history
      *   and rotates the session run ID so future sessions never collide with older notice IDs.
@@ -255,9 +293,7 @@ class LindenLedgerController(
                 return
             }
 
-            currentSessionNotices = sessionNotices
-            _currentSessionNoticeIds.value = sessionNotices.mapTo(HashSet(sessionNotices.size)) { it.id }
-
+            val normalizedSessionNotices = ArrayList<PaymentNotice>(sessionNotices.size)
             val changed = ArrayList<LindenLedgerRecord>()
             val confirmedObjects = ArrayList<PaymentNotice>()
             val receivedIncoming = ArrayList<PaymentNotice>()
@@ -265,26 +301,35 @@ class LindenLedgerController(
                 val recordKey = sessionNoticeToRecordKey.getOrPut(notice.id) {
                     "${sessionRunId}_${notice.id}"
                 }
-                val record = LindenLedgerRecord.fromPaymentNotice(recordKey, notice)
+                val preservedOverride = notice.categoryOverride ?: hydratedRecords[recordKey]?.categoryOverride
+                val resolvedNotice = if (notice.categoryOverride != preservedOverride) {
+                    notice.copy(categoryOverride = preservedOverride)
+                } else {
+                    notice
+                }
+                val _ = normalizedSessionNotices.add(resolvedNotice)
+                val record = LindenLedgerRecord.fromPaymentNotice(recordKey, resolvedNotice)
                 hydratedRecords[recordKey] = record
                 if (lastPersistedByRecordKey[recordKey] != record) {
                     lastPersistedByRecordKey[recordKey] = record
                     val _ = changed.add(record)
                 }
-                if (notice.direction == PaymentDirection.OUTGOING &&
-                    notice.status == PaymentStatus.CONFIRMED &&
-                    !notice.isResident &&
+                if (resolvedNotice.direction == PaymentDirection.OUTGOING &&
+                    resolvedNotice.status == PaymentStatus.CONFIRMED &&
+                    !resolvedNotice.isResident &&
                     notifiedConfirmedObjectPaymentKeys.add(recordKey)
                 ) {
-                    val _ = confirmedObjects.add(notice)
+                    val _ = confirmedObjects.add(resolvedNotice)
                 }
-                if (notice.direction == PaymentDirection.INCOMING &&
-                    notice.status == PaymentStatus.RECEIVED &&
+                if (resolvedNotice.direction == PaymentDirection.INCOMING &&
+                    resolvedNotice.status == PaymentStatus.RECEIVED &&
                     notifiedIncomingPaymentKeys.add(recordKey)
                 ) {
-                    val _ = receivedIncoming.add(notice)
+                    val _ = receivedIncoming.add(resolvedNotice)
                 }
             }
+            currentSessionNotices = normalizedSessionNotices
+            _currentSessionNoticeIds.value = normalizedSessionNotices.mapTo(HashSet(normalizedSessionNotices.size)) { it.id }
             toPersist = changed
             newlyConfirmedObjectPayments = confirmedObjects
             newlyReceivedIncomingPayments = receivedIncoming

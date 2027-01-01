@@ -193,6 +193,10 @@
     <string name="commerce_grid_search_classified_expires">ينتهي في %1$s</string>
     <string name="commerce_grid_search_clear_action">مسح</string>
     <string name="commerce_grid_search_destination_coords_unavailable">إحداثيات الوجهة غير متوفرة لـ %1$s</string>
+    <string name="commerce_grid_search_empty_friends">لا يوجد أصدقاء في قائمتك بعد.</string>
+    <string name="commerce_grid_search_empty_friends_filtered">لم يطابق أي صديق عامل التصفية.</string>
+    <string name="commerce_grid_search_empty_nearby">لم يتم اكتشاف سكان قريبين.</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">لم يطابق أي ساكن قريب عامل التصفية.</string>
     <string name="commerce_grid_search_event_date_mode_by_date">حسب التاريخ</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">القادمة</string>
     <string name="commerce_grid_search_event_day_today">اليوم</string>
@@ -217,6 +221,11 @@
     <string name="commerce_grid_search_min_area">الحد الأدنى للمساحة (m²)</string>
     <string name="commerce_grid_search_next_page">التالي</string>
     <string name="commerce_grid_search_parcel_details_unavailable">تفاصيل قطعة الأرض غير متوفرة لـ %1$s</string>
+    <string name="commerce_grid_search_people_filter_friends">تصفية الأصدقاء</string>
+    <string name="commerce_grid_search_people_filter_nearby">تصفية القريبين</string>
+    <string name="commerce_grid_search_people_scope_friends">الأصدقاء</string>
+    <string name="commerce_grid_search_people_scope_grid">الشبكة</string>
+    <string name="commerce_grid_search_people_scope_nearby">القريبون</string>
     <string name="commerce_grid_search_previous_page">السابق</string>
     <string name="commerce_grid_search_region_apply">تطبيق</string>
     <string name="commerce_grid_search_region_dialog_subtitle">حصر نتائج البحث عن الأماكن في منطقة محاكي محددة</string>
@@ -232,6 +241,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">فعالية مجدولة #%1$s</string>
     <string name="commerce_grid_search_sort">فرز</string>
+    <string name="commerce_grid_search_sort_chip">الفرز: %1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">رسوم الإعلان ⁦L$⁩ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">الأعضاء ↓</string>
+    <string name="commerce_grid_search_sort_soonest">الأقرب موعدًا</string>
     <string name="commerce_grid_search_status_offline_hidden">غير متصل / مخفي</string>
     <string name="commerce_ledger_projected_balance_on_sale">الرصيد المتوقع عند البيع</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">مصدر glTF</string>

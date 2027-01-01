@@ -3539,6 +3539,10 @@
     <string name="world_ao_sit_mode_off_summary">Never overrides furniture sits; pauses AO when seated</string>
     <string name="world_ao_sit_mode_smart">Smart</string>
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="one">%1$d foliage object has prim-only properties or linkset parenting that simulators cannot apply to trees or grass and will be omitted.</item>
+        <item quantity="other">%1$d foliage objects have prim-only properties or linkset parenting that simulators cannot apply to trees or grass and will be omitted.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>

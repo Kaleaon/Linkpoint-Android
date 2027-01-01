@@ -130,6 +130,7 @@ internal fun TranscriptList(
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
     onQuickReplyMirrored: ((MirroredReplyTarget) -> Unit)? = null,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)? = null,
     isMessageBookmarked: ((TranscriptMessage) -> Boolean)? = null,
     onToggleBookmark: ((ChatMessageActionTarget) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
@@ -155,14 +156,7 @@ internal fun TranscriptList(
     val mapBlocksByName = remember(mapBlocks) { indexMapBlocksByRegionName(mapBlocks) }
 
     val scrollItems = remember(messages, queuedMessages, lures) {
-        buildList(messages.size + queuedMessages.size + lures.size) {
-            messages.forEach {
-                val scopeTag = it.mirroredReplyTarget?.keyTag ?: "local"
-                add(TranscriptScrollItem(id = "msg_${scopeTag}_${it.id}", isOutgoing = it.outgoing))
-            }
-            queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
-            lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
-        }
+        buildTranscriptScrollItems(messages, queuedMessages, lures)
     }
     val autoScroll = rememberTranscriptAutoScrollState(
         listState = listState,
@@ -195,6 +189,7 @@ internal fun TranscriptList(
                     { uri -> handler(uri, target.senderName) }
                 },
                 onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
+                onClipToEvidenceLocker = onClipToEvidenceLocker,
                 onToggleBookmark = onToggleBookmark,
             )
         }
@@ -284,21 +279,15 @@ internal fun TranscriptList(
             if (readOnly) {
                 copyMessage()
             } else {
-                actionTarget = ChatMessageActionTarget(
-                    messageId = msg.id,
+                actionTarget = buildChatMessageActionTarget(
+                    msg = msg,
                     senderId = senderId,
-                    senderName = msg.actionSenderName,
-                    bodyText = msg.bodyText,
-                    isOutgoing = msg.outgoing,
-                    isObject = msg.isObject,
                     canBlock = canBlock,
                     isMuted = isMuted,
                     canSendIm = canSendIm,
                     canFocusCamera = canFocusCamera,
                     canTranslate = canTranslate,
-                    isTranslated = translatedEntry != null,
-                    showingOriginal = translatedEntry?.showingOriginal == true,
-                    timestampMs = msg.timestampMs,
+                    translatedEntry = translatedEntry,
                     isBookmarked = isMessageBookmarked?.invoke(msg) == true,
                 )
             }
@@ -848,4 +837,50 @@ internal fun TranscriptList(
             )
         }
     }
+}
+
+private fun buildChatMessageActionTarget(
+    msg: TranscriptMessage,
+    senderId: UUID?,
+    canBlock: Boolean,
+    isMuted: Boolean,
+    canSendIm: Boolean,
+    canFocusCamera: Boolean,
+    canTranslate: Boolean,
+    translatedEntry: MessageTranslationState.Translated?,
+    isBookmarked: Boolean,
+): ChatMessageActionTarget = ChatMessageActionTarget(
+    messageId = msg.id,
+    senderId = senderId,
+    senderName = msg.actionSenderName,
+    bodyText = msg.bodyText,
+    isOutgoing = msg.outgoing,
+    isObject = msg.isObject,
+    canBlock = canBlock,
+    isMuted = isMuted,
+    canSendIm = canSendIm,
+    canFocusCamera = canFocusCamera,
+    canTranslate = canTranslate,
+    isTranslated = translatedEntry != null,
+    showingOriginal = translatedEntry?.showingOriginal == true,
+    timestampMs = msg.timestampMs,
+    channelLabel = when (msg.channel) {
+        TranscriptChatChannel.LOCAL -> "Local"
+        TranscriptChatChannel.IM -> "IM"
+        TranscriptChatChannel.GROUP -> "Group"
+    },
+    isBookmarked = isBookmarked,
+)
+
+private fun buildTranscriptScrollItems(
+    messages: List<TranscriptMessage>,
+    queuedMessages: List<QueuedChatMessage>,
+    lures: List<TranscriptLureItem>,
+): List<TranscriptScrollItem> = buildList(messages.size + queuedMessages.size + lures.size) {
+    messages.forEach {
+        val scopeTag = it.mirroredReplyTarget?.keyTag ?: "local"
+        add(TranscriptScrollItem(id = "msg_${scopeTag}_${it.id}", isOutgoing = it.outgoing))
+    }
+    queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
+    lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
 }

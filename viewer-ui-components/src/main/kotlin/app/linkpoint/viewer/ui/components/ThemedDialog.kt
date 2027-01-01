@@ -1343,6 +1343,7 @@ fun ThemedDialog(
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
             LocalFrostedBackdropHost provides false,
+            LocalAeroGlossHost provides false,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 var panelHasFocus by remember { mutableStateOf(false) }
@@ -1352,7 +1353,6 @@ fun ThemedDialog(
                     focusKey = focusKey,
                     panelHasFocus = { panelHasFocus },
                 )
-
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,
                     fillWindowWhenUnconstrained = false,
@@ -1779,7 +1779,7 @@ fun ThemedDialog(
                             ?: cs.surfaceContainerHigh
                         CompositionLocalProvider(
                             LocalTonalContainerTier provides dialogTonalTier,
-                            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
+                            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
                         ) {
                             FrostedBackdropScope(
                                 active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,

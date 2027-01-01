@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.WishlistDemoLinkCandidate
+import app.linkpoint.viewer.data.BalanceRunwayStatus
 import app.linkpoint.viewer.data.ShoppingWishlistBudgetRollup
 import app.linkpoint.viewer.data.ShoppingWishlistItem
 import app.linkpoint.viewer.data.WishlistCategoryComparison
@@ -62,9 +64,14 @@ fun ShoppingWishlistBudgetCard(
     val remainingFormatted = LocaleFormatters.formatLinden(rollup.remainingDailyCapLinden, locale = locale)
     val overFormatted = LocaleFormatters.formatLinden(rollup.overDailyCapLinden, locale = locale)
     val todayFormatted = LocaleFormatters.formatLinden(rollup.todayOutflowLinden, locale = locale)
+    val monthlyCapFormatted = LocaleFormatters.formatLinden(rollup.monthlyCapLinden, locale = locale)
+    val monthlyRemainingFormatted = LocaleFormatters.formatLinden(rollup.remainingMonthlyCapLinden, locale = locale)
+    val monthlyOverFormatted = LocaleFormatters.formatLinden(rollup.overMonthlyCapLinden, locale = locale)
+    val monthlySpentFormatted = LocaleFormatters.formatLinden(rollup.monthlyOutflowLinden, locale = locale)
 
-    val borderColor = if (rollup.exceedsDailyCap) cs.error else null
+    val borderColor = if (rollup.exceedsAnyBudgetCap) cs.error else null
     val trackFillColor = if (rollup.exceedsDailyCap) cs.error else cs.tertiary
+    val monthlyTrackFillColor = if (rollup.exceedsMonthlyCap) cs.error else cs.primary
 
     ThemedCard(
         borderColor = borderColor,
@@ -109,6 +116,70 @@ fun ShoppingWishlistBudgetCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (rollup.hasMonthlyCap) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                ) {
+                    Text(
+                        text = stringResource(FeatureInventoryR.string.commerce_wishlist_monthly_spent, monthlySpentFormatted),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = if (rollup.exceedsMonthlyCap) {
+                            stringResource(
+                                FeatureInventoryR.string.commerce_wishlist_monthly_cap_over,
+                                monthlyOverFormatted,
+                                monthlyCapFormatted,
+                            )
+                        } else {
+                            stringResource(
+                                FeatureInventoryR.string.commerce_wishlist_monthly_cap_left,
+                                monthlyRemainingFormatted,
+                                monthlyCapFormatted,
+                            )
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (rollup.exceedsMonthlyCap) contentCs.error else contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("shopping_wishlist_monthly_cap_status"),
+                    )
+                }
+                ThemedLinearTrack(
+                    progress = rollup.monthlyProgressFraction,
+                    fillColor = monthlyTrackFillColor,
+                    height = 8.dp,
+                    decorative = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            rollup.balanceRunway?.let { runway ->
+                if (runway.status == BalanceRunwayStatus.BURNING) {
+                    val days = runway.daysRemaining ?: 0
+                    val runwayText = if (runway.wishlistRunwayDeltaDays > 0) {
+                        val daysAfterWishlist = (days - runway.wishlistRunwayDeltaDays).coerceAtLeast(0)
+                        pluralStringResource(
+                            FeatureInventoryR.plurals.commerce_wishlist_runway_impact,
+                            runway.wishlistRunwayDeltaDays,
+                            runway.wishlistRunwayDeltaDays,
+                            daysAfterWishlist,
+                        )
+                    } else {
+                        pluralStringResource(
+                            FeatureInventoryR.plurals.commerce_wishlist_runway_days,
+                            days,
+                            days,
+                        )
+                    }
+                    Text(
+                        text = runwayText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (runway.wishlistRunwayDeltaDays > 0) contentCs.tertiary else contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("shopping_wishlist_runway_status"),
+                    )
+                }
+            }
             if (rollup.todayOutflowLinden > 0 || rollup.isHardBlocked) {
                 ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -122,8 +193,13 @@ fun ShoppingWishlistBudgetCard(
                         )
                     }
                     if (rollup.isHardBlocked) {
+                        val hintRes = if (rollup.exceedsDailyCap) {
+                            FeatureInventoryR.string.commerce_wishlist_daily_cap_hard_block_hint
+                        } else {
+                            FeatureInventoryR.string.commerce_wishlist_budget_hard_block_hint
+                        }
                         Text(
-                            text = stringResource(FeatureInventoryR.string.commerce_wishlist_daily_cap_hard_block_hint),
+                            text = stringResource(hintRes),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = contentCs.error,

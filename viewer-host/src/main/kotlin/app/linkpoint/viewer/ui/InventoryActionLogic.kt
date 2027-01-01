@@ -1405,6 +1405,22 @@ object InventoryActionLogic {
     ): InventoryShareBlockedReason? = bulkShareValidationErrorImpl(state = state, targets = targets, rlvaAllowsShare = rlvaAllowsShare, activeWornItemIds = activeWornItemIds)
 
     /**
+     * Classifies each selected target in [targets] as copyable transferable, no-copy transferable,
+     * or blocked with a typed [InventoryShareBlockedReason] for the Gift Bundle Composer.
+     */
+    fun resolveGiftBundlePreflight(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+        rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
+    ): GiftBundlePreflightResult = resolveGiftBundlePreflightImpl(
+        state = state,
+        targets = targets,
+        rlvaAllowsShare = rlvaAllowsShare,
+        activeWornItemIds = activeWornItemIds,
+    )
+
+    /**
      * Eligible destination folders when bulk-moving [targets]: excludes Trash and its descendants,
      * and excludes every selected folder and its descendants to prevent cycles.
      */

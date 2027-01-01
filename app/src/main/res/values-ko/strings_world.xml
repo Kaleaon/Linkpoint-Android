@@ -2017,6 +2017,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">카메라 패스스루에는 반투명 합성을 지원하는 하드웨어 Filament 렌더링이 필요합니다.</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">이 기기에는 카메라 패스스루용 카메라가 없습니다.</string>
     <string name="world_phototools_passthrough_unavailable_permission">카메라 패스스루를 사용하려면 카메라 권한이 필요합니다.</string>
+    <string name="world_phototools_pause_clouds_summary">구도를 잡는 동안 구름 이동을 멈춥니다</string>
+    <string name="world_phototools_pause_clouds_title">구름 일시정지</string>
     <string name="world_phototools_precipitation_intensity">감사의 인사</string>
     <string name="world_phototools_quality_aa_label">안티 - 알로이징</string>
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
@@ -2041,6 +2043,7 @@
     <string name="world_phototools_section_camera_lens">카메라 렌즈 및 리그</string>
     <string name="world_phototools_section_capture_export">캡처 및 내보내기</string>
     <string name="world_phototools_section_eep_sky">EEP 하늘 및 조명</string>
+    <string name="world_phototools_section_water_preset">물 프리셋</string>
     <string name="world_phototools_shadows">어두운 영역</string>
     <string name="world_phototools_sky_aurora">스카이 오로라(Sky Aurora)</string>
     <string name="world_phototools_sky_env_locked_rlva">스카이 &amp; 환경은 RLVa (@setenv=n)에 의해 잠긴 편집</string>
@@ -2089,6 +2092,13 @@
     <string name="world_phototools_vignette_roundness">둥글기</string>
     <string name="world_phototools_vignette_summary">추가 패스 없는 사진 가장자리 어둡게</string>
     <string name="world_phototools_vignette_title">렌즈 비네팅</string>
+    <string name="world_phototools_water_next_cd">다음 물 프리셋</string>
+    <string name="world_phototools_water_preset_clear_tropical">맑은 열대 바다</string>
+    <string name="world_phototools_water_preset_deep_ocean">깊은 바다</string>
+    <string name="world_phototools_water_preset_default">기본값</string>
+    <string name="world_phototools_water_preset_glass_calm">잔잔한 유리</string>
+    <string name="world_phototools_water_preset_murky">흐린 물</string>
+    <string name="world_phototools_water_prev_cd">이전 물 프리셋</string>
     <string name="world_phototools_white_balance">화이트 밸런스</string>
     <string name="world_phototools_wind_strength">공급 능력</string>
     <string name="world_physics_range_label">물리 범위</string>

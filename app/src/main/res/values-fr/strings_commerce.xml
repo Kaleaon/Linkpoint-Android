@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">%1$s acheté pour %2$s</string>
     <string name="commerce_area_search_buy_price">Acheter %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">Acheter « %1$s » (%2$s) pour %3$s ?</string>
-    <string name="commerce_area_search_confirm_buy_title">Acheter %1$s ?</string>
     <string name="commerce_area_search_filter_max_price">L$ max.</string>
     <string name="commerce_area_search_filter_min_price">L$ min.</string>
     <string name="commerce_area_search_filter_sale_header">Vente</string>
@@ -59,12 +57,15 @@
     <string name="commerce_grid_search_traffic">Trafic : %1$s</string>
     <string name="commerce_guardrail_ack_label">J\'ai lu cet avertissement et je souhaite continuer</string>
     <string name="commerce_guardrail_adjust_button">Ajuster les limites de dépenses</string>
+    <string name="commerce_guardrail_category_cap_exceeded">Ce paiement porte les dépenses de %1$s à %2$s, dépassant votre limite mensuelle de catégorie de %3$s.</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Ce paiement porte les dépenses du jour à L$ %1$d, dépassant votre limite quotidienne de L$ %2$d.</string>
     <string name="commerce_guardrail_duplicate_detected">Doublon possible : vous avez déjà envoyé L$ %1$d à %2$s à %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Augmentez ou assouplissez votre limite dans Transactions pour envoyer ce paiement.</string>
     <string name="commerce_guardrail_hard_block_title">Bloqué par la limite de dépenses</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">Ce paiement porte vos dépenses du mois à %1$s, dépassant votre limite mensuelle de %2$s.</string>
     <string name="commerce_guardrail_single_limit_exceeded">Ce paiement (L$ %1$d) atteint ou dépasse votre seuil unitaire de L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Alerte de limite de dépenses</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">Ce paiement porte vos dépenses de la semaine à %1$s, dépassant votre limite hebdomadaire de %2$s.</string>
     <string name="commerce_inv_dismiss_unpack_cd">Fermer l\'état de déballage</string>
     <string name="commerce_inv_grid_sent_no_inventory">La grille n\'a envoyé aucun inventaire.</string>
     <string name="commerce_inv_share_tab_friends">Amis</string>
@@ -305,6 +306,14 @@
     <string name="transactions_budget_over_pill">Plafond dépassé +%1$s</string>
     <string name="transactions_buy_portal_error">Impossible d’ouvrir le portail de devise de la grille.</string>
     <string name="transactions_buy_portal_launched">Ouverture du portail de devise de %1$s.</string>
+    <string name="transactions_category_events_tips">Événements et pourboires</string>
+    <string name="transactions_category_filter_active">Catégorie : %1$s</string>
+    <string name="transactions_category_filter_clear">Effacer</string>
+    <string name="transactions_category_gifts_transfers">Cadeaux et transferts</string>
+    <string name="transactions_category_other">Autre</string>
+    <string name="transactions_category_rent_land">Loyer et terrains</string>
+    <string name="transactions_category_shopping_fashion">Shopping et mode</string>
+    <string name="transactions_category_uploads_fees">Envois et frais</string>
     <string name="transactions_clear_history">Effacer l\'historique</string>
     <string name="transactions_clear_history_confirm">Effacer</string>
     <string name="transactions_clear_history_done">Journal L$ local effacé.</string>
@@ -330,6 +339,7 @@
     <string name="transactions_filtered_count">Écritures</string>
     <string name="transactions_filtered_label_format">%1$s (Filtré)</string>
     <string name="transactions_guardrails_button">Limites de dépenses</string>
+    <string name="transactions_guardrails_category_caps_title">Plafonds mensuels par catégorie (optionnel, 0 = désactivé)</string>
     <string name="transactions_guardrails_daily_cap_label">Plafond quotidien (L$, 0 = désactivé)</string>
     <string name="transactions_guardrails_duplicate_window_label">Fenêtre anti-doublon (secondes, 0 = désactivé)</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -341,17 +351,52 @@
     <string name="transactions_guardrails_mode_hard">Blocage strict</string>
     <string name="transactions_guardrails_mode_label">Application de la limite</string>
     <string name="transactions_guardrails_mode_soft">Avertissement</string>
+    <string name="transactions_guardrails_monthly_cap_label">Plafond de dépenses mensuel (L$, 0 = désactivé)</string>
+    <string name="transactions_guardrails_reset_day_label">Jour de réinitialisation du budget mensuel (1–28)</string>
+    <string name="transactions_guardrails_reset_day_range_error">Saisissez un jour entre 1 et 28.</string>
     <string name="transactions_guardrails_save">Enregistrer</string>
     <string name="transactions_guardrails_saved">Limites de dépenses enregistrées.</string>
     <string name="transactions_guardrails_single_limit_label">Seuil d\'alerte par paiement (L$, 0 = désactivé)</string>
     <string name="transactions_guardrails_title">Limites de dépenses L$</string>
+    <string name="transactions_guardrails_weekly_cap_label">Plafond de dépenses hebdomadaire (L$, 0 = désactivé)</string>
     <string name="transactions_insights_mode_inflow">Recettes</string>
     <string name="transactions_insights_mode_net">Flux net</string>
     <string name="transactions_insights_mode_outflow">Dépenses</string>
     <string name="transactions_insights_title">Analyses et limites</string>
+    <string name="transactions_monthly_budget_over">Limite mensuelle atteinte (+%1$s au-delà)</string>
+    <string name="transactions_monthly_budget_progress">%1$s / %2$s ce cycle</string>
+    <string name="transactions_monthly_budget_resets">Réinitialisation le %1$s</string>
+    <string name="transactions_monthly_budget_title">Budget mensuel L$</string>
     <string name="transactions_net_flow">Flux net</string>
     <string name="transactions_portal_disclosure_available">Les achats et relevés s’ouvrent dans le portail web de la grille.</string>
     <string name="transactions_portal_disclosure_unavailable">Les portails web de devise sont indisponibles sur cette grille.</string>
+    <string name="transactions_receipt_category_auto">Automatique</string>
+    <string name="transactions_receipt_category_override_hint">Touchez pour changer de catégorie</string>
+    <string name="transactions_receipt_category_reset">Catégorie réinitialisée en automatique (%1$s).</string>
+    <string name="transactions_receipt_category_updated">Catégorie mise à jour : %1$s.</string>
+    <string name="transactions_receipt_label_category">Catégorie</string>
+    <string name="transactions_runway_burn_detail">Dépense moy. %1$s/jour (30 j) · Épuisement est. %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">Dépense moy. %1$s/jour (30 j)</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="one">%1$d jour restant</item>
+        <item quantity="many">%1$d jours restants</item>
+        <item quantity="other">%1$d jours restants</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">Solde net positif (30 j)</string>
+    <string name="transactions_runway_net_positive_detail">Le flux net sur 30 jours est positif ou stable.</string>
+    <string name="transactions_runway_no_burn">Aucune dépense nette (30 j)</string>
+    <string name="transactions_runway_title">Autonomie du solde</string>
+    <string name="transactions_runway_unavailable">Solde indisponible</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="one">Les achats prévus (-%1$s) réduisent l\'autonomie de %2$d jour</item>
+        <item quantity="many">Les achats prévus (-%1$s) réduisent l\'autonomie de %2$d jours</item>
+        <item quantity="other">Les achats prévus (-%1$s) réduisent l\'autonomie de %2$d jours</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">Solde épuisé</string>
+    <string name="transactions_spend_by_category_filtered_hint">Filtré par : %1$s (touchez à nouveau pour effacer)</string>
+    <string name="transactions_spend_by_category_hint">Touchez une catégorie pour filtrer le journal</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s (%2$d%%)</string>
+    <string name="transactions_spend_by_category_title">Dépenses par catégorie (30 j)</string>
     <string name="transactions_summary_copied">Résumé copié dans le presse-papiers</string>
     <string name="transactions_summary_export_30d">30 jours : Recettes %1$s | Dépenses %2$s | Net %3$s</string>
     <string name="transactions_summary_export_7d">7 jours : Recettes %1$s | Dépenses %2$s | Net %3$s</string>
@@ -367,6 +412,9 @@
     <string name="transactions_web_history">Historique web</string>
     <string name="transactions_web_history_error">Impossible d’ouvrir l’historique des transactions de la grille.</string>
     <string name="transactions_web_history_launched">Ouverture de l’historique des transactions de %1$s.</string>
+    <string name="transactions_weekly_budget_over">Limite hebdomadaire atteinte (+%1$s au-delà)</string>
+    <string name="transactions_weekly_budget_progress">%1$s / %2$s cette semaine</string>
+    <string name="transactions_weekly_budget_title">Budget hebdomadaire L$</string>
     <string name="transactions_window_30d">30 jours</string>
     <string name="transactions_window_7d">7 jours</string>
     <string name="transactions_window_all">Tout</string>

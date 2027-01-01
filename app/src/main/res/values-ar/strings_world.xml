@@ -2907,6 +2907,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">يتطلب تمرير الكاميرا عرض Filament العتادي مع المزج الشفاف.</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">لا تتوفر كاميرا على هذا الجهاز لتمرير الكاميرا.</string>
     <string name="world_phototools_passthrough_unavailable_permission">إذن الكاميرا مطلوب لتمرير الكاميرا.</string>
+    <string name="world_phototools_pause_clouds_summary">تجميد حركة السحب أثناء تأطير اللقطات</string>
+    <string name="world_phototools_pause_clouds_title">إيقاف السحب مؤقتًا</string>
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
@@ -2931,6 +2933,7 @@
     <string name="world_phototools_section_camera_lens">عدسة الكاميرا والحامل</string>
     <string name="world_phototools_section_capture_export">الالتقاط والتصدير</string>
     <string name="world_phototools_section_eep_sky">سماء EEP والإضاءة</string>
+    <string name="world_phototools_section_water_preset">إعداد المياه المسبق</string>
     <string name="world_phototools_shadows">الظلال</string>
     <string name="world_phototools_sky_aurora">شفق السماء</string>
     <string name="world_phototools_sky_env_locked_rlva">تعديلات السماء والبيئة مقفلة بواسطة RLVa (@setenv=n)</string>
@@ -2979,6 +2982,13 @@
     <string name="world_phototools_vignette_roundness">الاستدارة</string>
     <string name="world_phototools_vignette_summary">تعتيم فوتوغرافي للحواف دون تمريرة إضافية</string>
     <string name="world_phototools_vignette_title">تظليل حواف العدسة</string>
+    <string name="world_phototools_water_next_cd">إعداد المياه التالي</string>
+    <string name="world_phototools_water_preset_clear_tropical">استوائي صافٍ</string>
+    <string name="world_phototools_water_preset_deep_ocean">محيط عميق</string>
+    <string name="world_phototools_water_preset_default">افتراضي</string>
+    <string name="world_phototools_water_preset_glass_calm">هادئ كالزجاج</string>
+    <string name="world_phototools_water_preset_murky">عكر</string>
+    <string name="world_phototools_water_prev_cd">إعداد المياه السابق</string>
     <string name="world_phototools_white_balance">توازن اللون الأبيض</string>
     <string name="world_phototools_wind_strength">قوة الرياح</string>
     <string name="world_physics_range_label">نطاق الفيزياء</string>

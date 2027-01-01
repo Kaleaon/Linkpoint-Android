@@ -1,10 +1,15 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.AccountKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.tools.Contact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 
 class PrefsPendingGridStoragePurgesTest {
 
@@ -122,5 +127,76 @@ class PrefsPendingGridStoragePurgesTest {
     @Test
     fun pendingGridStoragePurgesKeyIsExcludedFromSettingsBackup() {
         assertTrue(KEY_PENDING_GRID_STORAGE_PURGES in PrefsKeyRegistry.EXCLUDED_EXACT_KEYS)
+    }
+
+    @Test
+    fun purgeGridScopedPrefsAndBlobsRemovesUnusedScopeAndPreservesInUseAndCredentials() {
+        val tempDir = Files.createTempDirectory("prefs-purge-test").toFile()
+        try {
+            val sp = InMemorySharedPreferences()
+            val blobStore = FileBackedPrefsBlobStore(tempDir)
+            val prefs = Prefs(sp = sp, blobStore = blobStore)
+
+            val activeCustomGrid = Grid(
+                key = "custom-active-grid",
+                label = "Active Custom",
+                loginUrl = "https://active.example.org:8002/",
+            )
+            val _ = prefs.addCustomGrid(activeCustomGrid)
+            val activeScope = GridCacheKey.fromGrid(activeCustomGrid)
+            val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+            val orphanedScope = "custom_orphaned_scope_1234"
+            val orphanedAccountScope = "${orphanedScope}_alice_resident"
+
+            val pwdKey = AccountKey.passwordStorageKey(activeCustomGrid.key, "Alice Resident")
+            val mfaKey = AccountKey.mfaStorageKey(activeCustomGrid.key, "Alice Resident")
+            prefs.setTosAccepted(activeCustomGrid.key, true)
+            sp.edit()
+                .putString("recent_teleports_$orphanedScope", "OldRegion")
+                .putBoolean("${Prefs.KEY_RLVA_ENABLED_V1_PREFIX}$orphanedAccountScope", true)
+                .putString("recent_teleports_$activeScope", "ActiveRegion")
+                .putString("recent_teleports_$agniScope", "Ahern")
+                .putString(pwdKey, "encrypted-pwd")
+                .putString(mfaKey, "encrypted-mfa")
+                .apply()
+
+            val contact = Contact(
+                id = "00000000-0000-0000-0000-000000000001",
+                name = "Orphan Friend",
+                note = "note",
+                savedAt = 1L,
+                updatedAt = 2L,
+            )
+            prefs.saveContacts(listOf(contact), gridScope = orphanedScope)
+            prefs.saveContacts(listOf(contact), gridScope = activeScope)
+            prefs.saveContacts(listOf(contact), gridScope = agniScope)
+            assertTrue(blobStore.write(PrefsBlobNamespace.ASSET_BLACKLIST, orphanedAccountScope, "[]"))
+            assertTrue(blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, orphanedScope))
+            assertTrue(blobStore.hasEntry(PrefsBlobNamespace.ASSET_BLACKLIST, orphanedAccountScope))
+
+            // Purging an unused scope removes its scoped SharedPreferences keys and PrefsBlobStore entries.
+            prefs.purgeGridScopedPrefsAndBlobs(orphanedScope)
+
+            assertFalse(sp.contains("recent_teleports_$orphanedScope"))
+            assertFalse(sp.contains("${Prefs.KEY_RLVA_ENABLED_V1_PREFIX}$orphanedAccountScope"))
+            assertFalse(blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, orphanedScope))
+            assertFalse(blobStore.hasEntry(PrefsBlobNamespace.ASSET_BLACKLIST, orphanedAccountScope))
+
+            // Purging a scope still referenced by Grid.ALL or loadCustomGrids() must be a no-op.
+            prefs.purgeGridScopedPrefsAndBlobs(activeScope)
+            prefs.purgeGridScopedPrefsAndBlobs(agniScope)
+
+            assertTrue(sp.contains("recent_teleports_$activeScope"))
+            assertTrue(sp.contains("recent_teleports_$agniScope"))
+            assertTrue(blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, activeScope))
+            assertTrue(blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, agniScope))
+
+            // Saved credentials, MFA tokens, and ToS flags remain intact.
+            assertEquals("encrypted-pwd", sp.getString(pwdKey, null))
+            assertEquals("encrypted-mfa", sp.getString(mfaKey, null))
+            assertTrue(prefs.tosAccepted(activeCustomGrid.key))
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
     }
 }

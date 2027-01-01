@@ -10,10 +10,12 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -32,9 +34,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GamepadActionWheelComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -518,5 +522,75 @@ class GamepadActionWheelComposeRobolectricTest {
             }
         }
         return colors
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w640dp-h360dp-land", fontScale = 2.0f)
+    fun actionWheelHonorsLocalShellOverlayInsetsAt640x360dp2xFontScale() {
+        val strings = testStrings()
+        val slices = resolveActionWheelTopSlices(
+            slots = ActionWheelCategory.DEFAULT_SLOTS,
+            isSeated = false,
+            masterMuted = false,
+            micMuted = false,
+            rlva = ActionWheelRlvaPolicy(),
+            strings = strings,
+        )
+        val insetStart = 28.dp
+        val insetTop = 24.dp
+        val insetEnd = 28.dp
+        val insetBottom = 32.dp
+        var selected: ActionWheelSliceSpec? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalShellOverlayInsets provides androidx.compose.foundation.layout.PaddingValues(
+                        start = insetStart,
+                        top = insetTop,
+                        end = insetEnd,
+                        bottom = insetBottom,
+                    ),
+                ) {
+                    GamepadActionWheelContent(
+                        wheelState = ActionWheelState(isOpen = true, highlightedSliceIndex = 0),
+                        activeCategory = null,
+                        activationMode = ActionWheelActivationMode.HOLD,
+                        slices = slices,
+                        strings = strings,
+                        onSelectSlice = { selected = it },
+                        onBackOrClose = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("gamepad_action_wheel_hinge_pane")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val ringBounds = composeRule.onNodeWithTag("gamepad_action_wheel_ring")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected ring left (${ringBounds.left}) >= root left + insetStart (${rootBounds.left + insetStart})",
+            ringBounds.left >= rootBounds.left + insetStart - 1.dp,
+        )
+        assertTrue(
+            "Expected ring top (${ringBounds.top}) >= root top + insetTop (${rootBounds.top + insetTop})",
+            ringBounds.top >= rootBounds.top + insetTop - 1.dp,
+        )
+        assertTrue(
+            "Expected ring right (${ringBounds.right}) <= root right - insetEnd (${rootBounds.right - insetEnd})",
+            ringBounds.right <= rootBounds.right - insetEnd + 1.dp,
+        )
+        assertTrue(
+            "Expected ring bottom (${ringBounds.bottom}) <= root bottom - insetBottom (${rootBounds.bottom - insetBottom})",
+            ringBounds.bottom <= rootBounds.bottom - insetBottom + 1.dp,
+        )
+
+        composeRule.onNodeWithTag("gamepad_action_wheel_slice_0").performClick()
+        composeRule.waitForIdle()
+        assertEquals(slices.first().target, selected?.target)
     }
 }
