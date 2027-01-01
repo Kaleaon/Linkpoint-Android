@@ -371,6 +371,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ui_kotlin_source_roots=DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(
             {
+                "GamepadActionWheelOverlay.kt",
                 "VirtualTouchJoystick.kt",
                 "WorldChatBarSupport.kt",
                 "WorldRadialPieMenu.kt",
