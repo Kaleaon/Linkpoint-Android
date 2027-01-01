@@ -51,12 +51,17 @@ FIXTURE_FILES = (
     "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    "app/src/main/design-tokens/canonical-tokens.json",
+    "app/src/main/design-tokens/icon-registry.v1.json",
+    "app/src/main/design-tokens/skin-contracts.v1.json",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "app/src/test/resources/localization/glossary_rules.json",
+    "app/src/test/resources/navigation/navigation-taxonomy.v1.json",
     "app/src/test/resources/robolectric.properties",
+    "app/src/test/resources/screen-catalog.json",
     "config/compose-stability/core.conf",
     "config/compose-stability/world.conf",
     "config/compose-stability/viewer-contracts.conf",
@@ -259,6 +264,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
             ime_branch_swaps_allowlist_path.write_text(
                 "# Stub IME branch swaps allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            composable_size_allowlist_path = (
+                root / "tools/ci/composable_function_size_allowlist.txt"
+            )
+            composable_size_allowlist_path.write_text(
+                "# Stub composable function size allowlist for fixture tests.\n",
                 encoding="utf-8",
             )
 
