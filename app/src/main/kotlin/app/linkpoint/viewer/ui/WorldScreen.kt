@@ -297,8 +297,13 @@ fun WorldScreen(
     val renderer: WorldRenderEngine = selection.first
     val initialBackendStatus = selection.second
     composedRendererHolder[0] = renderer
-    LaunchedEffect(renderer, initialBackendStatus) {
-        host.updateRenderBackendStatus(initialBackendStatus)
+    val rendererGpuSkinningSupported by renderer.gpuSkinningSupportedState.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, initialBackendStatus, rendererGpuSkinningSupported) {
+        host.updateRenderBackendStatus(
+            initialBackendStatus.copy(
+                gpuSkinningSupported = initialBackendStatus.gpuSkinningSupported && rendererGpuSkinningSupported,
+            ),
+        )
     }
     WorldScreenActiveContent(
         host = host,

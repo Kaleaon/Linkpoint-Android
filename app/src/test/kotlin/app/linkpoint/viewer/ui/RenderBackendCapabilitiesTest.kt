@@ -151,6 +151,95 @@ class RenderBackendCapabilitiesTest {
     }
 
     @Test
+    fun gpuSkinningCapabilitiesGateAcrossFilamentAndOpenGlEsStates() {
+        val labels = RenderBackendLabels()
+
+        // 1. Filament hardware GPU: enabled, no badge, Filament-specific active copy.
+        val filamentHw = resolveRenderBackendCapabilities(
+            RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+                gpuSkinningSupported = true,
+            ),
+            labels = labels,
+        )
+        assertTrue(filamentHw.gpuSkinningEnabled)
+        assertNull(filamentHw.gpuSkinningBadge)
+        assertEquals(labels.gpuSkinningSummaryFilament, filamentHw.gpuSkinningActiveSummary)
+        assertNull(filamentHw.gpuSkinningUnsupportedSummary)
+
+        // 2. Filament software GLES (e.g. SwiftShader): disabled with CPU fallback badge & driver summary.
+        val filamentSw = resolveRenderBackendCapabilities(
+            RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 0,
+                gpuSkinningSupported = false,
+            ),
+            labels = labels,
+        )
+        assertFalse(filamentSw.gpuSkinningEnabled)
+        assertEquals(labels.cpuFallbackBadge, filamentSw.gpuSkinningBadge)
+        assertEquals(labels.gpuSkinningSummaryFilament, filamentSw.gpuSkinningActiveSummary)
+        assertEquals(labels.gpuSkinningUnsupportedDriver, filamentSw.gpuSkinningUnsupportedSummary)
+
+        // 3. OpenGL ES 3.0+ supported: enabled, no badge, OpenGL ES 3.0+ copy distinct from Filament.
+        val gles3Supported = resolveRenderBackendCapabilities(
+            RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+                gpuSkinningSupported = true,
+            ),
+            labels = labels,
+        )
+        assertTrue(gles3Supported.gpuSkinningEnabled)
+        assertNull(gles3Supported.gpuSkinningBadge)
+        assertEquals(labels.gpuSkinningSummaryGles, gles3Supported.gpuSkinningActiveSummary)
+        assertTrue(gles3Supported.gpuSkinningActiveSummary != filamentHw.gpuSkinningActiveSummary)
+        assertNull(gles3Supported.gpuSkinningUnsupportedSummary)
+
+        // 4. OpenGL ES 3.0+ unsupported driver: disabled with CPU fallback badge & driver summary.
+        val gles3Unsupported = resolveRenderBackendCapabilities(
+            RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 0,
+                gpuSkinningSupported = false,
+            ),
+            labels = labels,
+        )
+        assertFalse(gles3Unsupported.gpuSkinningEnabled)
+        assertEquals(labels.cpuFallbackBadge, gles3Unsupported.gpuSkinningBadge)
+        assertEquals(labels.gpuSkinningSummaryGles, gles3Unsupported.gpuSkinningActiveSummary)
+        assertEquals(labels.gpuSkinningUnsupportedDriver, gles3Unsupported.gpuSkinningUnsupportedSummary)
+
+        // 5. OpenGL ES 2.0: disabled with ES 3.0+ badge & ES 2.0 summary regardless of raw flag.
+        for (rawSupported in listOf(false, true)) {
+            val gles2 = resolveRenderBackendCapabilities(
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 2,
+                    detectedGlesMinor = 0,
+                    gpuSkinningSupported = rawSupported,
+                ),
+                labels = labels,
+            )
+            assertFalse(gles2.gpuSkinningEnabled)
+            assertEquals("ES 3.0+", gles2.gpuSkinningBadge)
+            assertEquals(labels.gpuSkinningSummaryGles, gles2.gpuSkinningActiveSummary)
+            assertEquals(labels.gpuSkinningUnsupportedEs2, gles2.gpuSkinningUnsupportedSummary)
+        }
+    }
+
+    @Test
     fun glesControlsAndPhototoolsCallbacksStayWired() {
         val accessibleControls = resolveAppSource("ui/components/AccessibleToggleAndMenuControls.kt")
         assertTrue(

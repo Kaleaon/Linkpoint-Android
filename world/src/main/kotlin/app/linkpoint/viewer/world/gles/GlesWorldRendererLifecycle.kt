@@ -149,6 +149,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         deviceTier = deviceTier,
     )
     softwareRendererCaps = caps
+    _gpuSkinningSupported.value = useEs3Pipeline && glContext.supportsHardwareSkinning
     val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
     val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
     legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)

@@ -2640,6 +2640,9 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La catégorie d’appareil, la protection thermique ou l’économiseur de batterie désactivent actuellement les cartes PBR secondaires sur les avatars.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La mise à l’échelle dynamique de la résolution requiert OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’éclairage dynamique du ciel basé sur l’image (IBL) requiert OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_summary_gles">Avatars riggés et Animesh traités sur GPU via la palette d’os OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Indisponible sur ce pilote GPU ou moteur de rendu logiciel (repli vers le skinning CPU)</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Le skinning osseux matériel nécessite OpenGL ES 3.0+ (repli CPU actif sous OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 actif · La résolution dynamique, les projecteurs spot, Sky IBL et le post-traitement nécessitent ES 3.0+ ; l\'anticrénelage nécessite Filament PBR</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES actif · L\'anticrénelage nécessite Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM directionnel + ombres de contact + projecteurs spot</string>
@@ -2651,6 +2654,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Cartes d’ombres directionnelles Soleil/Lune PCF à 4 cascades</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Ombres directionnelles Soleil/Lune PCF à une carte sur OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Palier limité</string>
+    <string name="settings_graphics_badge_cpu_fallback">Repli CPU</string>
     <string name="settings_graphics_badge_filament_only">Filament uniquement</string>
     <string name="settings_graphics_badge_governor_balanced">Régulateur : Équilibré</string>
     <string name="settings_graphics_badge_governor_conserve">Régulateur : Économie</string>

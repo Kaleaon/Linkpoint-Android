@@ -363,6 +363,9 @@ class GlesWorldRenderer(
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
+    internal val _gpuSkinningSupported = MutableStateFlow(true)
+    override val gpuSkinningSupportedState: StateFlow<Boolean> =
+        _gpuSkinningSupported.asStateFlow()
     internal val _liveDofFocusDistanceMeters = MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters)
     override val liveDofFocusDistanceMeters: StateFlow<Float> =
         _liveDofFocusDistanceMeters.asStateFlow()
@@ -1660,6 +1663,7 @@ class GlesWorldRenderer(
                         maxTextureSize = glContext.maxTextureSize,
                         deviceTier = tier,
                     )
+                    _gpuSkinningSupported.value = useEs3Pipeline && glContext.supportsHardwareSkinning
                 }
                 val tierResult = framePacing.updateDeviceTier(tier)
                 SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
