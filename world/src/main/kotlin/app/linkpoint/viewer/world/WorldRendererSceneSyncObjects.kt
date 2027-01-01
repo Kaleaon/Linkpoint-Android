@@ -16,7 +16,6 @@ import app.linkpoint.viewer.world.shared.GeometryBuildSpec
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
-import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import com.google.android.filament.*
 import java.util.UUID
@@ -186,8 +185,6 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             thermalTier = appliedThermalTier,
             batterySaverEnabled = effectiveBatterySaver,
         )
-        val vpHeight = cullingParams.viewportHeightPx
-        val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
         val meshDecodeVer = meshes.decodeCompletionVersion
         val jellyStateVer = avatarRenderer.jellyDollStateVersion
@@ -200,95 +197,45 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             batterySaverEnabled = effectiveBatterySaver,
             budgetTier = budget.tier,
         )
-        val culling = (
-            if (cullingParams.bypassBackgroundPrepCache) {
-                null
-            } else {
-                bgPrepWorker.consumeIfFresh(
-                    sceneVersion = sceneVersion,
-                    camPos = camVec,
-                    drawDistanceMeters = drawDist,
-                    isMouselook = isMouselook,
-                    filter = filter,
-                    selfLocalId = selfLocalId,
-                    blacklistVersion = blVer,
-                    camForward = camForward,
-                    minScreenSizePx = minScreenSizePx,
-                    viewportHeightPx = vpHeight,
-                    fovYDegrees = currentFov,
-                    exemptLocalIds = exemptIds,
-                    meshDecodeVersion = meshDecodeVer,
-                    jellyDollStateVersion = jellyStateVer,
-                    cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                    maxDrawnObjects = maxObjects,
-                    minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-                    friendIdsVersion = friendIdsVersion.get(),
-                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-                    maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
-                    alwaysShowFriends = avatarRenderer.alwaysShowFriends,
-                    retainMouselookSelfForReflections = retainMouselookSelfForReflections,
-                    avatarOverridesVersion = avatarOverridesVer,
-                    occlusionEnabled = occlusionEnabled,
-                )
-            }
-            ) ?: SharedSceneCuller.collectCandidates(
-            scene = session.scene,
-            camX = camVec.x,
-            camY = camVec.y,
-            camZ = camVec.z,
+        val cullingOutcome = collectAndBudgetSceneCandidates(
+            cullingParams = cullingParams,
+            sceneVersion = sceneVersion,
             drawDistanceMeters = drawDist,
             culler = culler,
             filter = filter,
             selfLocalId = selfLocalId,
             isMouselook = isMouselook,
-            // Water prims stay in `drawn` with hidden faces so touch/edit picking continues working.
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolled = avatarRenderer::isJellyDolled,
             derenderedIds = derenderedIds,
+            blacklistVersion = blVer,
             selfAvatarId = me,
+            camForward = camForward,
             minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
             exemptLocalIds = exemptIds,
-            priorVisibleLocalIds = lastVisibleCandidateIds,
-            isHeadRiggedMesh = meshes::peekIsHeadRigged,
-            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
-            scratch = sceneCullerScratch,
+            meshDecodeVersion = meshDecodeVer,
+            jellyDollStateVersion = jellyStateVer,
+            crowdBudget = crowdBudget,
+            maxDrawnObjects = maxObjects,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
+            avatarOverrides = avatarRenderer.avatarOverrides,
+            avatarOverridesVersion = avatarOverridesVer,
+            occlusionEnabled = occlusionEnabled,
             occlusionConfig = buildOcclusionConfig(
                 filter = filter,
                 thermalTier = appliedThermalTier,
                 batterySaverEnabled = effectiveBatterySaver,
                 budgetTier = budget.tier,
             ),
-            friendAvatarIds = friendAvatarIds,
-            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
-            isRiggedMesh = meshes::peekIsRigged,
-            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
+            // Water prims stay in `drawn` with hidden faces so touch/edit picking continues working.
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
-            avatarOverrides = avatarRenderer.avatarOverrides,
         )
-        cubemapCapture.markSceneSynced(activeFrameCubemapToken)
+        val culling = cullingOutcome.culling
         val candidates = culling.candidates
         val occludedLocalIds = culling.occludedLocalIds
         val occludedCount = culling.occludedCount
-        lastVisibleCandidateIds.clear()
-        for (c in candidates) {
-            lastVisibleCandidateIds += c.obj.localId
-        }
+        val budgetedCandidates = cullingOutcome.budgetedCandidates
         hasVisibleCandidateSnapshot = true
-        val secondaryBudget = if (retainMouselookSelfForReflections) {
-            SharedSceneCuller.DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS
-        } else {
-            0
-        }
-        val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
-            candidates = candidates,
-            maxDrawnObjects = maxObjects,
-            minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-            maxSecondaryReflectionObjects = secondaryBudget,
-        )
         val avatars = culling.avatarsCount
         val attachments = culling.attachmentsCount
         val culled = culling.culledCount
@@ -331,7 +278,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         }
         sceneAddBatch.clear()
         meshRequestTracker.beginSync()
-        val totalObjectLimit = maxObjects + secondaryBudget
+        val totalObjectLimit = maxObjects + cullingOutcome.secondaryBudget
         val transparentShadowsEnabled = WorldRenderOptimization.isTransparentShadowCastingEnabled(
             deviceTier = deviceTier,
             budgetTier = budget.tier,

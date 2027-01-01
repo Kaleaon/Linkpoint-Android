@@ -946,7 +946,7 @@ internal fun ParcelPrimBreakdownTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             Text(
                 text = label,

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
@@ -253,6 +254,10 @@ fun resolveScreenHeaderStyle(
             fontWeight = FontWeight.SemiBold,
         )
 
+        HeadStyle.RULE -> titleStyle.copy(
+            letterSpacing = 0.08.em,
+        )
+
         HeadStyle.STACK -> typography.titleMedium.copy(
             fontWeight = titleStyle.fontWeight,
             letterSpacing = titleStyle.letterSpacing,
@@ -263,10 +268,18 @@ fun resolveScreenHeaderStyle(
 
     val subtitleStyle = when (look.head) {
         HeadStyle.EDITORIAL -> typography.bodySmall.copy(fontFamily = layout.bodyFontFamily)
+        HeadStyle.RULE -> typography.labelSmall.copy(letterSpacing = 0.16.em)
         else -> typography.labelSmall
     }
 
-    val dividerStyle = resolveHeadStyleDivider(layout)
+    // Art Deco RULE headers draw ArtDecoRuleHeaderDivider at the top (when showTopRule is true)
+    // and a single contrast-verified outlineVariant hairline at the bottom, while tool panels keep
+    // PanelDividerStyle.ART_DECO_RULE via resolveHeadStyleDivider(layout).
+    val dividerStyle = if (look.head == HeadStyle.RULE) {
+        ScreenHeaderDividerStyle.SINGLE
+    } else {
+        resolveHeadStyleDivider(layout)
+    }
     val rawDividerColor = when (dividerStyle) {
         ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> colorScheme.onSurface
         ScreenHeaderDividerStyle.ART_DECO_RULE -> accentColor

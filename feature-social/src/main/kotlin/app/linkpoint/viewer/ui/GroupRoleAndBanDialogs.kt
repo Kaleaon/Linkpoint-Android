@@ -480,7 +480,7 @@ fun RoleEditorDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     filteredAbilities.forEachIndexed { index, ability ->
                                         if (index > 0) {

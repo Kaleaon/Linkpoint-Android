@@ -109,7 +109,7 @@ fun InlineTranslationFooter(
                     label = stringResource(UiComponentsR.string.social_chat_translating),
                     labelStyle = MaterialTheme.typography.labelSmall,
                     labelColor = cs.onSurfaceVariant,
-                    contentPadding = PaddingValues(top = 4.dp),
+                    contentPadding = PaddingValues(top = LocalLinkpointDensity.current.microSpacing),
                     modifier = Modifier.testTag("${tagPrefix}_loading_$tagKey"),
                 )
             }
@@ -177,7 +177,7 @@ fun InlineTranslationFooter(
                     ThemedButton(
                         onClick = onRetry,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${tagPrefix}_retry_$tagKey"),
@@ -501,7 +501,7 @@ fun OutgoingTranslationPreviewStrip(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {

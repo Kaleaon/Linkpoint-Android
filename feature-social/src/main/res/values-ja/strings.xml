@@ -607,6 +607,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">今日がレズ記念日</string>
     <string name="social_people_permissions">許可:</string>
+    <string name="social_people_permissions_granted_by_you">あなたが許可した権限</string>
+    <string name="social_people_permissions_granted_to_you">あなたに許可された権限</string>
+    <string name="social_people_permissions_none_granted">許可された権限はありません</string>
+    <string name="social_people_permissions_not_granted_to_you">未許可</string>
+    <string name="social_people_permissions_received_from">%1$s からの読み取り専用権限</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: 許可されています</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: 許可されていません</string>
     <string name="social_people_radar_legend_you">お問い合わせ</string>
     <string name="social_people_this_resident_fallback">この住人</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away と Busy トリガー シミュレータ プレゼンス アニメーションと自動返信 少なくとも 1 回の滞在につき 10 分.</string>
@@ -795,7 +802,10 @@
     <string name="social_voice_route_speaker">スピーカー</string>
     <string name="social_voice_route_usb_headset">USBヘッドセット</string>
     <string name="social_voice_route_wired_headset">有線ヘッドセット</string>
+    <string name="social_voice_speaker_action_add_friend">フレンドを追加</string>
+    <string name="social_voice_speaker_action_im">ダイレクトメッセージ</string>
     <string name="social_voice_speaker_audio_level_cd">%1$sオーディオレベル</string>
+    <string name="social_voice_speaker_more_actions_cd">%1$s のその他の操作</string>
     <string name="social_voice_speaker_mute_cd">ミュート%1$s</string>
     <string name="social_voice_speaker_unmute_cd">ミュート %1$s</string>
     <string name="social_voice_speaker_volume_label">%1$s ボリューム</string>
