@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">强调色</string>
+    <string name="account_identity_customize_cd">自定义 %1$s 的身份标识</string>
+    <string name="account_identity_distinct_group_summary">为此账号创建独立的 Android 通知分组</string>
+    <string name="account_identity_distinct_group_title">独立通知分组</string>
+    <string name="account_identity_role_tag_label">角色标签</string>
+    <string name="account_identity_role_tag_placeholder">例如：主号、商店、RP</string>
+    <string name="account_identity_tone_choose">选择提示音</string>
+    <string name="account_identity_tone_default">系统默认</string>
+    <string name="account_identity_tone_label">通知提示音</string>
+    <string name="account_identity_tone_picker_title">%1$s 的通知提示音</string>
+    <string name="account_identity_tone_silent">静音</string>
     <string name="avatar_render_settings_add_resident">+ 添加居民</string>
     <string name="avatar_render_settings_add_resident_dialog_title">添加化身渲染例外</string>
     <string name="avatar_render_settings_clear_all">全部清除</string>
@@ -844,6 +855,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">虚拟形象设置与 %1$s 档位不同。</string>
     <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
     <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">在资源受限设备上已禁用 (0%)，以保护内存和帧率。</string>
     <string name="settings_graphics_avatar_physics_summary_off">已禁用 (0%) — 静态碰撞体积。</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">已启用 — 在省电模式或温控限制下自动降低细节。</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">带发光 3D 边缘轮廓，加载完成后自下而上平滑显现</string>

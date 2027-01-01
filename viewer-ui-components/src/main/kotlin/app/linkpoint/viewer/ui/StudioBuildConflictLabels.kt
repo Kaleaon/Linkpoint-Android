@@ -3,8 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import app.linkpoint.core.scene.StudioBuildConflictResolution
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.viewerStringResource
 
 fun StudioBuildConflictResolution.offlineOutboxLabelRes(): Int = when (this) {
     StudioBuildConflictResolution.PAUSE_ON_CONFLICT ->

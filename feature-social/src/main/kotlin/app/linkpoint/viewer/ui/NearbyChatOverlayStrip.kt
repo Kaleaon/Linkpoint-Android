@@ -363,18 +363,22 @@ fun NearbyChatOverlayStrip(
                 ageFromNewest = ageFromNewest,
                 highContrast = effectiveHighContrast,
             )
-            val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
-            val pillContainerColor = if (isBrutalist) {
+            val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST || basePillContainerAlpha >= 1f
+            val rawPillContainerColor = if (forceOpaqueContainer) {
                 look.panelSurface.copy(alpha = 1f)
-            } else if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+            } else {
+                look.panelSurface.copy(alpha = basePillContainerAlpha)
+            }
+            val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
                 resolveNearbyChatToastGlossContainerColor(
-                    containerColor = look.panelSurface.copy(alpha = basePillContainerAlpha),
+                    containerColor = rawPillContainerColor,
                     colorScheme = cs,
                     extra = lp,
                     highContrast = highContrast,
+                    brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
                 )
             } else {
-                look.panelSurface.copy(alpha = basePillContainerAlpha)
+                rawPillContainerColor
             }
             val pillContainerAlpha = pillContainerColor.alpha
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(

@@ -670,6 +670,123 @@ class AvatarQualityAndQuickPrefsGovernorComposeRobolectricTest {
     }
 
     @Test
+    fun quickPrefsPinnedAvatarPhysicsShowsEffectivePercentageAndPolicyBadges() {
+        val host = createHost("quick_prefs_avatar_physics_policy", DeviceTier.STANDARD)
+        host.resetQuickPrefsLayoutSettings()
+        host.setAvatarPhysicsDetail(1.0f)
+        host.setGovernorDegradationPriority(GovernorDegradationPriority.BALANCED)
+        host.updateQuickPrefsLayoutSettings {
+            QuickPrefsLayoutSettings(
+                pinnedControls = listOf(
+                    QuickPrefsPinnedControl(id = "pin_avatar_physics", prefKey = "avatar_physics_detail"),
+                ),
+            )
+        }
+        host.latestWorldStats.value = statsWithTier("BALANCED")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Under BALANCED + BALANCED priority: Governor: Balanced badge and 85% active readout.
+        val badgeTag = "quick_prefs_pinned_avatar_physics_detail_governor_badge"
+        val _ = composeRule.onNodeWithTag(badgeTag)
+            .performScrollTo()
+            .assertTextContains("Governor: Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("100% (active 85%)", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        // Under BALANCED + PROTECT_AVATARS: full 100% active, badge hidden.
+        composeRule.runOnUiThread {
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(badgeTag).assertDoesNotExist()
+
+        // Under BALANCED + PROTECT_WORLD: Governor: Balanced badge and 65% active readout.
+        composeRule.runOnUiThread {
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(badgeTag)
+            .performScrollTo()
+            .assertTextContains("Governor: Balanced", substring = true)
+        val _ = composeRule.onNodeWithText("100% (active 65%)", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        // Under CONSERVE + BALANCED: Governor: Conserve badge and 50% active readout.
+        composeRule.runOnUiThread {
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.BALANCED)
+            host.latestWorldStats.value = statsWithTier("CONSERVE")
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(badgeTag)
+            .performScrollTo()
+            .assertTextContains("Governor: Conserve", substring = true)
+        val _ = composeRule.onNodeWithText("100% (active 50%)", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        // Under Battery Saver: Battery Saver badge and 50% active readout.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(true)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(badgeTag)
+            .performScrollTo()
+            .assertTextContains("Battery Saver", substring = true)
+        val _ = composeRule.onNodeWithText("100% (active 50%)", substring = true)
+            .performScrollTo()
+            .assertExists()
+
+        assertEquals(1.0f, host.avatarPhysicsDetail.value, 1e-4f)
+    }
+
+    @Test
+    fun quickPrefsPinnedAvatarPhysicsShowsConstrainedTierCapAtZeroPercent() {
+        val host = createHost("quick_prefs_avatar_physics_constrained", DeviceTier.CONSTRAINED)
+        host.resetQuickPrefsLayoutSettings()
+        host.setAvatarPhysicsDetail(1.0f)
+        host.updateQuickPrefsLayoutSettings {
+            QuickPrefsLayoutSettings(
+                pinnedControls = listOf(
+                    QuickPrefsPinnedControl(id = "pin_avatar_physics", prefKey = "avatar_physics_detail"),
+                ),
+            )
+        }
+        host.latestWorldStats.value = statsWithTier("FULL")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_physics_detail_governor_badge")
+            .performScrollTo()
+            .assertTextContains("Constrained tier", substring = true)
+        val _ = composeRule.onNodeWithText("100% (active 0%)", substring = true)
+            .performScrollTo()
+            .assertExists()
+        val _ = composeRule.onNodeWithText("Disabled (0%) on constrained devices", substring = true)
+            .performScrollTo()
+            .assertExists()
+        assertEquals(1.0f, host.avatarPhysicsDetail.value, 1e-4f)
+    }
+
+    @Test
     fun constrainedDeviceShowsConstrainedWorldSliderCapsAcrossQuickPrefsAndAvatarMatchWorld() {
         val host = createHost("quick_prefs_constrained_world_caps", DeviceTier.CONSTRAINED)
         host.resetQuickPrefsLayoutSettings()

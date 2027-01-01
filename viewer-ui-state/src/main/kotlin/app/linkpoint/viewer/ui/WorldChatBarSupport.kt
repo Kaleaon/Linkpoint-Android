@@ -415,7 +415,7 @@ fun resolveNearbyChatToastBorder(
     NearbyChatToastBorderPolicy.STANDARD_UNFOCUSED ->
         look.borderStroke(
             color = if (look.chromeProfile == ChromeProfile.BRUTALIST) {
-                look.controlBorder.copy(alpha = 1f)
+                look.controlBorder
             } else {
                 look.inputUnfocusedBorder.copy(alpha = borderAlpha)
             },

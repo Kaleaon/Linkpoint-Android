@@ -2,6 +2,7 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.resolveBackdropBlurRadiusPx
 import org.junit.Assert.assertEquals
@@ -573,20 +574,22 @@ class LiquidGlassEffectsAndBlurTest {
     @Test
     fun frostedLayoutsResolveFallbackBlurAcrossAllCanonicalPalettesAndMaterialYou() {
         val frostedLayouts = listOf(
-            LayoutPacks.LIQUID_GLASS,
-            LayoutPacks.POLISHED,
-            LayoutPacks.ORBITAL,
-            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS to LookResolver.DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP,
+            LayoutPacks.POLISHED to LookResolver.DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP,
+            LayoutPacks.ORBITAL to 14f,
+            LayoutPacks.PSP_XMB to 12f,
         )
         assertEquals(
             setOf(NavChrome.LIQUID_GLASS, NavChrome.BOTTOM_DOCK, NavChrome.ORBITAL_HUD, NavChrome.PSP_XMB),
-            frostedLayouts.map { it.navChrome }.toSet(),
+            frostedLayouts.map { (layout, _) -> layout.navChrome }.toSet(),
         )
+        assertEquals(16f, LookResolver.DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP, 0.001f)
+        assertEquals(10f, LookResolver.DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP, 0.001f)
         val allPalettes = Palettes.ALL + Palettes.MATERIAL_YOU
         val explicitBlurPalettes = Palettes.ALL.filter { it.effects?.blur?.enabled == true }
         assertEquals("Expected 8 canonical palettes with explicit enabled BlurEffect", 8, explicitBlurPalettes.size)
 
-        for (layout in frostedLayouts) {
+        for ((layout, expectedFallbackBlur) in frostedLayouts) {
             assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(layout))
             for (palette in allPalettes) {
                 val scheme = buildLinkpointColorScheme(palette, layout)
@@ -614,8 +617,8 @@ class LiquidGlassEffectsAndBlurTest {
                     assertEquals(declaredBlur.radius, look.paletteBlurRadius, 0.001f)
                 } else {
                     assertEquals(
-                        "${layout.key}/${palette.key} must fall back to default frosted blur radius",
-                        LookResolver.DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP,
+                        "${layout.key}/${palette.key} must fall back to pack default frosted blur radius",
+                        expectedFallbackBlur,
                         look.backdropBlurRadiusDp,
                         0.001f,
                     )
@@ -662,6 +665,23 @@ class LiquidGlassEffectsAndBlurTest {
             )
         }
 
+        // High Contrast disables backdropBlurRadiusDp across soft-card frosted packs too
+        for (layout in listOf(LayoutPacks.POLISHED, LayoutPacks.ORBITAL, LayoutPacks.PSP_XMB)) {
+            val hcLook = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(materialYou, layout, highContrast = true),
+                extra = buildLinkpointExtraColors(materialYou, layout, highContrast = true),
+                paletteEffects = materialYou.effects,
+                highContrast = true,
+            )
+            assertEquals(
+                "${layout.key} must disable backdropBlurRadiusDp in high contrast",
+                0f,
+                hcLook.backdropBlurRadiusDp,
+                0.001f,
+            )
+        }
+
         // Non-frosted layouts resolve 0f when paletteEffects?.blur is null
         val nonFrostedLayouts = listOf(
             LayoutPacks.SWISS to SurfaceTreatment.STANDARD,
@@ -684,5 +704,46 @@ class LiquidGlassEffectsAndBlurTest {
                 0.001f,
             )
         }
+    }
+
+    @Test
+    fun softCardPacksResolveCanonicalShadowElevationAndAccentBarWidthAndRespectShadowPolicyNone() {
+        val expectedElevations = listOf(
+            LayoutPacks.POLISHED to 4.dp,
+            LayoutPacks.PSP_XMB to 4.dp,
+            LayoutPacks.MAC_AQUA to 4.dp,
+            LayoutPacks.ORBITAL to 8.dp,
+            LayoutPacks.LIQUID_GLASS to 6.dp,
+        )
+        val palette = Palettes.MATERIAL_YOU
+        for ((layout, expectedElevation) in expectedElevations) {
+            assertEquals(
+                "${layout.key} card shadow elevation must be $expectedElevation",
+                expectedElevation,
+                resolveCardShadowElevation(layout),
+            )
+            assertEquals(
+                "${layout.key} with ShadowPolicy.NONE must resolve 0.dp",
+                0.dp,
+                resolveCardShadowElevation(layout.copy(shadowPolicy = ShadowPolicy.NONE)),
+            )
+            val look = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(palette, layout),
+                extra = buildLinkpointExtraColors(palette, layout),
+                paletteEffects = palette.effects,
+            )
+            assertEquals(expectedElevation, look.cardShadowElevation)
+            if (layout.look.card == CardStyle.SOFT) {
+                assertEquals("${layout.key} cardAccentBarWidth must be 3.dp", 3.dp, look.cardAccentBarWidth)
+            }
+        }
+        val metroLook = LookResolver.resolve(
+            layout = LayoutPacks.METRO,
+            colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.METRO),
+            extra = buildLinkpointExtraColors(palette, LayoutPacks.METRO),
+            paletteEffects = palette.effects,
+        )
+        assertEquals("Metro CardStyle.FLAT cardAccentBarWidth must remain 4.dp", 4.dp, metroLook.cardAccentBarWidth)
     }
 }

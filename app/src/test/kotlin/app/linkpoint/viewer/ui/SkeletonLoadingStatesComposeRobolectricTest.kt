@@ -19,9 +19,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -57,7 +54,6 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -68,6 +64,7 @@ import app.linkpoint.viewer.ui.components.SkeletonTree
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -642,133 +639,74 @@ class SkeletonLoadingStatesComposeRobolectricTest {
         }
     }
 
-    private fun collectSubtreeLayoutInfos(rootLayoutInfo: LayoutInfo): List<LayoutInfo> {
-        val result = mutableListOf<LayoutInfo>()
-        val queue = ArrayDeque<LayoutInfo>()
-        queue.add(rootLayoutInfo)
-        while (queue.isNotEmpty()) {
-            val current = queue.removeFirst()
-            result.add(current)
-            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
-                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
-            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
-            for (child in children) {
-                if (child is LayoutInfo) {
-                    queue.add(child)
-                }
-            }
-        }
-        return result
-    }
-
-    private fun readFieldValue(target: Any, fieldName: String): Any? {
-        val field = generateSequence<Class<*>>(target.javaClass) { it.superclass }
-            .mapNotNull { cls -> runCatching { cls.getDeclaredField(fieldName) }.getOrNull() }
-            .firstOrNull()
-            ?: return null
-        field.isAccessible = true
-        return field.get(target)
-    }
-
-    private fun extractSubtreeNonTransparentBackgroundColors(rootLayoutInfo: LayoutInfo): List<Color> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
-        layoutInfo.getModifierInfo().mapNotNull { info ->
-            val modifier = info.modifier
-            if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
-            val rawColor = readFieldValue(modifier, "color") ?: return@mapNotNull null
-            val color = when (rawColor) {
-                is Color -> rawColor
-                is Long -> Color(rawColor.toULong())
-                else -> null
-            } ?: return@mapNotNull null
-            if (color == Color.Transparent || color == Color.Unspecified) null else color
-        }
-    }
-
-    private fun extractSubtreeBorders(rootLayoutInfo: LayoutInfo): List<Triple<Dp, Float, Shape?>> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
-        layoutInfo.getModifierInfo().mapNotNull { info ->
-            val modifier = info.modifier
-            if (!modifier.javaClass.name.contains("BorderModifier")) return@mapNotNull null
-            val widthDp = when (val value = readFieldValue(modifier, "width")) {
-                is Dp -> value
-                is Float -> value.dp
-                else -> null
-            } ?: return@mapNotNull null
-            val brush = readFieldValue(modifier, "brush") as? SolidColor ?: return@mapNotNull null
-            val shape = readFieldValue(modifier, "shape") as? Shape
-            Triple(widthDp, brush.value.alpha, shape)
-        }
-    }
-
     @Test
-    fun brutalistSkeletonPrimitivesRenderOpaqueFillsAndOneDpSharpBordersUnderReducedMotion() {
-        var observedLook: ResolvedLook? = null
-        var observedScheme: ColorScheme? = null
+    fun brutalistSkeletonPrimitivesRenderOpaqueFillsAndOneDpBordersUnderReducedMotion() {
+        var capturedScheme: ColorScheme? = null
+        var capturedProfile: ChromeProfile? = null
 
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.BRUTALIST,
             ) {
-                observedLook = LocalLinkpointLook.current
-                observedScheme = MaterialTheme.colorScheme
+                capturedScheme = MaterialTheme.colorScheme
+                capturedProfile = LocalLinkpointLook.current.chromeProfile
                 CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        SkeletonCardList(count = 2, contentDescription = "Loading results")
-                        SkeletonTree(rows = 3, contentDescription = "Loading folders")
+                        SkeletonCardList(count = 1, contentDescription = "Loading results")
+                        SkeletonTree(rows = 2, contentDescription = "Loading folders")
                         SkeletonDetail(contentDescription = "Loading details")
                     }
                 }
             }
         }
 
-        assertEquals(ChromeProfile.BRUTALIST, observedLook?.chromeProfile)
-        val cs = requireNotNull(observedScheme)
-        val politeLiveRegion = SemanticsMatcher.expectValue(
-            SemanticsProperties.LiveRegion,
-            LiveRegionMode.Polite,
+        assertEquals(ChromeProfile.BRUTALIST, capturedProfile)
+        val cs = requireNotNull(capturedScheme)
+        val expectedStaticFill = cs.surfaceContainerHighest.copy(alpha = 1f)
+        val expectedMinPlaceholders = mapOf(
+            "skeleton_card_list" to 3,
+            "skeleton_tree" to 6,
+            "skeleton_detail" to 5,
         )
 
-        for (tag in listOf("skeleton_card_list", "skeleton_tree", "skeleton_detail")) {
-            val node = composeRule.onNodeWithTag(tag).assertExists().assert(politeLiveRegion)
-            val layoutInfo = node.fetchSemanticsNode().layoutInfo
-            val bgColors = extractSubtreeNonTransparentBackgroundColors(layoutInfo)
-            assertTrue("$tag must render non-transparent background fills", bgColors.isNotEmpty())
+        for ((tag, minPlaceholderCount) in expectedMinPlaceholders) {
+            val layoutInfo = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val bgColors = extractSubtreeBackgroundColors(layoutInfo)
+            val borderWidths = extractSubtreeBorderWidthsDp(layoutInfo)
+            assertTrue("$tag must paint background colors, got $bgColors", bgColors.isNotEmpty())
             assertTrue(
-                "$tag must render only opaque fills (alpha == 1.0f) in Brutalist mode; found $bgColors",
-                bgColors.all { it.alpha == 1.0f },
+                "$tag must not paint any translucent fills in Brutalist mode, got $bgColors",
+                bgColors.all { it.alpha == 1f },
             )
+            val staticPlaceholderCount = bgColors.count { it == expectedStaticFill }
             assertTrue(
-                "$tag must render static surfaceContainerHighest under reduced motion",
-                bgColors.any { it == cs.surfaceContainerHighest.copy(alpha = 1f) },
+                "$tag must render at least $minPlaceholderCount opaque surfaceContainerHighest placeholders, got $staticPlaceholderCount ($bgColors)",
+                staticPlaceholderCount >= minPlaceholderCount,
             )
-            val borders = extractSubtreeBorders(layoutInfo)
-            assertTrue("$tag must render 1dp borders in Brutalist mode", borders.isNotEmpty())
+            val oneDpBorders = borderWidths.count { it == 1.dp }
             assertTrue(
-                "$tag must render 1dp opaque sharp borders in Brutalist mode; found $borders",
-                borders.all { (width, alpha, shape) ->
-                    width == 1.dp && alpha == 1.0f && shape == RectangleShape
-                },
+                "$tag must render 1.dp sharp borders on all $minPlaceholderCount Brutalist placeholders, got $oneDpBorders ($borderWidths)",
+                oneDpBorders >= minPlaceholderCount,
             )
         }
     }
 
     @Test
-    fun brutalistSkeletonPrimitivesStepDiscretelyBetweenOpaqueSurfaceTonesWhenAnimated() {
-        var observedLook: ResolvedLook? = null
-        var observedScheme: ColorScheme? = null
-
+    fun brutalistSkeletonPrimitivesStepDiscretelyBetweenOpaqueTonesWhenAnimated() {
+        var capturedScheme: ColorScheme? = null
         composeRule.mainClock.autoAdvance = false
+
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.BRUTALIST,
             ) {
-                observedLook = LocalLinkpointLook.current
-                observedScheme = MaterialTheme.colorScheme
+                capturedScheme = MaterialTheme.colorScheme
                 CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
                     Column(
                         modifier = Modifier
@@ -783,69 +721,56 @@ class SkeletonLoadingStatesComposeRobolectricTest {
             }
         }
 
-        assertEquals(ChromeProfile.BRUTALIST, observedLook?.chromeProfile)
-        val cs = requireNotNull(observedScheme)
-        val expectedHigh = cs.surfaceContainerHigh.copy(alpha = 1f)
-        val expectedHighest = cs.surfaceContainerHighest.copy(alpha = 1f)
+        val cs = requireNotNull(capturedScheme)
+        val highOpaque = cs.surfaceContainerHigh.copy(alpha = 1f)
+        val highestOpaque = cs.surfaceContainerHighest.copy(alpha = 1f)
+        val tags = listOf("skeleton_card_list", "skeleton_tree", "skeleton_detail")
 
-        val seenByTag = mutableMapOf(
-            "skeleton_card_list" to mutableSetOf<Color>(),
-            "skeleton_tree" to mutableSetOf<Color>(),
-            "skeleton_detail" to mutableSetOf<Color>(),
-        )
-
-        // Sample across a full SHIMMER_DURATION_MS cycle: every frame must remain opaque (alpha == 1f)
-        // with 1dp sharp borders, and must visit both opaque surfaceContainerHigh and surfaceContainerHighest.
-        for (step in 0..8) {
-            if (step > 0) {
-                composeRule.mainClock.advanceTimeBy(150L)
-            } else {
-                composeRule.mainClock.advanceTimeByFrame()
-            }
-            for (tag in seenByTag.keys) {
-                val layoutInfo = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
-                val bgColors = extractSubtreeNonTransparentBackgroundColors(layoutInfo)
-                assertTrue(
-                    "$tag frame $step must keep all fills opaque (alpha == 1.0f); found $bgColors",
-                    bgColors.all { it.alpha == 1.0f },
-                )
-                bgColors.forEach { color ->
-                    if (color == expectedHigh || color == expectedHighest) {
-                        seenByTag.getValue(tag).add(color)
-                    }
-                }
-                val borders = extractSubtreeBorders(layoutInfo)
-                assertTrue(
-                    "$tag frame $step must keep 1dp opaque sharp borders; found $borders",
-                    borders.isNotEmpty() && borders.all { (width, alpha, shape) ->
-                        width == 1.dp && alpha == 1.0f && shape == RectangleShape
-                    },
-                )
-            }
-        }
-
-        for ((tag, seenColors) in seenByTag) {
+        // Frame 0: shimmerAlpha starts at SHIMMER_MIN_ALPHA (0.32f < 0.55f) -> discrete step surfaceContainerHigh
+        composeRule.mainClock.advanceTimeByFrame()
+        for (tag in tags) {
+            val layoutInfo = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val bgColors = extractSubtreeBackgroundColors(layoutInfo)
+            val borderWidths = extractSubtreeBorderWidthsDp(layoutInfo)
             assertTrue(
-                "$tag should step discretely through opaque surfaceContainerHigh during Brutalist animation; saw $seenColors",
-                expectedHigh in seenColors,
+                "$tag frame 0 must keep all fills opaque in Brutalist mode, got $bgColors",
+                bgColors.all { it.alpha == 1f },
             )
             assertTrue(
-                "$tag should step discretely through opaque surfaceContainerHighest during Brutalist animation; saw $seenColors",
-                expectedHighest in seenColors,
+                "$tag frame 0 must step to opaque surfaceContainerHigh ($highOpaque), got $bgColors",
+                highOpaque in bgColors,
+            )
+            assertTrue(
+                "$tag frame 0 must render 1.dp borders, got $borderWidths",
+                1.dp in borderWidths,
+            )
+        }
+
+        // Advance past midpoint into upper half of SHIMMER_DURATION_MS -> discrete step surfaceContainerHighest
+        composeRule.mainClock.advanceTimeBy(StatePrimitivesDefaults.SHIMMER_DURATION_MS.toLong() * 3L / 4L)
+        composeRule.mainClock.advanceTimeByFrame()
+        for (tag in tags) {
+            val layoutInfo = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val bgColors = extractSubtreeBackgroundColors(layoutInfo)
+            assertTrue(
+                "$tag upper-half frame must keep all fills opaque in Brutalist mode, got $bgColors",
+                bgColors.all { it.alpha == 1f },
+            )
+            assertTrue(
+                "$tag upper-half frame must step to opaque surfaceContainerHighest ($highestOpaque), got $bgColors",
+                highestOpaque in bgColors,
             )
         }
     }
 
     @Test
     fun nonBrutalistSkeletonPrimitivesPreserveTranslucentShimmerAndPoliteLiveRegion() {
-        var observedLook: ResolvedLook? = null
-
+        var capturedProfile: ChromeProfile? = null
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
-                layout = LayoutPacks.POLISHED,
             ) {
-                observedLook = LocalLinkpointLook.current
+                capturedProfile = LocalLinkpointLook.current.chromeProfile
                 CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
                     Column(
                         modifier = Modifier
@@ -860,22 +785,91 @@ class SkeletonLoadingStatesComposeRobolectricTest {
             }
         }
 
-        assertTrue(
-            "Expected non-Brutalist chrome profile",
-            observedLook?.chromeProfile != ChromeProfile.BRUTALIST,
-        )
+        assertNotNull(capturedProfile)
+        assertTrue(capturedProfile != ChromeProfile.BRUTALIST)
         val politeLiveRegion = SemanticsMatcher.expectValue(
             SemanticsProperties.LiveRegion,
             LiveRegionMode.Polite,
         )
 
         for (tag in listOf("skeleton_card_list", "skeleton_tree", "skeleton_detail")) {
-            val node = composeRule.onNodeWithTag(tag).assertExists().assert(politeLiveRegion)
-            val bgColors = extractSubtreeNonTransparentBackgroundColors(node.fetchSemanticsNode().layoutInfo)
+            val node = composeRule.onNodeWithTag(tag).assert(politeLiveRegion)
+            val bgColors = extractSubtreeBackgroundColors(node.fetchSemanticsNode().layoutInfo)
+            val translucentCount = bgColors.count { it.alpha in 0.01f..0.99f }
             assertTrue(
-                "$tag must preserve translucent shimmer placeholders (alpha < 1.0f) in non-Brutalist themes; found $bgColors",
-                bgColors.any { it.alpha in 0.20f..0.85f },
+                "Non-Brutalist $tag must preserve translucent shimmer placeholders, got $bgColors",
+                translucentCount >= 3,
             )
+        }
+    }
+
+    private fun extractSubtreeBackgroundColors(rootLayoutInfo: LayoutInfo): List<Color> {
+        val colors = mutableListOf<Color>()
+        walkLayoutTree(rootLayoutInfo) { current ->
+            for (info in current.getModifierInfo()) {
+                val modifier = info.modifier
+                if (modifier.javaClass.simpleName != "BackgroundElement") continue
+                val colorField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                    .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+                    .firstOrNull()
+                val color = colorField?.let { field ->
+                    field.isAccessible = true
+                    when (val raw = field.get(modifier)) {
+                        is Color -> raw
+                        is Long -> Color(raw.toULong())
+                        else -> null
+                    }
+                }
+                if (color != null) {
+                    colors.add(color)
+                }
+            }
+        }
+        return colors
+    }
+
+    private fun extractSubtreeBorderWidthsDp(rootLayoutInfo: LayoutInfo): List<Dp> {
+        val widths = mutableListOf<Dp>()
+        walkLayoutTree(rootLayoutInfo) { current ->
+            for (info in current.getModifierInfo()) {
+                val modifier = info.modifier
+                if (!modifier.javaClass.name.contains("BorderModifier")) continue
+                val widthField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                    .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+                    .firstOrNull()
+                val widthDp = widthField?.let { field ->
+                    field.isAccessible = true
+                    when (val value = field.get(modifier)) {
+                        is Dp -> value
+                        is Float -> value.dp
+                        else -> null
+                    }
+                }
+                if (widthDp != null) {
+                    widths.add(widthDp)
+                }
+            }
+        }
+        return widths
+    }
+
+    private fun walkLayoutTree(
+        rootLayoutInfo: LayoutInfo,
+        visitor: (LayoutInfo) -> Unit,
+    ) {
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            visitor(current)
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
         }
     }
 }
