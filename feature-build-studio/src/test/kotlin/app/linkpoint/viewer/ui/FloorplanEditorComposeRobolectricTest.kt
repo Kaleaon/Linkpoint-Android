@@ -8,9 +8,11 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -30,6 +32,7 @@ import app.linkpoint.core.scene.FloorplanPoint
 import app.linkpoint.core.scene.FloorplanSlabOptions
 import app.linkpoint.core.scene.FloorplanWallSegment
 import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
@@ -68,6 +71,8 @@ class FloorplanEditorComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("floorplan_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_grid_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Grid 0.5m").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floorplan_tool_draw_wall")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -435,5 +440,29 @@ class FloorplanEditorComposeRobolectricTest {
             "Expected compact FloorplanCanvas height (${canvasBounds.height}) <= $expectedMaxHeight + 2dp",
             canvasBounds.height <= expectedMaxHeight + 2.dp,
         )
+    }
+
+    @Test
+    fun floorplanEditorRendersGridBadgeUnderBrutalistLayout() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("floorplan_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_grid_badge")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(1.dp)
+            .assertHeightIsAtLeast(1.dp)
+        val _ = composeRule.onNodeWithText("Grid 0.5m").assertIsDisplayed()
     }
 }

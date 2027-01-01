@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -459,19 +460,24 @@ fun FloorplanCanvas(
                 "Grid %1\$sm",
                 LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2),
             )
-            Text(
-                text = gridLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = badgeCs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = badgeCs.surfaceContainerHigh,
+                contentColor = badgeCs.onSurfaceVariant,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(density.listSpacing)
-                    .background(badgeCs.surfaceContainerHigh)
-                    .padding(density.listSpacing)
                     .testTag("floorplan_grid_badge"),
-            )
+            ) {
+                Text(
+                    text = gridLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = badgeCs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(density.listSpacing),
+                )
+            }
 
             // Bottom-right zoom & reset controls with 48dp minimum touch targets.
             ThemedFlowActionRow(

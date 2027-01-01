@@ -85,6 +85,7 @@ fun BuildStudioLegacyTextureCard(
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
         borderColor = if (isLocalLegacyTexture) cs.tertiary else null,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
