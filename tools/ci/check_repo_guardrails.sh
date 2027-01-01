@@ -132,6 +132,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_form_factor_tokens_parity.py"
     "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
+    "tools/ci/check_composable_function_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
     "tools/ci/check_named_viewer_resources.py"
@@ -895,6 +896,7 @@ _HEAVY_SCANNER_PRIORITY = {
     "check_test_fork_and_robolectric_guardrails.py": 5,
     "check_compose_stability_conf.py": 6,
     "check_kotlin_file_size.py": 7,
+    "check_composable_function_size.py": 8,
 }
 
 
@@ -947,6 +949,7 @@ run_scanners_parallel(
         ("check_unweighted_space_between_rows.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
+        ("check_composable_function_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_named_viewer_resources.py", ["--repo-root", repo_root_str]),

@@ -290,6 +290,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            composable_size_allowlist_path = (
+                root / "tools/ci/composable_function_size_allowlist.txt"
+            )
+            composable_size_allowlist_path.write_text(
+                "# Stub composable function size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
             timeout_rule_allowlist_path.write_text(
                 "# Stub test timeout rule allowlist for fixture tests.\n",

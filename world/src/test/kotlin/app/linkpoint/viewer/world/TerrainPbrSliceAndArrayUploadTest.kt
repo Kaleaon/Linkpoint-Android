@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
@@ -27,6 +29,8 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Behavioral unit tests for glTF 2.0 PBR terrain slice orientation, mipmap gating,
@@ -109,18 +113,18 @@ class TerrainPbrSliceAndArrayUploadTest {
         assertEquals(0.toByte(), upFlipped[(2 * 4) * 4]) // dy=2 -> sy=0
         assertEquals(0.toByte(), upFlipped[(3 * 4) * 4]) // dy=3 -> sy=0
 
-        // Downscale 8x8 -> 4x4
+        // Downscale 8x8 -> 4x4 (area-box averages each 2x2 block of rows: 0&1->1, 2&3->3, 4&5->5, 6&7->7).
         val large = makeRowTaggedRgba(8, 8)
         val downPreserved = resampleRgba8Slice(large, 8, 8, dstDim = 4, flipVertical = false)
-        assertEquals(0.toByte(), downPreserved[0]) // dy=0 -> sy=0
-        assertEquals(2.toByte(), downPreserved[(1 * 4) * 4]) // dy=1 -> sy=2
-        assertEquals(6.toByte(), downPreserved[(3 * 4) * 4]) // dy=3 -> sy=6
+        assertEquals(1.toByte(), downPreserved[0]) // dy=0 -> avg(0,1)=0.5 -> 1
+        assertEquals(3.toByte(), downPreserved[(1 * 4) * 4]) // dy=1 -> avg(2,3)=2.5 -> 3
+        assertEquals(7.toByte(), downPreserved[(3 * 4) * 4]) // dy=3 -> avg(6,7)=6.5 -> 7
 
         val downFlipped = resampleRgba8Slice(large, 8, 8, dstDim = 4, flipVertical = true)
-        assertEquals(7.toByte(), downFlipped[0]) // dy=0 -> sy=7-0=7
-        assertEquals(5.toByte(), downFlipped[(1 * 4) * 4]) // dy=1 -> sy=7-2=5
-        assertEquals(3.toByte(), downFlipped[(2 * 4) * 4]) // dy=2 -> sy=7-4=3
-        assertEquals(1.toByte(), downFlipped[(3 * 4) * 4]) // dy=3 -> sy=7-6=1
+        assertEquals(7.toByte(), downFlipped[0]) // dy=0 -> avg(7,6)=6.5 -> 7
+        assertEquals(5.toByte(), downFlipped[(1 * 4) * 4]) // dy=1 -> avg(5,4)=4.5 -> 5
+        assertEquals(3.toByte(), downFlipped[(2 * 4) * 4]) // dy=2 -> avg(3,2)=2.5 -> 3
+        assertEquals(1.toByte(), downFlipped[(3 * 4) * 4]) // dy=3 -> avg(1,0)=0.5 -> 1
     }
 
     @Test
@@ -132,9 +136,9 @@ class TerrainPbrSliceAndArrayUploadTest {
             onJobSettled = { settledLatch.countDown() },
             dim = 4,
             maxEntries = 8,
-            resample = { srcRgba, srcW, srcH, dstDim, flipVertical ->
+            resample = { srcRgba, srcW, srcH, dstDim, flipVertical, usage ->
                 observedFlips += flipVertical to srcW
-                val result = resampleRgba8Slice(srcRgba, srcW, srcH, dstDim, flipVertical)
+                val result = resampleRgba8Slice(srcRgba, srcW, srcH, dstDim, flipVertical, usage)
                 doneLatch.countDown()
                 result
             },
@@ -243,7 +247,7 @@ class TerrainPbrSliceAndArrayUploadTest {
             stagingPool = pool,
             createTexture = { d, plan -> FakeArrayTex(nextTexId++, d, plan) },
             bindTexture = { _, _ -> },
-            uploadSlice = { tex, layer, d, buf, exec, cb ->
+            uploadSlice = { tex, layer, _, d, _, buf, exec, cb ->
                 if (shouldThrowOnNextUpload) {
                     shouldThrowOnNextUpload = false
                     throw IllegalStateException("simulated upload failure")
@@ -348,7 +352,7 @@ class TerrainPbrSliceAndArrayUploadTest {
                     FakeArrayTex(createdTextures.size + 1, d, plan, isSrgb = true).also { createdTextures += it }
                 },
                 bindTexture = { _, _ -> },
-                uploadSlice = { _, _, _, _, _, cb -> callbacks += cb },
+                uploadSlice = { _, _, _, _, _, _, _, cb -> callbacks += cb },
                 generateMipmaps = { tex -> mipmapCalls += tex },
                 destroyTexture = { tex -> destroyedTextures += tex },
             )
@@ -489,7 +493,7 @@ class TerrainPbrSliceAndArrayUploadTest {
             createTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = false) },
             createSrgbTexture = { d, plan -> FakeArrayTex(nextId++, d, plan, isSrgb = true) },
             bindTexture = { name, tex -> bindings += name to tex },
-            uploadSlice = { tex, layer, d, buf, exec, cb ->
+            uploadSlice = { tex, layer, _, d, _, buf, exec, cb ->
                 uploads += QueuedUpload(tex, layer, d, buf, exec, cb)
             },
             generateMipmaps = { mipmapCalls += it },
@@ -970,7 +974,7 @@ class TerrainPbrSliceAndArrayUploadTest {
             stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD),
             createTexture = { d, plan -> FakeArrayTex(1, d, plan) },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, exec, cb -> exec.execute(cb) },
+            uploadSlice = { _, _, _, _, _, _, exec, cb -> exec.execute(cb) },
             generateMipmaps = {},
             destroyTexture = {},
         )
@@ -1001,7 +1005,7 @@ class TerrainPbrSliceAndArrayUploadTest {
             stagingPool = pool,
             createTexture = { d, plan -> FakeArrayTex(1, d, plan) },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, buf, exec, cb ->
+            uploadSlice = { _, _, _, _, _, buf, exec, cb ->
                 val copy = ByteArray(buf.remaining())
                 val _ = buf.get(copy)
                 uploadedPayloads += copy
@@ -1282,5 +1286,339 @@ class TerrainPbrSliceAndArrayUploadTest {
         assertTrue(state.emissiveApplied[2])
         assertEquals(legacyDetailId, state.detailIds[3])
         assertTrue(state.detailApplied[3])
+    }
+
+    @Test
+    fun normalMipChainBuildsUnitLengthRenormalizedMipsAndHandlesDegenerateCancellation() {
+        val pool = NativeBufferPool(
+            minSlabBytes = 64,
+            maxRetainedSlabBytes = 4096,
+            maxTotalRetainedBytes = 65536,
+        )
+        val dim = 4
+        // 4x4 tangent normal map where left half tilts +X/+Z and right half tilts -X/+Z,
+        // plus a bottom row with exact opposite (+1,0,0) and (-1,0,0) normals that cancel to (0,0,0).
+        val rgba = ByteArray(dim * dim * 4)
+        for (y in 0 until dim) {
+            for (x in 0 until dim) {
+                val base = (y * dim + x) * 4
+                if (y >= 2) {
+                    // Exact cancellation pair: (+1, 0, 0) and (-1, 0, 0)
+                    rgba[base] = if (x % 2 == 0) 255.toByte() else 0.toByte()
+                    rgba[base + 1] = 128.toByte()
+                    rgba[base + 2] = 128.toByte()
+                    rgba[base + 3] = 200.toByte()
+                } else {
+                    // Tilted normals with positive Z
+                    rgba[base] = if (x < 2) 218.toByte() else 37.toByte() // ~ +/-0.71
+                    rgba[base + 1] = 128.toByte()
+                    rgba[base + 2] = 218.toByte() // ~ +0.71
+                    rgba[base + 3] = 255.toByte()
+                }
+            }
+        }
+
+        // 1. Native compressor unavailable (blockCompressor = null) -> falls back to TextureOps.buildNormalMipChain.
+        val settledFallback = CountDownLatch(1)
+        val fallbackCache = TerrainPbrSliceCache(
+            dim = dim,
+            maxEntries = 4,
+            onJobSettled = { settledFallback.countDown() },
+            blockCompressor = null,
+            stagingPool = pool,
+        )
+        val normalId = UUID.fromString("20000000-0000-0000-0000-000000000001")
+        try {
+            val data = TextureData(
+                width = dim,
+                height = dim,
+                hasAlpha = true,
+                levels = listOf(rgba),
+                pixelFormat = TexturePixelFormat.RGBA8,
+                isTopDown = true,
+            )
+            assertNull(
+                fallbackCache.requestOrGetPrepared(
+                    id = normalId,
+                    format = TexturePixelFormat.RGBA8,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    fetch = { data },
+                ),
+            )
+            assertTrue(settledFallback.await(5, TimeUnit.SECONDS))
+            val prepared = fallbackCache.requestOrGetPrepared(
+                id = normalId,
+                format = TexturePixelFormat.RGBA8,
+                usage = TextureUsage.TANGENT_NORMAL,
+                fetch = { null },
+            )
+            assertTrue(
+                "Normal slice with stagingPool must stage as UncompressedMipChain",
+                prepared is TerrainPreparedSlice.UncompressedMipChain,
+            )
+            val chain = (prepared as TerrainPreparedSlice.UncompressedMipChain).slice
+            assertEquals(TexturePixelFormat.RGBA8, chain.format)
+            assertEquals(3, chain.mipLevels.size) // 4x4, 2x2, 1x1
+
+            // Verify every mip level >= 1 has unit-length normals and degenerate pairs fall back to (128,128,255).
+            for (mip in chain.mipLevels) {
+                val dup = mip.retainDuplicate()!!
+                try {
+                    val bytes = ByteArray(dup.remaining())
+                    val _ = dup.get(bytes)
+                    assertEquals(mip.width * mip.height * 4, bytes.size)
+                    if (mip.level >= 1) {
+                        for (p in 0 until mip.width * mip.height) {
+                            val b = p * 4
+                            val nx = (bytes[b].toInt() and 0xFF) * (2f / 255f) - 1f
+                            val ny = (bytes[b + 1].toInt() and 0xFF) * (2f / 255f) - 1f
+                            val nz = (bytes[b + 2].toInt() and 0xFF) * (2f / 255f) - 1f
+                            val len = sqrt(nx * nx + ny * ny + nz * nz)
+                            assertTrue("Mip ${mip.level} pixel $p normal length $len must be ~1.0", abs(len - 1f) < 0.03f)
+                        }
+                    }
+                    if (mip.level == 1) {
+                        // Bottom row of mip 1 (y=1, x=0 and x=1) averaged (+1,0,0) and (-1,0,0) -> neutral (128,128,255).
+                        for (x in 0..1) {
+                            val b = (1 * 2 + x) * 4
+                            assertEquals(128, bytes[b].toInt() and 0xFF)
+                            assertEquals(128, bytes[b + 1].toInt() and 0xFF)
+                            assertEquals(255, bytes[b + 2].toInt() and 0xFF)
+                            assertEquals(200, bytes[b + 3].toInt() and 0xFF)
+                        }
+                    }
+                } finally {
+                    mip.release()
+                }
+            }
+        } finally {
+            fallbackCache.clear()
+        }
+
+        // 2. When a blockCompressor supports RGBA8 + TANGENT_NORMAL, it is invoked with TextureUsage.TANGENT_NORMAL.
+        val recordedCalls = mutableListOf<Pair<TexturePixelFormat, TextureUsage>>()
+        val customCompressor = TextureBlockCompressor { input, w, h, fmt, usage ->
+            recordedCalls += fmt to usage
+            app.linkpoint.core.image.TextureOps.buildNormalMipChain(input, w, h, hasAlpha = true)
+        }
+        val settledNative = CountDownLatch(1)
+        val nativeCache = TerrainPbrSliceCache(
+            dim = dim,
+            maxEntries = 4,
+            onJobSettled = { settledNative.countDown() },
+            blockCompressor = customCompressor,
+            stagingPool = pool,
+        )
+        try {
+            val data = TextureData(
+                width = dim,
+                height = dim,
+                hasAlpha = true,
+                levels = listOf(rgba),
+                pixelFormat = TexturePixelFormat.RGBA8,
+                isTopDown = true,
+            )
+            assertNull(
+                nativeCache.requestOrGetPrepared(
+                    id = normalId,
+                    format = TexturePixelFormat.RGBA8,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    fetch = { data },
+                ),
+            )
+            assertTrue(settledNative.await(5, TimeUnit.SECONDS))
+            val prepared = nativeCache.requestOrGetPrepared(
+                id = normalId,
+                format = TexturePixelFormat.RGBA8,
+                usage = TextureUsage.TANGENT_NORMAL,
+                fetch = { null },
+            )
+            assertTrue(prepared is TerrainPreparedSlice.UncompressedMipChain)
+            assertEquals(listOf(TexturePixelFormat.RGBA8 to TextureUsage.TANGENT_NORMAL), recordedCalls)
+        } finally {
+            nativeCache.clear()
+            pool.clear()
+        }
+    }
+
+    @Test
+    fun normalArrayUploadUploadsExplicitMipsSkipsGenerateMipmapsAndClampsWhenUnmipmappable() {
+        data class RecordedMipUpload(
+            val texId: Int,
+            val layer: Int,
+            val level: Int,
+            val width: Int,
+            val height: Int,
+            val bytes: ByteArray,
+        )
+
+        val dim = 4
+        val pool = NativeBufferPool(minSlabBytes = 64, maxRetainedSlabBytes = 4096, maxTotalRetainedBytes = 65536)
+        val mipUploads = mutableListOf<RecordedMipUpload>()
+        val mipGens = mutableListOf<Int>()
+        var nextId = 1
+
+        val uploader = TerrainPbrArrayUploader(
+            dim = dim,
+            supportsRgba8Mipmaps = true,
+            stagingPool = pool,
+            createTexture = { d, plan -> FakeArrayTex(nextId++, d, plan) },
+            bindTexture = { _, _ -> },
+            uploadSlice = { tex, layer, level, width, height, buf, exec, cb ->
+                val copy = ByteArray(buf.remaining())
+                val _ = buf.get(copy)
+                mipUploads += RecordedMipUpload(tex.id, layer, level, width, height, copy)
+                exec.execute(cb)
+            },
+            generateMipmaps = { tex -> mipGens += tex.id },
+            destroyTexture = {},
+        )
+
+        val normalMips = buildTerrainNormalMipChain(
+            rgbaTopDown = ByteArray(dim * dim * 4) { idx ->
+                when (idx % 4) {
+                    0 -> 200.toByte()
+                    1 -> 128.toByte()
+                    2 -> 240.toByte()
+                    else -> 255.toByte()
+                }
+            },
+            dim = dim,
+            blockCompressor = null,
+        )
+        assertEquals(3, normalMips.size) // 4x4, 2x2, 1x1
+
+        try {
+            uploader.uploadNormalPreparedSlice(
+                slot = 1,
+                prepared = TerrainPreparedSlice.Uncompressed(dim = dim, rgba = normalMips[0], mipLevels = normalMips),
+            )
+            uploader.flushDirtyMipmaps()
+
+            assertTrue("Explicit normal mip upload must skip GPU generateMipmaps", mipGens.isEmpty())
+            // 4 layers * 3 default mip levels (12) + 3 explicit normal mip levels for slot 1 = 15 uploads.
+            assertEquals(15, mipUploads.size)
+            val defaultUploads = mipUploads.take(12)
+            assertEquals(listOf(0, 1, 2), defaultUploads.filter { it.layer == 0 }.map { it.level })
+            assertEquals(listOf(4, 2, 1), defaultUploads.filter { it.layer == 0 }.map { it.width })
+            // Every default mip pixel must be flat neutral normal (128, 128, 255, 255).
+            for (u in defaultUploads) {
+                for (p in 0 until u.width * u.height) {
+                    val b = p * 4
+                    assertEquals(128, u.bytes[b].toInt() and 0xFF)
+                    assertEquals(128, u.bytes[b + 1].toInt() and 0xFF)
+                    assertEquals(255, u.bytes[b + 2].toInt() and 0xFF)
+                    assertEquals(255, u.bytes[b + 3].toInt() and 0xFF)
+                }
+            }
+            val slotUploads = mipUploads.drop(12)
+            assertEquals(listOf(0, 1, 2), slotUploads.map { it.level })
+            assertEquals(listOf(4, 2, 1), slotUploads.map { it.width })
+            assertTrue(slotUploads.all { it.layer == 1 })
+        } finally {
+            uploader.destroy()
+        }
+
+        // Edge case: supportsRgba8Mipmaps = false (mipPlan.levels == 1) must only upload level 0.
+        val unmipmappableUploads = mutableListOf<RecordedMipUpload>()
+        val unmipmappableUploader = TerrainPbrArrayUploader(
+            dim = dim,
+            supportsRgba8Mipmaps = false,
+            stagingPool = pool,
+            createTexture = { d, plan -> FakeArrayTex(nextId++, d, plan) },
+            bindTexture = { _, _ -> },
+            uploadSlice = { tex, layer, level, width, height, buf, exec, cb ->
+                val copy = ByteArray(buf.remaining())
+                val _ = buf.get(copy)
+                unmipmappableUploads += RecordedMipUpload(tex.id, layer, level, width, height, copy)
+                exec.execute(cb)
+            },
+            generateMipmaps = { fail("generateMipmaps must not be called when supportsRgba8Mipmaps=false") },
+            destroyTexture = {},
+        )
+        try {
+            unmipmappableUploader.uploadNormalPreparedSlice(
+                slot = 2,
+                prepared = TerrainPreparedSlice.Uncompressed(dim = dim, rgba = normalMips[0], mipLevels = normalMips),
+            )
+            unmipmappableUploader.flushDirtyMipmaps()
+            assertEquals(5, unmipmappableUploads.size) // 4 default level-0 layers + 1 slot level-0
+            assertTrue("Must never upload mip level > 0 when mipPlan.levels == 1", unmipmappableUploads.all { it.level == 0 })
+        } finally {
+            unmipmappableUploader.destroy()
+            pool.clear()
+        }
+    }
+
+    @Test
+    fun resampleRgba8SliceFiltersByUsageAcrossUpscaleDownscaleFlipSrgbAndNormals() {
+        // 1. Bilinear upscale 2x2 -> 4x4 (linear data) produces smooth intermediate values rather than blocky nearest-neighbor.
+        val bw2x2 = ByteArray(2 * 2 * 4)
+        // Left column = 0, right column = 200
+        for (y in 0..1) {
+            val left = (y * 2) * 4
+            val right = (y * 2 + 1) * 4
+            bw2x2[left] = 0
+            bw2x2[left + 1] = 0
+            bw2x2[left + 2] = 0
+            bw2x2[left + 3] = 255.toByte()
+            bw2x2[right] = 200.toByte()
+            bw2x2[right + 1] = 200.toByte()
+            bw2x2[right + 2] = 200.toByte()
+            bw2x2[right + 3] = 255.toByte()
+        }
+        val upLinear = resampleRgba8Slice(bw2x2, 2, 2, dstDim = 4, flipVertical = false, usage = TextureUsage.LINEAR_DATA)
+        assertEquals(0, upLinear[0].toInt() and 0xFF) // dx=0 -> 0
+        assertEquals(50, upLinear[4].toInt() and 0xFF) // dx=1 -> 25% of 200 = 50
+        assertEquals(150, upLinear[8].toInt() and 0xFF) // dx=2 -> 75% of 200 = 150
+        assertEquals(200, upLinear[12].toInt() and 0xFF) // dx=3 -> 200
+
+        // 2. Area-box downscale 2x2 -> 1x1 compares SRGB_COLOR (linear-light filter) vs LINEAR_DATA (linear byte average).
+        val checker2x2 = ByteArray(2 * 2 * 4)
+        // Two black pixels (0) and two white pixels (255), alpha 100 and 200.
+        for (i in 0 until 4) {
+            val v = if (i % 2 == 0) 0 else 255
+            val a = if (i % 2 == 0) 100 else 200
+            checker2x2[i * 4] = v.toByte()
+            checker2x2[i * 4 + 1] = v.toByte()
+            checker2x2[i * 4 + 2] = v.toByte()
+            checker2x2[i * 4 + 3] = a.toByte()
+        }
+        val downLinear = resampleRgba8Slice(checker2x2, 2, 2, dstDim = 1, flipVertical = false, usage = TextureUsage.LINEAR_DATA)
+        assertEquals(128, downLinear[0].toInt() and 0xFF)
+        assertEquals(150, downLinear[3].toInt() and 0xFF)
+
+        val downSrgb = resampleRgba8Slice(checker2x2, 2, 2, dstDim = 1, flipVertical = false, usage = TextureUsage.SRGB_COLOR)
+        // 50% linear light (0.5) converts back to ~188 in sRGB (not 128!).
+        val srgbVal = downSrgb[0].toInt() and 0xFF
+        assertTrue("sRGB linear-light average of 0 and 255 must be ~188, got $srgbVal", srgbVal in 185..190)
+        assertEquals("Alpha must stay linearly filtered for SRGB_COLOR", 150, downSrgb[3].toInt() and 0xFF)
+
+        // 3. Area-box downscale 2x2 -> 1x1 for TANGENT_NORMAL renormalizes tilted normals and handles degenerate cancellation.
+        val tilted2x2 = ByteArray(2 * 2 * 4)
+        // (+0.707, 0, +0.707) and (-0.707, 0, +0.707) average to (0, 0, +0.707) -> renormalized to (0, 0, 1) = (128, 128, 255).
+        for (i in 0 until 4) {
+            tilted2x2[i * 4] = if (i % 2 == 0) 218.toByte() else 37.toByte()
+            tilted2x2[i * 4 + 1] = 128.toByte()
+            tilted2x2[i * 4 + 2] = 218.toByte()
+            tilted2x2[i * 4 + 3] = 255.toByte()
+        }
+        val downNormal = resampleRgba8Slice(tilted2x2, 2, 2, dstDim = 1, flipVertical = false, usage = TextureUsage.TANGENT_NORMAL)
+        assertEquals(128, downNormal[0].toInt() and 0xFF)
+        assertEquals(128, downNormal[1].toInt() and 0xFF)
+        assertEquals(255, downNormal[2].toInt() and 0xFF)
+
+        // Exact opposing normals (+1, 0, 0) and (-1, 0, 0) cancel to zero -> fallback to neutral (128, 128, 255).
+        val cancel2x2 = ByteArray(2 * 2 * 4)
+        for (i in 0 until 4) {
+            cancel2x2[i * 4] = if (i % 2 == 0) 255.toByte() else 0.toByte()
+            cancel2x2[i * 4 + 1] = 128.toByte()
+            cancel2x2[i * 4 + 2] = 128.toByte()
+            cancel2x2[i * 4 + 3] = 255.toByte()
+        }
+        val downCancel = resampleRgba8Slice(cancel2x2, 2, 2, dstDim = 1, flipVertical = true, usage = TextureUsage.TANGENT_NORMAL)
+        assertEquals(128, downCancel[0].toInt() and 0xFF)
+        assertEquals(128, downCancel[1].toInt() and 0xFF)
+        assertEquals(255, downCancel[2].toInt() and 0xFF)
     }
 }

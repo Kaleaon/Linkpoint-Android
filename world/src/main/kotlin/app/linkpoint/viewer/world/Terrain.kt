@@ -822,15 +822,15 @@ class TerrainRenderer internal constructor(
             bindTexture = { paramName, tex ->
                 instance.setParameter(paramName, tex, materials.sampler)
             },
-            uploadSlice = { tex, layer, dim, buf, executor, callback ->
+            uploadSlice = { tex, layer, level, width, height, buf, executor, callback ->
                 tex.uploadImage(
                     engine,
-                    0,
+                    level,
                     0,
                     0,
                     layer,
-                    dim,
-                    dim,
+                    width,
+                    height,
                     1,
                     buf,
                     Texture.Format.RGBA,
@@ -1236,11 +1236,14 @@ class TerrainRenderer internal constructor(
                         }
                 },
                 resolveNormalSlice = { id ->
-                    sliceCache.requestOrGetPrepared(id, normalFormat, TextureUsage.LINEAR_DATA, textureFetcher)
+                    sliceCache.requestOrGetPrepared(id, normalFormat, TextureUsage.TANGENT_NORMAL, textureFetcher)
                         ?.also { prepared ->
-                            if (prepared is TerrainPreparedSlice.Compressed) {
+                            if (
+                                prepared is TerrainPreparedSlice.Compressed ||
+                                prepared is TerrainPreparedSlice.UncompressedMipChain
+                            ) {
                                 val _ = uploadedPreparedKeys.add(
-                                    PreparedTerrainSliceKey(id, null, normalFormat, TextureUsage.LINEAR_DATA),
+                                    PreparedTerrainSliceKey(id, null, normalFormat, TextureUsage.TANGENT_NORMAL),
                                 )
                             } else {
                                 val _ = uploadedSliceIds.add(id)
