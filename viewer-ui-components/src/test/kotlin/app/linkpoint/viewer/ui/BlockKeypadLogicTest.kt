@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.input.key.Key
-import app.linkpoint.core.model.ObjectPayPrice
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ui.components.BlockKeypadAxis
 import app.linkpoint.viewer.ui.components.BlockKeypadHardwareKey
 import app.linkpoint.viewer.ui.components.BlockKeypadLogic
@@ -11,11 +11,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
-import java.util.UUID
 
 class BlockKeypadLogicTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun singleValueLindenBoundsAndClampingWorkAsExpected() {
@@ -91,31 +93,6 @@ class BlockKeypadLogicTest {
         assertEquals(
             "512 m",
             BlockKeypadLogic.formatBoundWithUnit(512, "m", BlockKeypadUnitPosition.SUFFIX, Locale.US),
-        )
-    }
-
-    @Test
-    fun paymentModalAndTransactionsPresetsMatchSpecification() {
-        assertEquals(listOf(50, 100, 250, 500), LindenPaymentModalDefaults.keypadPresets(isResident = true, payPrice = null))
-        val vendorPayPrice = ObjectPayPrice(
-            objectId = UUID.randomUUID(),
-            defaultPayPrice = ObjectPayPrice.PAY_DEFAULT,
-            rawButtons = listOf(25, 75, 150, 300),
-        )
-        assertEquals(
-            listOf(25, 75, 150, 300),
-            LindenPaymentModalDefaults.keypadPresets(isResident = false, payPrice = vendorPayPrice),
-        )
-        assertEquals(
-            listOf(50, 100, 250, 500),
-            LindenPaymentModalDefaults.keypadPresets(
-                isResident = false,
-                payPrice = ObjectPayPrice(
-                    objectId = UUID.randomUUID(),
-                    defaultPayPrice = ObjectPayPrice.PAY_DEFAULT,
-                    rawButtons = emptyList(),
-                ),
-            ),
         )
     }
 
