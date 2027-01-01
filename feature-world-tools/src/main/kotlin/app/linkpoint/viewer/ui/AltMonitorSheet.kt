@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -839,23 +840,28 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.secondary,
-                    )
-                    Text(
-                        text = formatCompactTime(item.timestampMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.6f,
+                    valueWeight = 0.4f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    label = { labelModifier ->
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentCs.secondary,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = formatCompactTime(item.timestampMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = valueModifier,
+                        )
+                    },
+                )
                 Text(
                     text = bodyLine,
                     style = MaterialTheme.typography.bodyMedium,

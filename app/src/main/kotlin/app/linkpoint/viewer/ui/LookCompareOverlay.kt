@@ -97,6 +97,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
@@ -640,21 +641,29 @@ internal fun ViewportLookCompareOverlay(
     val leadingBadgeExtraTopPadding = topLeadingClearance.resolveUnconsumedTopClearanceDp(
         topSafeAreaInsetDp = topSafeAreaInsetDp,
     )
-    SplitWipeDividerChrome(
-        splitRatio = splitRatio,
-        beforeLabel = beforeLabel ?: stringResource(R.string.phototools_compare_before_badge),
-        afterLabel = stringResource(R.string.phototools_compare_after_badge),
-        onSplitRatioChange = onSplitRatioChange,
-        overlayTestTag = "viewport_look_compare_overlay",
-        handleTestTag = "viewport_look_compare_handle",
-        beforeBadgeTestTag = "viewport_look_compare_before_badge",
-        afterBadgeTestTag = "viewport_look_compare_after_badge",
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+        paneContentAlignment = Alignment.Center,
+        paneTestTag = "viewport_look_compare_hinge_pane",
         modifier = modifier.fillMaxSize(),
-        badgeInsetModifier = Modifier
-            .worldHudOverlayInsetPadding(shellOverlayInsets)
-            .then(badgeInsetModifier),
-        leadingBadgeExtraTopPadding = leadingBadgeExtraTopPadding,
-    )
+    ) {
+        SplitWipeDividerChrome(
+            splitRatio = splitRatio,
+            beforeLabel = beforeLabel ?: stringResource(R.string.phototools_compare_before_badge),
+            afterLabel = stringResource(R.string.phototools_compare_after_badge),
+            onSplitRatioChange = onSplitRatioChange,
+            overlayTestTag = "viewport_look_compare_overlay",
+            handleTestTag = "viewport_look_compare_handle",
+            beforeBadgeTestTag = "viewport_look_compare_before_badge",
+            afterBadgeTestTag = "viewport_look_compare_after_badge",
+            modifier = Modifier.fillMaxSize(),
+            badgeInsetModifier = Modifier
+                .worldHudOverlayInsetPadding(shellOverlayInsets)
+                .then(badgeInsetModifier),
+            leadingBadgeExtraTopPadding = leadingBadgeExtraTopPadding,
+        )
+    }
 }
 
 /**

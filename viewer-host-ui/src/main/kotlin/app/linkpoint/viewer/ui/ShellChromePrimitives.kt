@@ -952,6 +952,8 @@ data class ShellChromeState(
     val viewportWidthDp: Dp? = null,
     val subscreenHeader: ShellSubscreenHeader? = null,
     val renderedNavChromeMode: RenderedNavChromeMode? = null,
+    val parcelStatus: ParcelStatusSnapshot? = null,
+    val onOpenParcelStatus: (() -> Unit)? = null,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled

@@ -1,4 +1,0 @@
-body_shape_studio|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='body_shape_studio_sheet'
-body_shape_studio|overlay_matrix_foldable_book_840dp|horizontal_overflow|tag='body_shape_studio_sheet'
-body_shape_studio|overlay_matrix_foldable_tabletop_600dp|vertical_clipping|tag='body_shape_studio_sheet'
-body_shape_studio|overlay_matrix_foldable_tabletop_840dp|vertical_clipping|tag='body_shape_studio_sheet'

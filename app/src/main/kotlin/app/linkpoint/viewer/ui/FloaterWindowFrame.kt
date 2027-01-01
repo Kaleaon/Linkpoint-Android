@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,10 +36,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -246,6 +249,20 @@ internal fun FloaterWindowFrame(
             null
         },
     )
+    val wrapExtraActionToSecondRow = hasExtraAction && shouldWrapFloaterExtraActionToSecondRow(
+        floaterWidthDp = (clampedRect.widthDp.dp - sharpBevelFrameInset * 2).coerceAtLeast(0.dp),
+        chrome = chrome,
+        minTouchTarget = minTouchTarget,
+        useTrafficLightControls = useTrafficLightControls,
+        canClose = canClose,
+        extraActionWidth = extraActionReservedWidth,
+        measuredElbowBadgeWidth = if (chrome.elbowBadge.visible) {
+            measuredElbowBadgeWidthDp ?: elbowBadgeLayout.estimatedTotalWidth
+        } else {
+            null
+        },
+        layoutDirection = layoutDirection,
+    )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
     val onResetGeometry: () -> Unit = {
@@ -363,10 +380,20 @@ internal fun FloaterWindowFrame(
         !chrome.isStargateTacticalFrame &&
         !chrome.isCyberpunkCornerTicksFrame
 
+    // Anchor to the physical top-left regardless of layout direction: a plain parent Box
+    // aligns TopStart, which mirrors to the top-right in RTL, and the physical absoluteOffset
+    // below would then push the floater past the right viewport edge. The anchor owns zIndex
+    // so sibling floaters still stack by stackIndex; pointer handling stays on the inner Box.
+    Box(
+        modifier = Modifier
+            .zIndex(stackIndex.toFloat())
+            .fillMaxWidth()
+            .wrapContentHeight(align = Alignment.Top, unbounded = true),
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
     Box(
         modifier = modifier
             .absoluteOffset { IntOffset(offsetXPx - resizeOutsetPx, offsetYPx - resizeOutsetPx) }
-            .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp + resizeOutset * 2)
             .then(
                 if (shaded) {
@@ -483,13 +510,14 @@ internal fun FloaterWindowFrame(
                 chrome.titleBarBackground
             }
             val isMacAquaChrome = chrome.isMacAquaChrome
+            val porcelainOwnsFill = isMacAquaChrome && chrome.windowSurface != Color.Transparent
             val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
             val artDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
                 ?: if (isFocused) cs.primary else cs.outlineVariant
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 shape = chrome.shape,
-                containerColor = chrome.windowSurface,
+                containerColor = if (porcelainOwnsFill) Color.Transparent else chrome.windowSurface,
                 contentColor = cs.onSurface,
                 border = resolveFloaterSurfaceBorder(
                     chrome = chrome,
@@ -499,11 +527,20 @@ internal fun FloaterWindowFrame(
                 ),
                 borderColor = null,
                 useDefaultBorder = false,
-                shadowElevation = effectiveElevation,
+                tonalElevation = if (porcelainOwnsFill) 0.dp else Dp.Unspecified,
+                shadowElevation = if (porcelainOwnsFill) 0.dp else effectiveElevation,
                 applySurfaceTreatment = !isMacAquaChrome,
+                backdropColor = if (porcelainOwnsFill) chrome.windowSurface else null,
                 contentPadding = PaddingValues(sharpBevelFrameInset),
                 modifier = containerSizeModifier
                     .desktopShadow(spec = chrome.shadow, shape = chrome.shape)
+                    .then(
+                        if (porcelainOwnsFill && effectiveElevation > 0.dp) {
+                            Modifier.shadow(elevation = effectiveElevation, shape = chrome.shape, clip = false)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .themedInteractiveStateOverlay(
                         tokens = stateTokens,
                         shape = chrome.shape,
@@ -532,6 +569,8 @@ internal fun FloaterWindowFrame(
                             isMacAquaChrome -> {
                                 Modifier.macAquaPorcelainSurface(
                                     cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
+                                    containerColor = chrome.windowSurface,
+                                    paintBaseFill = porcelainOwnsFill,
                                 )
                             }
 
@@ -842,7 +881,7 @@ internal fun FloaterWindowFrame(
                                     .testTag("floater_title_$panelId"),
                             )
                         }
-                        if (titleBarExtraAction != null) {
+                        if (titleBarExtraAction != null && !wrapExtraActionToSecondRow) {
                             Box(
                                 modifier = Modifier.onSizeChanged { size ->
                                     if (size.width > 0) {
@@ -911,6 +950,30 @@ internal fun FloaterWindowFrame(
                             },
                         )
                     }
+                    if (titleBarExtraAction != null && wrapExtraActionToSecondRow) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(titleBarBackground)
+                                .padding(chrome.titleBarPadding)
+                                .testTag("floater_extra_action_row_$panelId"),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier.onSizeChanged { size ->
+                                    if (size.width > 0) {
+                                        val measured = with(density) { size.width.toDp() }
+                                        if (measuredExtraActionWidthDp != measured) {
+                                            measuredExtraActionWidthDp = measured
+                                        }
+                                    }
+                                },
+                            ) {
+                                titleBarExtraAction()
+                            }
+                        }
+                    }
                     if (!shaded) {
                         FloaterExpandedBodySection(
                             panelId = panelId,
@@ -952,5 +1015,6 @@ internal fun FloaterWindowFrame(
                 showPrimaryGripIcon = !isGeometricSteppedChrome,
             )
         }
+    }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -37,7 +38,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +71,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -80,6 +82,7 @@ import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -87,18 +90,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
-private enum class EepTab(val label: String, @param:StringRes val labelRes: Int) { SKY("Sky", labelRes = FeatureWorldToolsR.string.enum_eep_tab_sky), WATER("Water", labelRes = FeatureWorldToolsR.string.enum_eep_tab_water), DAY_CYCLE("Day Cycle", labelRes = FeatureWorldToolsR.string.enum_eep_tab_day_cycle) }
+private enum class EepTab(val label: String, @param:StringRes val labelRes: Int) {
+    SKY("Sky", labelRes = FeatureWorldToolsR.string.enum_eep_tab_sky),
+    WATER("Water", labelRes = FeatureWorldToolsR.string.enum_eep_tab_water),
+    DAY_CYCLE("Day Cycle", labelRes = FeatureWorldToolsR.string.enum_eep_tab_day_cycle),
+}
 
 private enum class GridApplyScope { PARCEL, REGION }
 
-private enum class EepTextureSlot(
-    @param:StringRes val labelRes: Int,
-    val tagPrefix: String,
-) {
-    SUN(FeatureWorldToolsR.string.world_eep_texture_sun_disc, "eep_tex_sun"),
-    MOON(FeatureWorldToolsR.string.world_eep_texture_moon_disc, "eep_tex_moon"),
-    CLOUD(FeatureWorldToolsR.string.world_eep_texture_cloud_noise, "eep_tex_cloud"),
-    WATER_NORMAL(FeatureWorldToolsR.string.world_eep_texture_water_normal, "eep_tex_water_normal"),
+private enum class EepInventoryPickerMode {
+    REPLACE_EDITOR,
+    LOAD_KEYFRAME,
+    LOAD_TRACK,
 }
 
 private const val EEP_OVERRIDE_EPSILON = 1e-3f
@@ -175,9 +178,9 @@ private fun computeEepGroupOverrides(
 )
 
 /**
- * Non-blocking EEP Environment Studio side drawer supporting live Sky, Water, and Day Cycle tuning
- * over the 3D viewport, header peek collapse, guarded Parcel/Region `ExtEnvironment` apply, and
- * saving EEP Settings assets to Inventory.
+ * Non-blocking EEP Environment Studio side drawer supporting live Sky, Water, texture pickers,
+ * and 5-track Day Cycle timeline authoring over the 3D viewport, header peek collapse, guarded
+ * Parcel/Region `ExtEnvironment` apply, and saving EEP Settings assets to Inventory.
  */
 @Composable
 fun EepEditorDialog(
@@ -215,11 +218,12 @@ fun EepEditorDialog(
     var assetName by remember { mutableStateOf(defaultAssetName) }
     var saveTargetIndex by remember { mutableIntStateOf(0) } // 0 = Day Cycle, 1 = Sky, 2 = Water
     var pendingGridApply by remember { mutableStateOf<GridApplyScope?>(null) }
-    var showMyEnvironments by remember { mutableStateOf(false) }
-    var showSaveDialog by remember { mutableStateOf(false) }
-    var showCameraMatcher by remember { mutableStateOf(false) }
+    var inventoryPickerMode by remember { mutableStateOf<EepInventoryPickerMode?>(null) }
     var pickingTextureSlot by remember { mutableStateOf<EepTextureSlot?>(null) }
     var textureDisplayNames by remember { mutableStateOf<Map<UUID, String>>(emptyMap()) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var showCameraMatcher by remember { mutableStateOf(false) }
+    var isTimelinePlaying by remember { mutableStateOf(false) }
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val tabScrollState = rememberScrollState()
     val eepContext = LocalContext.current
@@ -257,6 +261,7 @@ fun EepEditorDialog(
     LaunchedEffect(envLockedByRlva) {
         if (envLockedByRlva) {
             showCameraMatcher = false
+            isTimelinePlaying = false
             pickingTextureSlot = null
         }
     }
@@ -277,6 +282,36 @@ fun EepEditorDialog(
 
     LaunchedEffect(activeTab) {
         tabScrollState.scrollTo(0)
+        if (activeTab != EepTab.DAY_CYCLE) {
+            isTimelinePlaying = false
+        }
+    }
+
+    fun previewLocally(state: EepDraftState, previewDayCycle: Boolean = activeTab == EepTab.DAY_CYCLE) {
+        if (previewDayCycle || (state.hasMultiTrackOrMultiFrameCycle() && activeTab == EepTab.DAY_CYCLE)) {
+            val cycle = state.buildDayCycle(assetName)
+            host.session.setPreviewDayCycle(
+                dayCycle = cycle,
+                dayLength = (state.dayLengthHours * 3600f).toDouble(),
+                scrubFraction = state.timeOfDayFraction.toDouble(),
+                dayOffset = state.dayOffsetSeconds(),
+                trackAltitudes = state.trackAltitudesMeters(),
+                previewTrack = if (state.selectedTrack in 1..4) state.selectedTrack else 1,
+            )
+        } else {
+            host.session.setFixedEnvironment(state.buildSky(), state.buildWater(), null)
+        }
+    }
+
+    LaunchedEffect(isTimelinePlaying, activeTab) {
+        if (!isTimelinePlaying || activeTab != EepTab.DAY_CYCLE) return@LaunchedEffect
+        while (true) {
+            delay(80L)
+            val nextFrac = (draft.timeOfDayFraction + 0.008f) % 1f
+            val next = draft.copy(timeOfDayFraction = nextFrac, useFourPhaseCycle = true)
+            draft = next
+            previewLocally(next, previewDayCycle = true)
+        }
     }
 
     suspend fun loadSettingsItemIntoEditor(item: InventoryItem) {
@@ -317,6 +352,53 @@ fun EepEditorDialog(
         }
     }
 
+    suspend fun loadSettingsItemIntoDayCycle(item: InventoryItem, loadWholeTrack: Boolean) {
+        if (envLockedByRlva || !host.session.rlva.canSetEnvironment()) {
+            errorText = eepContext.getString(ViewerResourceBridge.stringResByName("social_info_notice_env_restricted_rlva", "Environment changes are restricted by RLVa."))
+            statusText = null
+            return
+        }
+        working = true
+        errorText = null
+        statusText = null
+        try {
+            val resolved = host.session.inventory.value.resolveItem(item)
+            val resolvedAssetId = resolved.assetId?.takeUnless {
+                it.mostSignificantBits == 0L && it.leastSignificantBits == 0L
+            } ?: throw IllegalArgumentException("This Settings item has no valid asset UUID.")
+            val parsed = host.session.settingsAssets.fetch(resolvedAssetId)
+            val updated = if (loadWholeTrack) {
+                draft.loadTrackFromParsed(parsed)
+            } else {
+                draft.applyAssetToSelectedKeyframe(parsed)
+            }
+            if (updated == null) {
+                errorText = eepContext.getString(FeatureWorldToolsR.string.world_eep_error_incompatible_track_asset)
+            } else {
+                draft = updated
+                previewLocally(updated, previewDayCycle = true)
+                statusText = eepContext.getString(
+                    if (loadWholeTrack) {
+                        FeatureWorldToolsR.string.world_eep_status_track_loaded
+                    } else {
+                        FeatureWorldToolsR.string.world_eep_status_keyframe_loaded
+                    },
+                    item.name.ifBlank { parsed.name },
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.toUserFacingError(
+                eepContext,
+                FeatureWorldToolsR.string.world_eep_error_load_settings,
+                logTag = "EepEditorDialog",
+            )
+        } finally {
+            working = false
+        }
+    }
+
     LaunchedEffect(host) {
         host.pendingEepEditorSettingsItem.collect { pending ->
             if (pending != null) {
@@ -326,25 +408,22 @@ fun EepEditorDialog(
         }
     }
 
-    fun previewLocally(state: EepDraftState) {
-        val sky = state.buildSky()
-        val water = state.buildWater()
-        if (state.useFourPhaseCycle) {
-            val cycle = EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
-            host.session.setPreviewDayCycle(
-                dayCycle = cycle,
-                dayLength = (state.dayLengthHours * 3600f).toDouble(),
-                scrubFraction = state.timeOfDayFraction.toDouble(),
-            )
-        } else {
-            host.session.setFixedEnvironment(sky, water, null)
-        }
-    }
-
     fun updateDraftAndPreview(transform: (EepDraftState) -> EepDraftState) {
         val next = transform(draft)
         draft = next
         previewLocally(next)
+    }
+
+    fun updateSkyDraftAndPreview(transform: (EepDraftState) -> EepDraftState) {
+        val next = transform(draft).syncSkySliderEdit()
+        draft = next
+        previewLocally(next, previewDayCycle = false)
+    }
+
+    fun updateWaterDraftAndPreview(transform: (EepDraftState) -> EepDraftState) {
+        val next = transform(draft).syncWaterSliderEdit()
+        draft = next
+        previewLocally(next, previewDayCycle = false)
     }
 
     fun applyMatchedLighting(matched: EepDraftState) {
@@ -353,12 +432,13 @@ fun EepEditorDialog(
             statusText = null
             return
         }
-        draft = matched
-        previewLocally(matched)
+        val synced = matched.syncSkySliderEdit()
+        draft = synced
+        previewLocally(synced, previewDayCycle = false)
         host.auroraWeather.setPhototoolsSkyPreset(
             preset = "Matched",
-            azimuthDeg = matched.sunAzimuth,
-            elevationDeg = matched.sunElevation,
+            azimuthDeg = synced.sunAzimuth,
+            elevationDeg = synced.sunElevation,
             activeAssetId = null,
         )
         errorText = null
@@ -411,8 +491,8 @@ fun EepEditorDialog(
             try {
                 val sky = snapshot.buildSky()
                 val water = snapshot.buildWater()
-                val cycle = if (snapshot.useFourPhaseCycle) {
-                    EnvironmentSerializer.presetFourPointDayCycle(sky, water, assetName)
+                val cycle = if (snapshot.hasMultiTrackOrMultiFrameCycle()) {
+                    snapshot.buildDayCycle(assetName)
                 } else {
                     null
                 }
@@ -422,6 +502,8 @@ fun EepEditorDialog(
                     parcelLocalId = parcelId,
                     dayLength = (snapshot.dayLengthHours * 3600f).toDouble(),
                     dayCycleOverride = cycle,
+                    dayOffset = snapshot.dayOffsetSeconds(),
+                    trackAltitudes = snapshot.trackAltitudesMeters(),
                 )
                 baselineDraft = snapshot
                 statusText = if (applyScope == GridApplyScope.PARCEL) {
@@ -460,8 +542,8 @@ fun EepEditorDialog(
 
                     2 -> EnvironmentSerializer.waterToLlsd(water, targetName)
 
-                    else -> if (snapshot.useFourPhaseCycle) {
-                        EnvironmentSerializer.presetFourPointDayCycle(sky, water, targetName)
+                    else -> if (snapshot.hasMultiTrackOrMultiFrameCycle()) {
+                        snapshot.buildDayCycle(targetName)
                     } else {
                         EnvironmentSerializer.singleFrameDayCycle(sky, water, targetName)
                     }
@@ -499,6 +581,7 @@ fun EepEditorDialog(
     }
     val requestClose: () -> Unit = {
         if (canDismissNow()) {
+            isTimelinePlaying = false
             onDismiss()
         }
     }
@@ -534,26 +617,23 @@ fun EepEditorDialog(
     ) {
         val adaptiveSheetSpec = LocalAdaptiveSheetSpec.current
         val renderTabSelector: @Composable () -> Unit = {
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-            ) {
-                EepTab.entries.forEach { tab ->
-                    ThemedChip(
+            ThemedSegmentedSelector(
+                options = EepTab.entries.map { tab ->
+                    ThemedSegmentedOption(
+                        value = tab,
                         label = stringResource(tab.labelRes),
                         icon = when (tab) {
                             EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
                             EepTab.WATER -> LinkpointIcons.World.Water
                             EepTab.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                         },
-                        selected = activeTab == tab,
-                        role = Role.Tab,
-                        onClick = { activeTab = tab },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("eep_tab_${tab.name.lowercase()}"),
+                        testTag = "eep_tab_${tab.name.lowercase()}",
                     )
-                }
-            }
+                },
+                selectedValue = activeTab,
+                onSelect = { activeTab = it },
+                compact = true,
+            )
         }
         val renderTabBodyContent: @Composable () -> Unit = {
             when (activeTab) {
@@ -562,23 +642,6 @@ fun EepEditorDialog(
                     working = working,
                     envLockedByRlva = envLockedByRlva,
                     textureNames = resolvedTextureNames,
-                    onPickTexture = { slot ->
-                        if (!working && !envLockedByRlva) {
-                            pickingTextureSlot = slot
-                        }
-                    },
-                    onResetTexture = { slot ->
-                        if (!working && !envLockedByRlva) {
-                            updateDraftAndPreview { d ->
-                                when (slot) {
-                                    EepTextureSlot.SUN -> d.copy(sunId = null)
-                                    EepTextureSlot.MOON -> d.copy(moonId = Env.DEFAULT_MOON)
-                                    EepTextureSlot.CLOUD -> d.copy(cloudId = Env.DEFAULT_CLOUD_NOISE)
-                                    EepTextureSlot.WATER_NORMAL -> d.copy(waterNormalMap = Env.DEFAULT_WATER_NORMAL)
-                                }
-                            }
-                        }
-                    },
                     expandedGroups = expandedGroups,
                     overrides = groupOverrides,
                     onToggleGroup = onToggleGroup,
@@ -600,7 +663,15 @@ fun EepEditorDialog(
                             cameraPermissionRequester.request()
                         }
                     },
-                    onUpdateDraftAndPreview = ::updateDraftAndPreview,
+                    onPickTexture = { slot ->
+                        if (!working && !envLockedByRlva) {
+                            pickingTextureSlot = slot
+                        }
+                    },
+                    onResetTexture = { slot ->
+                        updateSkyDraftAndPreview { d -> slot.resetToDefault(d) }
+                    },
+                    onUpdateDraftAndPreview = ::updateSkyDraftAndPreview,
                 )
 
                 EepTab.WATER -> EepWaterTabContent(
@@ -608,35 +679,88 @@ fun EepEditorDialog(
                     working = working,
                     envLockedByRlva = envLockedByRlva,
                     textureNames = resolvedTextureNames,
+                    expandedGroups = expandedGroups,
+                    overrides = groupOverrides,
+                    onToggleGroup = onToggleGroup,
                     onPickTexture = { slot ->
                         if (!working && !envLockedByRlva) {
                             pickingTextureSlot = slot
                         }
                     },
                     onResetTexture = { slot ->
-                        if (!working && !envLockedByRlva) {
-                            updateDraftAndPreview { d ->
-                                when (slot) {
-                                    EepTextureSlot.WATER_NORMAL -> d.copy(waterNormalMap = Env.DEFAULT_WATER_NORMAL)
-                                    else -> d
-                                }
-                            }
-                        }
+                        updateWaterDraftAndPreview { d -> slot.resetToDefault(d) }
                     },
-                    expandedGroups = expandedGroups,
-                    overrides = groupOverrides,
-                    onToggleGroup = onToggleGroup,
-                    onUpdateDraftAndPreview = ::updateDraftAndPreview,
+                    onUpdateDraftAndPreview = ::updateWaterDraftAndPreview,
                 )
 
                 EepTab.DAY_CYCLE -> EepDayCycleTabContent(
                     draft = draft,
-                    onUpdateDraftAndPreview = ::updateDraftAndPreview,
+                    isPlaying = isTimelinePlaying,
+                    working = working,
+                    envLockedByRlva = envLockedByRlva,
+                    onTogglePlay = { isTimelinePlaying = !isTimelinePlaying },
+                    onSelectTrack = { track ->
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.selectTrack(track) }
+                    },
+                    onSelectKeyframe = { idx ->
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.selectKeyframe(idx) }
+                    },
+                    onMoveKeyframe = { idx, frac ->
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.moveKeyframe(d.selectedTrack, idx, frac.toDouble()) }
+                    },
+                    onScrub = { frac ->
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.copy(timeOfDayFraction = frac, useFourPhaseCycle = true) }
+                    },
+                    onAddKeyframe = {
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.addKeyframeAt(d.timeOfDayFraction.toDouble()) }
+                    },
+                    onLoadAssetToKeyframe = {
+                        if (!working && !envLockedByRlva) {
+                            isTimelinePlaying = false
+                            inventoryPickerMode = EepInventoryPickerMode.LOAD_KEYFRAME
+                        }
+                    },
+                    onDeleteKeyframe = {
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.deleteSelectedKeyframe() }
+                    },
+                    onCloneTrack = {
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.cloneTrack() }
+                        statusText = eepContext.getString(FeatureWorldToolsR.string.world_eep_status_track_cloned)
+                        errorText = null
+                    },
+                    onLoadTrack = {
+                        if (!working && !envLockedByRlva) {
+                            isTimelinePlaying = false
+                            inventoryPickerMode = EepInventoryPickerMode.LOAD_TRACK
+                        }
+                    },
+                    onClearTrack = {
+                        isTimelinePlaying = false
+                        updateDraftAndPreview { d -> d.clearSelectedTrack() }
+                        statusText = eepContext.getString(FeatureWorldToolsR.string.world_eep_status_track_cleared)
+                        errorText = null
+                    },
                     onDayLengthChange = {
-                        val next = draft.copy(dayLengthHours = it)
-                        draft = next
-                        if (next.useFourPhaseCycle) {
-                            previewLocally(next)
+                        updateDraftAndPreview { d -> d.copy(dayLengthHours = it) }
+                    },
+                    onDayOffsetChange = {
+                        updateDraftAndPreview { d -> d.copy(dayOffsetHours = it) }
+                    },
+                    onAltitudeChange = { trackIdx, meters ->
+                        updateDraftAndPreview { d ->
+                            when (trackIdx) {
+                                2 -> d.copy(trackAltitude2 = meters)
+                                3 -> d.copy(trackAltitude3 = meters)
+                                4 -> d.copy(trackAltitude4 = meters)
+                                else -> d
+                            }
                         }
                     },
                 )
@@ -675,12 +799,13 @@ fun EepEditorDialog(
                 canApplyParcel = parcel != null,
                 onRequestApplyParcel = { pendingGridApply = GridApplyScope.PARCEL },
                 onRequestApplyRegion = { pendingGridApply = GridApplyScope.REGION },
-                onLoadInventory = { showMyEnvironments = true },
+                onLoadInventory = { inventoryPickerMode = EepInventoryPickerMode.REPLACE_EDITOR },
                 onOpenSaveDialog = {
                     saveTargetIndex = saveTargetIndexForTab(activeTab)
                     showSaveDialog = true
                 },
                 onRevert = {
+                    isTimelinePlaying = false
                     host.auroraWeather.useSharedEnvironment()
                     val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
                     draft = reverted
@@ -764,18 +889,6 @@ fun EepEditorDialog(
         )
     }
 
-    if (showMyEnvironments) {
-        MyEnvironmentsPickerSheet(
-            host = host,
-            onDismiss = { showMyEnvironments = false },
-            onSelectItem = { item ->
-                showMyEnvironments = false
-                scope.launch { loadSettingsItemIntoEditor(item) }
-            },
-            showUseSharedButton = false,
-        )
-    }
-
     pickingTextureSlot?.let { slot ->
         val slotLabel = stringResource(slot.labelRes)
         InventoryAssetPickerSheet(
@@ -786,17 +899,30 @@ fun EepEditorDialog(
                 if (itemName.isNotBlank()) {
                     textureDisplayNames = textureDisplayNames + (assetId to itemName)
                 }
-                updateDraftAndPreview { d ->
-                    when (slot) {
-                        EepTextureSlot.SUN -> d.copy(sunId = assetId)
-                        EepTextureSlot.MOON -> d.copy(moonId = assetId)
-                        EepTextureSlot.CLOUD -> d.copy(cloudId = assetId)
-                        EepTextureSlot.WATER_NORMAL -> d.copy(waterNormalMap = assetId)
-                    }
+                if (slot.isWaterSlot) {
+                    updateWaterDraftAndPreview { d -> slot.applyTexture(d, assetId) }
+                } else {
+                    updateSkyDraftAndPreview { d -> slot.applyTexture(d, assetId) }
                 }
                 pickingTextureSlot = null
             },
             onDismiss = { pickingTextureSlot = null },
+        )
+    }
+
+    inventoryPickerMode?.let { mode ->
+        MyEnvironmentsPickerSheet(
+            host = host,
+            onDismiss = { inventoryPickerMode = null },
+            onSelectItem = { item ->
+                inventoryPickerMode = null
+                when (mode) {
+                    EepInventoryPickerMode.REPLACE_EDITOR -> scope.launch { loadSettingsItemIntoEditor(item) }
+                    EepInventoryPickerMode.LOAD_KEYFRAME -> scope.launch { loadSettingsItemIntoDayCycle(item, loadWholeTrack = false) }
+                    EepInventoryPickerMode.LOAD_TRACK -> scope.launch { loadSettingsItemIntoDayCycle(item, loadWholeTrack = true) }
+                }
+            },
+            showUseSharedButton = false,
         )
     }
 
@@ -862,6 +988,7 @@ fun EepEditorDialog(
             dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep", "Keep editing")),
             onConfirm = {
                 showDiscardConfirm = false
+                isTimelinePlaying = false
                 draft = baselineDraft
                 previewLocally(baselineDraft)
                 onDismiss()
@@ -879,13 +1006,13 @@ private fun EepSkyTabContent(
     working: Boolean,
     envLockedByRlva: Boolean,
     textureNames: Map<UUID, String>,
-    onPickTexture: (EepTextureSlot) -> Unit,
-    onResetTexture: (EepTextureSlot) -> Unit,
     expandedGroups: Set<String>,
     overrides: EepGroupOverrides,
     onToggleGroup: (String) -> Unit,
     onMatchFromPhoto: () -> Unit,
     onMatchFromCamera: () -> Unit,
+    onPickTexture: (EepTextureSlot) -> Unit,
+    onResetTexture: (EepTextureSlot) -> Unit,
     onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1121,11 +1248,11 @@ private fun EepWaterTabContent(
     working: Boolean,
     envLockedByRlva: Boolean,
     textureNames: Map<UUID, String>,
-    onPickTexture: (EepTextureSlot) -> Unit,
-    onResetTexture: (EepTextureSlot) -> Unit,
     expandedGroups: Set<String>,
     overrides: EepGroupOverrides,
     onToggleGroup: (String) -> Unit,
+    onPickTexture: (EepTextureSlot) -> Unit,
+    onResetTexture: (EepTextureSlot) -> Unit,
     onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
 ) {
     val controlsEnabled = !working && !envLockedByRlva
@@ -1342,38 +1469,52 @@ private fun EepTexturePickerRow(
 @Composable
 private fun EepDayCycleTabContent(
     draft: EepDraftState,
-    onUpdateDraftAndPreview: ((EepDraftState) -> EepDraftState) -> Unit,
+    isPlaying: Boolean,
+    working: Boolean,
+    envLockedByRlva: Boolean,
+    onTogglePlay: () -> Unit,
+    onSelectTrack: (Int) -> Unit,
+    onSelectKeyframe: (Int) -> Unit,
+    onMoveKeyframe: (index: Int, newFraction: Float) -> Unit,
+    onScrub: (Float) -> Unit,
+    onAddKeyframe: () -> Unit,
+    onLoadAssetToKeyframe: () -> Unit,
+    onDeleteKeyframe: () -> Unit,
+    onCloneTrack: () -> Unit,
+    onLoadTrack: () -> Unit,
+    onClearTrack: () -> Unit,
     onDayLengthChange: (Float) -> Unit,
+    onDayOffsetChange: (Float) -> Unit,
+    onAltitudeChange: (trackIdx: Int, meters: Float) -> Unit,
 ) {
+    var altitudesExpanded by remember { mutableStateOf(false) }
+
     ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_eep_section_day_cycle_scrubber))
-    ThemedFlowActionRow(
-        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-    ) {
-        ThemedChip(
-            selected = !draft.useFourPhaseCycle,
-            onClick = { onUpdateDraftAndPreview { d -> d.copy(useFourPhaseCycle = false) } },
-            label = { Text(stringResource(FeatureWorldToolsR.string.world_eep_editor_fixed_sky_water)) },
-            modifier = Modifier.testTag("eep_mode_fixed"),
-        )
-        ThemedChip(
-            selected = draft.useFourPhaseCycle,
-            onClick = { onUpdateDraftAndPreview { d -> d.copy(useFourPhaseCycle = true) } },
-            label = { Text(stringResource(FeatureWorldToolsR.string.world_eep_editor_4_phase_day_cycle)) },
-            modifier = Modifier.testTag("eep_mode_daycycle"),
-        )
-    }
+    EepTrackSelectorStrip(
+        draft = draft,
+        onSelectTrack = onSelectTrack,
+    )
+    EepDayCycleTimelineCard(
+        draft = draft,
+        isPlaying = isPlaying,
+        working = working,
+        envLockedByRlva = envLockedByRlva,
+        onTogglePlay = onTogglePlay,
+        onScrub = onScrub,
+        onSelectKeyframe = onSelectKeyframe,
+        onMoveKeyframe = onMoveKeyframe,
+        onAddKeyframe = onAddKeyframe,
+        onLoadAssetToKeyframe = onLoadAssetToKeyframe,
+        onDeleteKeyframe = onDeleteKeyframe,
+    )
     EepSliderRow(
         label = stringResource(FeatureWorldToolsR.string.world_eep_slider_time_of_day_scrub),
         value = draft.timeOfDayFraction,
         range = 0f..1f,
         display = formatCycleHour(draft.timeOfDayFraction),
         tag = "eep_day_scrub",
-    ) {
-        onUpdateDraftAndPreview { d ->
-            d.copy(timeOfDayFraction = it, useFourPhaseCycle = true)
-        }
-    }
+        onValueChange = onScrub,
+    )
     val dayLengthHours = draft.dayLengthHours.roundToInt()
     EepSliderRow(
         label = stringResource(FeatureWorldToolsR.string.world_eep_slider_day_length),
@@ -1383,6 +1524,96 @@ private fun EepDayCycleTabContent(
         tag = "eep_day_length",
         onValueChange = onDayLengthChange,
     )
+    val dayOffsetHours = draft.dayOffsetHours.roundToInt()
+    EepSliderRow(
+        label = stringResource(FeatureWorldToolsR.string.world_eep_slider_day_offset),
+        value = draft.dayOffsetHours,
+        range = 0f..24f,
+        display = pluralStringResource(FeatureWorldToolsR.plurals.world_eep_slider_day_length_hours, dayOffsetHours, dayOffsetHours),
+        tag = "eep_day_offset",
+        onValueChange = onDayOffsetChange,
+    )
+    val trackDensity = LocalLinkpointDensity.current
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(trackDensity.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(trackDensity.listSpacing),
+    ) {
+        ThemedButton(
+            onClick = onCloneTrack,
+            enabled = !working && draft.canCloneSelectedTrack(),
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("eep_track_clone"),
+        ) {
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_eep_action_clone_track),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onLoadTrack,
+            enabled = !working && !envLockedByRlva,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("eep_track_load"),
+        ) {
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_eep_action_load_track),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onClearTrack,
+            enabled = !working && draft.canClearSelectedTrack(),
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("eep_track_clear"),
+        ) {
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_eep_action_clear_track),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_eep_section_track_altitudes),
+        expanded = altitudesExpanded,
+        onToggle = { altitudesExpanded = !altitudesExpanded },
+        modifier = Modifier.testTag("eep_section_track_altitudes"),
+    ) {
+        EepSliderRow(
+            label = stringResource(FeatureWorldToolsR.string.world_eep_slider_sky_2_altitude),
+            value = draft.trackAltitude2,
+            range = 100f..4000f,
+            display = "${draft.trackAltitude2.roundToInt()}m",
+            tag = "eep_track_alt_2",
+        ) { onAltitudeChange(2, it) }
+        EepSliderRow(
+            label = stringResource(FeatureWorldToolsR.string.world_eep_slider_sky_3_altitude),
+            value = draft.trackAltitude3,
+            range = 100f..4000f,
+            display = "${draft.trackAltitude3.roundToInt()}m",
+            tag = "eep_track_alt_3",
+        ) { onAltitudeChange(3, it) }
+        EepSliderRow(
+            label = stringResource(FeatureWorldToolsR.string.world_eep_slider_sky_4_altitude),
+            value = draft.trackAltitude4,
+            range = 100f..4000f,
+            display = "${draft.trackAltitude4.roundToInt()}m",
+            tag = "eep_track_alt_4",
+        ) { onAltitudeChange(4, it) }
+    }
 }
 
 @Composable

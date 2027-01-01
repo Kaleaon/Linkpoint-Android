@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -400,6 +401,7 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                 EnvironmentSettingsKind.WATER -> stringResource(FeatureWorldToolsR.string.my_environments_filter_water)
                 EnvironmentSettingsKind.DAY_CYCLE -> stringResource(FeatureWorldToolsR.string.my_environments_filter_day_cycle)
             }
+            val context = LocalContext.current
             val breadcrumb = inv.folderBreadcrumb(item.parentId)
             val missingAssetIdMsg = stringResource(FeatureWorldToolsR.string.my_environments_missing_asset_id)
             val loadFailedMsg = stringResource(FeatureWorldToolsR.string.my_environments_error_load_failed)
@@ -486,7 +488,13 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            onErrorTextChange(e.message ?: loadFailedMsg)
+                            onErrorTextChange(
+                                e.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = loadFailedMsg,
+                                    logTag = "MyEnvironmentsPickerSheet",
+                                ),
+                            )
                         } finally {
                             onLoadingItemIdChange(null)
                         }

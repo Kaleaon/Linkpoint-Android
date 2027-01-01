@@ -140,4 +140,76 @@ class MeshLodTest {
         assertEquals(32, MeshLod.sculptGridForLodName("high_lod"))
         assertEquals(32, MeshLod.sculptGridForLodName(null))
     }
+
+    @Test fun fovZoomMultiplierScalesProportionallyAndClampsSafely() {
+        // Default 60° FOV is exact 1.0x.
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(60f), 0f)
+        // Non-finite inputs fall back to 1.0x.
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(Float.NaN), 0f)
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(Float.POSITIVE_INFINITY), 0f)
+        assertEquals(1.0f, MeshLod.fovZoomMultiplier(Float.NEGATIVE_INFINITY), 0f)
+
+        // 30° FOV: tan(30°) / tan(15°) ≈ 2.1547x.
+        val expected30 = (kotlin.math.tan(Math.toRadians(30.0)) / kotlin.math.tan(Math.toRadians(15.0))).toFloat()
+        assertEquals(expected30, MeshLod.fovZoomMultiplier(30f), 1e-4f)
+
+        // 18° telephoto portrait FOV: tan(30°) / tan(9°) ≈ 3.645x (within 4.0x cap).
+        val expected18 = (kotlin.math.tan(Math.toRadians(30.0)) / kotlin.math.tan(Math.toRadians(9.0))).toFloat()
+        assertEquals(expected18, MeshLod.fovZoomMultiplier(18f), 1e-4f)
+
+        // Extreme telephoto (15° and 10°) clamps to MAX_FOV_ZOOM_MULTIPLIER (4.0x).
+        assertEquals(MeshLod.MAX_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(15f), 0f)
+        assertEquals(MeshLod.MAX_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(10f), 0f)
+        assertEquals(MeshLod.MAX_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(2f), 0f)
+
+        // 90° wide-angle FOV: tan(30°) / tan(45°) ≈ 0.5774x (above 0.5x floor).
+        val expected90 = (kotlin.math.tan(Math.toRadians(30.0)) / kotlin.math.tan(Math.toRadians(45.0))).toFloat()
+        assertEquals(expected90, MeshLod.fovZoomMultiplier(90f), 1e-4f)
+
+        // Ultra-wide (120° and 150°) clamps to MIN_FOV_ZOOM_MULTIPLIER (0.5x).
+        assertEquals(MeshLod.MIN_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(120f), 0f)
+        assertEquals(MeshLod.MIN_FOV_ZOOM_MULTIPLIER, MeshLod.fovZoomMultiplier(150f), 0f)
+    }
+
+    @Test fun defaultSixtyDegreeFovMatchesBaselineOutputsExactly() {
+        val distances = floatArrayOf(0f, 1f, 4f, 4.2f, 8f, 15f, 16f, 16.7f, 28f, 29f, 40f, 100f)
+        for (d in distances) {
+            assertEquals(
+                "selectDetail mismatch at distance=$d",
+                MeshLod.selectDetail(d, 1f, 1f),
+                MeshLod.selectDetail(d, 1f, 1f, fovDegrees = 60f),
+            )
+            assertEquals(
+                "selectLodName mismatch at distance=$d",
+                MeshLod.selectLodName(d, 1f, 1f),
+                MeshLod.selectLodName(d, 1f, 1f, fovDegrees = 60f),
+            )
+        }
+    }
+
+    @Test fun telephotoFovUpgradesDistantMeshesAndWideFovStepsDownWithHysteresis() {
+        // 1m radius object at 20m: at 60° FOV, tan = 0.05 -> detail 1 ("low_lod").
+        assertEquals("low_lod", MeshLod.selectLodName(20f, 1f, fovDegrees = 60f))
+        // Zooming to 18° FOV (~3.645x): tan ≈ 0.182 -> upgrades to detail 2 ("medium_lod").
+        assertEquals("medium_lod", MeshLod.selectLodName(20f, 1f, currentLod = "low_lod", fovDegrees = 18f))
+        // Zooming to 15° FOV (clamped 4.0x) on a 1.5m radius object at 20m:
+        // At 60° FOV: tan = 0.075 -> detail 2 ("medium_lod"); at 15°: tan = 0.30 -> detail 3 ("high_lod").
+        assertEquals("medium_lod", MeshLod.selectLodName(20f, 1.5f, fovDegrees = 60f))
+        assertEquals("high_lod", MeshLod.selectLodName(20f, 1.5f, currentLod = "medium_lod", fovDegrees = 15f))
+
+        // 1m radius object at 35m: at 60° FOV, tan = 0.0286 -> detail 0 ("lowest_lod").
+        // Zooming to 15° FOV (4.0x): tan = 0.114 -> jumps 2 tiers to detail 2 ("medium_lod").
+        assertEquals("lowest_lod", MeshLod.selectLodName(35f, 1f, fovDegrees = 60f))
+        assertEquals("medium_lod", MeshLod.selectLodName(35f, 1f, currentLod = "lowest_lod", fovDegrees = 15f))
+
+        // Returning to 60° FOV at 35m (tan 0.0286 >= 0.027 hysteresis floor) steps down to low_lod;
+        // at 40m (tan 0.025 < 0.027) it steps all the way back down to lowest_lod.
+        assertEquals("low_lod", MeshLod.selectLodName(35f, 1f, currentLod = "medium_lod", fovDegrees = 60f))
+        assertEquals("lowest_lod", MeshLod.selectLodName(40f, 1f, currentLod = "medium_lod", fovDegrees = 60f))
+
+        // Widening to 120° FOV (clamped 0.5x) on a 1m object at 10m:
+        // At 60° FOV: tan = 0.10 -> detail 2 ("medium_lod"); at 120°: tan = 0.05 -> steps down to detail 1 ("low_lod").
+        assertEquals("medium_lod", MeshLod.selectLodName(10f, 1f, fovDegrees = 60f))
+        assertEquals("low_lod", MeshLod.selectLodName(10f, 1f, currentLod = "medium_lod", fovDegrees = 120f))
+    }
 }

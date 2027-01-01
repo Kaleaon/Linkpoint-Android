@@ -224,6 +224,13 @@ internal fun formatBackgroundOfferLine(
         is PendingOffer.Friend ->
             strings.offerFriend(senderLabel(offer.fromName))
 
+        is PendingOffer.CallingCard ->
+            strings.offerInventory(
+                strings.offerInventoryAssetType(2),
+                senderLabel(offer.fromName),
+                strings.offerInventoryAssetType(2),
+            )
+
         is PendingOffer.InventoryOffer ->
             strings.offerInventory(
                 strings.offerInventoryAssetType(offer.assetType),

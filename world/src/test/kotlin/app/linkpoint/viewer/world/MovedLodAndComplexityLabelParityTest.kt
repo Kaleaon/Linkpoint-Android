@@ -121,6 +121,52 @@ class MovedLodAndComplexityLabelParityTest {
     }
 
     @Test
+    fun `telephoto FOV triggers moved-mesh LOD sync and upgrades resolveWorldMeshLod`() {
+        val distantPrim = SimObject(
+            localId = 303L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            scale = Vec3(1.0f, 1.0f, 1.0f),
+        )
+        val radius = SharedWorldPickingSupport.meshRadius(distantPrim)
+        val baseLodAt20m = resolveWorldMeshLod(distance = 20f, radius = radius, lodFactor = 1.0f, fovDegrees = 60f)
+        val zoomedLodAt20m = resolveWorldMeshLod(distance = 20f, radius = radius, lodFactor = 1.0f, fovDegrees = 15f)
+        assertTrue(
+            "Zooming FOV from 60° to 15° should upgrade resolved LOD (base=$baseLodAt20m, zoomed=$zoomedLodAt20m)",
+            MeshLod.detailFromName(zoomedLodAt20m)!! > MeshLod.detailFromName(baseLodAt20m)!!,
+        )
+
+        // At 60° FOV, staying at baseLodAt20m does not force a sync.
+        assertFalse(
+            shouldForceSyncForMovedMeshLod(
+                obj = distantPrim,
+                worldPos = Vec3(20f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = baseLodAt20m,
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+                fovDegrees = 60f,
+            ),
+        )
+        // At 15° FOV, the same object at 20m requires a sync to promote from baseLodAt20m.
+        assertTrue(
+            shouldForceSyncForMovedMeshLod(
+                obj = distantPrim,
+                worldPos = Vec3(20f, 0f, 0f),
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                currentMeshLod = baseLodAt20m,
+                effectiveLodFactor = 1.0f,
+                isAvatarAttachment = false,
+                fovDegrees = 15f,
+            ),
+        )
+    }
+
+    @Test
     fun `shouldForceSyncForMovedMeshLod skips avatars, null meshLod, and non-prim non-foliage objects while supporting foliage`() {
         val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR, scale = Vec3(1f, 1f, 1f))
         assertFalse(

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedInteractiveState
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -246,8 +247,13 @@ fun ProfileFriendControlsDialog(
                         inlineStatusError = false
                         onStatus(msg, false)
                     } else {
-                        val msg = res.exceptionOrNull()?.message
-                            ?: context.getString(FeatureSocialR.string.social_profile_friend_permissions_failed)
+                        val err = res.exceptionOrNull()
+                        if (err is CancellationException) throw err
+                        val msg = err?.toUserFacingError(
+                            context = context,
+                            fallbackResId = FeatureSocialR.string.social_profile_friend_permissions_failed,
+                            logTag = "ProfileSocialSheets",
+                        ) ?: context.getString(FeatureSocialR.string.social_profile_friend_permissions_failed)
                         inlineStatus = msg
                         inlineStatusError = true
                         onStatus(msg, true)
@@ -287,8 +293,13 @@ fun ProfileFriendControlsDialog(
                     onFriendRemoved(context.getString(ViewerResourceBridge.stringResByName("social_profile_friend_removed", "Removed %1\$s from Friends."), residentName))
                 } else {
                     confirmRemove = false
-                    val msg = res.exceptionOrNull()?.message
-                        ?: context.getString(FeatureSocialR.string.social_profile_friend_remove_failed)
+                    val err = res.exceptionOrNull()
+                    if (err is CancellationException) throw err
+                    val msg = err?.toUserFacingError(
+                        context = context,
+                        fallbackResId = FeatureSocialR.string.social_profile_friend_remove_failed,
+                        logTag = "ProfileSocialSheets",
+                    ) ?: context.getString(FeatureSocialR.string.social_profile_friend_remove_failed)
                     inlineStatus = msg
                     inlineStatusError = true
                     onStatus(msg, true)
@@ -369,9 +380,14 @@ fun InviteResidentToGroupDialog(
                             ),
                         )
                     } else {
+                        val err = res.exceptionOrNull()
+                        if (err is CancellationException) throw err
                         onError(
-                            res.exceptionOrNull()?.message
-                                ?: context.getString(FeatureSocialR.string.social_profile_group_invite_failed),
+                            err?.toUserFacingError(
+                                context = context,
+                                fallbackResId = FeatureSocialR.string.social_profile_group_invite_failed,
+                                logTag = "ProfileSocialSheets",
+                            ) ?: context.getString(FeatureSocialR.string.social_profile_group_invite_failed),
                         )
                     }
                 },
