@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +65,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -470,7 +475,7 @@ fun OxpImportWizardDialog(
         showCloseButton = !isRunning,
         closeTestTag = "oxp_import_close_icon",
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
-        fillMaxHeight = true,
+        scrollableBody = false,
         modifier = Modifier.testTag("oxp_import_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
@@ -520,51 +525,38 @@ fun OxpImportWizardDialog(
             null
         },
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-        ) {
-            if (isRunning && progress != null) {
-                OxpImportProgressCard(progress = progress!!)
-            } else if (outcome != null) {
-                OxpImportOutcomeSection(outcome = outcome!!)
-            } else {
-                OxpImportArchiveSummarySection(
-                    archive = selectedArchive,
-                    fileName = selectedFileName,
-                    loadError = loadError,
-                    trimmedNotice = trimmedNotice,
-                    onPickFile = {
-                        val _ = filePicker.safeLaunch(arrayOf("*/*")) {
-                            loadError = resources.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
-                        }
-                    },
-                )
-
-                if (selectedArchive != null && preflight != null) {
-                    OxpImportPreflightSection(preflight = preflight)
-
-                    if (legacyParentLocalDetected) {
-                        OxpImportLegacyCoordinatesSection(
-                            recoverLegacyParentLocal = recoverLegacyParentLocal,
-                            onRecoverLegacyParentLocalChange = { recoverLegacyParentLocal = it },
-                        )
-                    }
-
-                    OxpImportCrossGridAssetsSection(
-                        uploadBundledAssets = uploadBundledAssets,
-                        onUploadBundledAssetsChange = { uploadBundledAssets = it },
-                        restoreScriptsAndNotecards = restoreScriptsAndNotecards,
-                        onRestoreScriptsAndNotecardsChange = { restoreScriptsAndNotecards = it },
-                        isQuoting = isQuoting,
-                        quoteSummary = quoteSummary,
-                        quoteError = quoteError,
-                        canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting && uploadBundledAssets,
-                        onRefreshQuote = refreshQuote,
+        OxpImportWizardDialogBody(
+            isRunning = isRunning,
+            progress = progress,
+            outcome = outcome,
+            selectedArchive = selectedArchive,
+            selectedFileName = selectedFileName,
+            loadError = loadError,
+            trimmedNotice = trimmedNotice,
+            preflight = preflight,
+            legacyParentLocalDetected = legacyParentLocalDetected,
+            recoverLegacyParentLocal = recoverLegacyParentLocal,
+            onRecoverLegacyParentLocalChange = { recoverLegacyParentLocal = it },
+            uploadBundledAssets = uploadBundledAssets,
+            onUploadBundledAssetsChange = { uploadBundledAssets = it },
+            restoreScriptsAndNotecards = restoreScriptsAndNotecards,
+            onRestoreScriptsAndNotecardsChange = { restoreScriptsAndNotecards = it },
+            isQuoting = isQuoting,
+            quoteSummary = quoteSummary,
+            quoteError = quoteError,
+            canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting && uploadBundledAssets,
+            onPickFile = {
+                val _ = filePicker.safeLaunch(arrayOf("*/*")) {
+                    loadError = resources.getString(
+                        ViewerResourceBridge.stringResByName(
+                            "picker_file_unavailable",
+                            "No file picker app is available on this device.",
+                        ),
                     )
                 }
-            }
-        }
+            },
+            onRefreshQuote = refreshQuote,
+        )
     }
 
     val pendingQuote = pendingFeeConfirmation
@@ -625,6 +617,153 @@ fun OxpImportWizardDialog(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OxpImportWizardDialogBody(
+    isRunning: Boolean,
+    progress: OxpImportProgress?,
+    outcome: OxpImportOutcome?,
+    selectedArchive: OxpArchive?,
+    selectedFileName: String?,
+    loadError: String?,
+    trimmedNotice: String?,
+    preflight: StudioPlanPreflightResult?,
+    legacyParentLocalDetected: Boolean,
+    recoverLegacyParentLocal: Boolean,
+    onRecoverLegacyParentLocalChange: (Boolean) -> Unit,
+    uploadBundledAssets: Boolean,
+    onUploadBundledAssetsChange: (Boolean) -> Unit,
+    restoreScriptsAndNotecards: Boolean,
+    onRestoreScriptsAndNotecardsChange: (Boolean) -> Unit,
+    isQuoting: Boolean,
+    quoteSummary: OxpUploadQuoteSummary?,
+    quoteError: String?,
+    canQuote: Boolean,
+    onPickFile: () -> Unit,
+    onRefreshQuote: () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val cardStackSpacing = look.cardStackSpacing
+    val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val primaryScrollState = rememberScrollState()
+    val secondaryScrollState = rememberScrollState()
+    val singleColumnScrollState = rememberScrollState()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+    ) {
+        if (isRunning && progress != null) {
+            Column(
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+            ) {
+                OxpImportProgressCard(progress = progress)
+            }
+        } else if (outcome != null) {
+            Column(
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+            ) {
+                OxpImportOutcomeSection(outcome = outcome)
+            }
+        } else {
+            val hasLoadedArchiveAndPreflight = selectedArchive != null && preflight != null
+            val useTwoPane = twoColumn && hasLoadedArchiveAndPreflight
+            MovableTwoPaneContainer(
+                useTwoPane = useTwoPane,
+                layoutKey = Pair(useTwoPane, isUnifiedScroll),
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(primaryScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(secondaryScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                verticalArrangement = if (hasLoadedArchiveAndPreflight) {
+                    Arrangement.spacedBy(cardStackSpacing)
+                } else {
+                    Arrangement.Top
+                },
+                primaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("oxp_import_summary_pane"),
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                    ) {
+                        OxpImportArchiveSummarySection(
+                            archive = selectedArchive,
+                            fileName = selectedFileName,
+                            loadError = loadError,
+                            trimmedNotice = trimmedNotice,
+                            onPickFile = onPickFile,
+                        )
+
+                        if (selectedArchive != null && preflight != null) {
+                            OxpImportPreflightSection(preflight = preflight)
+                        }
+                    }
+                },
+                secondaryContent = { paneModifier ->
+                    if (hasLoadedArchiveAndPreflight) {
+                        Column(
+                            modifier = paneModifier.testTag("oxp_import_options_pane"),
+                            verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                        ) {
+                            if (legacyParentLocalDetected) {
+                                OxpImportLegacyCoordinatesSection(
+                                    recoverLegacyParentLocal = recoverLegacyParentLocal,
+                                    onRecoverLegacyParentLocalChange = onRecoverLegacyParentLocalChange,
+                                )
+                            }
+
+                            OxpImportCrossGridAssetsSection(
+                                uploadBundledAssets = uploadBundledAssets,
+                                onUploadBundledAssetsChange = onUploadBundledAssetsChange,
+                                restoreScriptsAndNotecards = restoreScriptsAndNotecards,
+                                onRestoreScriptsAndNotecardsChange = onRestoreScriptsAndNotecardsChange,
+                                isQuoting = isQuoting,
+                                quoteSummary = quoteSummary,
+                                quoteError = quoteError,
+                                canQuote = canQuote,
+                                onRefreshQuote = onRefreshQuote,
+                            )
+                        }
+                    }
+                },
             )
         }
     }

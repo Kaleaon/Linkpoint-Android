@@ -49,6 +49,9 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
     maxAvatarDistanceMeters: Float? = null,
     isolatedLocalId: Long? = null,
     visibilityFilter: AvatarVisibilityFilter? = null,
+    frustumCuller: FrustumCuller? = null,
+    secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+    worldDrawDistanceMeters: Float? = null,
 ) {
     crowdDemotedAvatarIds.clear()
     if (maxNonImpostorAvatars <= 0 || maxNonImpostorAvatars == RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS) {
@@ -65,6 +68,16 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
         isolatedLocalId = isolatedLocalId,
         ownAvatarId = ownAvatarId,
     )
+    val effectiveWorldDrawDistSq = if (
+        !effectiveFilter.hasMaxAvatarDistance &&
+        worldDrawDistanceMeters != null &&
+        worldDrawDistanceMeters.isFinite() &&
+        worldDrawDistanceMeters >= 0f
+    ) {
+        worldDrawDistanceMeters * worldDrawDistanceMeters
+    } else {
+        Float.POSITIVE_INFINITY
+    }
     for (av in avatars) {
         if (effectiveFilter.isSelfAvatar(av)) continue
         if (effectiveFilter.isHiddenByFriendsOnly(av, scene)) continue
@@ -75,8 +88,24 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdDemotedAvatars(
         if (existing?.baseJellyDolled == true) continue
         val pos = scene.interpolatedWorldTransform(av, nowNanos)?.first ?: av.position
         val camDistSq = distanceSquared(pos, cameraPos)
-        if (cameraPos != null && !effectiveFilter.isAvatarVisible(av, camDistSq, scene)) {
+        val isIsolated = effectiveFilter.isAvatarOrAttachmentIsolated(av.localId, scene)
+        val outOfRange = cameraPos != null && (
+            !effectiveFilter.isAvatarVisible(av, camDistSq, scene) ||
+                (!isIsolated && effectiveWorldDrawDistSq.isFinite() && camDistSq > effectiveWorldDrawDistSq)
+            )
+        if (outOfRange) {
+            crowdDemotedAvatarIds += av.localId
             continue
+        }
+        if (!isIsolated && frustumCuller != null) {
+            val avatarRadius = (av.scale.z.coerceIn(0.8f, 4.0f) * 1.25f).coerceAtLeast(1.8f)
+            val inMainFrustum = frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, avatarRadius)
+            val inSecondaryPass = !inMainFrustum && secondaryVisibility != null &&
+                secondaryVisibility.intersectsAny(pos.x, pos.y, pos.z, avatarRadius)
+            if (!inMainFrustum && !inSecondaryPass) {
+                crowdDemotedAvatarIds += av.localId
+                continue
+            }
         }
         val isFriendExempt = alwaysShowFriends && effectiveFilter.isFriendAvatar(av.fullId)
         val priorityTier = when {
@@ -213,6 +242,10 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdFrozenWorldAnimesh(
     nowNanos: Long,
     cameraPos: Vec3?,
     maxActiveWorldAnimesh: Int,
+    frustumCuller: FrustumCuller? = null,
+    secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
+    worldDrawDistanceMeters: Float? = null,
+    animeshCullRadiusLookup: ((Long) -> Float?)? = null,
 ) {
     crowdFrozenAnimeshIds.clear()
     val freezeAll = forceJellyDollNonSelf
@@ -221,6 +254,15 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdFrozenWorldAnimesh(
     if (!freezeAll && !capActive) return
 
     animeshRankScratch.clear()
+    val worldDrawDistSq = if (
+        worldDrawDistanceMeters != null &&
+        worldDrawDistanceMeters.isFinite() &&
+        worldDrawDistanceMeters >= 0f
+    ) {
+        worldDrawDistanceMeters * worldDrawDistanceMeters
+    } else {
+        Float.POSITIVE_INFINITY
+    }
     for (o in animeshRoots) {
         val attachRoot = scene.attachmentRoot(o)
         val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
@@ -230,7 +272,28 @@ internal fun SharedAvatarPoseCoordinator.resolveCrowdFrozenWorldAnimesh(
             continue
         }
         val pos = scene.interpolatedWorldTransform(o, nowNanos)?.first ?: o.position
-        val dist = sqrt(distanceSquared(pos, cameraPos))
+        val camDistSq = distanceSquared(pos, cameraPos)
+        if (cameraPos != null && worldDrawDistSq.isFinite() && camDistSq > worldDrawDistSq) {
+            crowdFrozenAnimeshIds += o.localId
+            continue
+        }
+        if (frustumCuller != null) {
+            val primRadius = (maxOf(o.scale.x, o.scale.y, o.scale.z) * 0.87f).coerceAtLeast(1.5f)
+            val posedRadius = animeshCullRadiusLookup?.invoke(o.localId)
+            val radius = if (posedRadius != null && posedRadius.isFinite() && posedRadius > 0f) {
+                maxOf(primRadius, posedRadius)
+            } else {
+                primRadius
+            }
+            val inMainFrustum = frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, radius)
+            val inSecondaryPass = !inMainFrustum && secondaryVisibility != null &&
+                secondaryVisibility.intersectsAny(pos.x, pos.y, pos.z, radius)
+            if (!inMainFrustum && !inSecondaryPass) {
+                crowdFrozenAnimeshIds += o.localId
+                continue
+            }
+        }
+        val dist = sqrt(camDistSq)
         val existing = animeshStates[o.localId]
         val hysteresis = if (existing?.wasCrowdFrozen == true) SharedAvatarPoseCoordinator.CROWD_HYSTERESIS_METERS else 0f
         animeshRankScratch += CrowdRankEntry(o.localId, dist + hysteresis)

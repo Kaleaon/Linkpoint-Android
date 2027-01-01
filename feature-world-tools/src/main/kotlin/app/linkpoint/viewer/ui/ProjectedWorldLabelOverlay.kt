@@ -731,9 +731,9 @@ private fun DrawScope.drawProjectedWorldLabels(
             } else {
                 voiceBubbleRecentBorderColor
             }
-            val borderColor = baseBorder.copy(alpha = fadeAlpha)
-            val textColor = voiceBubbleTextColor.copy(alpha = fadeAlpha)
-            val micColor = voiceBubbleLiveBorderColor.copy(alpha = fadeAlpha)
+            val borderColor = baseBorder.copy(alpha = baseBorder.alpha * fadeAlpha)
+            val textColor = voiceBubbleTextColor.copy(alpha = voiceBubbleTextColor.alpha * fadeAlpha)
+            val micColor = voiceBubbleLiveBorderColor.copy(alpha = voiceBubbleLiveBorderColor.alpha * fadeAlpha)
             val bubbleBorderWidth = if (label.isLiveVoice) voiceBorderWidthPx else borderWidth
 
             drawProjectedLabelFrame(

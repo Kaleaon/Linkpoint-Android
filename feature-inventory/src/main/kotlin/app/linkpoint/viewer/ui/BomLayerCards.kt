@@ -234,8 +234,8 @@ fun WearableSlotStackCard(
             stack.layers.forEachIndexed { idx, layer ->
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = contentCs.surfaceContainer,
+                    modifier = Modifier.testTag("bom_layer_row_${layer.itemId}"),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),

@@ -390,7 +390,13 @@ internal class WorldRendererDiagnosticsDelegate(
             if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, nextTier)) {
                 releaseRefractionTargets()
             }
-            if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(effectiveDynamicSkyIbl, nextTier, powerPolicy)) {
+            if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                    dynamicSkyIbl = effectiveDynamicSkyIbl,
+                    deviceTier = nextTier,
+                    powerPolicy = powerPolicy,
+                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                )
+            ) {
                 materials.unbindLocalBoxProbeToWhiteCubemap()
                 detachLocalProbeFromIbl()
                 if (localProbeCapturePass.hasAllocatedTargets) {
@@ -399,7 +405,13 @@ internal class WorldRendererDiagnosticsDelegate(
                     )
                 }
             }
-            if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(effectiveShadowDetail, nextTier, powerPolicy)) {
+            if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                    shadowDetail = effectiveShadowDetail,
+                    deviceTier = nextTier,
+                    powerPolicy = powerPolicy,
+                    allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+                )
+            ) {
                 materials.bindPlanarMirrorMap(null, null)
                 planarMirrorWasActive = false
                 planarMirrorLastLocalId = null
@@ -414,6 +426,7 @@ internal class WorldRendererDiagnosticsDelegate(
                     shadowDetail = effectiveShadowDetail,
                     deviceTier = nextTier,
                     powerPolicy = powerPolicy,
+                    allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
                     pictureInPictureMode = pictureInPictureMode,
                 )
             ) {
