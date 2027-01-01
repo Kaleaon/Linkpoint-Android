@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.toOffscreenPassBudgetTier
 import kotlin.math.abs
 
@@ -375,8 +376,9 @@ internal fun resolveGlesOffscreenPostProgram(
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
- * sky aurora, god rays, and weather precipitation) may execute on the active power mode,
- * [DeviceTier], governor budget, GPU load state, and thermal headroom state.
+ * sky aurora, and god rays) may execute on the active power mode, [DeviceTier], governor budget,
+ * GPU load state, and thermal headroom state. Dynamic weather precipitation is gated separately
+ * by [isGlesWeatherPassAllowed] so constrained devices can still render capped forward weather.
  */
 internal fun isGlesOptionalPostAllowed(
     batterySaverEnabled: Boolean,
@@ -389,6 +391,38 @@ internal fun isGlesOptionalPostAllowed(
     allowOptionalPostFx &&
     !gpuOverloaded &&
     !thermalThrottling
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES dynamic weather precipitation, shelter queries,
+ * and lightning modulation may execute on the active shared weather budget, power mode, thermal
+ * state, GPU load state, and software-renderer offscreen policy.
+ *
+ * Unlike [isGlesOptionalPostAllowed], this gate does not exclude [DeviceTier.CONSTRAINED] so
+ * constrained hardware GPUs honor the shared [ResolvedEffectsBudget.maxWeatherDrops] cap (256
+ * drops) while still shedding weather under battery saver, thermal throttling, GPU overload,
+ * software rasterizers, or disabled [ResolvedEffectsBudget.allowWeather].
+ */
+internal fun isGlesWeatherPassAllowed(
+    allowWeatherBudget: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    gpuOverloaded: Boolean = false,
+    allowOffscreenPostProcessing: Boolean = true,
+): Boolean = allowWeatherBudget &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !gpuOverloaded &&
+    allowOffscreenPostProcessing
+
+internal fun GlesWorldRenderer.isGlesWeatherPassAllowed(
+    effectsBudget: ResolvedEffectsBudget,
+): Boolean = isGlesWeatherPassAllowed(
+    allowWeatherBudget = effectsBudget.allowWeather,
+    batterySaverEnabled = effectiveBatterySaver,
+    thermalThrottling = effectiveThermalThrottling,
+    gpuOverloaded = framePacing.isGpuOverloaded,
+    allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+)
 
 /**
  * Resolved OpenGL ES SSAO and SSR toggles after applying the shared
