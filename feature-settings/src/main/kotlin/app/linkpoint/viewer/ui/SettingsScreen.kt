@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +67,6 @@ const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
 const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
 const val SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY = "settings_account_privacy_panel"
 const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
-const val SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY = "settings_firebase_account_panel"
 const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
 const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
 
@@ -291,424 +291,411 @@ fun SettingsScreen(
                 )
             }
 
-            MovableFoldableHeaderList(
-                foldHeaderIntoList = foldSearchHeaderIntoList,
-                headerContent = searchHeader,
-                modifier = Modifier.fillMaxSize(),
-                showHeader = activeSubView != "cache",
-                headerKey = "settings_search_and_category_header",
-                listState = settingsListState,
-                listModifier = {
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section")
-                },
-                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            ) {
-                if (activeSubView == "cache") {
-                    storageAndCacheSettingsItems(host)
-                } else {
-                    if (visibleDescriptors.isEmpty()) {
-                        item(key = "settings_search_empty_state") {
-                            SettingsSearchEmptyState(
-                                searchQuery = state.searchQuery,
-                                onReset = {
-                                    state.searchQuery = ""
-                                    state.selectedCategoryName = null
-                                    state.manualExpandedOverrides = emptyMap()
-                                    val expectedCount = SETTINGS_PANEL_DESCRIPTORS.size + headerOffset
-                                    settingsScrollScope.launch {
-                                        snapshotFlow { settingsListState.layoutInfo.totalItemsCount }.first { it >= expectedCount }
-                                        settingsListState.scrollToItem(0)
-                                    }
-                                },
-                            )
-                        }
+            CompositionLocalProvider(LocalSettingsSearchQuery provides state.searchQuery) {
+                MovableFoldableHeaderList(
+                    foldHeaderIntoList = foldSearchHeaderIntoList,
+                    headerContent = searchHeader,
+                    modifier = Modifier.fillMaxSize(),
+                    showHeader = activeSubView != "cache",
+                    headerKey = "settings_search_and_category_header",
+                    listState = settingsListState,
+                    listModifier = {
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section")
+                    },
+                    contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    if (activeSubView == "cache") {
+                        storageAndCacheSettingsItems(host)
                     } else {
-                        for (descriptor in visibleDescriptors) {
-                            val panelExpanded = state.isPanelExpanded(descriptor)
-                            val togglePanel = { state.togglePanelExpanded(descriptor) }
-                            val headerTag = "${descriptor.key}_header"
-                            when (descriptor.key) {
-                                SETTINGS_BRAND_HEADER_KEY -> item(key = "settings_brand_header") {
-                                    SettingsHeroBanner(
-                                        host = host,
-                                        palette = activePalette,
-                                        layout = activeLayout,
-                                        activeGraphicsLabel = graphicsLabel,
-                                    )
-                                }
-
-                                SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
-                                    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
-                                    val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
-                                    var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
-                                    AppearanceStudioLauncherCard(
-                                        currentPaletteKey = currentPalette,
-                                        crtEffectsEnabled = crtEffectsEnabled,
-                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
-                                        onOpenStudio = { showAppearanceStudio = true },
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                    if (showAppearanceStudio) {
-                                        AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
+                        if (visibleDescriptors.isEmpty()) {
+                            item(key = "settings_search_empty_state") {
+                                SettingsSearchEmptyState(
+                                    searchQuery = state.searchQuery,
+                                    onReset = {
+                                        state.searchQuery = ""
+                                        state.selectedCategoryName = null
+                                        state.manualExpandedOverrides = emptyMap()
+                                        val expectedCount = SETTINGS_PANEL_DESCRIPTORS.size + headerOffset
+                                        settingsScrollScope.launch {
+                                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }.first { it >= expectedCount }
+                                            settingsListState.scrollToItem(0)
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            for (descriptor in visibleDescriptors) {
+                                val panelExpanded = state.isPanelExpanded(descriptor)
+                                val togglePanel = { state.togglePanelExpanded(descriptor) }
+                                val headerTag = "${descriptor.key}_header"
+                                when (descriptor.key) {
+                                    SETTINGS_BRAND_HEADER_KEY -> item(key = "settings_brand_header") {
+                                        SettingsHeroBanner(
+                                            host = host,
+                                            palette = activePalette,
+                                            layout = activeLayout,
+                                            activeGraphicsLabel = graphicsLabel,
+                                        )
                                     }
-                                }
 
-                                SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY -> item(key = SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY) {
-                                    SettingsDisplayAccessibilityPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
+                                        val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
+                                        val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
+                                        var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
+                                        AppearanceStudioLauncherCard(
+                                            currentPaletteKey = currentPalette,
+                                            crtEffectsEnabled = crtEffectsEnabled,
+                                            crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                            crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
+                                            onOpenStudio = { showAppearanceStudio = true },
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                        if (showAppearanceStudio) {
+                                            AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
+                                        }
+                                    }
 
-                                SETTINGS_LANGUAGE_PANEL_KEY -> item(key = "settings_language_panel") {
-                                    SettingsLanguagePanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY -> item(key = SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY) {
+                                        SettingsDisplayAccessibilityPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_DISPLAY_NAME_PANEL_KEY -> item(key = "settings_display_name_panel") {
-                                    SettingsDisplayNamePanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_LANGUAGE_PANEL_KEY -> item(key = "settings_language_panel") {
+                                        SettingsLanguagePanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY -> item(key = SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY) {
-                                    SettingsAvatarNameplatesPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_DISPLAY_NAME_PANEL_KEY -> item(key = "settings_display_name_panel") {
+                                        SettingsDisplayNamePanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_CHAT_BEHAVIOR_PANEL_KEY -> item(key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY) {
-                                    SettingsChatBehaviorPanel(
-                                        host = host,
-                                        autoSendDictatedChat = autoSendDictatedChat,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                        buttonShape = buttonShape,
-                                    )
-                                }
+                                    SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY -> item(key = SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY) {
+                                        SettingsAvatarNameplatesPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_KEYWORD_ALERTS_PANEL_KEY -> item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
-                                    KeywordAlertsSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_CHAT_BEHAVIOR_PANEL_KEY -> item(key = SETTINGS_CHAT_BEHAVIOR_PANEL_KEY) {
+                                        SettingsChatBehaviorPanel(
+                                            host = host,
+                                            autoSendDictatedChat = autoSendDictatedChat,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                            buttonShape = buttonShape,
+                                        )
+                                    }
 
-                                SETTINGS_NOTIFICATIONS_PANEL_KEY -> item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
-                                    NotificationsSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        onOpenSoundNotifications = onOpenSoundNotifications,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_KEYWORD_ALERTS_PANEL_KEY -> item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
+                                        KeywordAlertsSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_CONNECTION_PANEL_KEY -> item(key = SETTINGS_CONNECTION_PANEL_KEY) {
-                                    ConnectionSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        onOpenCacheManager = {
-                                            host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "cache")
-                                        },
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_NOTIFICATIONS_PANEL_KEY -> item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
+                                        NotificationsSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            onOpenSoundNotifications = onOpenSoundNotifications,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY -> item(key = SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY) {
-                                    CellularDataSaverSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_CONNECTION_PANEL_KEY -> item(key = SETTINGS_CONNECTION_PANEL_KEY) {
+                                        ConnectionSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            onOpenCacheManager = {
+                                                host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "cache")
+                                            },
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_PROXY_HANDOFF_PANEL_KEY -> item(key = SETTINGS_PROXY_HANDOFF_PANEL_KEY) {
-                                    ProxyAndHandoffSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY -> item(key = SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY) {
+                                        CellularDataSaverSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_MATURITY_PANEL_KEY -> item(key = SETTINGS_MATURITY_PANEL_KEY) {
-                                    AccountMaturitySettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_PROXY_HANDOFF_PANEL_KEY -> item(key = SETTINGS_PROXY_HANDOFF_PANEL_KEY) {
+                                        ProxyAndHandoffSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_AUDIO_VOICE_PANEL_KEY -> item(key = SETTINGS_AUDIO_VOICE_PANEL_KEY) {
-                                    AudioAndVoiceSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        onOpenSoundMixer = onOpenSoundMixer,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_MATURITY_PANEL_KEY -> item(key = SETTINGS_MATURITY_PANEL_KEY) {
+                                        AccountMaturitySettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_VOICE_SHORTCUTS_PANEL_KEY -> item(key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY) {
-                                    VoiceShortcutsSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_AUDIO_VOICE_PANEL_KEY -> item(key = SETTINGS_AUDIO_VOICE_PANEL_KEY) {
+                                        AudioAndVoiceSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            onOpenSoundMixer = onOpenSoundMixer,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_GRAPHICS_PANEL_KEY -> item(key = "settings_graphics_panel") {
-                                    GraphicsSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        onOpenAvatarRenderSettings = onOpenAvatarRenderSettings,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_VOICE_SHORTCUTS_PANEL_KEY -> item(key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY) {
+                                        VoiceShortcutsSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
-                                    SettingsControlsPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONTROLS, activeGroup, cs, lp),
-                                        buttonShape = buttonShape,
-                                        onOpenControls = onOpenControls,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_GRAPHICS_PANEL_KEY -> item(key = "settings_graphics_panel") {
+                                        GraphicsSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            onOpenAvatarRenderSettings = onOpenAvatarRenderSettings,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY -> item(key = "settings_hud_overlay_layout_panel") {
-                                    SettingsHudOverlayLayoutPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(
-                                            SettingsSectionRole.CONTROLS,
-                                            activeGroup,
-                                            cs,
-                                            lp,
-                                        ),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                        onEdit2dHudLayout = onEdit2dHudLayout,
-                                    )
-                                }
+                                    SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
+                                        SettingsControlsPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONTROLS, activeGroup, cs, lp),
+                                            buttonShape = buttonShape,
+                                            onOpenControls = onOpenControls,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY -> item(key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY) {
-                                    SettingsNavigationLayoutPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(
-                                            SettingsSectionRole.APPEARANCE,
-                                            activeGroup,
-                                            cs,
-                                            lp,
-                                        ),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                        chromeMode = LocalRenderedNavChromeMode.current,
-                                    )
-                                }
+                                    SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY -> item(key = "settings_hud_overlay_layout_panel") {
+                                        SettingsHudOverlayLayoutPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONTROLS, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                            onEdit2dHudLayout = onEdit2dHudLayout,
+                                        )
+                                    }
 
-                                SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
-                                    ChatTranslationSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY -> item(key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY) {
+                                        SettingsNavigationLayoutPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(
+                                                SettingsSectionRole.APPEARANCE,
+                                                activeGroup,
+                                                cs,
+                                                lp,
+                                            ),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                            chromeMode = LocalRenderedNavChromeMode.current,
+                                        )
+                                    }
 
-                                SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY -> item(key = "settings_chat_intelligence_panel") {
-                                    FeatureSettingsHostBridge.host.ChatIntelligenceSettingsPanel(
-                                        host = host,
-                                        presetGroup = activeGroup,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
+                                        ChatTranslationSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_LOVENSE_PANEL_KEY -> item(key = "settings_lovense_panel") {
-                                    SettingsLovensePanel(
-                                        host = host,
-                                        state = state,
-                                        lovenseConfig = lovenseConfig,
-                                        lovenseStatus = lovenseStatus,
-                                        lovenseSubtitle = lovenseSubtitle,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                                        buttonShape = buttonShape,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY -> item(key = "settings_chat_intelligence_panel") {
+                                        FeatureSettingsHostBridge.host.ChatIntelligenceSettingsPanel(
+                                            host = host,
+                                            presetGroup = activeGroup,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_ADVANCED_PANEL_KEY -> item(key = "settings_advanced_panel") {
-                                    SettingsAdvancedRlvaPanel(
-                                        host = host,
-                                        state = state,
-                                        rlvaEnabled = rlvaEnabled,
-                                        rlvaRestrictions = rlvaRestrictions,
-                                        advancedSubtitle = advancedSubtitle,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                                        buttonShape = buttonShape,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_LOVENSE_PANEL_KEY -> item(key = "settings_lovense_panel") {
+                                        SettingsLovensePanel(
+                                            host = host,
+                                            state = state,
+                                            lovenseConfig = lovenseConfig,
+                                            lovenseStatus = lovenseStatus,
+                                            lovenseSubtitle = lovenseSubtitle,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                            buttonShape = buttonShape,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_LOCAL_REGION_PANEL_KEY -> item(key = "settings_local_region_panel") {
-                                    LocalRegionSettingsPanel(
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_ADVANCED_PANEL_KEY -> item(key = "settings_advanced_panel") {
+                                        SettingsAdvancedRlvaPanel(
+                                            host = host,
+                                            state = state,
+                                            rlvaEnabled = rlvaEnabled,
+                                            rlvaRestrictions = rlvaRestrictions,
+                                            advancedSubtitle = advancedSubtitle,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                            buttonShape = buttonShape,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY -> item(key = SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY) {
-                                    LslPreprocessorSettingsPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_LOCAL_REGION_PANEL_KEY -> item(key = "settings_local_region_panel") {
+                                        LocalRegionSettingsPanel(
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY -> item(key = SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY) {
-                                    AccountPrivacySettingsPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY -> item(key = SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY) {
+                                        LslPreprocessorSettingsPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_SECURITY_PANEL_KEY -> item(key = "settings_security_panel") {
-                                    SecurityBiometricSettingsPanel(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                                        buttonShape = buttonShape,
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY -> item(key = SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY) {
+                                        AccountPrivacySettingsPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY -> item(key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY) {
-                                    FeatureSettingsHostBridge.host.FirebaseAccountSettingsPanel(
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_SECURITY_PANEL_KEY -> item(key = "settings_security_panel") {
+                                        SecurityBiometricSettingsPanel(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                            buttonShape = buttonShape,
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY -> item(key = "settings_backup_restore_reset_panel") {
-                                    BackupRestoreResetSection(
-                                        host = host,
-                                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, activeGroup, cs, lp),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                    )
-                                }
+                                    SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY -> item(key = "settings_backup_restore_reset_panel") {
+                                        BackupRestoreResetSection(
+                                            host = host,
+                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, activeGroup, cs, lp),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                        )
+                                    }
 
-                                SETTINGS_DIAGNOSTICS_PANEL_KEY -> item(key = "settings_diagnostics_panel") {
-                                    SettingsDiagnosticsPanel(
-                                        subtitle = diagnosticsSubtitle,
-                                        accentColor =
-                                        SettingsThemeStyle.sectionAccent(
-                                            SettingsSectionRole.DIAGNOSTICS,
-                                            activeGroup,
-                                            cs,
-                                            lp,
-                                        ),
-                                        collapsible = descriptor.collapsible,
-                                        expanded = panelExpanded,
-                                        onToggleExpanded = togglePanel,
-                                        collapseToggleTestTag = headerTag,
-                                        buttonShape = buttonShape,
-                                        developerMode = developerMode,
-                                        autoSaveDownloads = autoSaveDownloads,
-                                        performanceMonitor = performanceMonitor,
-                                        onOpenDeveloperSettings = onOpenDeveloperSettings,
-                                    )
+                                    SETTINGS_DIAGNOSTICS_PANEL_KEY -> item(key = "settings_diagnostics_panel") {
+                                        SettingsDiagnosticsPanel(
+                                            subtitle = diagnosticsSubtitle,
+                                            accentColor =
+                                            SettingsThemeStyle.sectionAccent(
+                                                SettingsSectionRole.DIAGNOSTICS,
+                                                activeGroup,
+                                                cs,
+                                                lp,
+                                            ),
+                                            collapsible = descriptor.collapsible,
+                                            expanded = panelExpanded,
+                                            onToggleExpanded = togglePanel,
+                                            collapseToggleTestTag = headerTag,
+                                            buttonShape = buttonShape,
+                                            developerMode = developerMode,
+                                            autoSaveDownloads = autoSaveDownloads,
+                                            performanceMonitor = performanceMonitor,
+                                            onOpenDeveloperSettings = onOpenDeveloperSettings,
+                                        )
+                                    }
                                 }
                             }
                         }

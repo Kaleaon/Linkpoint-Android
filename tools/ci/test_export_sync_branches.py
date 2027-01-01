@@ -84,7 +84,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "gradlew": ("#!/usr/bin/env sh\necho gradlew\n", True),
             "gradlew.bat": ("@echo off\n", False),
             "app/build.gradle.kts": ("// app build\n", False),
-            "app/google-services.json": ('{"project_info": {"project_id": "demo"}}\n', False),
             "viewer-contracts/build.gradle.kts": ("// viewer-contracts build\n", False),
             "world/build.gradle.kts": ("// world build\n", False),
             "viewer-data/build.gradle.kts": ("// viewer-data build\n", False),
@@ -218,9 +217,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 58)
-        self.assertIn("app/google-services.json", import_files)
-        self.assertEqual((import_dir / "app/google-services.json").read_bytes(), (work / "app/google-services.json").read_bytes())
+        self.assertEqual(len(import_files), 57)
         self.assertNotIn("app/service-account.json", import_files)
         self.assertNotIn(".env", import_files)
         self.assertIn("config/compose-stability/core.conf", import_files)
@@ -967,7 +964,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
     def test_missing_required_build_file_fails_export(self) -> None:
         for req_file in (
             "app/build.gradle.kts",
-            "app/google-services.json",
             "config/compose-stability/core.conf",
             "config/compose-stability/world.conf",
             "tools/compile_materials.sh",
@@ -1674,13 +1670,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         # Verify the real repository's gradle.properties contract as well.
         repo_main_props = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
         self.assertRegex(repo_main_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx5120m\b")
-        self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx6g\b")
+        self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
         self.assertNotRegex(repo_main_props, r"(?m)^linkpoint\.exportedImportBuild\s*=")
         repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
         self.assertIn("linkpoint.exportedImportBuild=true\n", repo_tuned_props)
         self.assertEqual(repo_tuned_props, export_sync_branches.tune_import_build_gradle_properties(repo_tuned_props))
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
-        self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx6g\b")
+        self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.workers\.max=2\b")
 
     def test_is_transient_git_error_classifies_transient_and_permanent_errors(self) -> None:

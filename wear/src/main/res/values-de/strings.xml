@@ -18,9 +18,18 @@
     <string name="wear_audio_sounds_on">Uhr-Töne an</string>
     <string name="wear_audio_tap_to_mute">Tippen zum Stummschalten</string>
     <string name="wear_audio_tap_to_unmute">Tippen zum Aktivieren</string>
+    <string name="wear_camera_active_preset">Voreinstellung: %1$s</string>
     <string name="wear_camera_capturing">Aufnahme…</string>
     <string name="wear_camera_countdown">Aufnahme in %1$d…</string>
+    <string name="wear_camera_cycle_preset">Voreinstellung wechseln</string>
+    <string name="wear_camera_cycle_preset_with_value">Voreinstellung · %1$s</string>
     <string name="wear_camera_error_viewport">Öffne zuerst die 3D-Ansicht auf dem Telefon</string>
+    <string name="wear_camera_preset_behind">Hinten</string>
+    <string name="wear_camera_preset_front">Vorne</string>
+    <string name="wear_camera_preset_left">Links</string>
+    <string name="wear_camera_preset_overhead">Von oben</string>
+    <string name="wear_camera_preset_right">Rechts</string>
+    <string name="wear_camera_preset_shoulder">Schulter</string>
     <string name="wear_camera_ready_hint">Nimmt die aktive 3D-Ansicht auf dem Telefon auf</string>
     <string name="wear_camera_saved">Gespeichert: %1$s</string>
     <string name="wear_camera_take_snapshot">Schnappschuss</string>
@@ -76,6 +85,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">Spracheingabe nicht verfügbar</string>
     <string name="wear_im_empty">Keine ungelesenen IMs</string>
+    <string name="wear_im_mark_read">Als gelesen markieren</string>
+    <string name="wear_im_no_unread_preview">Keine ungelesenen Nachrichten</string>
     <string name="wear_im_quick_reply_brb">Bin gleich zurück</string>
     <string name="wear_im_quick_reply_busy">Kann gerade nicht</string>
     <string name="wear_im_quick_reply_omw">Bin unterwegs</string>
@@ -135,6 +146,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Zum Ausschalten tippen</string>
     <string name="wear_off_wrist_away_tap_to_enable">Abwesend beim Ablegen</string>
     <string name="wear_off_wrist_away_unavailable">Auto-Abwesend nicht verfügbar</string>
+    <string name="wear_off_wrist_notification_action_stop">Ausschalten</string>
+    <string name="wear_off_wrist_notification_channel_description">Hält Auto-Abwesend beim Ablegen aktiv, solange dein Telefon verbunden ist</string>
+    <string name="wear_off_wrist_notification_channel_name">Auto-Abwesend</string>
+    <string name="wear_off_wrist_notification_text">Setzt dich beim Ablegen auf Abwesend</string>
+    <string name="wear_off_wrist_notification_title">Auto-Abwesend aktiv</string>
     <string name="wear_offer_accept_cd">%1$s von %2$s annehmen</string>
     <string name="wear_offer_confirm_group_fee_body">%1$s für L$%2$d beitreten?</string>
     <string name="wear_offer_confirm_group_fee_title">Kostenpflichtiger Gruppe beitreten?</string>
@@ -162,6 +178,8 @@
     <string name="wear_presence_online">Online</string>
     <string name="wear_radar_distance_m">%1$d m</string>
     <string name="wear_radar_empty">Keine Avatare in der Nähe</string>
+    <string name="wear_radar_offer_teleport">Teleport anbieten</string>
+    <string name="wear_radar_send_im">IM senden</string>
     <string name="wear_radar_title">Umgebungsradar</string>
     <string name="wear_routines_cancelled">Abgebrochen</string>
     <string name="wear_routines_completed">Abgeschlossen</string>

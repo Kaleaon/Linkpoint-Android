@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -183,7 +184,11 @@ class ThemedToolPanelStyleTest {
                         )
                     }
 
-                    (layout.look.card == CardStyle.RULE || layout.look.card == CardStyle.CHAMFER) &&
+                    (
+                        layout.look.card == CardStyle.RULE ||
+                            layout.look.card == CardStyle.CHAMFER ||
+                            LookResolver.chromeProfileFor(layout) == ChromeProfile.TERMINAL_CRT
+                        ) &&
                         style.containerColor.alpha < 1f &&
                         style.headerBackground.alpha < 1f -> {
                         val effectivePanelSurface = ColorContrast.compositeOver(
@@ -260,15 +265,15 @@ class ThemedToolPanelStyleTest {
             )
         }
 
-        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and HeadStyle.PIVOT light typography
+        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and semibold XMB typography
         val pspStyle = stylesByKey.getValue(LayoutPacks.PSP_XMB.key)
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
         assertEquals(PanelLeadingBadge.PSP_DOT, pspStyle.leadingBadge)
         assertEquals(
-            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography with 0.4.sp tracking",
-            typo.headlineSmall.copy(
-                fontWeight = FontWeight.Light,
+            "PSP XMB must use titleSmall SemiBold typography with 0.4.sp tracking",
+            typo.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = LayoutPacks.PSP_XMB.headerLetterSpacing.sp,
             ),
             pspStyle.titleStyle,

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +48,11 @@ import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -258,6 +264,8 @@ fun FloorplanEditorDialog(
         title = title,
         subtitle = subtitle,
         onDismissRequest = onDismiss,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -298,9 +306,18 @@ fun FloorplanEditorDialog(
             }
         },
     ) {
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val useTwoPane = twoColumn && !isUnifiedScroll
+        val canvasScrollState = rememberScrollState()
+        val inspectorScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
+
         Column(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("floorplan_dialog_root"),
         ) {
             if (!rlvaAllowsRez && mode == FloorplanEditorMode.LIVE) {
                 ThemedInlineStatusBanner(
@@ -313,255 +330,372 @@ fun FloorplanEditorDialog(
                 )
             }
 
-            FloorplanToolSelector(
-                activeTool = activeTool,
-                onToolSelected = { activeTool = it },
-            )
-
-            // Undo, Redo, New Chain, Room Preset, Clear.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_undo", "Undo"),
-                    icon = LinkpointIcons.Action.ResetUndo,
-                    enabled = canUndo,
-                    onClick = {
-                        history.undo()?.let {
-                            document = it
-                            historyRevision++
-                            chainAnchor = null
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("floorplan_undo"),
-                )
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_redo", "Redo"),
-                    icon = LinkpointIcons.Action.Refresh,
-                    enabled = canRedo,
-                    onClick = {
-                        history.redo()?.let {
-                            document = it
-                            historyRevision++
-                            chainAnchor = null
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("floorplan_redo"),
-                )
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_new_chain", "New Chain"),
-                    icon = LinkpointIcons.Action.Add,
-                    enabled = chainAnchor != null,
-                    onClick = { chainAnchor = null },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("floorplan_new_chain"),
-                )
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_preset_room", "Room 8×6m"),
-                    icon = LinkpointIcons.World.GridNetwork,
-                    onClick = {
-                        val presetWalls = FloorplanGeometryUtils.createRectangularRoomWalls(
-                            widthMeters = 8f,
-                            depthMeters = 6f,
-                            idPrefix = "room_${nextIdCounter++}",
-                        )
-                        commitDoc(document.copy(walls = document.walls + presetWalls))
-                        chainAnchor = null
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("floorplan_preset_room"),
-                )
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_clear", "Clear"),
-                    icon = LinkpointIcons.Action.DeleteOutline,
-                    enabled = document.walls.isNotEmpty() || chainAnchor != null,
-                    onClick = {
-                        commitDoc(document.copy(walls = emptyList()))
-                        chainAnchor = null
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("floorplan_clear"),
-                )
-            }
-
-            // Interactive 2D Canvas.
-            FloorplanCanvas(
-                document = document,
-                activeTool = activeTool,
-                gridSettings = gridSettings,
-                chainAnchor = chainAnchor,
-                onCanvasTapMeters = handleCanvasTap,
-            )
-
-            // Wall height & thickness steppers.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                FloorplanStepperControl(
-                    label = viewerStringResource(
-                        "world_build_floorplan_wall_height",
-                        "Height %1\$sm",
-                        LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
-                    ),
-                    decreaseTag = "floorplan_height_dec",
-                    increaseTag = "floorplan_height_inc",
-                    onDecrease = {
-                        val nextH = (document.defaultWallHeightMeters - 0.2f)
-                            .coerceAtLeast(FloorplanDocument.MIN_WALL_HEIGHT_METERS)
-                        commitDoc(document.copy(defaultWallHeightMeters = nextH))
-                    },
-                    onIncrease = {
-                        val nextH = (document.defaultWallHeightMeters + 0.2f)
-                            .coerceAtMost(FloorplanDocument.MAX_WALL_HEIGHT_METERS)
-                        commitDoc(document.copy(defaultWallHeightMeters = nextH))
-                    },
-                )
-                FloorplanStepperControl(
-                    label = viewerStringResource(
-                        "world_build_floorplan_wall_thickness",
-                        "Thick %1\$sm",
-                        LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
-                    ),
-                    decreaseTag = "floorplan_thickness_dec",
-                    increaseTag = "floorplan_thickness_inc",
-                    onDecrease = {
-                        val nextT = (document.defaultWallThicknessMeters - 0.05f)
-                            .coerceAtLeast(FloorplanDocument.MIN_WALL_THICKNESS_METERS)
-                        commitDoc(document.copy(defaultWallThicknessMeters = nextT))
-                    },
-                    onIncrease = {
-                        val nextT = (document.defaultWallThicknessMeters + 0.05f)
-                            .coerceAtMost(FloorplanDocument.MAX_WALL_THICKNESS_METERS)
-                        commitDoc(document.copy(defaultWallThicknessMeters = nextT))
-                    },
-                )
-            }
-
-            // Slab toggles.
-            ThemedSwitchRow(
-                title = viewerStringResource("world_build_floorplan_floor_slab", "Include Floor Slab"),
-                checked = document.slabs.includeFloor,
-                onCheckedChange = { checked ->
-                    commitDoc(document.copy(slabs = document.slabs.copy(includeFloor = checked)))
+            MovableTwoPaneContainer(
+                useTwoPane = useTwoPane,
+                layoutKey = Pair(useTwoPane, isUnifiedScroll),
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
                 },
-                modifier = Modifier.testTag("floorplan_toggle_floor_slab"),
-            )
-            ThemedSwitchRow(
-                title = viewerStringResource("world_build_floorplan_ceiling_slab", "Include Ceiling Slab"),
-                checked = document.slabs.includeCeiling,
-                onCheckedChange = { checked ->
-                    commitDoc(document.copy(slabs = document.slabs.copy(includeCeiling = checked)))
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(canvasScrollState)
                 },
-                modifier = Modifier.testTag("floorplan_toggle_ceiling_slab"),
-            )
-
-            if (compilation.requiresMultipleLinksets || document.linkMode == FloorplanLinkMode.AUTO_PARTITION_LINKSETS) {
-                ThemedSwitchRow(
-                    title = viewerStringResource(
-                        "world_build_floorplan_auto_partition",
-                        "Auto-Split Large Floorplan into Multiple Linksets",
-                    ),
-                    checked = document.linkMode == FloorplanLinkMode.AUTO_PARTITION_LINKSETS,
-                    onCheckedChange = { split ->
-                        commitDoc(
-                            document.copy(
-                                linkMode = if (split) {
-                                    FloorplanLinkMode.AUTO_PARTITION_LINKSETS
-                                } else {
-                                    FloorplanLinkMode.SINGLE_LINKSET
-                                },
-                            ),
-                        )
-                    },
-                    modifier = Modifier.testTag("floorplan_toggle_auto_partition"),
-                )
-            }
-
-            // Live preflight & Land Impact budget card.
-            FloorplanPreflightCard(
-                mode = mode,
-                compilation = compilation,
-                preflight = preflight,
-            )
-
-            // Secondary actions: Export .pfs and (in offline mode) Queue Outbox.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(inspectorScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedChip(
-                    label = viewerStringResource("world_build_floorplan_export_pfs", "Export .pfs"),
-                    icon = LinkpointIcons.Action.UploadFile,
-                    enabled = compilation.totalPrimCount > 0,
-                    onClick = {
-                        val projectToWrite = compilation.project
-                        val suggestedFileName = "${document.name.ifBlank { "floorplan" }}.pfs"
-                        savePfsLauncher.launchWithStagedStream(
-                            suggestedFileName = suggestedFileName,
-                            metadata = projectToWrite.prims.size.toString(),
-                            requireIdle = true,
-                            writer = { out ->
-                                val _ = PrimforgeProjectCodec.write(projectToWrite, out)
-                            },
-                            onStageFailed = { err ->
-                                val fallbackMessage = ViewerResourceBridge.getStringByName(
-                                    context = context,
-                                    name = "world_build_floorplan_export_failed",
-                                    fallbackText = "Failed to export .pfs",
-                                )
-                                val msg = err.toUserFacingError(
-                                    context = context,
-                                    fallbackMessage = fallbackMessage,
-                                    logTag = "FloorplanEditorDialog",
-                                )
-                                exportStatus = msg to true
-                                onStatus(msg, true)
-                            },
-                            onUnavailable = {
-                                val msg = ViewerResourceBridge.getStringByName(
-                                    context = context,
-                                    name = "picker_file_unavailable",
-                                    fallbackText = "No file picker app is available on this device.",
-                                )
-                                exportStatus = msg to true
-                                onStatus(msg, true)
-                            },
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("floorplan_export_pfs"),
-                )
-                if (mode == FloorplanEditorMode.OFFLINE && onQueueOfflineProject != null) {
-                    ThemedChip(
-                        label = viewerStringResource("world_build_floorplan_queue_outbox", "Queue for Sync"),
-                        icon = LinkpointIcons.System.CloudUpload,
-                        enabled = offlineActionEnabled,
-                        onClick = { onQueueOfflineProject(compilation.project) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("floorplan_queue_outbox"),
+                primaryContent = { paneModifier ->
+                    FloorplanCanvasPane(
+                        document = document,
+                        activeTool = activeTool,
+                        gridSettings = gridSettings,
+                        chainAnchor = chainAnchor,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        onSelectTool = { activeTool = it },
+                        onUndo = {
+                            history.undo()?.let {
+                                document = it
+                                historyRevision++
+                                chainAnchor = null
+                            }
+                        },
+                        onRedo = {
+                            history.redo()?.let {
+                                document = it
+                                historyRevision++
+                                chainAnchor = null
+                            }
+                        },
+                        onNewChain = { chainAnchor = null },
+                        onAddRoomPreset = {
+                            val presetWalls = FloorplanGeometryUtils.createRectangularRoomWalls(
+                                widthMeters = 8f,
+                                depthMeters = 6f,
+                                idPrefix = "room_${nextIdCounter++}",
+                            )
+                            commitDoc(document.copy(walls = document.walls + presetWalls))
+                            chainAnchor = null
+                        },
+                        onClear = {
+                            commitDoc(document.copy(walls = emptyList()))
+                            chainAnchor = null
+                        },
+                        onCanvasTapMeters = handleCanvasTap,
+                        modifier = paneModifier,
                     )
-                }
-            }
+                },
+                secondaryContent = { paneModifier ->
+                    FloorplanInspectorPane(
+                        mode = mode,
+                        document = document,
+                        compilation = compilation,
+                        preflight = preflight,
+                        offlineActionEnabled = offlineActionEnabled,
+                        exportStatus = exportStatus,
+                        onDecreaseWallHeight = {
+                            val nextH = (document.defaultWallHeightMeters - 0.2f)
+                                .coerceAtLeast(FloorplanDocument.MIN_WALL_HEIGHT_METERS)
+                            commitDoc(document.copy(defaultWallHeightMeters = nextH))
+                        },
+                        onIncreaseWallHeight = {
+                            val nextH = (document.defaultWallHeightMeters + 0.2f)
+                                .coerceAtMost(FloorplanDocument.MAX_WALL_HEIGHT_METERS)
+                            commitDoc(document.copy(defaultWallHeightMeters = nextH))
+                        },
+                        onDecreaseWallThickness = {
+                            val nextT = (document.defaultWallThicknessMeters - 0.05f)
+                                .coerceAtLeast(FloorplanDocument.MIN_WALL_THICKNESS_METERS)
+                            commitDoc(document.copy(defaultWallThicknessMeters = nextT))
+                        },
+                        onIncreaseWallThickness = {
+                            val nextT = (document.defaultWallThicknessMeters + 0.05f)
+                                .coerceAtMost(FloorplanDocument.MAX_WALL_THICKNESS_METERS)
+                            commitDoc(document.copy(defaultWallThicknessMeters = nextT))
+                        },
+                        onIncludeFloorChange = { checked ->
+                            commitDoc(document.copy(slabs = document.slabs.copy(includeFloor = checked)))
+                        },
+                        onIncludeCeilingChange = { checked ->
+                            commitDoc(document.copy(slabs = document.slabs.copy(includeCeiling = checked)))
+                        },
+                        onAutoPartitionChange = { split ->
+                            commitDoc(
+                                document.copy(
+                                    linkMode = if (split) {
+                                        FloorplanLinkMode.AUTO_PARTITION_LINKSETS
+                                    } else {
+                                        FloorplanLinkMode.SINGLE_LINKSET
+                                    },
+                                ),
+                            )
+                        },
+                        onExportPfs = {
+                            val projectToWrite = compilation.project
+                            val suggestedFileName = "${document.name.ifBlank { "floorplan" }}.pfs"
+                            savePfsLauncher.launchWithStagedStream(
+                                suggestedFileName = suggestedFileName,
+                                metadata = projectToWrite.prims.size.toString(),
+                                requireIdle = true,
+                                writer = { out ->
+                                    val _ = PrimforgeProjectCodec.write(projectToWrite, out)
+                                },
+                                onStageFailed = { err ->
+                                    val fallbackMessage = ViewerResourceBridge.getStringByName(
+                                        context = context,
+                                        name = "world_build_floorplan_export_failed",
+                                        fallbackText = "Failed to export .pfs",
+                                    )
+                                    val msg = err.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = fallbackMessage,
+                                        logTag = "FloorplanEditorDialog",
+                                    )
+                                    exportStatus = msg to true
+                                    onStatus(msg, true)
+                                },
+                                onUnavailable = {
+                                    val msg = ViewerResourceBridge.getStringByName(
+                                        context = context,
+                                        name = "picker_file_unavailable",
+                                        fallbackText = "No file picker app is available on this device.",
+                                    )
+                                    exportStatus = msg to true
+                                    onStatus(msg, true)
+                                },
+                            )
+                        },
+                        onQueueOfflineProject = onQueueOfflineProject?.let { queue ->
+                            { queue(compilation.project) }
+                        },
+                        modifier = paneModifier,
+                    )
+                },
+            )
+        }
+    }
+}
 
-            val localExportStatus = exportStatus
-            if (localExportStatus != null) {
-                ThemedInlineStatusBanner(
-                    message = localExportStatus.first,
-                    tone = if (localExportStatus.second) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
-                    modifier = Modifier.testTag("floorplan_export_status"),
+@Composable
+private fun FloorplanCanvasPane(
+    document: FloorplanDocument,
+    activeTool: FloorplanEditorTool,
+    gridSettings: BuildGridSettings,
+    chainAnchor: FloorplanPoint?,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onSelectTool: (FloorplanEditorTool) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onNewChain: () -> Unit,
+    onAddRoomPreset: () -> Unit,
+    onClear: () -> Unit,
+    onCanvasTapMeters: (FloorplanPoint) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        modifier = modifier.testTag("floorplan_canvas_pane"),
+    ) {
+        FloorplanToolSelector(
+            activeTool = activeTool,
+            onToolSelected = onSelectTool,
+        )
+
+        // Undo, Redo, New Chain, Room Preset, Clear.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_undo", "Undo"),
+                icon = LinkpointIcons.Action.ResetUndo,
+                enabled = canUndo,
+                onClick = onUndo,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("floorplan_undo"),
+            )
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_redo", "Redo"),
+                icon = LinkpointIcons.Action.Refresh,
+                enabled = canRedo,
+                onClick = onRedo,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("floorplan_redo"),
+            )
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_new_chain", "New Chain"),
+                icon = LinkpointIcons.Action.Add,
+                enabled = chainAnchor != null,
+                onClick = onNewChain,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("floorplan_new_chain"),
+            )
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_preset_room", "Room 8×6m"),
+                icon = LinkpointIcons.World.GridNetwork,
+                onClick = onAddRoomPreset,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("floorplan_preset_room"),
+            )
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_clear", "Clear"),
+                icon = LinkpointIcons.Action.DeleteOutline,
+                enabled = document.walls.isNotEmpty() || chainAnchor != null,
+                onClick = onClear,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("floorplan_clear"),
+            )
+        }
+
+        // Interactive 2D Canvas.
+        FloorplanCanvas(
+            document = document,
+            activeTool = activeTool,
+            gridSettings = gridSettings,
+            chainAnchor = chainAnchor,
+            onCanvasTapMeters = onCanvasTapMeters,
+        )
+    }
+}
+
+@Composable
+private fun FloorplanInspectorPane(
+    mode: FloorplanEditorMode,
+    document: FloorplanDocument,
+    compilation: FloorplanCompilationResult,
+    preflight: StudioPlanPreflightResult,
+    offlineActionEnabled: Boolean,
+    exportStatus: Pair<String, Boolean>?,
+    onDecreaseWallHeight: () -> Unit,
+    onIncreaseWallHeight: () -> Unit,
+    onDecreaseWallThickness: () -> Unit,
+    onIncreaseWallThickness: () -> Unit,
+    onIncludeFloorChange: (Boolean) -> Unit,
+    onIncludeCeilingChange: (Boolean) -> Unit,
+    onAutoPartitionChange: (Boolean) -> Unit,
+    onExportPfs: () -> Unit,
+    onQueueOfflineProject: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        modifier = modifier.testTag("floorplan_inspector_pane"),
+    ) {
+        // Wall height & thickness steppers.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            FloorplanStepperControl(
+                label = viewerStringResource(
+                    "world_build_floorplan_wall_height",
+                    "Height %1\$sm",
+                    LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
+                ),
+                decreaseTag = "floorplan_height_dec",
+                increaseTag = "floorplan_height_inc",
+                onDecrease = onDecreaseWallHeight,
+                onIncrease = onIncreaseWallHeight,
+            )
+            FloorplanStepperControl(
+                label = viewerStringResource(
+                    "world_build_floorplan_wall_thickness",
+                    "Thick %1\$sm",
+                    LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
+                ),
+                decreaseTag = "floorplan_thickness_dec",
+                increaseTag = "floorplan_thickness_inc",
+                onDecrease = onDecreaseWallThickness,
+                onIncrease = onIncreaseWallThickness,
+            )
+        }
+
+        // Slab toggles.
+        ThemedSwitchRow(
+            title = viewerStringResource("world_build_floorplan_floor_slab", "Include Floor Slab"),
+            checked = document.slabs.includeFloor,
+            onCheckedChange = onIncludeFloorChange,
+            modifier = Modifier.testTag("floorplan_toggle_floor_slab"),
+        )
+        ThemedSwitchRow(
+            title = viewerStringResource("world_build_floorplan_ceiling_slab", "Include Ceiling Slab"),
+            checked = document.slabs.includeCeiling,
+            onCheckedChange = onIncludeCeilingChange,
+            modifier = Modifier.testTag("floorplan_toggle_ceiling_slab"),
+        )
+
+        if (compilation.requiresMultipleLinksets || document.linkMode == FloorplanLinkMode.AUTO_PARTITION_LINKSETS) {
+            ThemedSwitchRow(
+                title = viewerStringResource(
+                    "world_build_floorplan_auto_partition",
+                    "Auto-Split Large Floorplan into Multiple Linksets",
+                ),
+                checked = document.linkMode == FloorplanLinkMode.AUTO_PARTITION_LINKSETS,
+                onCheckedChange = onAutoPartitionChange,
+                modifier = Modifier.testTag("floorplan_toggle_auto_partition"),
+            )
+        }
+
+        // Live preflight & Land Impact budget card.
+        FloorplanPreflightCard(
+            mode = mode,
+            compilation = compilation,
+            preflight = preflight,
+        )
+
+        // Secondary actions: Export .pfs and (in offline mode) Queue Outbox.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedChip(
+                label = viewerStringResource("world_build_floorplan_export_pfs", "Export .pfs"),
+                icon = LinkpointIcons.Action.UploadFile,
+                enabled = compilation.totalPrimCount > 0,
+                onClick = onExportPfs,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("floorplan_export_pfs"),
+            )
+            if (mode == FloorplanEditorMode.OFFLINE && onQueueOfflineProject != null) {
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_queue_outbox", "Queue for Sync"),
+                    icon = LinkpointIcons.System.CloudUpload,
+                    enabled = offlineActionEnabled,
+                    onClick = onQueueOfflineProject,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("floorplan_queue_outbox"),
                 )
             }
+        }
+
+        if (exportStatus != null) {
+            ThemedInlineStatusBanner(
+                message = exportStatus.first,
+                tone = if (exportStatus.second) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                modifier = Modifier.testTag("floorplan_export_status"),
+            )
         }
     }
 }
@@ -661,6 +795,7 @@ private fun FloorplanStepperControl(
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
         ThemedChip(
             label = "+",

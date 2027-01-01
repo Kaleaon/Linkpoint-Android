@@ -159,7 +159,18 @@ data class ThemedControlStateTokens(
             } else {
                 emptyList()
             }
-            val cardAndSurfaceBackgrounds = listOf(cardSurfaceOpaque, surfaceOpaque) + frostedBackdropEnvelope
+            val cardBackdrops = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                look.contrastBackdropsFor(
+                    baseSurface = cardSurfaceOpaque,
+                    colorScheme = colorScheme,
+                    highContrast = highContrast,
+                    specularHighlight = specularHighlight,
+                    extraAquaPorcelainBackdrops = look.aquaPorcelainCardEnvelope,
+                )
+            } else {
+                listOf(cardSurfaceOpaque)
+            }
+            val cardAndSurfaceBackgrounds = (cardBackdrops + surfaceOpaque + frostedBackdropEnvelope).distinct()
 
             // Text field error tokens: keep the themed inputContainer fill and ensure contrast.
             val errorContainerColor = if (look.inputContainer.alpha < 1f) {
@@ -373,14 +384,35 @@ data class ThemedControlStateTokens(
             val surfaceContainerOpaque = opaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque)
             val surfaceContainerHighOpaque = opaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque)
             val iconButtonDisabledContainerColor = Color.Transparent
-            val iconButtonDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
-                backgrounds = listOf(
+            val iconButtonBackdrops = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                (
+                    cardBackdrops +
+                        surfaceOpaque +
+                        look.contrastBackdropsFor(
+                            baseSurface = surfaceContainerOpaque,
+                            colorScheme = colorScheme,
+                            highContrast = highContrast,
+                            specularHighlight = specularHighlight,
+                        ) +
+                        look.contrastBackdropsFor(
+                            baseSurface = surfaceContainerHighOpaque,
+                            colorScheme = colorScheme,
+                            highContrast = highContrast,
+                            specularHighlight = specularHighlight,
+                        ) +
+                        frostedBackdropEnvelope
+                    ).distinct()
+            } else {
+                listOf(
                     cardSurfaceOpaque,
                     surfaceOpaque,
                     surfaceContainerOpaque,
                     surfaceContainerHighOpaque,
-                ) + frostedBackdropEnvelope,
+                ) + frostedBackdropEnvelope
+            }
+            val iconButtonDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
+                backgrounds = iconButtonBackdrops,
                 minRatio = disabledContentFloor,
             )
             val filledTonalIconButtonBaseContainer = opaqueOverSurface(
@@ -519,58 +551,17 @@ data class ThemedControlStateTokens(
                 opaqueOverSurface(colorScheme.background, surfaceOpaque),
                 trackFill?.let { opaqueOverSurface(it, surfaceOpaque) },
             ) + frostedBackdropEnvelope
-            val switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
+            val uncheckedColors = resolveUncheckedControlColors(
+                colorScheme = colorScheme,
+                surfaceOpaque = surfaceOpaque,
                 backgrounds = activeInactiveControlBackgrounds,
-                minRatio = chromeFloor,
+                chromeFloor = chromeFloor,
             )
-            val switchUncheckedLedIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.50f),
-                backgrounds = activeInactiveControlBackgrounds,
-                minRatio = chromeFloor,
-            )
-            val switchUncheckedOutlineColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.35f),
-                backgrounds = activeInactiveControlBackgrounds,
-                minRatio = chromeFloor,
-            )
-            val switchUncheckedTrackColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.40f),
-                backgrounds = activeInactiveControlBackgrounds,
-                minRatio = chromeFloor,
-            )
-            val radioUnselectedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
-                backgrounds = activeInactiveControlBackgrounds,
-                minRatio = chromeFloor,
-            )
-            val sliderUnfilledSegmentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.secondary, surfaceOpaque, 0.45f),
-                backgrounds = activeInactiveControlBackgrounds,
-                minRatio = chromeFloor,
-            )
-
-            // Interactive pointer hover, pressed, and dragged state tokens: base tints and border
-            // accents are contrast-verified (>= 3.0:1 WCAG AA chrome, or >= 4.5:1 in high contrast)
-            // against panel, card, and surface containers across all 64 palettes x 21 layout packs.
-            val hoveredBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.primary, colorScheme.onSurface, 0.25f),
+            val pointerColors = resolveInteractivePointerStateColors(
+                colorScheme = colorScheme,
                 backgrounds = listRowDisabledCalibratedBackgrounds,
-                minRatio = chromeFloor,
+                chromeFloor = chromeFloor,
             )
-            val pressedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = colorScheme.primary,
-                backgrounds = listRowDisabledCalibratedBackgrounds,
-                minRatio = chromeFloor,
-            )
-            val draggedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-                fg = ColorContrast.blend(colorScheme.primary, colorScheme.tertiary, 0.30f),
-                backgrounds = listRowDisabledCalibratedBackgrounds,
-                minRatio = chromeFloor,
-            )
-            val hoveredSurfaceOverlayColor = hoveredBorderColor.copy(alpha = HOVER_OVERLAY_ALPHA)
-            val pressedSurfaceOverlayColor = pressedBorderColor.copy(alpha = PRESSED_OVERLAY_ALPHA)
-            val draggedSurfaceOverlayColor = draggedBorderColor.copy(alpha = DRAGGED_OVERLAY_ALPHA)
 
             return ThemedControlStateTokens(
                 errorContainerColor = errorContainerColor,
@@ -622,18 +613,18 @@ data class ThemedControlStateTokens(
                 destructiveDisabledBorderColor = destructiveDisabledBorderColor,
                 listRowDisabledTitleColor = listRowDisabledTitleColor,
                 listRowDisabledIconColor = listRowDisabledIconColor,
-                switchUncheckedAccentBorderColor = switchUncheckedAccentBorderColor,
-                switchUncheckedLedIndicatorColor = switchUncheckedLedIndicatorColor,
-                switchUncheckedOutlineColor = switchUncheckedOutlineColor,
-                switchUncheckedTrackColor = switchUncheckedTrackColor,
-                radioUnselectedAccentBorderColor = radioUnselectedAccentBorderColor,
-                sliderUnfilledSegmentBorderColor = sliderUnfilledSegmentBorderColor,
-                hoveredSurfaceOverlayColor = hoveredSurfaceOverlayColor,
-                pressedSurfaceOverlayColor = pressedSurfaceOverlayColor,
-                draggedSurfaceOverlayColor = draggedSurfaceOverlayColor,
-                hoveredBorderColor = hoveredBorderColor,
-                pressedBorderColor = pressedBorderColor,
-                draggedBorderColor = draggedBorderColor,
+                switchUncheckedAccentBorderColor = uncheckedColors.switchUncheckedAccentBorderColor,
+                switchUncheckedLedIndicatorColor = uncheckedColors.switchUncheckedLedIndicatorColor,
+                switchUncheckedOutlineColor = uncheckedColors.switchUncheckedOutlineColor,
+                switchUncheckedTrackColor = uncheckedColors.switchUncheckedTrackColor,
+                radioUnselectedAccentBorderColor = uncheckedColors.radioUnselectedAccentBorderColor,
+                sliderUnfilledSegmentBorderColor = uncheckedColors.sliderUnfilledSegmentBorderColor,
+                hoveredSurfaceOverlayColor = pointerColors.hoveredSurfaceOverlayColor,
+                pressedSurfaceOverlayColor = pointerColors.pressedSurfaceOverlayColor,
+                draggedSurfaceOverlayColor = pointerColors.draggedSurfaceOverlayColor,
+                hoveredBorderColor = pointerColors.hoveredBorderColor,
+                pressedBorderColor = pointerColors.pressedBorderColor,
+                draggedBorderColor = pointerColors.draggedBorderColor,
                 dragElevationDelta = when (look.overlayShadowPolicy) {
                     ShadowPolicy.ELEVATED -> DRAG_ELEVATION_DELTA
                     ShadowPolicy.BEVEL, ShadowPolicy.NONE -> 0.dp
@@ -642,8 +633,97 @@ data class ThemedControlStateTokens(
                 highContrast = highContrast,
             )
         }
+
+        private fun resolveUncheckedControlColors(
+            colorScheme: ColorScheme,
+            surfaceOpaque: Color,
+            backgrounds: List<Color>,
+            chromeFloor: Double,
+        ): UncheckedControlColors = UncheckedControlColors(
+            switchUncheckedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            switchUncheckedLedIndicatorColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.50f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            switchUncheckedOutlineColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.35f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            switchUncheckedTrackColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, surfaceOpaque, 0.40f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            radioUnselectedAccentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, surfaceOpaque, 0.45f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+            sliderUnfilledSegmentBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.secondary, surfaceOpaque, 0.45f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            ),
+        )
+
+        private fun resolveInteractivePointerStateColors(
+            colorScheme: ColorScheme,
+            backgrounds: List<Color>,
+            chromeFloor: Double,
+        ): InteractivePointerStateColors {
+            // Interactive pointer hover, pressed, and dragged state tokens: base tints and border
+            // accents are contrast-verified (>= 3.0:1 WCAG AA chrome, or >= 4.5:1 in high contrast)
+            // against panel, card, and surface containers across all 64 palettes x 21 layout packs.
+            val hoveredBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, colorScheme.onSurface, 0.25f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            )
+            val pressedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary,
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            )
+            val draggedBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.primary, colorScheme.tertiary, 0.30f),
+                backgrounds = backgrounds,
+                minRatio = chromeFloor,
+            )
+            return InteractivePointerStateColors(
+                hoveredSurfaceOverlayColor = hoveredBorderColor.copy(alpha = HOVER_OVERLAY_ALPHA),
+                pressedSurfaceOverlayColor = pressedBorderColor.copy(alpha = PRESSED_OVERLAY_ALPHA),
+                draggedSurfaceOverlayColor = draggedBorderColor.copy(alpha = DRAGGED_OVERLAY_ALPHA),
+                hoveredBorderColor = hoveredBorderColor,
+                pressedBorderColor = pressedBorderColor,
+                draggedBorderColor = draggedBorderColor,
+            )
+        }
     }
 }
+
+private data class UncheckedControlColors(
+    val switchUncheckedAccentBorderColor: Color,
+    val switchUncheckedLedIndicatorColor: Color,
+    val switchUncheckedOutlineColor: Color,
+    val switchUncheckedTrackColor: Color,
+    val radioUnselectedAccentBorderColor: Color,
+    val sliderUnfilledSegmentBorderColor: Color,
+)
+
+private data class InteractivePointerStateColors(
+    val hoveredSurfaceOverlayColor: Color,
+    val pressedSurfaceOverlayColor: Color,
+    val draggedSurfaceOverlayColor: Color,
+    val hoveredBorderColor: Color,
+    val pressedBorderColor: Color,
+    val draggedBorderColor: Color,
+)
 
 fun Modifier.themedEnabledState(
     enabled: Boolean,

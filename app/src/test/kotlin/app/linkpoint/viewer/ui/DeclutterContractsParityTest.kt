@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -403,6 +404,82 @@ class DeclutterContractsParityTest {
                     manualOverrides = mapOf(collapsedPanel.key to false),
                 ),
             )
+        }
+    }
+
+    @Test
+    fun settingsPanelsSubSectionsParityMatchesContract() {
+        val subSections = loadContract()
+            .getValue("settingsPanels")
+            .jsonObject
+            .getValue("subSections")
+            .jsonObject
+
+        assertEquals(
+            "Contract must declare all 5 Settings sub-section areas",
+            SettingsSubSectionArea.entries.map { it.contractKey }.toSet(),
+            subSections.keys,
+        )
+
+        for (area in SettingsSubSectionArea.entries) {
+            val areaCfg = subSections.getValue(area.contractKey).jsonObject
+            val expectedExpanded = areaCfg.getValue("defaultExpandedSections").jsonArray
+                .map { it.jsonPrimitive.content }
+            val expectedCollapsed = areaCfg.getValue("defaultCollapsedSections").jsonArray
+                .map { it.jsonPrimitive.content }
+            val showBadges = areaCfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean
+            val autoExpandSearch = areaCfg.getValue("autoExpandOnSearchQuery").jsonPrimitive.boolean
+            val manualOverridesSearch =
+                areaCfg.getValue("manualToggleOverridesSearchAutoExpand").jsonPrimitive.boolean
+
+            val defaults = SettingsSubSectionContract.defaultsFor(area)
+            assertEquals(
+                "${area.contractKey}.defaultExpandedSections must match contract",
+                expectedExpanded,
+                defaults.defaultExpandedSections,
+            )
+            assertEquals(
+                "${area.contractKey}.defaultCollapsedSections must match contract",
+                expectedCollapsed,
+                defaults.defaultCollapsedSections,
+            )
+            assertEquals(showBadges, defaults.showActiveOverrideBadges)
+            assertEquals(autoExpandSearch, defaults.autoExpandOnSearchQuery)
+            assertEquals(manualOverridesSearch, defaults.manualToggleOverridesSearchAutoExpand)
+
+            for (sectionId in expectedExpanded) {
+                assertTrue(
+                    "Expected $sectionId to default expanded per contract",
+                    SettingsSubSectionContract.isDefaultExpanded(sectionId),
+                )
+            }
+            for (sectionId in expectedCollapsed) {
+                assertFalse(
+                    "Expected $sectionId to default collapsed per contract",
+                    SettingsSubSectionContract.isDefaultExpanded(sectionId),
+                )
+                val keyword = SettingsSubSectionContract.SEARCH_KEYWORDS_BY_SECTION
+                    .getValue(sectionId)
+                    .first()
+                assertEquals(
+                    "Search query '$keyword' must auto-expand $sectionId per contract",
+                    autoExpandSearch,
+                    resolveSettingsSubSectionExpanded(
+                        sectionId = sectionId,
+                        searchQuery = keyword,
+                    ),
+                )
+                if (manualOverridesSearch) {
+                    assertFalse(
+                        "Manual collapse must override search auto-expand for $sectionId",
+                        resolveSettingsSubSectionExpanded(
+                            sectionId = sectionId,
+                            searchQuery = keyword,
+                            manualOverrides = mapOf(sectionId to false),
+                        ),
+                    )
+                }
+            }
         }
     }
 
@@ -1056,5 +1133,71 @@ class DeclutterContractsParityTest {
         assertEquals(trigger, MERCHANT_REPLY_TEMPLATE_ROW_ACTION_TRIGGER)
         assertEquals(overflowActions, MERCHANT_REPLY_TEMPLATE_OVERFLOW_ACTIONS)
         assertEquals(minTouchTargetDp, MERCHANT_REPLY_TEMPLATE_MIN_TOUCH_TARGET_DP)
+    }
+
+    @Test
+    fun quickPrefsGatingParityMatchesContract() {
+        val cfg = loadContract().getValue("quickPrefsGating").jsonObject
+        val contractDevKeys = cfg.getValue("developerOnlyPrefKeys").jsonArray.map { it.jsonPrimitive.content }
+        val hideWhenOff = cfg.getValue("hideDeveloperOnlyWhenDeveloperModeOff").jsonPrimitive.boolean
+        val preserveWhenEnabled = cfg.getValue("preserveDeveloperToolsWhenEnabled").jsonPrimitive.boolean
+
+        assertEquals(
+            "QuickPrefsCatalog.developerOnlyPrefKeys must match declutter-contracts.v1.json",
+            contractDevKeys,
+            QuickPrefsCatalog.developerOnlyPrefKeys,
+        )
+        assertTrue("Contract expects hideDeveloperOnlyWhenDeveloperModeOff == true", hideWhenOff)
+        assertTrue("Contract expects preserveDeveloperToolsWhenEnabled == true", preserveWhenEnabled)
+
+        val visibleWhenOffKeys = QuickPrefsCatalog.visibleEntries(developerModeEnabled = false).map { it.prefKey }.toSet()
+        val visibleWhenOnKeys = QuickPrefsCatalog.visibleEntries(developerModeEnabled = true).map { it.prefKey }.toSet()
+        val sampleStandardKey = "show_chat_bubbles"
+        assertTrue("Standard key $sampleStandardKey must stay visible when developer mode is off", sampleStandardKey in visibleWhenOffKeys)
+
+        contractDevKeys.forEach { key ->
+            val entry = QuickPrefsCatalog.findByPrefKey(key)
+            assertNotNull("QuickPrefsCatalog must contain developer key $key", entry)
+            assertTrue("$key must be marked developerOnly", entry!!.developerOnly)
+            assertFalse(
+                "$key must be hidden when developer mode is off",
+                QuickPrefsCatalog.isVisible(entry, developerModeEnabled = false),
+            )
+            assertFalse("$key must be excluded from visibleEntries(false)", key in visibleWhenOffKeys)
+            assertTrue(
+                "$key must be visible when developer mode is enabled",
+                QuickPrefsCatalog.isVisible(entry, developerModeEnabled = true),
+            )
+            assertTrue("$key must be included in visibleEntries(true)", key in visibleWhenOnKeys)
+        }
+
+        val persistedPins = listOf(QuickPrefsPinnedControl(id = "pin_std", prefKey = sampleStandardKey)) +
+            contractDevKeys.map { key -> QuickPrefsPinnedControl(id = "pin_$key", prefKey = key) }
+        val visiblePinsOff = QuickPrefsCatalog.visiblePinnedControls(
+            pinnedControls = persistedPins,
+            developerModeEnabled = false,
+        ).map { (pinned, _) -> pinned.prefKey }
+        assertEquals(listOf(sampleStandardKey), visiblePinsOff)
+
+        val visiblePinsOn = QuickPrefsCatalog.visiblePinnedControls(
+            pinnedControls = persistedPins,
+            developerModeEnabled = true,
+        ).map { (pinned, _) -> pinned.prefKey }
+        assertEquals(listOf(sampleStandardKey) + contractDevKeys, visiblePinsOn)
+    }
+
+    @Test
+    fun vehicleHudParityMatchesContract() {
+        val cfg = loadContract().getValue("vehicleHud").jsonObject
+        val wrappingActionRows = cfg.getValue("wrappingActionRows").jsonArray.map { it.jsonPrimitive.content }
+        val minTouchTargetDp = cfg.getValue("minTouchTargetDp").jsonPrimitive.int
+        val compactMinWidthDp = cfg.getValue("compactMinWidthDp").jsonPrimitive.int
+        val compactMaxWidthDp = cfg.getValue("compactMaxWidthDp").jsonPrimitive.int
+
+        assertEquals(wrappingActionRows, VEHICLE_HUD_WRAPPING_ACTION_ROWS)
+        assertEquals(minTouchTargetDp, VEHICLE_HUD_MIN_TOUCH_TARGET.value.toInt())
+        assertEquals(minTouchTargetDp, HUD_MIN_TOUCH_TARGET.value.toInt())
+        assertEquals(compactMinWidthDp, VEHICLE_HUD_COMPACT_MIN_WIDTH_DP)
+        assertEquals(compactMaxWidthDp, VEHICLE_HUD_COMPACT_MAX_WIDTH_DP)
     }
 }

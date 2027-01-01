@@ -1034,6 +1034,15 @@
     <string name="core_notice_group_join_failed">그룹에 가입할 수 없습니다</string>
     <string name="core_notice_group_land_contribution_negative">토지 기여도는 음수일 수 없습니다.</string>
     <string name="core_notice_group_leave_failed">그룹에서 나갈 수 없습니다</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">게스트 전달 모드가 활성화되어 있는 동안 오브젝트 편집 및 건축이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">게스트 전달 모드가 활성화되어 있는 동안 회의 채팅 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">게스트 전달 모드가 활성화되어 있는 동안 그룹 채팅 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">게스트 전달 모드가 활성화되어 있는 동안 인스턴트 메시지 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">게스트 전달 모드가 활성화되어 있는 동안 인벤토리 변경이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">게스트 전달 모드가 활성화되어 있는 동안 채팅 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">게스트 전달 모드가 활성화되어 있는 동안 L$ 결제가 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">게스트 전달 모드가 활성화되어 있는 동안 소셜 및 그룹 변경이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">게스트 전달 모드가 활성화되어 있는 동안 텔레포트가 차단됩니다.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="other">잔액이 부족합니다: L$%1$d 필요, 현재 L$%2$d 보유.</item>
     </plurals>
@@ -2469,6 +2478,7 @@
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>
     <string name="settings_graphics_badge_hardware_limit">하드웨어 제한</string>
     <string name="settings_graphics_badge_high_end_tier">고성능 등급</string>
+    <string name="settings_graphics_badge_low_battery">배터리 부족</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>

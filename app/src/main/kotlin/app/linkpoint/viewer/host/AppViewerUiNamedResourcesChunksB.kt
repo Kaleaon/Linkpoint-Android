@@ -21,8 +21,6 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "error_recovery_reconnecting_attempt" -> R.string.error_recovery_reconnecting_attempt
     "error_recovery_waiting_network" -> R.string.error_recovery_waiting_network
     "event_reminder_cancel_short" -> R.string.event_reminder_cancel_short
-    "firebase_account_subtitle" -> R.string.firebase_account_subtitle
-    "firebase_account_title" -> R.string.firebase_account_title
     "frame_rate_cap_24" -> R.string.frame_rate_cap_24
     "frame_rate_cap_30" -> R.string.frame_rate_cap_30
     "frame_rate_cap_45" -> R.string.frame_rate_cap_45
@@ -153,6 +151,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "offline_grid_pfs_recovery_available" -> R.string.offline_grid_pfs_recovery_available
     "offline_grid_pfs_save_btn" -> R.string.offline_grid_pfs_save_btn
     "offline_outbox_action_cancel" -> R.string.offline_outbox_action_cancel
+    "offline_outbox_build_allow_in_place_updates_label" -> R.string.offline_outbox_build_allow_in_place_updates_label
     "offline_outbox_build_upload_assets_label" -> R.string.offline_outbox_build_upload_assets_label
     "offline_outbox_empty_content" -> R.string.offline_outbox_empty_content
     "offline_outbox_encryption_unavailable" -> R.string.offline_outbox_encryption_unavailable

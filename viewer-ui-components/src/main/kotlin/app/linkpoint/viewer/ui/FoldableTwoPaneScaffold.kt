@@ -290,7 +290,6 @@ fun resolveTabletopSplitLayout(
     val safeLiveHeightPx = if (liveContainerHeightPx.isFinite()) liveContainerHeightPx.coerceAtLeast(0f) else 0f
     val safeOriginYPx = if (containerOriginInWindowYPx.isFinite()) containerOriginInWindowYPx.coerceAtLeast(0f) else 0f
     val safeBottomOverlayDp = if (bottomOverlayHeightDp.isFinite()) bottomOverlayHeightDp.coerceAtLeast(0f) else 0f
-    val safeBottomOverlayPx = safeBottomOverlayDp * safeDensity
     val structuralContainerHeightPx = if (useWindowLayoutHeight) {
         val originYDp = safeOriginYPx / safeDensity
         resolveTabletopStructuralContainerHeightDp(
@@ -301,13 +300,12 @@ fun resolveTabletopSplitLayout(
     } else {
         safeLiveHeightPx
     }
-    val hingeContainerHeightPx = (structuralContainerHeightPx - safeBottomOverlayPx).coerceAtLeast(0f)
     val minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP * safeDensity
     val minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP * safeDensity
     val structuralGeometry = posture.hingeBoundsPx?.let { bounds ->
         computeHingeSplitGeometry(
             containerOriginPx = safeOriginYPx,
-            containerSizePx = hingeContainerHeightPx,
+            containerSizePx = structuralContainerHeightPx,
             hingeStartPx = bounds.top.toFloat(),
             hingeEndPx = bounds.bottom.toFloat(),
             minHingeGapPx = minHingeGapPx,
@@ -436,6 +434,18 @@ fun resolveTabletopPaneHeightsDp(
             secondaryHeightDp = bottomHeightDp,
         )
     }
+}
+
+@Composable
+private fun resolveTabletopBottomInsetsModifier(
+    isRelocatingBottomAboveHinge: Boolean,
+    bottomConsumedSeamSides: WindowInsetsSides,
+): Modifier = if (isRelocatingBottomAboveHinge) {
+    Modifier
+        .safeAreaChromePadding(WindowInsetsSides.Top)
+        .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+} else {
+    Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(bottomConsumedSeamSides))
 }
 
 /**
@@ -705,11 +715,11 @@ fun FoldableTwoPaneScaffold(
             } else {
                 Modifier
             }
-            val bottomInsetsModifier = if (isRelocatingFocusedPaneAboveHinge && !focusedIsTopSlot) {
-                Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            } else {
-                Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(bottomConsumedSeamSides))
-            }
+            // Apply and consume top safe-area chrome padding when relocating the bottom pane above the hinge.
+            val bottomInsetsModifier = resolveTabletopBottomInsetsModifier(
+                isRelocatingBottomAboveHinge = isRelocatingFocusedPaneAboveHinge && !focusedIsTopSlot,
+                bottomConsumedSeamSides = bottomConsumedSeamSides,
+            )
             val effectiveBottomLayoutClass = if (isRelocatingFocusedPaneAboveHinge && !focusedIsTopSlot) {
                 topLayoutClass
             } else {

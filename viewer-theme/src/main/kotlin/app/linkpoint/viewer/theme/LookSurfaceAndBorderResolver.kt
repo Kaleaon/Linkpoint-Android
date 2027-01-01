@@ -395,6 +395,15 @@ fun resolveSurfaceAndBorderTokens(
     } else {
         cardContrastSurface
     }
+    val glossCardEnvelope = if (isGloss) {
+        ColorContrast.aeroGlossCompositeEnvelope(
+            base = cardContrastSurface,
+            highlight = glossHighlight,
+            alpha = 1f,
+        )
+    } else {
+        emptyList()
+    }
     val frostedCardEnvelope = if (isFrosted) {
         ColorContrast.frostedControlCompositeEnvelope(
             baseSurface = cardContrastSurface,
@@ -505,10 +514,9 @@ fun resolveSurfaceAndBorderTokens(
             chromeFloor,
         )
 
-        isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
+        isGloss -> ColorContrast.ensureMinContrastAgainstAll(
             rawBorderColor,
-            cardContrastSurface,
-            glossCardSurface,
+            glossCardEnvelope,
             chromeFloor,
         )
 
@@ -541,6 +549,19 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED ->
             if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
     }
+    val glossPanelBorderColor = if (isGloss && borderWidth > 0.dp) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawBorderColor,
+            backgrounds = ColorContrast.aeroGlossCompositeEnvelope(
+                base = panelSurface,
+                highlight = glossHighlight,
+                alpha = panelSurface.alpha,
+            ),
+            minRatio = chromeFloor,
+        )
+    } else {
+        safeBorderColor
+    }
     val panelBorder = when (look.card) {
         CardStyle.FLAT -> null
 
@@ -559,6 +580,12 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.TONAL -> cardBorder
 
         CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+
+        CardStyle.GLOSS -> if (borderWidth > 0.dp) {
+            BorderStroke(borderWidth, if (isGloss) glossPanelBorderColor else safeBorderColor)
+        } else {
+            null
+        }
 
         else -> cardBorder
     }
@@ -1326,6 +1353,35 @@ fun resolveTrackShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /**
+ * Builds the worst-case opaque + frosted composited background envelope over `#000000` and
+ * `#FFFFFF` for `NavChrome.PSP_XMB` frosted headers so text, subtitles, dots, and dividers
+ * satisfy WCAG 2.2 AA contrast across all 64 canonical palettes.
+ */
+internal fun pspXmbFrostedHeaderCompositeEnvelope(
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+): List<Color> {
+    val baseSurface = colorScheme.surfaceContainerLow.copy(alpha = 1f)
+    val isLight = extra?.isLight ?: ColorContrast.isLightSurface(baseSurface)
+    val highlight = extra?.specularHighlight ?: if (isLight) Color.White else colorScheme.onSurface
+    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = baseSurface,
+        alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+        minTextContrast = minTextContrast,
+    )
+    return listOf(baseSurface) + ColorContrast.liquidGlassCompositeEnvelope(
+        tint = frostedTint,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+    )
+}
+
+/**
  * Resolves header foreground and opaque reference background from [LayoutLook.head] and [LayoutLook.card].
  */
 fun resolveHeaderColors(
@@ -1397,6 +1453,22 @@ fun resolveHeaderColors(
             val bg = colorScheme.surfaceContainer
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
             fg to bg
+        }
+
+        layout.navChrome == NavChrome.PSP_XMB -> {
+            val bg = colorScheme.surfaceContainerLow
+            if (highContrast) {
+                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
+                fg to bg
+            } else {
+                val headerEnvelope = pspXmbFrostedHeaderCompositeEnvelope(
+                    colorScheme = colorScheme,
+                    extra = extra,
+                    minTextContrast = textFloor,
+                )
+                val fg = ColorContrast.ensureMinContrastAgainstAll(colorScheme.onSurface, headerEnvelope, textFloor)
+                fg to bg
+            }
         }
 
         look.head == HeadStyle.PIVOT -> {

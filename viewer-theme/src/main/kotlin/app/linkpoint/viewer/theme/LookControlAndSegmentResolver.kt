@@ -46,6 +46,11 @@ fun resolveControlAndSegmentTokens(
     headerBg: Color,
     isFrosted: Boolean,
     isGloss: Boolean,
+    surfaceTreatment: SurfaceTreatment = when {
+        isFrosted -> SurfaceTreatment.FROSTED
+        isGloss -> SurfaceTreatment.GLOSS
+        else -> SurfaceTreatment.STANDARD
+    },
     glossHighlight: Color,
     frostedCardEnvelope: List<Color>,
     paletteOverlayEnabled: Boolean,
@@ -106,24 +111,25 @@ fun resolveControlAndSegmentTokens(
     } else {
         emptyList()
     }
-    val chipInactiveFg = when {
-        isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.onSurface,
-            frostedChipInactiveEnvelope,
-            textFloor,
-        )
-
-        isGloss -> ColorContrast.bestOnGlossedColor(
+    val chipInactiveBackdrops = ColorContrast.surfaceContrastBackdrops(
+        baseSurface = chipInactiveBg,
+        surfaceTreatment = surfaceTreatment,
+        colorScheme = colorScheme,
+        specularHighlight = if (isGloss) glossHighlight else extra.specularHighlight,
+        frostedBackdrops = frostedChipInactiveEnvelope,
+    )
+    val chipInactiveFg = if (isGloss) {
+        ColorContrast.bestOnGlossedColor(
             base = chipInactiveBg,
             highlight = glossHighlight,
             preferred = colorScheme.onSurface,
             alternate = colorScheme.onBackground,
             minRatio = textFloor,
         )
-
-        else -> ColorContrast.ensureMinContrast(
+    } else {
+        ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
-            chipInactiveBg,
+            chipInactiveBackdrops,
             textFloor,
         )
     }
@@ -136,26 +142,11 @@ fun resolveControlAndSegmentTokens(
     } else {
         colorScheme.outlineVariant
     }
-    val chipBorderColor = when {
-        isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
-            rawChipBorder,
-            frostedChipInactiveEnvelope,
-            chromeFloor,
-        )
-
-        isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
-            rawChipBorder,
-            chipInactiveBg,
-            ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
-            chromeFloor,
-        )
-
-        else -> ColorContrast.ensureMinContrast(
-            rawChipBorder,
-            chipInactiveBg,
-            chromeFloor,
-        )
-    }
+    val chipBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+        rawChipBorder,
+        chipInactiveBackdrops,
+        chromeFloor,
+    )
 
     val segActiveBg = when (look.seg) {
         SegStyle.FILL -> colorScheme.primary

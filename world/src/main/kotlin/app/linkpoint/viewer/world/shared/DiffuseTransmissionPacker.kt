@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
@@ -11,9 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -56,6 +55,10 @@ fun DiffuseTransmissionPackKey.hasDisallowedTextureId(): Boolean = isDisallowedS
 fun DiffuseTransmissionPackKey.referencesSourceTexture(sourceId: UUID): Boolean = diffuseTransmissionColorTextureId == sourceId ||
     diffuseTransmissionTextureId == sourceId
 
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun DiffuseTransmissionPackKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(diffuseTransmissionColorTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(diffuseTransmissionTextureId)
+
 /**
  * Returns `true` when the active diffuse-transmission color and factor UV transforms can be
  * represented by a single repeating packed tile (either identical, or both axis-aligned
@@ -65,15 +68,7 @@ fun canPackDiffuseTransmissionTransforms(
     colorTransform: TextureTransform,
     factorTransform: TextureTransform,
 ): Boolean = colorTransform == factorTransform ||
-    (isUnitPeriodicDiffuseTransmissionTransform(colorTransform) && isUnitPeriodicDiffuseTransmissionTransform(factorTransform))
-
-private fun isUnitPeriodicDiffuseTransmissionTransform(transform: TextureTransform): Boolean = transform.rotation == 0f &&
-    transform.offsetU.isFinite() &&
-    transform.offsetV.isFinite() &&
-    transform.scaleU.isFinite() &&
-    transform.scaleV.isFinite() &&
-    transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
-    transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
+    (isUnitPeriodicTransform(colorTransform) && isUnitPeriodicTransform(factorTransform))
 
 internal fun DiffuseTransmissionPackKey.hasUnsupportedTransforms(): Boolean = !canPackDiffuseTransmissionTransforms(
     colorTransform = diffuseTransmissionColorTransform,
@@ -364,7 +359,7 @@ fun packDiffuseTransmissionRgba(
                     fv = v
                 }
                 val dst = (y * outW + x) * 4
-                sampleDtColorBilinear(
+                sampleSrgbBilinearRgb(
                     src = colorSrc,
                     width = cw,
                     height = ch,
@@ -374,14 +369,16 @@ fun packDiffuseTransmissionRgba(
                     dst = outRgba,
                     dstOffset = dst,
                 )
-                outRgba[dst + 3] = sampleDtAlphaBilinear(
+                outRgba[dst + 3] = sampleSplitPackBilinearChannel(
                     src = factorSrc,
                     width = fw,
                     height = fh,
+                    stride = 4,
+                    channelOffset = 3,
                     isTopDown = diffuseTransmissionData.isTopDown,
                     u = fu,
                     v = fv,
-                ).toByte()
+                )
             }
         }
     }
@@ -436,91 +433,6 @@ fun packDiffuseTransmissionRgba(
     )
 }
 
-private val DT_SRGB_TO_LINEAR_LUT: FloatArray = FloatArray(256) { i ->
-    val s = i / 255f
-    if (s <= 0.04045f) s / 12.92f else ((s + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
-}
-
-private fun dtLinearToSrgbByte(linear: Float): Int {
-    val c = linear.coerceIn(0f, 1f)
-    val s = if (c <= 0.0031308f) {
-        c * 12.92f
-    } else {
-        (1.055 * c.toDouble().pow(1.0 / 2.4) - 0.055).toFloat()
-    }
-    return (s * 255f).roundToInt().coerceIn(0, 255)
-}
-
-private fun sampleDtColorBilinear(
-    src: ByteArray,
-    width: Int,
-    height: Int,
-    isTopDown: Boolean,
-    u: Float,
-    v: Float,
-    dst: ByteArray,
-    dstOffset: Int,
-) {
-    val wu = wrapUnitCoord(u)
-    val wv = wrapUnitCoord(v)
-    val fx = wu * width.toFloat() - 0.5f
-    val fy = (if (isTopDown) 1f - wv else wv) * height.toFloat() - 0.5f
-    val x0 = floor(fx.toDouble()).toInt()
-    val y0 = floor(fy.toDouble()).toInt()
-    val tx = fx - x0.toFloat()
-    val ty = fy - y0.toFloat()
-    val ix0 = Math.floorMod(x0, width)
-    val ix1 = Math.floorMod(x0 + 1, width)
-    val iy0 = Math.floorMod(y0, height)
-    val iy1 = Math.floorMod(y0 + 1, height)
-
-    val i00 = (iy0 * width + ix0) * 4
-    val i10 = (iy0 * width + ix1) * 4
-    val i01 = (iy1 * width + ix0) * 4
-    val i11 = (iy1 * width + ix1) * 4
-
-    for (ch in 0 until 3) {
-        val c00 = DT_SRGB_TO_LINEAR_LUT[src[i00 + ch].toInt() and 0xFF]
-        val c10 = DT_SRGB_TO_LINEAR_LUT[src[i10 + ch].toInt() and 0xFF]
-        val c01 = DT_SRGB_TO_LINEAR_LUT[src[i01 + ch].toInt() and 0xFF]
-        val c11 = DT_SRGB_TO_LINEAR_LUT[src[i11 + ch].toInt() and 0xFF]
-        val top = c00 + (c10 - c00) * tx
-        val bot = c01 + (c11 - c01) * tx
-        dst[dstOffset + ch] = dtLinearToSrgbByte(top + (bot - top) * ty).toByte()
-    }
-}
-
-private fun sampleDtAlphaBilinear(
-    src: ByteArray,
-    width: Int,
-    height: Int,
-    isTopDown: Boolean,
-    u: Float,
-    v: Float,
-): Int {
-    val wu = wrapUnitCoord(u)
-    val wv = wrapUnitCoord(v)
-    val fx = wu * width.toFloat() - 0.5f
-    val fy = (if (isTopDown) 1f - wv else wv) * height.toFloat() - 0.5f
-    val x0 = floor(fx.toDouble()).toInt()
-    val y0 = floor(fy.toDouble()).toInt()
-    val tx = fx - x0.toFloat()
-    val ty = fy - y0.toFloat()
-    val ix0 = Math.floorMod(x0, width)
-    val ix1 = Math.floorMod(x0 + 1, width)
-    val iy0 = Math.floorMod(y0, height)
-    val iy1 = Math.floorMod(y0 + 1, height)
-
-    val c00 = src[(iy0 * width + ix0) * 4 + 3].toInt() and 0xFF
-    val c10 = src[(iy0 * width + ix1) * 4 + 3].toInt() and 0xFF
-    val c01 = src[(iy1 * width + ix0) * 4 + 3].toInt() and 0xFF
-    val c11 = src[(iy1 * width + ix1) * 4 + 3].toInt() and 0xFF
-
-    val top = c00 + (c10 - c00) * tx
-    val bot = c01 + (c11 - c01) * tx
-    return (top + (bot - top) * ty).roundToInt().coerceIn(0, 255)
-}
-
 private fun buildDtSrgbRgba8MipChain(
     baseRgba: ByteArray,
     width: Int,
@@ -548,12 +460,12 @@ private fun buildDtSrgbRgba8MipChain(
                 val dst = (y * nw + x) * 4
                 for (chIdx in 0 until 3) {
                     val lin = 0.25f * (
-                        DT_SRGB_TO_LINEAR_LUT[cur[i00 + chIdx].toInt() and 0xFF] +
-                            DT_SRGB_TO_LINEAR_LUT[cur[i10 + chIdx].toInt() and 0xFF] +
-                            DT_SRGB_TO_LINEAR_LUT[cur[i01 + chIdx].toInt() and 0xFF] +
-                            DT_SRGB_TO_LINEAR_LUT[cur[i11 + chIdx].toInt() and 0xFF]
+                        PBR_PACK_SRGB_TO_LINEAR_LUT[cur[i00 + chIdx].toInt() and 0xFF] +
+                            PBR_PACK_SRGB_TO_LINEAR_LUT[cur[i10 + chIdx].toInt() and 0xFF] +
+                            PBR_PACK_SRGB_TO_LINEAR_LUT[cur[i01 + chIdx].toInt() and 0xFF] +
+                            PBR_PACK_SRGB_TO_LINEAR_LUT[cur[i11 + chIdx].toInt() and 0xFF]
                         )
-                    next[dst + chIdx] = dtLinearToSrgbByte(lin).toByte()
+                    next[dst + chIdx] = pbrPackLinearToSrgbByte(lin).toByte()
                 }
                 val a = (
                     (cur[i00 + 3].toInt() and 0xFF) +
@@ -586,52 +498,34 @@ class DiffuseTransmissionPackCache(
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
     targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
     blockCompressor: TextureBlockCompressor? = null,
+) : PbrPackCacheBase<DiffuseTransmissionPackKey, PackedDiffuseTransmissionResult>(
+    maxEntries = maxEntries,
+    maxBytes = maxBytes,
+    workerScope = workerScope,
+    ownsScope = ownsScope,
+    workerPermitLimiter = workerPermitLimiter,
+    targetPixelFormat = targetPixelFormat,
+    blockCompressor = blockCompressor,
+    fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+    isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
+    referencesSourceTexture = { key, sourceId -> key.referencesSourceTexture(sourceId) },
+    referencesLocalTexture = { it.referencesLocalTexture() },
+    estimatedBytesOf = { it.estimatedBytes },
 ) {
-    private val compressionLock = Any()
-    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
-    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
-
-    private val delegate = AsyncSplitPackCache<DiffuseTransmissionPackKey, PackedDiffuseTransmissionResult>(
-        maxEntries = maxEntries,
-        maxBytes = maxBytes,
-        workerScope = workerScope,
-        ownsScope = ownsScope,
-        workerPermitLimiter = workerPermitLimiter,
-        isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
-        estimatedBytesOf = { it.estimatedBytes },
-    )
-
-    val maxEntries: Int get() = delegate.maxEntries
-    val maxBytes: Long get() = delegate.maxBytes
-    val maxConcurrentWorkers: Int get() = delegate.maxConcurrentWorkers
-    val readyGeneration: Long get() = delegate.readyGeneration
-    val size: Int get() = delegate.size
-    val totalBytes: Long get() = delegate.totalBytes
-    internal val pendingJobCount: Int get() = delegate.pendingJobCount
-
-    fun get(key: DiffuseTransmissionPackKey): PackedDiffuseTransmissionResult? = delegate.get(key)
-
-    fun put(
-        key: DiffuseTransmissionPackKey,
-        result: PackedDiffuseTransmissionResult,
-    ): List<DiffuseTransmissionPackKey> = delegate.put(key, result)
-
-    fun getOrEnqueue(
+    override fun getOrEnqueue(
         key: DiffuseTransmissionPackKey,
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
-        onReady: ((DiffuseTransmissionPackKey) -> Unit)? = null,
-    ): PackedDiffuseTransmissionResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
+        onReady: ((DiffuseTransmissionPackKey) -> Unit)?,
+    ): PackedDiffuseTransmissionResult? = enqueueOrGet(key = key, onReady = onReady) { k ->
         val colorData = fetchUncompressed(k.diffuseTransmissionColorTextureId, k.targetMaxDimension)
-            ?: return@getOrEnqueue null
+            ?: return@enqueueOrGet null
         val factorData = if (k.diffuseTransmissionTextureId == k.diffuseTransmissionColorTextureId) {
             colorData
         } else {
             fetchUncompressed(k.diffuseTransmissionTextureId, k.targetMaxDimension)
-                ?: return@getOrEnqueue null
+                ?: return@enqueueOrGet null
         }
-        val (targetFormat, compressor) = synchronized(compressionLock) {
-            activeTargetPixelFormat to activeBlockCompressor
-        }
+        val (targetFormat, compressor) = activeCompression()
         packDiffuseTransmissionRgba(
             diffuseTransmissionColorData = colorData,
             diffuseTransmissionData = factorData,
@@ -641,63 +535,6 @@ class DiffuseTransmissionPackCache(
             targetPixelFormat = targetFormat,
             blockCompressor = compressor,
         )
-    }
-
-    /**
-     * Configures background block compression for newly packed diffuse-transmission textures.
-     * Clears cached entries and cancels stale in-flight jobs whenever the effective output pixel
-     * format changes (e.g. across Filament <-> OpenGL ES backend swaps).
-     */
-    fun configureCompression(
-        targetPixelFormat: TexturePixelFormat,
-        blockCompressor: TextureBlockCompressor?,
-    ) {
-        val shouldClear = synchronized(compressionLock) {
-            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = activeTargetPixelFormat,
-                blockCompressor = activeBlockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = targetPixelFormat,
-                blockCompressor = blockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            activeTargetPixelFormat = targetPixelFormat
-            activeBlockCompressor = blockCompressor
-            previousEffective != nextEffective
-        }
-        if (shouldClear) {
-            clear()
-        }
-    }
-
-    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
-
-    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
-        delegate.resize(newMaxEntries, newMaxBytes)
-    }
-
-    fun trimMemory(aggressive: Boolean) {
-        delegate.trimMemory(aggressive)
-    }
-
-    fun updateWorkerConcurrency(
-        deviceTier: DeviceTier,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-    ) {
-        delegate.updateWorkerConcurrency(
-            deviceTier = deviceTier,
-            availableProcessors = availableProcessors,
-        )
-    }
-
-    fun clear() {
-        delegate.clear()
-    }
-
-    fun close() {
-        delegate.close()
     }
 
     companion object {
