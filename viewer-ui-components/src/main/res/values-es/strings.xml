@@ -535,7 +535,7 @@
     <string name="buy_linden_standalone_subtitle">Compra L$ directamente con una cotización en vivo.</string>
     <string name="buy_linden_subtitle">Recarga L$ sin salir de tu compra.</string>
     <string name="buy_linden_title">Comprar Linden Dollars</string>
-    <string name="buy_linden_usd_format">$%1$s USD</string>
+    <string name="buy_linden_usd_format">US$ %1$s</string>
     <string name="calendar_picker_confirm">Aceptar</string>
     <string name="camera_permission_recovery_eep_lighting_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear la iluminación real para tu cielo EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Acceso a la cámara para igualar luz EEP</string>

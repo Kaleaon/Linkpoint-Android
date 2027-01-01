@@ -522,7 +522,7 @@
     <string name="buy_linden_confirm_cta">Acheter %1$s maintenant</string>
     <string name="buy_linden_current_balance_label">Solde actuel</string>
     <string name="buy_linden_estimated_cost_label">Coût estimé</string>
-    <string name="buy_linden_exact_chip">Exact (%1$s)</string>
+    <string name="buy_linden_exact_chip">Montant exact (%1$s)</string>
     <string name="buy_linden_fetching_quote">Récupération du devis…</string>
     <string name="buy_linden_helper_unavailable">Les devis de devise dans le viewer ne sont pas disponibles sur cette grille. Vous pouvez toujours acheter des L$ via le portail web de la grille.</string>
     <string name="buy_linden_live_quote_title">Devis LindeX en direct</string>
