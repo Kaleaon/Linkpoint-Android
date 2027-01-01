@@ -19,9 +19,9 @@ data class RenderBackendLabels(
     val dynamicSkyIblUnsupported: String =
         "Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)",
     val phototoolsNoticeEs2: String =
-        "OpenGL ES 2.0 active \u00b7 Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; TAA requires Filament PBR",
+        "OpenGL ES 2.0 active \u00b7 Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; 4x MSAA remains available",
     val phototoolsNoticeGles: String =
-        "OpenGL ES active \u00b7 FXAA and 4x MSAA are available; TAA requires Filament PBR",
+        "OpenGL ES active \u00b7 FXAA and 4x MSAA available; TAA requires Filament PBR",
     val filamentOnlyBadge: String = "Filament only",
 )
 

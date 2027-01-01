@@ -2378,8 +2378,8 @@
     <string name="world_phototools_precipitation_intensity">Intensità precipitazioni</string>
     <string name="world_phototools_quality_aa_label">Anti-aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e SSR sono in pausa mentre il Risparmio energetico è attivo.</string>
-    <string name="world_phototools_quality_es2_note">SSAO, SSR e FXAA richiedono OpenGL ES 3.0+; MSAA 4x resta disponibile su ES 2.0 e TAA richiede Filament PBR.</string>
-    <string name="world_phototools_quality_gles_note">FXAA, MSAA 4x, SSAO e SSR restano attivi su OpenGL ES 3.0; TAA richiede Filament PBR.</string>
+    <string name="world_phototools_quality_es2_note">SSAO, SSR e FXAA richiedono OpenGL ES 3.0+; 4x MSAA resta disponibile su OpenGL ES 2.0.</string>
+    <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO e SSR sono attivi su OpenGL ES 3.0; TAA richiede Filament PBR.</string>
     <string name="world_phototools_quality_overrides">Sovrascritture qualità istantanea</string>
     <string name="world_phototools_quality_ssao_label">Occlusione ambientale (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Potenzia i riflessi nelle istantanee (richiede Sky IBL dinamico)</string>

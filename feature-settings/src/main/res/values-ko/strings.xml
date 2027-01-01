@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">강조 색상</string>
+    <string name="account_identity_customize_cd">%1$s 식별 설정 사용자 지정</string>
+    <string name="account_identity_distinct_group_summary">이 계정용 별도 Android 알림 그룹 만들기</string>
+    <string name="account_identity_distinct_group_title">별도 알림 그룹</string>
+    <string name="account_identity_role_tag_label">역할 태그</string>
+    <string name="account_identity_role_tag_placeholder">예: 메인, 상점, RP</string>
+    <string name="account_identity_tone_choose">알림음 선택</string>
+    <string name="account_identity_tone_default">시스템 기본값</string>
+    <string name="account_identity_tone_label">알림음</string>
+    <string name="account_identity_tone_picker_title">%1$s 알림음</string>
+    <string name="account_identity_tone_silent">무음</string>
     <string name="avatar_render_settings_add_resident">+ 거주자 추가</string>
     <string name="avatar_render_settings_add_resident_dialog_title">아바타 렌더링 예외 추가</string>
     <string name="avatar_render_settings_clear_all">모두 지우기</string>

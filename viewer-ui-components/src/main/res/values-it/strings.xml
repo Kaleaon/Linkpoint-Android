@@ -2620,7 +2620,7 @@
     <string name="settings_graphics_aa_summary">Smussa i bordi seghettati usando FXAA, TAA temporale o MSAA 4x su Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA in pausa mentre Risparmio energetico è attivo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x sono disattivati sui dispositivi limitati; Nessuno e FXAA restano disponibili</string>
-    <string name="settings_graphics_aa_summary_gles">OpenGL ES supporta FXAA e MSAA 4x (MSAA 4x su ES 2.0); TAA richiede Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES supporta FXAA e 4x MSAA (ES 2.0 supporta 4x MSAA); TAA richiede Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per proteggere la batteria</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Disattivato sui dispositivi limitati mentre gli effetti di post-elaborazione opzionali sono bloccati</string>
@@ -2640,8 +2640,8 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La fascia del dispositivo, la protezione termica o il risparmio energetico stanno disattivando le mappe PBR secondarie sugli avatar.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La scalatura dinamica della risoluzione richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’illuminazione dinamica del cielo basata su immagini (IBL) richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 attivo · Risoluzione dinamica, proiettori spot, Sky IBL, FXAA e post-FX richiedono ES 3.0+; TAA richiede Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES attivo · FXAA e MSAA 4x sono disponibili; TAA richiede Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 attivo · Risoluzione dinamica, proiettori spot, Sky IBL, FXAA e post-FX richiedono ES 3.0+; 4x MSAA resta disponibile</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES attivo · FXAA e 4x MSAA disponibili; TAA richiede Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direzionale + ombre di contatto + proiettori spot</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Ombre direzionali PCF a mappa singola e proiettori spot su OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU rilevata: %1$s · Attivo: %2$s · %3$s</string>
@@ -2726,6 +2726,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Attiva Illuminazione cielo atmosferico / dinamico sopra per abilitare SSR</string>
     <string name="settings_graphics_ssr_summary_off">Spento — usa solo riflessi IBL del cielo (più veloce su GPU mobili)</string>
     <string name="settings_graphics_ssr_summary_on">Attivo — riflette le superfici vicine su pavimenti PBR lucidi e acqua</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">Limitato a %1$d MB sui dispositivi con risorse limitate per proteggere la memoria delle texture. La preferenza salvata viene mantenuta.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Limitato a %1$d MB dai limiti di RAM e heap del dispositivo. La preferenza salvata viene mantenuta.</string>
     <string name="settings_graphics_vsync_live_target_compact">Obiettivo attivo: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Oggetti con script attivi (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Consenti sessione</string>

@@ -106,7 +106,7 @@ class RenderBackendCapabilitiesTest {
         assertNull(cap.dynamicResolutionUnsupportedSummary)
         assertNull(cap.dynamicSkyIblUnsupportedSummary)
         assertEquals(
-            "OpenGL ES active · FXAA and 4x MSAA are available; TAA requires Filament PBR",
+            "OpenGL ES active · FXAA and 4x MSAA available; TAA requires Filament PBR",
             cap.phototoolsGlesNotice,
         )
         assertEquals(2, cap.effectiveSelectedDetail(2))
@@ -138,7 +138,7 @@ class RenderBackendCapabilitiesTest {
         assertNotNull(cap.dynamicSkyIblUnsupportedSummary)
         assertEquals("ES 3.0+", cap.cinematicLookBadge)
         assertEquals(
-            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; TAA requires Filament PBR",
+            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; 4x MSAA remains available",
             cap.phototoolsGlesNotice,
         )
         assertEquals(0, cap.effectiveSelectedDetail(2))
@@ -528,7 +528,7 @@ class RenderBackendCapabilitiesTest {
         assertEquals(ProjectorsShadowSummaryKey.BATTERY_SAVER, filamentBatteryConstrained.projectorsShadowSummaryKey)
         assertEquals(0, filamentBatteryConstrained.effectiveShadowDetail(2))
 
-        // OpenGL ES 3.0 STANDARD without Battery Saver: preload, Sun / Moon, Projectors, bloom options, SSAO, and SSR enabled; AA stays Filament-only.
+        // OpenGL ES 3.0 STANDARD without Battery Saver: preload, Sun / Moon, Projectors, bloom options, SSAO, SSR, and FXAA/MSAA 4x enabled; TAA falls back to FXAA and Volumetric Clouds stays Filament-only.
         val gles3Standard = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.STANDARD,
@@ -561,15 +561,32 @@ class RenderBackendCapabilitiesTest {
         assertEquals(PhototoolsQualityNoteKey.GLES, gles3Standard.phototoolsQualityNoteKey)
         assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
         assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
-        assertFalse(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
         assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertFalse(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
         assertEquals(AntiAliasingMode.NONE, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.NONE))
         assertEquals(AntiAliasingMode.FXAA, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA))
-        assertEquals(AntiAliasingMode.FXAA, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
         assertEquals(AntiAliasingMode.MSAA_4X, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X))
+        assertEquals(AntiAliasingMode.FXAA, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
         assertNull(gles3Standard.antiAliasingBadgeKey)
         assertEquals(AntiAliasingSummaryKey.GLES, gles3Standard.antiAliasingSummaryKey)
         assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Standard.volumetricCloudsBadgeKey)
+
+        // OpenGL ES 2.0 STANDARD without Battery Saver: NONE and MSAA_4X enabled; FXAA and TAA disabled -> NONE.
+        val gles2Standard = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+        )
+        assertTrue(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
+        assertFalse(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertFalse(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+        assertTrue(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertEquals(AntiAliasingMode.NONE, gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA))
+        assertEquals(AntiAliasingMode.NONE, gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
+        assertEquals(AntiAliasingMode.MSAA_4X, gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X))
+        assertNull(gles2Standard.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.GLES, gles2Standard.antiAliasingSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Standard.volumetricCloudsBadgeKey)
 
         // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon and Projectors disabled with CONSTRAINED_TIER.
         val gles3Constrained = resolveGraphicsControlCapabilities(
@@ -945,16 +962,11 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.ssrBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.antiAliasingBadgeKey)
         assertEquals(AntiAliasingSummaryKey.THERMAL_THROTTLING, gles3Thermal.antiAliasingSummaryKey)
-        assertTrue(gles3Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
-        assertFalse(gles3Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
-        assertFalse(gles3Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
-        assertFalse(gles3Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
-        assertEquals(AntiAliasingMode.NONE, gles3Thermal.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
         assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Thermal.volumetricCloudsBadgeKey)
         assertEquals(PhototoolsQualityNoteKey.THERMAL_THROTTLING, gles3Thermal.phototoolsQualityNoteKey)
         assertEquals(0, gles3Thermal.effectiveShadowDetail(2))
 
-        // GLES 2.0 + thermalProtectionActive: ES_3_0_PLUS > THERMAL_THROTTLING on dynamic res, shadows, and post-processing.
+        // GLES 2.0 + thermalProtectionActive: ES_3_0_PLUS > THERMAL_THROTTLING on dynamic res, shadows, and post-processing; AA uses THERMAL_THROTTLING and Volumetric Clouds stays FILAMENT_ONLY.
         val gles2Thermal = resolveGraphicsControlCapabilities(
             status = gles2Status,
             deviceTier = DeviceTier.STANDARD,
@@ -971,10 +983,6 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.ssrBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles2Thermal.antiAliasingBadgeKey)
         assertEquals(AntiAliasingSummaryKey.THERMAL_THROTTLING, gles2Thermal.antiAliasingSummaryKey)
-        assertTrue(gles2Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
-        assertFalse(gles2Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
-        assertFalse(gles2Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
-        assertFalse(gles2Thermal.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
         assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Thermal.volumetricCloudsBadgeKey)
     }
 

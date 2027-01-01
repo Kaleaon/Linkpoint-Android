@@ -2022,8 +2022,8 @@
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
-    <string name="world_phototools_quality_es2_note">SSAO、SSR 和 FXAA 需要 OpenGL ES 3.0+；ES 2.0 仍支持 4x MSAA，TAA 需要 Filament PBR。</string>
-    <string name="world_phototools_quality_gles_note">FXAA、4x MSAA、SSAO 和 SSR 在 OpenGL ES 3.0 上保持启用；TAA 需要 Filament PBR。</string>
+    <string name="world_phototools_quality_es2_note">SSAO、SSR 和 FXAA 需要 OpenGL ES 3.0+；4x MSAA 在 OpenGL ES 2.0 上仍可使用。</string>
+    <string name="world_phototools_quality_gles_note">FXAA、4x MSAA、SSAO 和 SSR 在 OpenGL ES 3.0 上均已启用；TAA 需要 Filament PBR。</string>
     <string name="world_phototools_quality_overrides">快照质量覆盖</string>
     <string name="world_phototools_quality_ssao_label">环境光遮蔽 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
