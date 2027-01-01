@@ -61,12 +61,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         if (previousRegion != 0L) {
             regionChanged = true
             freezeFrameEnabled = false
+            cameraRig.resetMotionDamping()
             cachedHeightmapSnapshot = null
             cachedHeightmapSnapshotVersion = -1
             envPasses?.resetTerrainForRegionChange()
             neighborTrimCooldown.clear()
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
+            offscreenPassCoordinator.reset()
             bgPrepWorker.invalidate()
             frameTelemetry.resetWindow()
             skipFrameStats.reset()
@@ -160,7 +162,12 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         avatarHeadingRad = avatarHeadingRad,
     )
     val _ = cameraRig.stepCameraRail(dt)
-    val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
+    val pose = cameraRig.resolveMono(
+        avatarPos = avatarPos,
+        avatarEyeHeight = eyeHeight,
+        dtSeconds = dt,
+        terrainHeightAt = terrainHeightSampler,
+    )
     lastCameraPose = pose
     camPos[0] = pose.eye.x
     camPos[1] = pose.eye.y

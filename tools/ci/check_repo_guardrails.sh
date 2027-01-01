@@ -141,6 +141,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/check_stranded_app_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
     "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
@@ -942,6 +943,7 @@ run_scanners_parallel(
         ("check_contract_provenance.py", ["--repo-root", repo_root_str]),
         ("check_revyl_config.py", ["--repo-root", repo_root_str]),
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
+        ("check_stranded_app_tests.py", ["--repo-root", repo_root_str]),
         ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
         ("check_unweighted_space_between_rows.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),

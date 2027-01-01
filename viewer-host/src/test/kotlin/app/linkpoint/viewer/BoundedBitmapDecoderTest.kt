@@ -181,7 +181,7 @@ class BoundedBitmapDecoderTest {
         assertTrue("J2C width ${j2kPayload.width} must be <= 256", j2kPayload.width <= 256)
         assertTrue("J2C height ${j2kPayload.height} must be <= 256", j2kPayload.height <= 256)
 
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         host.lastCapturedSnapshot.value = CapturedSnapshot(
             jpegBytes = jpegBytes,
@@ -243,12 +243,12 @@ class BoundedBitmapDecoderTest {
         ): Int = 0
     }
 
-    private fun setupFakeProvider(authority: String): Triple<TestLinkpointApp, FakeImageUriProvider, Uri> {
+    private fun setupFakeProvider(authority: String): Triple<BaseTestViewerHostApp, FakeImageUriProvider, Uri> {
         val info = ProviderInfo().apply { this.authority = authority }
         val provider = Robolectric.buildContentProvider(FakeImageUriProvider::class.java)
             .create(info)
             .get()
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val uri = "content://$authority/media/1".toUri()
         return Triple(app, provider, uri)
     }

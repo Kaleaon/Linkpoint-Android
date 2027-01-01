@@ -543,6 +543,7 @@
     <string name="social_chat_emoji_recent_empty">Nessuna emoji recente</string>
     <string name="social_chat_emoji_search_clear_cd">Cancella ricerca emoji</string>
     <string name="social_chat_emoji_search_placeholder">Cerca emoji…</string>
+    <string name="social_chat_focus_camera">Inquadra con la fotocamera</string>
     <string name="social_chat_gesture_chip_cd">Inserisci attivatore gesto %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Riproduci subito il gesto %1$s</string>
     <string name="social_chat_group_roster_block_personally">Blocca personalmente</string>
@@ -582,6 +583,7 @@
     <string name="social_chat_history_next_cd">Messaggio inviato successivo</string>
     <string name="social_chat_history_recalling">Richiamo del messaggio inviato</string>
     <string name="social_chat_logs_loading">Caricamento dei registri chat…</string>
+    <string name="social_chat_look_at_last_chatter">Guarda l\'ultimo parlante</string>
     <string name="social_chat_mention_chip_cd">Menziona %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Menziona %1$s, a %2$d metro di distanza</item>
@@ -743,6 +745,21 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Non inviare risposte automatiche Occupato agli amici VIP preferiti</string>
     <string name="social_presence_vip_skip_auto_reply_title">Salta risposta automatica Occupato per amici VIP</string>
     <string name="social_profile_add_pick_here">Aggiungi luogo preferito qui</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d giorno</item>
+        <item quantity="many">%1$d giorni</item>
+        <item quantity="other">%1$d giorni</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d mese</item>
+        <item quantity="many">%1$d mesi</item>
+        <item quantity="other">%1$d mesi</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d anno</item>
+        <item quantity="many">%1$d anni</item>
+        <item quantity="other">%1$d anni</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Annuncio</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Rinnovo automatico"</string>
     <string name="social_profile_classified_details">Dettagli annuncio</string>
@@ -772,6 +789,7 @@
     <string name="social_profile_error_save_pick">Impossibile salvare il preferito.</string>
     <string name="social_profile_extras_auto_renew_weekly">Rinnova automaticamente ogni settimana</string>
     <string name="social_profile_extras_born">Nato il: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Nato il: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Annuncio</string>
     <string name="social_profile_extras_copy_uuid">Copia UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Elimina annuncio</string>
@@ -798,6 +816,9 @@
     <string name="social_profile_loading_pick_details">Caricamento dei dettagli del luogo preferito…</string>
     <string name="social_profile_new_classified_listing">Nuovo annuncio</string>
     <string name="social_profile_new_pick">Nuovo luogo preferito</string>
+    <string name="social_profile_payment_info_none">Nessun dato di pagamento registrato</string>
+    <string name="social_profile_payment_info_on_file">Dati di pagamento registrati</string>
+    <string name="social_profile_payment_info_used">Dati di pagamento utilizzati</string>
     <string name="social_profile_pick_default_name">La mia scelta</string>
     <string name="social_profile_pick_details">Dettagli luogo preferito</string>
     <string name="social_profile_pick_fallback_name">Preferito</string>

@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">Updated today</string>
     <string name="avatar_render_settings_updated_yesterday">Updated yesterday</string>
     <string name="custom_grid_edit_subtitle">Update connection details or refresh /get_grid_info without losing saved accounts.</string>
+    <string name="custom_grid_fetch_info">Fetch Grid Info</string>
+    <string name="custom_grid_info_economy_label">Economy:</string>
     <string name="custom_grid_info_help_label">Help:</string>
+    <string name="custom_grid_info_nick_label">Nick:</string>
     <string name="custom_grid_info_password_label">Password:</string>
     <string name="custom_grid_info_register_label">Register:</string>
-    <string name="custom_grid_info_splash_label">Splash:</string>
+    <string name="custom_grid_info_splash_label">Welcome:</string>
+    <string name="custom_grid_label_helper">Auto-filled from /get_grid_info, or leave blank to use host name.</string>
     <string name="custom_grid_nearby_heading">Nearby Grids</string>
     <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
+    <string name="custom_grid_probe_success">Grid info verified from /get_grid_info.</string>
     <string name="custom_grid_refresh_failed_error">Could not reach /get_grid_info for this grid.</string>
     <string name="custom_grid_refresh_info">Refresh Grid Info</string>
     <string name="custom_grid_refresh_success">Grid info refreshed.</string>
@@ -100,6 +105,7 @@
     <string name="diagnostics_packet_loss_label">Packet Loss</string>
     <string name="diagnostics_packet_loss_meter_cd">Packet loss: %1$s, target %2$s%% or less</string>
     <string name="diagnostics_packet_loss_target">Target: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">Pause telemetry</string>
     <string name="diagnostics_physics_fps_label">Physics FPS</string>
     <string name="diagnostics_physics_panel_subtitle">Region physics, scripts &amp; capacity</string>
     <string name="diagnostics_physics_panel_title">Simulator &amp; Physics Engine</string>
@@ -108,6 +114,7 @@
     <string name="diagnostics_prim_meter_cd">Region prim usage: %1$s</string>
     <string name="diagnostics_region_prims_label">Region prims</string>
     <string name="diagnostics_region_product_label">Region product</string>
+    <string name="diagnostics_resume_telemetry">Resume telemetry</string>
     <string name="diagnostics_script_frame_time_label">Script frame time</string>
     <string name="diagnostics_sim_fps_meter_cd">Simulator FPS: %1$s of %2$s</string>
     <string name="diagnostics_sim_fps_target">Target: %1$s FPS</string>
@@ -126,6 +133,8 @@
     <string name="diagnostics_telemetry_stale_title">Telemetry paused</string>
     <string name="diagnostics_telemetry_subtitle_live">Live · Updated %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">Waiting for simulator telemetry</string>
+    <string name="diagnostics_telemetry_subtitle_paused">Paused · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">Paused · Reduced motion active · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">Stale (last known) · Updated %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">Stale (last known) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">Time Dilation</string>
@@ -1014,6 +1023,7 @@
     <string name="settings_local_region_status_hosting_lan">Running · visitors on this Wi-Fi/LAN can join</string>
     <string name="settings_local_region_status_idle">Host the fixed Linkpoint single-region sandbox</string>
     <string name="settings_local_region_status_starting">Starting the single-region simulator</string>
+    <string name="settings_lookat_last_chatter_button">Look at last chatter</string>
     <string name="settings_lovense_connected_no_toys">Connected — no paired toys reported</string>
     <string name="settings_lovense_discover_toys">Discover Toys</string>
     <string name="settings_lovense_discovered_toys_header">Discovered Toys (%1$d)</string>
@@ -1144,6 +1154,10 @@
     <string name="settings_panel_category_graphics_controls">Graphics &amp; Controls</string>
     <string name="settings_panel_category_system_data">System &amp; Data</string>
     <string name="settings_panel_state_minimized">Minimized</string>
+    <string name="settings_pause_live_telemetry_summary_off">Live updates active — turn on to pause diagnostics and shell telemetry strips.</string>
+    <string name="settings_pause_live_telemetry_summary_on">Synced with diagnostics and shell strips.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">Paused while Reduce motion is active — synced with diagnostics and shell strips.</string>
+    <string name="settings_pause_live_telemetry_title">Pause live telemetry</string>
     <string name="settings_privacy_lookat_section_title">LookAt privacy &amp; crosshairs</string>
     <string name="settings_privacy_system_search_summary_off">Off. All indexed landmarks, friends, and outfits are cleared from Android system search.</string>
     <string name="settings_privacy_system_search_summary_on">Index saved landmarks, friends, and outfits for Android system search. Chat messages and credentials are never indexed.</string>
