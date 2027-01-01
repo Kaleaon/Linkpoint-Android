@@ -344,6 +344,61 @@ class DeviceTierTest {
     }
 
     @Test
+    fun `isVulkanDriverDenylistedHardware normalizes trademark spacing and enforces word boundaries`() {
+        val denylistedRenderers = listOf(
+            "Adreno(TM) 506",
+            "Adreno(TM) 610",
+            "Adreno (TM)  530",
+            "Adreno 430",
+            "PowerVR Rogue GE8320",
+            "Mali-G71 MP20",
+            "Mali-G72",
+            "SwiftShader Device (Subzero)",
+        )
+        for (renderer in denylistedRenderers) {
+            assertTrue(
+                "Expected Vulkan denylist match for renderer $renderer",
+                isVulkanDriverDenylistedHardware(gpuRenderer = renderer),
+            )
+        }
+
+        val emulatorBoards = listOf("goldfish", "goldfish_x86", "goldfish_x86_64", "ranchu")
+        for (board in emulatorBoards) {
+            assertTrue(
+                "Expected Vulkan denylist match for emulator board $board",
+                isVulkanDriverDenylistedHardware(gpuRenderer = "", deviceModel = "", board = board),
+            )
+        }
+
+        // Boundary checks: unrelated model/board substrings, higher-tier Mali GPUs,
+        // cross-field split tokens, and blank fields must not match.
+        assertFalse(
+            "Expected Edge8 Pro model not to match ge8",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Adreno (TM) 740", deviceModel = "Edge8 Pro"),
+        )
+        assertFalse(
+            "Expected bridge8 board not to match ge8",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Adreno (TM) 740", board = "bridge8"),
+        )
+        assertFalse(
+            "Expected Mali-G710 MC10 not to match mali-g71",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Mali-G710 MC10"),
+        )
+        assertFalse(
+            "Expected Mali-G720 not to match mali-g72",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Mali-G720"),
+        )
+        assertFalse(
+            "Expected cross-field tokens not to match across gpuRenderer and deviceModel",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Adreno", deviceModel = "506"),
+        )
+        assertFalse(
+            "Expected blank fields not to match",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "", deviceModel = "   ", board = "\t"),
+        )
+    }
+
+    @Test
     fun `unsupported Vulkan classifies non-high-end hardware as CONSTRAINED while preserving high-end`() {
         val midRangeNoVulkan = DeviceHardwareProfile(
             totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,

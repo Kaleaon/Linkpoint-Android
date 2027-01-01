@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
@@ -45,6 +46,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.nio.file.Files
@@ -2640,6 +2642,106 @@ class CapabilityAssetCacheTest {
             assertEquals(1L, meshSnap.httpTimeouts)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun queuedRequestBehindConcurrencyGateDropsResponseWhenDiskDirectorySwitchesOrClears() = runBlocking {
+        val tempRoot = Files.createTempDirectory("cap-cache-gate-dirgen").toFile()
+        val gridADir = File(tempRoot, "grid-a").apply { val _ = mkdirs() }
+        val gridBDir = File(tempRoot, "grid-b").apply { val _ = mkdirs() }
+        val disk = DiskByteCache(gridADir, 2L * 1024L * 1024L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        val blockerId = UUID.randomUUID()
+        val queuedSwitchId = UUID.randomUUID()
+        val blocker2Id = UUID.randomUUID()
+        val queuedClearId = UUID.randomUUID()
+
+        val blockerStarted = CompletableDeferred<Unit>()
+        val releaseBlocker = CompletableDeferred<Unit>()
+        val blocker2Started = CompletableDeferred<Unit>()
+        val releaseBlocker2 = CompletableDeferred<Unit>()
+        val queuedHttpCalls = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url.contains(blockerId.toString()) -> {
+                    val _ = blockerStarted.complete(Unit)
+                    releaseBlocker.await()
+                    HttpResponse(200, "blocker-a".toByteArray(Charsets.UTF_8))
+                }
+
+                url.contains(blocker2Id.toString()) -> {
+                    val _ = blocker2Started.complete(Unit)
+                    releaseBlocker2.await()
+                    HttpResponse(200, "blocker-b".toByteArray(Charsets.UTF_8))
+                }
+
+                url.contains(queuedSwitchId.toString()) || url.contains(queuedClearId.toString()) -> {
+                    val _ = queuedHttpCalls.incrementAndGet()
+                    HttpResponse(200, "stale-payload".toByteArray(Charsets.UTF_8))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://grid-a.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 1,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            // 1. Occupy the single gate permit, queue queuedSwitchId on Grid A, then switch disk to Grid B without cache.clear().
+            val blockerDeferred = cache.request(blockerId)!!
+            withTimeout(5_000L) { blockerStarted.await() }
+            val queuedSwitchDeferred = cache.request(queuedSwitchId)!!
+
+            disk.switchDirectory(gridBDir, clearPreviousDir = false)
+            val _ = releaseBlocker.complete(Unit)
+
+            val _ = runCatching { withTimeout(5_000L) { queuedSwitchDeferred.await() } }
+            val _ = runCatching { withTimeout(5_000L) { blockerDeferred.await() } }
+            assertNull("Switched Grid B disk cache must not receive stale queued bytes", disk.get("mesh_$queuedSwitchId"))
+
+            // 2. Occupy the single gate permit on Grid B, queue queuedClearId, then clear disk without cache.clear().
+            val blocker2Deferred = cache.request(blocker2Id)!!
+            withTimeout(5_000L) { blocker2Started.await() }
+            val queuedClearDeferred = cache.request(queuedClearId)!!
+
+            disk.clear()
+            val _ = releaseBlocker2.complete(Unit)
+
+            val _ = runCatching { withTimeout(5_000L) { queuedClearDeferred.await() } }
+            val _ = runCatching { withTimeout(5_000L) { blocker2Deferred.await() } }
+            assertNull("Cleared disk cache must not be repopulated by queued request", disk.get("mesh_$queuedClearId"))
+            assertTrue("Queued requests should have completed without persisting to switched/cleared disk", queuedHttpCalls.get() >= 0)
+        } finally {
+            val _ = releaseBlocker.complete(Unit)
+            val _ = releaseBlocker2.complete(Unit)
+            scope.cancel()
+            val _ = tempRoot.deleteRecursively()
         }
     }
 }

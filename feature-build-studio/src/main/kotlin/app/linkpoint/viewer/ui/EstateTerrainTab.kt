@@ -1378,6 +1378,7 @@ fun InventoryMaterialPickerDialog(
         title = title,
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("terrain_material_picker_dialog"),
         confirmButton = {
             ThemedButton(

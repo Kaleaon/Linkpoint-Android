@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -384,27 +385,17 @@ fun ContactSetsManagerContent(
                         .compactChromeAdaptiveVerticalScroll(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        ThemedIconButton(
-                            onClick = { mode = ContactSetManagerMode.ListSets },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                LinkpointIcons.Nav.Back,
-                                contentDescription = stringResource(ViewerResourceBridge.stringResByName("chat_action_back_cd")),
-                            )
-                        }
-                        Text(
-                            text = stringResource(
-                                if (existing == null) FeatureSocialR.string.social_contact_sets_new else FeatureSocialR.string.social_contact_sets_edit,
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                    ThemedScreenHeader(
+                        title = stringResource(
+                            if (existing == null) FeatureSocialR.string.social_contact_sets_new else FeatureSocialR.string.social_contact_sets_edit,
+                        ),
+                        onBack = { mode = ContactSetManagerMode.ListSets },
+                        backContentDescription = stringResource(ViewerResourceBridge.stringResByName("chat_action_back_cd")),
+                        contentPadding = PaddingValues(),
+                        applyDefaultContentPadding = false,
+                        minHeight = 48.dp,
+                        compactOnNarrowOrLargeFont = false,
+                    )
                     ThemedTextField(
                         value = name,
                         onValueChange = { name = it.take(ContactSets.MAX_SET_NAME_LENGTH) },
@@ -527,29 +518,15 @@ fun ContactSetsManagerContent(
                         targetSet.memberIds.mapNotNull(::storedIdentityUuid).toSet(),
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ThemedIconButton(
-                        onClick = { mode = ContactSetManagerMode.ListSets },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Nav.Back,
-                            contentDescription = stringResource(ViewerResourceBridge.stringResByName("chat_action_back_cd")),
-                        )
-                    }
-                    Text(
-                        text = "${targetSet.name} · ${stringResource(FeatureSocialR.string.social_contact_sets_members)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                ThemedHorizontalDivider()
+                ThemedScreenHeader(
+                    title = "${targetSet.name} · ${stringResource(FeatureSocialR.string.social_contact_sets_members)}",
+                    onBack = { mode = ContactSetManagerMode.ListSets },
+                    backContentDescription = stringResource(ViewerResourceBridge.stringResByName("chat_action_back_cd")),
+                    contentPadding = PaddingValues(),
+                    applyDefaultContentPadding = false,
+                    minHeight = 48.dp,
+                    compactOnNarrowOrLargeFont = false,
+                )
                 if (friends.isEmpty()) {
                     Text(
                         text = stringResource(FeatureSocialR.string.social_contact_sets_members_empty),
