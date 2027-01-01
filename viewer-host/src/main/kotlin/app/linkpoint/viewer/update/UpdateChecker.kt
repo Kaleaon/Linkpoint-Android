@@ -4,6 +4,7 @@ import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.readBoundedBytes
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.net.evictConnectionPoolOffMainThread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -122,7 +123,7 @@ class UpdateChecker(
 
     /** Evicts idle sockets from the update HTTP client without interrupting active requests. */
     fun evictIdleConnections() {
-        val _ = runCatching { policyClient.connectionPool.evictAll() }
+        evictConnectionPoolOffMainThread(policyClient.connectionPool)
     }
 
     companion object {
