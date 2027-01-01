@@ -504,6 +504,11 @@ class LocalGridServer(
         } else {
             parsed.assets.filterKeys { it in referencedAssetIds }
         }
+        AccountInventory.validateImportedIarFolders(
+            archiveRootId = parsed.rootFolderId,
+            foldersToMerge = selectedFolders,
+            includedFolderIds = includedFolderIds,
+        )
         importedAssets.putBatchCopy(assetsToImport)
 
         val libraryDelta = libraryInventory.mergeImportedIar(

@@ -203,9 +203,50 @@ class QuickReplyToastWiringTest {
         assertFalse(controller.items.value.single().expiryPaused)
         assertFalse(draftStore.hasActiveAggregateDraftsCollectorsForTesting())
         assertEquals(1, draftStore.activeKeyFlowCountForTesting())
+        assertEquals(1, draftStore.activeCollectorCountForTesting(ChatDraftKey.Im(peerId)))
+        assertTrue(controller.hasExternalDraftSync.value)
 
         // Dismissing the toast cancels the per-key collector and prunes the key flow.
         assertTrue(controller.dismiss(shown.item!!.coalesceKey))
         assertEquals(0, draftStore.activeKeyFlowCountForTesting())
+        assertEquals(0, draftStore.activeCollectorCountForTesting(ChatDraftKey.Im(peerId)))
+    }
+
+    @Test
+    fun cancellingWiringScopeReleasesExternalDraftSyncOwnership() {
+        val draftStore = ChatDraftStore()
+        val controller = QuickReplyToastController(draftStore = draftStore)
+        val wiringScope = CoroutineScope(Dispatchers.Unconfined)
+        val w = QuickReplyToastWiring(
+            scope = wiringScope,
+            controller = controller,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            connectionState = MutableStateFlow(ConnectionState.CONNECTED),
+            fallbacksProvider = {
+                QuickReplyToastFallbacks("Resident", "Group", "Conference", "Member")
+            },
+            selfIdProvider = { null },
+            appInForeground = { true },
+            doNotDisturb = { false },
+            notificationsEnabled = { true },
+            mutedIds = { emptySet() },
+            isGroupMuted = { false },
+            openConversationKey = { null },
+            openBubbleConversationKeys = { emptySet() },
+            isPrivacyShieldActive = { false },
+            canShowNames = { true },
+            groupNameProvider = { "Builders" },
+            conferenceTitleProvider = { "Call" },
+            clock = { nowMs },
+            draftStore = draftStore,
+        )
+        assertFalse(controller.hasExternalDraftSync.value)
+        w.start()
+        assertTrue(controller.hasExternalDraftSync.value)
+
+        wiringScope.cancel()
+        assertFalse(controller.hasExternalDraftSync.value)
     }
 }

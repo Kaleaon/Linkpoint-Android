@@ -57,7 +57,14 @@ FIXTURE_FILES = (
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "app/src/test/resources/localization/glossary_rules.json",
     "app/src/test/resources/robolectric.properties",
-    "compose_stability.conf",
+    "config/compose-stability/core.conf",
+    "config/compose-stability/world.conf",
+    "config/compose-stability/viewer-contracts.conf",
+    "config/compose-stability/viewer-data.conf",
+    "config/compose-stability/media-audio.conf",
+    "config/compose-stability/viewer-host.conf",
+    "config/compose-stability/viewer-theme.conf",
+    "config/compose-stability/viewer-ui-state.conf",
     "core/build.gradle.kts",
     "core/src/main/kotlin/app/linkpoint/core/diagnostics/PerfettoTraceCatalog.kt",
     "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
@@ -261,11 +268,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            compose_stability_path = root / "compose_stability.conf"
-            compose_stability_path.write_text(
-                "// Stub compose_stability.conf for fixture tests.\n",
-                encoding="utf-8",
-            )
+            compose_stability_dir = root / "config/compose-stability"
+            compose_stability_dir.mkdir(parents=True, exist_ok=True)
+            for conf_name in (
+                "core.conf",
+                "world.conf",
+                "viewer-contracts.conf",
+                "viewer-data.conf",
+                "media-audio.conf",
+                "viewer-host.conf",
+                "viewer-theme.conf",
+                "viewer-ui-state.conf",
+            ):
+                (compose_stability_dir / conf_name).write_text(
+                    f"// Stub {conf_name} for fixture tests.\n",
+                    encoding="utf-8",
+                )
 
             shard_timings_path = root / "tools/ci/app_test_shard_timings.json"
             shard_timings_path.write_text(
@@ -3389,7 +3407,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "data class SyntheticMutableModel(var counter: Int)\n",
             encoding="utf-8",
         )
-        conf_path = fixture / "compose_stability.conf"
+        conf_path = fixture / "config/compose-stability/core.conf"
         conf_path.write_text(
             conf_path.read_text(encoding="utf-8")
             + "app.linkpoint.core.scene.SyntheticDeletedModel\n"
@@ -8185,36 +8203,37 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_app_compile_debug_omits_extracted_android_library_module(self) -> None:
         for mod in (":viewer-host", ":viewer-theme", ":viewer-ui-state"):
-            task = f"{mod}:compileDebugKotlin"
-            with self.subTest(module=mod, case="missing_from_run_step"):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                workflow = fixture / ".github/workflows/reusable-verify.yml"
-                content = workflow.read_text(encoding="utf-8")
-                target = f"            {task} \\\n"
-                self.assertIn(target, content)
-                workflow.write_text(content.replace(target, "", 1), encoding="utf-8")
+            for task_suffix in ("compileDebugKotlin", "compileDebugUnitTestKotlin"):
+                task = f"{mod}:{task_suffix}"
+                with self.subTest(module=mod, task=task, case="missing_from_run_step"):
+                    fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                    workflow = fixture / ".github/workflows/reusable-verify.yml"
+                    content = workflow.read_text(encoding="utf-8")
+                    target = f"            {task} \\\n"
+                    self.assertIn(target, content)
+                    workflow.write_text(content.replace(target, "", 1), encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f"reusable-verify.yml (job app-compile-debug): must run {task}",
-                    result.stderr,
-                )
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"reusable-verify.yml (job app-compile-debug): must run {task}",
+                        result.stderr,
+                    )
 
-            with self.subTest(module=mod, case="missing_from_task_signature"):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                workflow = fixture / ".github/workflows/reusable-verify.yml"
-                content = workflow.read_text(encoding="utf-8")
-                target = f" {task} "
-                self.assertIn(target, content)
-                workflow.write_text(content.replace(target, " ", 1), encoding="utf-8")
+                with self.subTest(module=mod, task=task, case="missing_from_task_signature"):
+                    fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                    workflow = fixture / ".github/workflows/reusable-verify.yml"
+                    content = workflow.read_text(encoding="utf-8")
+                    target = f" {task} "
+                    self.assertIn(target, content)
+                    workflow.write_text(content.replace(target, " ", 1), encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {task}",
-                    result.stderr,
-                )
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {task}",
+                        result.stderr,
+                    )
 
     def test_dynamic_android_library_discovery_enforces_future_module_and_ignores_pure_jvm_module(
         self,
@@ -8222,6 +8241,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         future_mod = ":viewer-future-panel"
         future_dir = "viewer-future-panel"
         future_task = f"{future_mod}:compileDebugKotlin"
+        future_unit_test_task = f"{future_mod}:compileDebugUnitTestKotlin"
         future_heap_prop = "linkpoint.viewerFuturePanelTestMaxHeapSize"
         future_forks_prop = "linkpoint.viewerFuturePanelTestMaxParallelForks"
 
@@ -8250,6 +8270,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             )
             self.assertIn(
                 f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {future_task}",
+                result.stderr,
+            )
+            self.assertIn(
+                f"reusable-verify.yml (job app-compile-debug): must run {future_unit_test_task}",
+                result.stderr,
+            )
+            self.assertIn(
+                f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {future_unit_test_task}",
                 result.stderr,
             )
 
@@ -8334,6 +8362,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     ).replace(
                         "            :viewer-ui-state:compileDebugKotlin \\\n",
                         f"            :viewer-ui-state:compileDebugKotlin \\\n            {future_task} \\\n",
+                        1,
+                    ).replace(
+                        " :viewer-ui-state:compileDebugUnitTestKotlin ",
+                        f" :viewer-ui-state:compileDebugUnitTestKotlin {future_unit_test_task} ",
+                        1,
+                    ).replace(
+                        "            :viewer-ui-state:compileDebugUnitTestKotlin \\\n",
+                        f"            :viewer-ui-state:compileDebugUnitTestKotlin \\\n            {future_unit_test_task} \\\n",
                         1,
                     )
                     workflow.write_text(wf_content, encoding="utf-8")

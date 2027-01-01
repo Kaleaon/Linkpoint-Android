@@ -1343,7 +1343,7 @@ class LookTokenAndControlContractTest {
         )
 
         val uiDirs = resolveUiDirs()
-        val allowedWrapperFile = "components${File.separator}ThemedSurfacesAndCards.kt"
+        val allowedWrapperFile = "components${File.separator}ThemedCardsAndClickableSurfaces.kt"
         var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
         for (uiDir in uiDirs) {
@@ -7186,6 +7186,13 @@ class LookTokenAndControlContractTest {
                         flatOverlayChrome = look.flatOverlayChrome,
                     )
                     assertEquals("RULE_RAIL inline CardStyle.RULE card elevation must stay 0.dp", 0.dp, look.cardElevation)
+                    assertTrue("RULE_RAIL chromeShadowElevation must be > 0.dp", look.chromeShadowElevation > 0.dp)
+                    assertTrue("RULE_RAIL overlayShadowElevation must be > 0.dp", look.overlayShadowElevation > 0.dp)
+                    assertEquals(
+                        "RULE_RAIL dropdown shadow must match overlayShadowElevation",
+                        look.overlayShadowElevation,
+                        dropdown.shadowElevation,
+                    )
                     assertEquals("RULE_RAIL active floater must keep RectangleShape", RectangleShape, activeFloater.shape)
                     assertEquals("RULE_RAIL inactive floater must keep RectangleShape", RectangleShape, inactiveFloater.shape)
                     assertEquals("RULE_RAIL active floater shadow must match ART_DECO_DESKTOP_ADAPTATION", expectedWindowShadow, activeFloater.shadow)
@@ -7199,6 +7206,18 @@ class LookTokenAndControlContractTest {
                     assertTrue("RULE_RAIL modal chromeElevationFor shadow must be > 0.dp", modalElevation.shadow > 0.dp)
                 }
             }
+        }
+    }
+
+    @Test
+    fun ruleRailSeparatesChromeAndOverlayShadowsFromFlatCardsAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL, cs)
+            val look = LookResolver.resolve(LayoutPacks.RULE_RAIL, cs, extra)
+            assertEquals("${palette.key} RULE_RAIL cardElevation must stay 0.dp", 0.dp, look.cardElevation)
+            assertTrue("${palette.key} RULE_RAIL chromeShadowElevation must be > 0.dp", look.chromeShadowElevation > 0.dp)
+            assertTrue("${palette.key} RULE_RAIL overlayShadowElevation must be > 0.dp", look.overlayShadowElevation > 0.dp)
         }
     }
 
@@ -10675,17 +10694,19 @@ class LookTokenAndControlContractTest {
                 packageName = "app.linkpoint.viewer.ui.components",
                 symbolName = "resolveThemedTabColors",
             ),
-            "calibrateFrostedControlLook" to extractFunctionBody(
-                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
-                "fun calibrateFrostedControlLook(",
+            "calibrateFrostedControlLook" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-ui-components",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "calibrateFrostedControlLook",
             ),
             "ThemedTab" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
                 "fun ThemedTab(",
             ),
-            "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
-                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
-                "fun resolveDesktopTaskbarControlContentColor(",
+            "resolveDesktopTaskbarControlContentColor" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-ui-components",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "resolveDesktopTaskbarControlContentColor",
             ),
         )
 

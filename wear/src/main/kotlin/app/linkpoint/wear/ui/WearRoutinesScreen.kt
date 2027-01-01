@@ -214,7 +214,7 @@ internal fun WearRoutinesScreen(
             }
         }
 
-        item {
+        item(key = WearCompanionTestTags.BACK_CHIP) {
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),

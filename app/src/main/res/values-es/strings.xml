@@ -287,6 +287,20 @@
     <string name="group_eject_failed">No podía expulsar a un miembro del grupo.</string>
     <string name="group_enrollment_invite_only">Invitar sólo</string>
     <string name="group_enrollment_open">Inscripción abierta</string>
+    <string name="group_experiences_action_refresh">Actualizar</string>
+    <string name="group_experiences_cap_unavailable_body">Esta red o región no admite experiencias de grupo, por lo que no están disponibles aquí.</string>
+    <string name="group_experiences_cap_unavailable_title">Experiencias de grupo no disponibles</string>
+    <string name="group_experiences_empty">Este grupo no posee ninguna experiencia.</string>
+    <string name="group_experiences_header">Experiencias del grupo</string>
+    <string name="group_experiences_header_count">Experiencias del grupo (%1$d)</string>
+    <string name="group_experiences_load_error">No se pudieron cargar las experiencias del grupo. Inténtalo de nuevo.</string>
+    <string name="group_experiences_loading">Cargando experiencias del grupo…</string>
+    <string name="group_experiences_maturity_adult">Adulto</string>
+    <string name="group_experiences_maturity_moderate">Moderado</string>
+    <string name="group_experiences_owner_label">Propietario: %1$s</string>
+    <string name="group_experiences_reconnecting">Reconectando con el simulador. La actualización está desactivada hasta que se recupere la sesión.</string>
+    <string name="group_experiences_refresh_cd">Actualizar experiencias</string>
+    <string name="group_experiences_unknown_owner">Desconocido</string>
     <string name="group_fetching_profile">Obteniendo estatutos del grupo y estadísticas de miembros…</string>
     <string name="group_filter_role_all">Todas las funciones</string>
     <string name="group_filter_roles_cd">Filtrar a los miembros por función</string>
@@ -393,6 +407,7 @@
         <item quantity="other">Buscar miembros de %1$d…</item>
     </plurals>
     <string name="group_tab_bans">Vetos</string>
+    <string name="group_tab_experiences">Experiencias</string>
     <string name="group_tab_land_and_money">Terreno y L$</string>
     <string name="group_tab_members">Miembros</string>
     <string name="group_tab_notices">Avisos</string>

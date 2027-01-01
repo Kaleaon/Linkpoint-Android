@@ -1,11 +1,13 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.HypergridAuditFinding
 import app.linkpoint.core.model.HypergridSuitcaseRemediationItemResult
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 internal fun formatSkippedBrokenOutfitLinks(skippedCount: Int): String? = if (skippedCount <= 0) {
@@ -69,39 +71,80 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
     copiedItem: InventoryItem,
 ): HypergridSuitcaseRemediationItemResult {
     val oldItemId = finding.resolvedItem.id
-    val attachResult = attachInventoryItemResultInternal(
-        item = copiedItem,
-        attachmentPt = originalPointId,
-        add = true,
-    )
-    if (!attachResult.isSuccess) {
-        return HypergridSuitcaseRemediationItemResult(
-            sourceItemId = oldItemId,
-            displayName = finding.displayName,
-            copiedItemId = copiedItem.id,
-            succeeded = false,
-            skippedByRlva = attachResult is OutfitActionResult.BlockedByRlva,
-            errorMessage = (attachResult as? OutfitActionResult.Failed)?.reason
-                ?: (attachResult as? OutfitActionResult.BlockedByRlva)?.reason
-                ?: "Could not attach \"${copiedItem.name}\".",
+    val detachFirst = attachmentOccupancySnapshot().totalWorn >= AttachmentOccupancySnapshot.MAX_ATTACHMENTS
+    if (detachFirst) {
+        val detachResult = detachInventoryItemInternal(
+            itemId = oldItemId,
+            attachmentPointName = originalPointName,
+            syncCof = false,
         )
-    }
-    val detachResult = detachInventoryItemInternal(
-        itemId = oldItemId,
-        attachmentPointName = originalPointName,
-        syncCof = false,
-    )
-    if (!detachResult.isSuccess) {
-        return HypergridSuitcaseRemediationItemResult(
-            sourceItemId = oldItemId,
-            displayName = finding.displayName,
-            copiedItemId = copiedItem.id,
-            succeeded = false,
-            skippedByRlva = detachResult is OutfitActionResult.BlockedByRlva,
-            errorMessage = (detachResult as? OutfitActionResult.Failed)?.reason
-                ?: (detachResult as? OutfitActionResult.BlockedByRlva)?.reason
-                ?: "Could not detach \"${finding.displayName}\".",
+        if (!detachResult.isSuccess) {
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                skippedByRlva = detachResult is OutfitActionResult.BlockedByRlva,
+                errorMessage = detachResult.toUserMessage(),
+            )
+        }
+        val attachResult = attachInventoryItemResultInternal(
+            item = copiedItem,
+            attachmentPt = originalPointId,
+            add = true,
         )
+        if (!attachResult.isSuccess) {
+            try {
+                val _ = attachInventoryItemResultInternal(
+                    item = finding.resolvedItem,
+                    attachmentPt = originalPointId,
+                    add = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort rollback; preserve the primary attach failure below.
+            }
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                skippedByRlva = attachResult is OutfitActionResult.BlockedByRlva,
+                errorMessage = attachResult.toUserMessage(),
+            )
+        }
+    } else {
+        val attachResult = attachInventoryItemResultInternal(
+            item = copiedItem,
+            attachmentPt = originalPointId,
+            add = true,
+        )
+        if (!attachResult.isSuccess) {
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                skippedByRlva = attachResult is OutfitActionResult.BlockedByRlva,
+                errorMessage = attachResult.toUserMessage(),
+            )
+        }
+        val detachResult = detachInventoryItemInternal(
+            itemId = oldItemId,
+            attachmentPointName = originalPointName,
+            syncCof = false,
+        )
+        if (!detachResult.isSuccess) {
+            return HypergridSuitcaseRemediationItemResult(
+                sourceItemId = oldItemId,
+                displayName = finding.displayName,
+                copiedItemId = copiedItem.id,
+                succeeded = false,
+                skippedByRlva = detachResult is OutfitActionResult.BlockedByRlva,
+                errorMessage = detachResult.toUserMessage(),
+            )
+        }
     }
     val cofSynced = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
         cofCoordinator.syncAddItems(

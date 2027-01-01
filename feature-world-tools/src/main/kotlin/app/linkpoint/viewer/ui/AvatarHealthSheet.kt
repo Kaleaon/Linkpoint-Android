@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.AvatarHealthSnapshot
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.CharacterTestGender
 import app.linkpoint.core.model.ConnectionState
@@ -78,6 +79,7 @@ import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -591,7 +593,7 @@ fun AvatarHealthSheet(
                                     ThemedButton(
                                         onClick = {
                                             if (!canMutateOutfit) return@ThemedButton
-                                            val pointNameLower = pointLabel.lowercase()
+                                            val pointNameLower = resolveCanonicalDetachPointName(entry.attachmentPoint)
                                             val attachId = entry.attachItemId
                                             val res = if (attachId != null) {
                                                 host.session.detachInventoryItemResult(
@@ -994,6 +996,20 @@ fun resolveComplexityAttachmentName(
     } else {
         fallbackAttachmentLabel
     }
+}
+
+/**
+ * Resolves the canonical lowercase English attachment point name (`1..55`) for RLVa-checked
+ * detach APIs, or `""` when [pointId] is `0` or out of range so session-side resolution applies.
+ */
+fun resolveCanonicalDetachPointName(pointId: Int): String = if (pointId > 0) {
+    AttachmentPoints.ALL
+        .firstOrNull { it.first == pointId }
+        ?.second
+        ?.lowercase(Locale.ROOT)
+        .orEmpty()
+} else {
+    ""
 }
 
 @Composable

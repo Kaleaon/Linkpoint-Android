@@ -436,4 +436,94 @@ class ProjectedWorldLabelsRlvaDistanceTest {
         assertTrue("Remote avatar beyond 108.8m is culled", beyondAv.localId !in labelIds)
         assertTrue("World prim hover text at 85m is still culled past 64m world draw distance", farWorldPrim.localId !in labelIds)
     }
+
+    @Test
+    fun perAvatarNameVisibilityResolverShowsExemptedPartnerAndPrunesNonExemptedStranger() {
+        val store = SceneStore()
+        val selfId = UUID(23L, 1L)
+        val partnerId = UUID(23L, 2L)
+        val strangerId = UUID(23L, 3L)
+
+        val selfAv = SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(5f, 0f, 2f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        val partnerAv = SimObject(localId = 2L, fullId = partnerId, pcode = PCode.AVATAR, position = Vec3(8f, -1f, 2f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        val strangerAv = SimObject(localId = 3L, fullId = strangerId, pcode = PCode.AVATAR, position = Vec3(8f, 1f, 2f), scale = Vec3(0.5f, 0.5f, 1.8f))
+        store.putForTest(selfAv)
+        store.putForTest(partnerAv)
+        store.putForTest(strangerAv)
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val nameProvider: (UUID) -> String? = { id ->
+            when (id) {
+                selfId -> "Self Resident"
+                partnerId -> "Alice Partner"
+                strangerId -> "Bob Stranger"
+                else -> null
+            }
+        }
+
+        val selectiveConfig = AvatarNameplateRenderConfig(
+            showOwnNameplate = true,
+            nameVisibilityResolver = { avatarId, isSelf -> isSelf || avatarId == partnerId },
+        )
+        val projected = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = nameProvider,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = selfAv.localId,
+            width = 1080,
+            height = 2400,
+            nowNanos = 1_000_000_000L,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            avatarNameplateConfig = selectiveConfig,
+        )
+        assertEquals(
+            setOf(selfAv.localId, partnerAv.localId),
+            projected.map { it.localId }.toSet(),
+        )
+
+        val coordinator = SharedProjectedWorldLabelCoordinator().apply {
+            showWorldHoverTextLabels = false
+            showAvatarNameplateLabels = true
+            allowAvatarNameplateLabels = true
+            avatarNameplateConfig = AvatarNameplateRenderConfig(showOwnNameplate = true)
+        }
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = nameProvider,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = selfAv.localId,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = 2_000_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarPoseProvider = { AvatarRig.computePose(1.8f) },
+            scriptDebugGroups = emptyList(),
+            minUpdateIntervalNanos = 1_000_000_000L,
+            nowMs = 1_700_000_070_000L,
+        )
+        assertEquals(
+            setOf(selfAv.localId, partnerAv.localId, strangerAv.localId),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+
+        // Updating avatarNameplateConfig with a selective resolver prunes stranger immediately.
+        coordinator.avatarNameplateConfig = selectiveConfig
+        assertEquals(
+            setOf(selfAv.localId, partnerAv.localId),
+            coordinator.projectedWorldLabels.value.map { it.localId }.toSet(),
+        )
+    }
 }

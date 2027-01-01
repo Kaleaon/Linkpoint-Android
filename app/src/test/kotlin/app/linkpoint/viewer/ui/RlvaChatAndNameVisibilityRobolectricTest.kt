@@ -20,6 +20,7 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationOfferSubtype
@@ -530,5 +531,147 @@ class RlvaChatAndNameVisibilityRobolectricTest {
         }
         composeRule.waitForIdle()
         assertTrue(composeRule.onAllNodesWithText("Giselle Secret", substring = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun localChatAndImShowExemptedPartnerWhileRedactingStrangerUnderShownamesSec() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val lockObjectId = UUID.randomUUID()
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+        val partnerSession = Messages.imSessionId(selfId, partnerId)
+        val strangerSession = Messages.imSessionId(selfId, strangerId)
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 101L,
+                    kind = ChatKind.LOCAL,
+                    fromId = partnerId,
+                    fromName = "Trusted Partner",
+                    text = "Only you can see my name",
+                    outgoing = false,
+                    timestampMs = 10_000L,
+                ),
+                ChatEntry(
+                    id = 102L,
+                    kind = ChatKind.LOCAL,
+                    fromId = strangerId,
+                    fromName = "Hidden Stranger",
+                    text = "My name stays redacted",
+                    outgoing = false,
+                    timestampMs = 10_100L,
+                ),
+                ChatEntry(
+                    id = 103L,
+                    kind = ChatKind.IM,
+                    fromId = partnerId,
+                    fromName = "Trusted Partner",
+                    text = "IM from partner",
+                    sessionId = partnerSession,
+                    outgoing = false,
+                    timestampMs = 10_200L,
+                    peerName = "Trusted Partner",
+                ),
+                ChatEntry(
+                    id = 104L,
+                    kind = ChatKind.IM,
+                    fromId = strangerId,
+                    fromName = "Hidden Stranger",
+                    text = "IM from stranger",
+                    sessionId = strangerSession,
+                    outgoing = false,
+                    timestampMs = 10_300L,
+                    peerName = "Hidden Stranger",
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        applyRlvaCommand(app, lockObjectId, "@shownames_sec=n,shownames:$partnerId=add")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Local chat shows exempted partner's name while redacting stranger's name.
+        assertTrue(composeRule.onAllNodesWithText("Trusted Partner", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, composeRule.onAllNodesWithText("Hidden Stranger", substring = true).fetchSemanticsNodes().size)
+
+        // Enabling Privacy Shield overrides RLVa exceptions and hides even the exempted partner.
+        composeRule.runOnIdle {
+            host.setPrivacyShieldManualEnabled(true)
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithText("Trusted Partner", substring = true).fetchSemanticsNodes().size)
+
+        // Disabling Privacy Shield restores the exempted partner's name.
+        composeRule.runOnIdle {
+            host.setPrivacyShieldManualEnabled(false)
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Trusted Partner", substring = true).fetchSemanticsNodes().isNotEmpty())
+
+        // IM inbox shows exempted partner while redacting stranger.
+        composeRule.runOnIdle {
+            host.imTarget.value = null
+            host.conferenceTarget.value = null
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Trusted Partner", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, composeRule.onAllNodesWithText("Hidden Stranger", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun radarShowsExemptedPartnerWhileRedactingStrangerUnderShownamesSec() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val lockObjectId = UUID.randomUUID()
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = partnerId,
+                    name = "Exempted Radar Partner",
+                    x = 128,
+                    y = 132,
+                    z = 25,
+                    distance = 4.0,
+                ),
+                NearbyAvatar(
+                    id = strangerId,
+                    name = "Redacted Radar Stranger",
+                    x = 135,
+                    y = 135,
+                    z = 25,
+                    distance = 9.0,
+                ),
+            ),
+        )
+        applyRlvaCommand(app, lockObjectId, "@shownames_sec=n,shownames:$partnerId=add")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RadarScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodesWithText("Exempted Radar Partner", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, composeRule.onAllNodesWithText("Redacted Radar Stranger", substring = true).fetchSemanticsNodes().size)
     }
 }

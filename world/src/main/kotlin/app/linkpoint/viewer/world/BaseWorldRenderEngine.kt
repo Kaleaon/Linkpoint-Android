@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SculptFetcher
@@ -196,6 +197,9 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     @Volatile
     override var arrayGhostPreview: ProceduralArrayGhostPreview? = null
+
+    @Volatile
+    override var particlePreviewOverride: ParticlePreviewOverride? = null
 
     @Volatile
     override var rlvaVisionSphere: RlvaVisionSphereState = RlvaVisionSphereState.INACTIVE

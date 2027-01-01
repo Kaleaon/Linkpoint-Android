@@ -1848,6 +1848,8 @@
     <string name="world_map_copied_slurl">SLurl copiata: %1$s</string>
     <string name="world_map_destination_invalid">Inserisci un nome di regione valido, Regione/x/y/z o un SLurl</string>
     <string name="world_map_destination_label">Destinazione: %1$s</string>
+    <string name="world_map_double_tap_teleport_summary">Teletrasportati subito quando tocchi due volte una regione online</string>
+    <string name="world_map_double_tap_teleport_title">Doppio tocco sulla mappa del mondo per teletrasportarsi</string>
     <string name="world_map_enter_valid_destination">Inserisci un nome regione valido, Regione/x/y/z o SLurl</string>
     <string name="world_map_find">Trova</string>
     <string name="world_map_friend_dismiss">Chiudi</string>
@@ -2266,12 +2268,12 @@
     <string name="world_parcel_highlight_banner_clear">Rimuovi</string>
     <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione 3D degli oggetti della parcella</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="one">Evidenziazione di %1$d oggetto della parcella</item>
         <item quantity="many">Evidenziazione di %1$d oggetti della parcella</item>
         <item quantity="other">Evidenziazione di %1$d oggetti della parcella</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="one">Evidenziato: %1$s · %2$d oggetto</item>
         <item quantity="many">Evidenziato: %1$s · %2$d oggetti</item>
         <item quantity="other">Evidenziato: %1$s · %2$d oggetti</item>
     </plurals>

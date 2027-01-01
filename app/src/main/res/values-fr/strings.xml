@@ -287,6 +287,20 @@
     <string name="group_eject_failed">Impossible d\'éjecter un membre du groupe.</string>
     <string name="group_enrollment_invite_only">Inviter uniquement</string>
     <string name="group_enrollment_open">Inscription ouverte</string>
+    <string name="group_experiences_action_refresh">Actualiser</string>
+    <string name="group_experiences_cap_unavailable_body">Cette grille ou région ne prend pas en charge les expériences de groupe, leur consultation est donc indisponible ici.</string>
+    <string name="group_experiences_cap_unavailable_title">Expériences de groupe indisponibles</string>
+    <string name="group_experiences_empty">Ce groupe ne possède aucune expérience.</string>
+    <string name="group_experiences_header">Expériences du groupe</string>
+    <string name="group_experiences_header_count">Expériences du groupe (%1$d)</string>
+    <string name="group_experiences_load_error">Impossible de charger les expériences du groupe. Veuillez réessayer.</string>
+    <string name="group_experiences_loading">Chargement des expériences du groupe…</string>
+    <string name="group_experiences_maturity_adult">Adulte</string>
+    <string name="group_experiences_maturity_moderate">Modéré</string>
+    <string name="group_experiences_owner_label">Propriétaire : %1$s</string>
+    <string name="group_experiences_reconnecting">Reconnexion au simulateur. L\'actualisation est désactivée jusqu\'au rétablissement de la session.</string>
+    <string name="group_experiences_refresh_cd">Actualiser les expériences</string>
+    <string name="group_experiences_unknown_owner">Inconnu</string>
     <string name="group_fetching_profile">Recherche de chartes de groupe et de statistiques de liste…</string>
     <string name="group_filter_role_all">Tous les rôles</string>
     <string name="group_filter_roles_cd">Filtrer les membres par rôle</string>
@@ -393,6 +407,7 @@
         <item quantity="other">Rechercher les membres %1$d…</item>
     </plurals>
     <string name="group_tab_bans">Bannissements</string>
+    <string name="group_tab_experiences">Expériences</string>
     <string name="group_tab_land_and_money">Terrain et L$</string>
     <string name="group_tab_members">Membres</string>
     <string name="group_tab_notices">Avis</string>

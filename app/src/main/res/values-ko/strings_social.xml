@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">온라인</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">부계정 모니터</string>
-    <string name="alt_monitor_topbar_badge">부계정 · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">부계정 모니터 열기</string>
     <string name="camera_permission_recovery_ar_inspector_body">카메라 권한이 꺼져 있습니다. AR에서 오브젝트를 배치하고 검사하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_ar_inspector_title">AR 공간 검사기용 카메라 접근</string>
@@ -588,6 +587,7 @@
     <string name="social_group_notice_meta_from">보낸 사람: %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 보낸 사람: %2$s</string>
     <string name="social_group_tab_bans">차단</string>
+    <string name="social_group_tab_experiences">익스피리언스</string>
     <string name="social_group_tab_land_and_money">토지 및 자금</string>
     <string name="social_group_tab_members">멤버</string>
     <string name="social_group_tab_notices">공지</string>

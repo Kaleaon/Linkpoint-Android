@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
@@ -1780,5 +1781,105 @@ class SharedParticleStepCoordinatorTest {
         assertEquals(0, second.totalSprites)
         assertEquals(0, coordinator.activeEmitterCount)
         assertEquals(1, factoryCalls)
+    }
+
+    @Test
+    fun `previewOverride emits on prim without simulator particles and clears immediately when null`() {
+        val scene = SceneStore()
+        scene.putForTest(
+            testPrim(
+                localId = 601L,
+                fullId = UUID(0L, 601L),
+                position = Vec3(0f, 5f, 0f),
+                particles = null,
+            ),
+        )
+        val coordinator = newCoordinator()
+        val previewParams = testParams(burstRate = 0.25f, burstPartCount = 4, partMaxAge = 5f)
+
+        val previewed = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            previewOverride = ParticlePreviewOverride(localId = 601L, params = previewParams),
+        )
+        assertEquals(4, previewed.totalSprites)
+        assertEquals(1, coordinator.activeEmitterCount)
+
+        // Clearing previewOverride immediately prunes the transient emitter.
+        val cleared = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            previewOverride = null,
+        )
+        assertEquals(0, cleared.totalSprites)
+        assertEquals(0, coordinator.activeEmitterCount)
+    }
+
+    @Test
+    fun `previewOverride replaces existing prim particles and respects zero maxParticles budget`() {
+        val scene = SceneStore()
+        val originalParams = testParams(burstRate = 0.25f, burstPartCount = 1, partMaxAge = 5f)
+        val previewParams = testParams(burstRate = 0.25f, burstPartCount = 5, partMaxAge = 5f)
+        scene.putForTest(
+            testPrim(
+                localId = 602L,
+                fullId = UUID(0L, 602L),
+                position = Vec3(0f, 5f, 0f),
+                particles = originalParams,
+            ),
+        )
+        val coordinator = newCoordinator()
+
+        val overridden = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            previewOverride = ParticlePreviewOverride(localId = 602L, params = previewParams),
+        )
+        assertEquals(5, overridden.totalSprites)
+
+        // Grief Panic Shield (maxParticles == 0) suppresses previewOverride too.
+        val shielded = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 0,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            previewOverride = ParticlePreviewOverride(localId = 602L, params = previewParams),
+        )
+        assertEquals(0, shielded.totalSprites)
+        assertEquals(0, coordinator.activeEmitterCount)
     }
 }

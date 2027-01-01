@@ -1,6 +1,7 @@
 package app.linkpoint.wear.ui
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +47,7 @@ import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.wear.R
+import app.linkpoint.wear.data.WearCommandFailureReason
 import app.linkpoint.wear.data.WearCommandResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -328,7 +330,10 @@ fun WearCompanionScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                WearCommandResult.Failed(error.message)
+                val _ = runCatching {
+                    Log.w("WearCompanionScreen", "Wear command dispatch failed (${error::class.java.simpleName}): ${error.message}", error)
+                }
+                WearCommandResult.Failed(WearCommandFailureReason.UNEXPECTED)
             }
             commandFeedback = when (result) {
                 WearCommandResult.Sent -> {

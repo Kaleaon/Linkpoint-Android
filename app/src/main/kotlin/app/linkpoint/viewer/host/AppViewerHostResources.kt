@@ -98,6 +98,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CREATE -> ViewerHostR.string.enum_build_studio_tab_create
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES -> ViewerHostR.string.enum_build_studio_tab_features
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_OBJECT -> R.string.enum_build_studio_tab_object
+        ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES -> ViewerHostR.string.enum_build_studio_tab_particles
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS -> R.string.enum_build_studio_tab_permissions
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SHAPE -> ViewerHostR.string.enum_build_studio_tab_shape
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_TEXTURE -> R.string.enum_build_studio_tab_texture
@@ -665,6 +666,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CONTENTS_SHORT -> ViewerHostR.string.shell_subview_build_contents_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CREATE_SHORT -> ViewerHostR.string.shell_subview_build_create_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_FEATURES_SHORT -> ViewerHostR.string.shell_subview_build_features_short
+        ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PARTICLES_SHORT -> ViewerHostR.string.shell_subview_build_particles_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PERMS_SHORT -> ViewerHostR.string.shell_subview_build_perms_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SHAPE_SHORT -> ViewerHostR.string.shell_subview_build_shape_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_TEXTURE_SHORT -> ViewerHostR.string.shell_subview_build_texture_short

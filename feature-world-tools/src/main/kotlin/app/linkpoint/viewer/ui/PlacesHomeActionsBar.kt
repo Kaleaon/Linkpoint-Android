@@ -19,13 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -33,6 +31,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -65,11 +64,13 @@ fun PlacesHomeActionsBar(
     onTeleportHome: () -> Unit,
     onSetHome: () -> Unit,
     modifier: Modifier = Modifier,
+    hideLocation: Boolean = false,
 ) {
     val currentCoords by collectIntRegionCoordsAsState(agentPosition)
     PlacesHomeActionsBarContent(
         currentRegion = currentRegion,
-        currentCoords = currentCoords,
+        currentCoords = if (hideLocation) null else currentCoords,
+        hideLocation = hideLocation,
         canTeleportHome = canTeleportHome,
         canSetHome = canSetHome,
         onTeleportHome = onTeleportHome,
@@ -87,10 +88,12 @@ fun PlacesHomeActionsBar(
     onTeleportHome: () -> Unit,
     onSetHome: () -> Unit,
     modifier: Modifier = Modifier,
+    hideLocation: Boolean = false,
 ) {
     PlacesHomeActionsBarContent(
         currentRegion = currentRegion,
-        currentCoords = currentPosition?.toIntRegionCoords(),
+        currentCoords = if (hideLocation) null else currentPosition?.toIntRegionCoords(),
+        hideLocation = hideLocation,
         canTeleportHome = canTeleportHome,
         canSetHome = canSetHome,
         onTeleportHome = onTeleportHome,
@@ -103,6 +106,7 @@ fun PlacesHomeActionsBar(
 private fun PlacesHomeActionsBarContent(
     currentRegion: RegionInfo?,
     currentCoords: IntRegionCoords?,
+    hideLocation: Boolean,
     canTeleportHome: Boolean,
     canSetHome: Boolean,
     onTeleportHome: () -> Unit,
@@ -110,15 +114,15 @@ private fun PlacesHomeActionsBarContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val regionName = currentRegion?.name?.trim()?.takeIf { it.isNotEmpty() }
-    val locationLabel = when {
-        regionName != null && currentCoords != null ->
-            "$regionName (${currentCoords.x}, ${currentCoords.y}, ${currentCoords.z})"
-
-        regionName != null -> regionName
-
-        else -> null
-    }
+    val hiddenLocationLabel = viewerStringResource("shell_root_location_hidden", "Location Hidden")
+    val locationLabel = PlacesUiLogic.formatCurrentLocationLabel(
+        regionName = currentRegion?.name,
+        x = currentCoords?.x,
+        y = currentCoords?.y,
+        z = currentCoords?.z,
+        hideLocation = hideLocation,
+        hiddenLabel = hiddenLocationLabel,
+    )
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
@@ -173,7 +177,7 @@ private fun PlacesHomeActionsBarContent(
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("world_map_teleport_home", "Teleport Home")),
+                    text = viewerStringResource("world_map_teleport_home", "Teleport Home"),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -194,7 +198,7 @@ private fun PlacesHomeActionsBarContent(
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("world_map_set_home", "Set Home")),
+                    text = viewerStringResource("world_map_set_home", "Set Home"),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

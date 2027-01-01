@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusEventModifierNode
@@ -7,6 +8,7 @@ import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import app.linkpoint.viewer.input.TextInputFocusController
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Tracks focus on a Compose text input and updates [TextInputFocusController.textInputFocused] so
@@ -134,5 +136,65 @@ private class WorldTextInputFocusNode(
     override fun onDetach() {
         lastFocused = false
         handle.onDispose()
+    }
+}
+
+/**
+ * Idempotent disposable binding returned by [View.attachWorldTextInputFocusLease] that releases
+ * any active [app.linkpoint.viewer.input.TextInputFocusLease] and detaches the installed view
+ * focus and attach-state listeners.
+ */
+interface WorldTextInputFocusViewBinding : AutoCloseable {
+    fun release()
+
+    override fun close() {
+        release()
+    }
+}
+
+/**
+ * Attaches focus and attach-state listeners to an Android [View] (such as an embedded `WebView`)
+ * so focusing the view acquires a [WorldTextInputFocusHandle] lease against [worldInput], and
+ * focus loss, window detachment, or [WorldTextInputFocusViewBinding.release] releases it cleanly.
+ *
+ * Any pre-existing [View.OnFocusChangeListener] on this view is preserved and chained safely.
+ */
+fun View.attachWorldTextInputFocusLease(
+    worldInput: TextInputFocusController,
+): WorldTextInputFocusViewBinding {
+    val handle = WorldTextInputFocusHandle(worldInput)
+    val released = AtomicBoolean(false)
+    val previousFocusListener = onFocusChangeListener
+    val focusListener = View.OnFocusChangeListener { v, hasFocus ->
+        if (!released.get()) {
+            handle.onFocusChanged(hasFocus)
+        }
+        previousFocusListener?.onFocusChange(v, hasFocus)
+    }
+    val attachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            if (!released.get() && v.hasFocus()) {
+                handle.onFocusChanged(true)
+            }
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            handle.onFocusChanged(false)
+        }
+    }
+    onFocusChangeListener = focusListener
+    addOnAttachStateChangeListener(attachListener)
+    if (hasFocus()) {
+        handle.onFocusChanged(true)
+    }
+    return object : WorldTextInputFocusViewBinding {
+        override fun release() {
+            if (!released.compareAndSet(false, true)) return
+            handle.onDispose()
+            removeOnAttachStateChangeListener(attachListener)
+            if (onFocusChangeListener === focusListener) {
+                onFocusChangeListener = previousFocusListener
+            }
+        }
     }
 }

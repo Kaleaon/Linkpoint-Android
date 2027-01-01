@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">En línea</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Monitor de alts</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Abrir monitor de alts</string>
     <string name="camera_permission_recovery_ar_inspector_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y colocar e inspeccionar objetos en AR.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Acceso a la cámara para el inspector espacial AR</string>
@@ -650,6 +649,7 @@
     <string name="social_group_notice_meta_from">De %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_bans">Bloqueos</string>
+    <string name="social_group_tab_experiences">Experiencias</string>
     <string name="social_group_tab_land_and_money">Terreno y dinero</string>
     <string name="social_group_tab_members">Miembros</string>
     <string name="social_group_tab_notices">Avisos</string>

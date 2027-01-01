@@ -760,6 +760,64 @@ class RlvaPrivacyRedactorTest {
         )
     }
 
+    @Test
+    fun perAvatarShownamesSecExceptionRevealsMatchingAvatarWhileRedactingOthers() {
+        val collarId = UUID.randomUUID()
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+        val engine = RlvaEngine(enabled = true)
+        val _ = engine.processCommand(collarId, "Collar", "@shownames_sec=n,shownames:$partnerId=add")
+
+        val policy = RlvaPrivacyRedactor.resolve(rlvaEnabled = true, rlva = engine)
+        assertFalse(policy.canShowNames)
+        assertTrue(policy.hideNames)
+        assertTrue(policy.canShowNameFor(partnerId))
+        assertFalse(policy.hideNameFor(partnerId))
+        assertFalse(policy.canShowNameFor(strangerId))
+        assertTrue(policy.hideNameFor(strangerId))
+        assertFalse(policy.canShowNameFor(null))
+
+        assertEquals(
+            "Partner Resident",
+            RlvaPrivacyRedactor.redactResidentName("Partner Resident", policy, avatarId = partnerId),
+        )
+        assertEquals(
+            RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME,
+            RlvaPrivacyRedactor.redactResidentName("Stranger Resident", policy, avatarId = strangerId),
+        )
+
+        val partnerChat = ChatEntry(
+            id = 1L,
+            kind = ChatKind.LOCAL,
+            fromId = partnerId,
+            fromName = "Partner Resident",
+            text = "Hello",
+            outgoing = false,
+            timestampMs = 1_000L,
+        )
+        val strangerChat = ChatEntry(
+            id = 2L,
+            kind = ChatKind.LOCAL,
+            fromId = strangerId,
+            fromName = "Stranger Resident",
+            text = "Hi",
+            outgoing = false,
+            timestampMs = 1_100L,
+        )
+        assertEquals("Partner Resident", RlvaPrivacyRedactor.redactChatSender(partnerChat, policy, selfId))
+        assertEquals(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, RlvaPrivacyRedactor.redactChatSender(strangerChat, policy, selfId))
+
+        val partnerNearby = NearbyAvatar(id = partnerId, name = "Partner Resident", x = 130, y = 130, z = 25, distance = 5.0)
+        val strangerNearby = NearbyAvatar(id = strangerId, name = "Stranger Resident", x = 132, y = 132, z = 25, distance = 7.0)
+        val redactedPartner = RlvaPrivacyRedactor.redactNearbyAvatar(partnerNearby, selfZ = 25f, policy = policy)
+        val redactedStranger = RlvaPrivacyRedactor.redactNearbyAvatar(strangerNearby, selfZ = 25f, policy = policy)
+        assertEquals(partnerId.toString(), redactedPartner.id)
+        assertEquals("Partner Resident", redactedPartner.name)
+        assertNull(redactedStranger.id)
+        assertEquals(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, redactedStranger.name)
+    }
+
     private fun sampleObject(
         localId: Long,
         fullId: String?,

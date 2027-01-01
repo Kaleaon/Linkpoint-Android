@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.os.SystemClock
+import android.util.Log
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
@@ -331,6 +332,7 @@ class CompanionSessionManager(
         session.logout()
     },
     private val activePrimaryCanonicalAccountScope: () -> String = { "" },
+    private val formatException: (Throwable) -> String = { DEFAULT_COMPANION_ERROR_MESSAGE },
 ) {
     class BoundedDeduplicationSet<T>(
         private val maxSize: Int,
@@ -923,10 +925,13 @@ class CompanionSessionManager(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
+            val _ = runCatching {
+                Log.w("CompanionSession", "Companion login failed for ${entry.accountScope} (${t::class.java.simpleName}): ${t.message}", t)
+            }
             synchronized(lock) {
                 if (companions[entry.accountScope] === entry) {
                     entry.connectionState = ConnectionState.DISCONNECTED
-                    entry.errorMessage = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName
+                    entry.errorMessage = formatException(t)
                 }
             }
             publishSnapshot()
@@ -1018,8 +1023,16 @@ class CompanionSessionManager(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (failure: LoginFailure) {
+                        val _ = runCatching {
+                            Log.w(
+                                "CompanionSession",
+                                "Companion auto-reconnect login refused for ${entry.accountScope} (${failure.code}): ${failure.debugMessage}",
+                                failure,
+                            )
+                        }
                         val decision = LoginRetryClassifier.classify(failure.code)
-                        val msg = failure.message.takeIf { it.isNotBlank() } ?: failure.code
+                        val msg = failure.gridMessage?.takeIf { it.isNotBlank() }
+                            ?: formatException(failure)
                         synchronized(lock) {
                             if (companions[entry.accountScope] === entry) {
                                 entry.connectionState = ConnectionState.DISCONNECTED
@@ -1050,7 +1063,14 @@ class CompanionSessionManager(
                         }
                         decision
                     } catch (t: Throwable) {
-                        val msg = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName
+                        val _ = runCatching {
+                            Log.w(
+                                "CompanionSession",
+                                "Companion auto-reconnect failed for ${entry.accountScope} (${t::class.java.simpleName}): ${t.message}",
+                                t,
+                            )
+                        }
+                        val msg = formatException(t)
                         synchronized(lock) {
                             if (companions[entry.accountScope] === entry) {
                                 entry.connectionState = ConnectionState.DISCONNECTED
@@ -1776,6 +1796,9 @@ class CompanionSessionManager(
 
         /** Wake lock reason tag for bounded companion login handshake attempts. */
         const val COMPANION_AUTO_RECONNECT_WAKE_LOCK_REASON: String = "companion_auto_reconnect_attempt"
+
+        /** Neutral fallback message used when no localized exception formatter is injected. */
+        const val DEFAULT_COMPANION_ERROR_MESSAGE: String = "Something went wrong. Please try again."
 
         /**
          * Creates a low-power headless [ViewerSession] with 3D/mesh/texture caches disabled,

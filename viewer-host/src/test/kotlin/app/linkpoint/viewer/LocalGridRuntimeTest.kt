@@ -8,6 +8,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.sim.IarArchiveAsset
 import app.linkpoint.core.sim.IarArchiveFolder
@@ -25,6 +26,7 @@ import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.core.sim.StudioJournalEntry
+import app.linkpoint.core.sim.StudioProjectStore
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -37,6 +39,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.nio.file.Files
 import java.util.UUID
 
@@ -1003,6 +1007,79 @@ class LocalGridRuntimeTest {
             assertEquals(0, oarRes.primCount)
         } finally {
             LocalGridRuntime.update(LocalGridStatus.Stopped)
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun recoverProjectReplaysStagedMeshBakeSidecarsAndPersistsMeshBytesAndSculpt() {
+        val dir = Files.createTempDirectory("local-grid-runtime-recover-mesh-bake").toFile()
+        try {
+            val store = LocalGridRuntime.studioProjectStore(dir)
+            val basePrim = LocalScenePrim(
+                localId = 202L,
+                name = "Sculpted Pedestal",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+            )
+            val initialProject = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Mesh Bake Recovery"),
+                regionName = LocalGridServer.REGION_NAME,
+                prims = listOf(basePrim),
+            )
+            val _ = store.saveAtomic(initialProject, clearJournal = true)
+
+            val meshBytes = byteArrayOf(0x4C, 0x4C, 0x4D, 0x31, 0x11, 0x22, 0x33, 0x44)
+            val meshAssetId = UUID.nameUUIDFromBytes(meshBytes)
+            val sidecarFileName = store.stageJournalAsset(meshBytes, PfsAssetKind.MESH.defaultExtension)
+            assertTrue(File(store.journalAssetsDir, sidecarFileName).isFile)
+
+            val _ = store.appendJournalEntryAssigningSequence(
+                StudioJournalEntry(
+                    sequence = 0L,
+                    localId = basePrim.localId,
+                    editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                    beforeJson = "",
+                    afterJson = "",
+                    sessionId = "s1",
+                    recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                    assetId = meshAssetId.toString(),
+                    assetKind = PfsAssetKind.MESH.name,
+                    assetExtension = PfsAssetKind.MESH.defaultExtension,
+                    sidecarFileName = sidecarFileName,
+                    sculptType = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
+                ),
+            )
+
+            val recovered = LocalGridRuntime.recoverProject(dir)
+            val recoveredProject = recovered.project
+            assertNotNull(recoveredProject)
+            assertEquals(1, recovered.replayedJournalEntries.size)
+            val expectedSculpt = SculptInfo(
+                assetId = meshAssetId,
+                type = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
+            )
+            assertEquals(expectedSculpt, recoveredProject!!.prims.single().sculpt)
+            assertArrayEquals(meshBytes, recoveredProject.assets[meshAssetId]?.bytes)
+            assertEquals(PfsAssetKind.MESH, recoveredProject.assets[meshAssetId]?.kind)
+
+            // Verify the atomically saved project.pfs retained both the mesh bytes and prim sculpt reference
+            // even after recoverProject cleared the journal and pruned staged sidecars.
+            val persistedProject = FileInputStream(store.projectFile).use { input ->
+                PrimforgeProjectCodec.read(input).project
+            }
+            assertEquals(expectedSculpt, persistedProject.prims.single().sculpt)
+            assertArrayEquals(meshBytes, persistedProject.assets[meshAssetId]?.bytes)
+            assertEquals(PfsAssetKind.MESH, persistedProject.assets[meshAssetId]?.kind)
+
+            val afterStatus = LocalGridRuntime.inspectProjectRecovery(dir)
+            assertFalse(afterStatus.hasRecoveryData)
+            assertEquals(0, afterStatus.journalEntryCount)
+        } finally {
             val _ = dir.deleteRecursively()
         }
     }
