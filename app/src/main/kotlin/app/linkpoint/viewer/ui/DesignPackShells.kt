@@ -123,7 +123,7 @@ internal fun LiquidGlassShell(
     // LiquidGlass compact-height book foldables use the floating start rail (canopy
     // constrained between rail and hinge) instead of a leading-pane bottom dock.
     // Shared compact-height policy stays unchanged for other shells.
-    val useBookCompactRail = shouldUseLiquidGlassBookCompactRail(
+    val useBookCompactRail = shouldUseFloatingBookCompactRail(
         effectiveNavChrome = effectiveNavChrome,
         keypadActive = keypadActive,
         hasBookLeadingPane = bookLeadingPaneWidthDp != null,

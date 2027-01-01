@@ -631,6 +631,12 @@ class MaterialYouDynamicColorTest {
                 assertContrast("$label onInfo/info", extra.onInfo, extra.info, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$label onOverlayScrim/overlayScrim", extra.onOverlayScrim, extra.overlayScrim, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$label mutedTabOnBackground/bg", extra.mutedTabOnBackground, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast(
+                    "$label mutedTabOnBackground/surfaceContainerLow",
+                    extra.mutedTabOnBackground,
+                    scheme.surfaceContainerLow,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
                 assertContrast("$label mutedOnSurface/surface", extra.mutedOnSurface, scheme.surface, ColorContrast.WCAG_AA_TEXT)
 
                 // Chrome & badge contrast >= 3.15 / 3.0
@@ -783,7 +789,13 @@ class MaterialYouDynamicColorTest {
                     "$label mutedTabOnBackground/bg",
                     extra.mutedTabOnBackground,
                     scheme.background,
-                    ColorContrast.WCAG_AA_TEXT,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                assertContrast(
+                    "$label mutedTabOnBackground/surfaceContainerLow",
+                    extra.mutedTabOnBackground,
+                    scheme.surfaceContainerLow,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                 )
                 assertContrast(
                     "$label mutedOnSurface/surface",

@@ -3,13 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -38,10 +35,11 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -129,77 +127,62 @@ fun BuildStudioArrayTab(
     ) {
         // 1. Mode chips (Linear, Grid, Radial, Spiral, Arch)
         ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_array_mode_section))
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .testTag("build_array_mode_row"),
-        ) {
-            for (mode in ProceduralArrayMode.entries) {
-                ThemedChip(
+        ThemedSegmentedSelector(
+            options = ProceduralArrayMode.entries.map { mode ->
+                ThemedSegmentedOption(
+                    value = mode,
                     label = stringResource(mode.labelRes()),
-                    selected = config.mode == mode,
                     enabled = !isGenerating,
-                    role = Role.Tab,
-                    onClick = { onConfigChange(config.copy(mode = mode)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("build_array_mode_${mode.name.lowercase()}"),
+                    testTag = "build_array_mode_${mode.name.lowercase()}",
                 )
-            }
-        }
+            },
+            selectedValue = config.mode,
+            onSelect = { mode -> onConfigChange(config.copy(mode = mode)) },
+            scrollable = true,
+            compact = true,
+            containerTestTag = "build_array_mode_row",
+        )
 
         // 2. Source selector (Selected Prim vs Preset)
         ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_array_source_section))
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .testTag("build_array_source_row"),
-        ) {
-            ThemedChip(
-                label = stringResource(BuildStudioR.string.world_build_array_source_selected),
-                selected = sourceMode == ProceduralArraySourceMode.SELECTED_PRIM && hasSelectedPrim,
-                enabled = hasSelectedPrim && !isGenerating,
-                role = Role.Tab,
-                onClick = { onSourceModeChange(ProceduralArraySourceMode.SELECTED_PRIM) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_array_source_selected"),
-            )
-            ThemedChip(
-                label = stringResource(BuildStudioR.string.world_build_array_source_preset),
-                selected = sourceMode == ProceduralArraySourceMode.PRESET || !hasSelectedPrim,
-                enabled = !isGenerating,
-                role = Role.Tab,
-                onClick = { onSourceModeChange(ProceduralArraySourceMode.PRESET) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_array_source_preset"),
-            )
-        }
+        val effectiveSourceMode = if (hasSelectedPrim) sourceMode else ProceduralArraySourceMode.PRESET
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = ProceduralArraySourceMode.SELECTED_PRIM,
+                    label = stringResource(BuildStudioR.string.world_build_array_source_selected),
+                    enabled = hasSelectedPrim && !isGenerating,
+                    testTag = "build_array_source_selected",
+                ),
+                ThemedSegmentedOption(
+                    value = ProceduralArraySourceMode.PRESET,
+                    label = stringResource(BuildStudioR.string.world_build_array_source_preset),
+                    enabled = !isGenerating,
+                    testTag = "build_array_source_preset",
+                ),
+            ),
+            selectedValue = effectiveSourceMode,
+            onSelect = onSourceModeChange,
+            compact = true,
+            containerTestTag = "build_array_source_row",
+        )
 
         if (sourceMode == ProceduralArraySourceMode.PRESET || !hasSelectedPrim) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("build_array_preset_row"),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                for (preset in PrimPreset.entries) {
-                    ThemedChip(
+            ThemedSegmentedSelector(
+                options = PrimPreset.entries.map { preset ->
+                    ThemedSegmentedOption(
+                        value = preset,
                         label = stringResource(preset.labelRes()),
-                        selected = selectedPreset == preset,
                         enabled = !isGenerating,
-                        role = Role.Tab,
-                        onClick = { onSelectedPresetChange(preset) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_array_preset_${preset.name.lowercase()}"),
+                        testTag = "build_array_preset_${preset.name.lowercase()}",
                     )
-                }
-            }
+                },
+                selectedValue = selectedPreset,
+                onSelect = onSelectedPresetChange,
+                scrollable = true,
+                compact = true,
+                containerTestTag = "build_array_preset_row",
+            )
         }
 
         // 3. Mode-specific parametric controls
@@ -619,21 +602,22 @@ private fun ArrayAnglePresetRow(
     onSelectAngle: (Float) -> Unit,
 ) {
     val unitDeg = stringResource(BuildStudioR.string.world_build_array_unit_degrees)
-    ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
-        for (angle in presets) {
+    val matchedPreset = presets.firstOrNull { abs(selectedAngleDeg - it) < 0.5f }
+    ThemedSegmentedSelector(
+        options = presets.map { angle ->
             val label = "${formatArrayDecimal(angle, decimals = 0)}$unitDeg"
-            ThemedChip(
+            ThemedSegmentedOption(
+                value = angle as Float?,
                 label = label,
-                selected = abs(selectedAngleDeg - angle) < 0.5f,
                 enabled = enabled,
-                role = Role.Tab,
-                onClick = { onSelectAngle(angle) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_array_angle_${angle.roundToInt()}"),
+                testTag = "build_array_angle_${angle.roundToInt()}",
             )
-        }
-    }
+        },
+        selectedValue = matchedPreset,
+        onSelect = { selected -> if (selected != null) onSelectAngle(selected) },
+        scrollable = true,
+        compact = true,
+    )
 }
 
 private val ARRAY_STEPPER_INLINE_MIN_WIDTH = 360.dp
