@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -1088,7 +1089,7 @@ internal fun MoreCountBadge(
             color = cs.onPrimaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }
 }

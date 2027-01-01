@@ -57,6 +57,7 @@ import app.linkpoint.core.model.StarterOutfitEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
@@ -826,7 +827,7 @@ fun StarterAvatarCard(
             null
         },
         accentBarColor = if (isThisStarterBusy || isSelected) cs.primary else null,
-        contentPadding = if (gridMode) PaddingValues(0.dp) else null, // guardrail-allow-zero-padding: full-bleed starter avatar portrait preview
+        contentPadding = if (gridMode) PaddingValues() else null,
     ) {
         val contentCs = MaterialTheme.colorScheme
         if (gridMode) {
@@ -973,7 +974,7 @@ private fun StarterAvatarThumbnailBox(
                         color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                     )
                 }
             }

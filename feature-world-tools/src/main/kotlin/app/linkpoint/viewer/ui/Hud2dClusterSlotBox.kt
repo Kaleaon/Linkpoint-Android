@@ -656,7 +656,7 @@ fun BoxScope.Hud2dClusterSlotBox(
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

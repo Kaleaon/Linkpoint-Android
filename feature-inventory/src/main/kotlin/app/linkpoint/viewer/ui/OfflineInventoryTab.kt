@@ -1047,7 +1047,7 @@ fun OfflineNotecardReaderSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(6.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                         Text(stringResource(FeatureInventoryR.string.offline_hub_notecard_copy_slurl))
                                     }
                                     ThemedButton(
@@ -1062,7 +1062,7 @@ fun OfflineNotecardReaderSheet(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
-                                        Spacer(Modifier.width(6.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                         Text(stringResource(FeatureInventoryR.string.offline_hub_notecard_queue_teleport))
                                     }
                                 }
