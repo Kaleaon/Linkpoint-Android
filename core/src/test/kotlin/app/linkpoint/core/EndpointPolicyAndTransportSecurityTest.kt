@@ -913,4 +913,68 @@ class EndpointPolicyAndTransportSecurityTest {
             assertNull("Expected decodeTlsFingerprintBytes to reject '$invalid'", EndpointPolicy.decodeTlsFingerprintBytes(invalid))
         }
     }
+
+    @Test
+    fun effectivePortAndPostRedirectPortValidationEnforceSameOriginAndDefaultProxyUpgrades() {
+        assertEquals(80, EndpointPolicy.effectivePort(URI("http://grid.example.org/cap")))
+        assertEquals(80, EndpointPolicy.effectivePort(URI("http://grid.example.org:80/cap")))
+        assertEquals(443, EndpointPolicy.effectivePort(URI("https://grid.example.org/cap")))
+        assertEquals(443, EndpointPolicy.effectivePort(URI("https://grid.example.org:443/cap")))
+        assertEquals(12043, EndpointPolicy.effectivePort(URI("https://grid.example.org:12043/cap")))
+        assertEquals(9000, EndpointPolicy.effectivePort(URI("http://grid.example.org:9000/cap")))
+        assertEquals(-1, EndpointPolicy.effectivePort(URI("ftp://grid.example.org/file")))
+
+        val policy = EndpointPolicy.PUBLIC_ONLY
+
+        // Same-host cross-port POST redirects must be blocked
+        val blockedPostRedirects = listOf(
+            URI("https://sim.example.org/cap/a") to "https://sim.example.org:8443/cap/b",
+            URI("https://sim.example.org:12043/cap/a") to "https://sim.example.org:12044/cap/b",
+            URI("https://sim.example.org:12043/cap/a") to "https://sim.example.org/cap/b",
+            URI("http://sim.example.org:9000/cap/a") to "http://sim.example.org:9001/cap/b",
+            URI("http://sim.example.org/cap/a") to "http://sim.example.org:8080/cap/b",
+            // Non-standard port http -> https upgrades must be blocked
+            URI("http://sim.example.org:9000/cap/a") to "https://sim.example.org/cap/b",
+            URI("http://sim.example.org:9000/cap/a") to "https://sim.example.org:8443/cap/b",
+            URI("http://sim.example.org/cap/a") to "https://sim.example.org:8443/cap/b",
+        )
+        for ((origin, location) in blockedPostRedirects) {
+            assertThrows(
+                "Expected POST redirect from $origin to $location to be blocked",
+                EndpointBlockedException::class.java,
+            ) {
+                val _ = policy.validateRedirectUri("POST", origin, location)
+            }
+        }
+
+        // Implicit/explicit default ports, matching explicit ports, and http:80 -> https:443 upgrades are permitted
+        val allowedPostRedirects = listOf(
+            URI("https://sim.example.org/cap/a") to "https://sim.example.org:443/cap/b",
+            URI("https://sim.example.org:443/cap/a") to "https://sim.example.org/cap/b",
+            URI("http://sim.example.org/cap/a") to "http://sim.example.org:80/cap/b",
+            URI("https://sim.example.org:12043/cap/a") to "https://sim.example.org:12043/cap/b",
+            URI("http://sim.example.org/cap/a") to "https://sim.example.org/cap/b",
+            URI("http://sim.example.org:80/cap/a") to "https://sim.example.org:443/cap/b",
+            URI("http://sim.example.org:9000/cap/a") to "https://sim.example.org:9000/cap/b",
+        )
+        for ((origin, location) in allowedPostRedirects) {
+            val resolved = policy.validateRedirectUri("POST", origin, location)
+            assertEquals("Expected POST redirect from $origin to $location to resolve", URI(location), resolved)
+        }
+
+        // Cross-port GET redirects remain permitted
+        val getCrossPortHttps = policy.validateRedirectUri(
+            "GET",
+            URI("https://sim.example.org/asset/1"),
+            "https://sim.example.org:8443/asset/2",
+        )
+        assertEquals(8443, EndpointPolicy.effectivePort(getCrossPortHttps))
+
+        val getCrossPortHttp = policy.validateRedirectUri(
+            "GET",
+            URI("http://sim.example.org:9000/asset/1"),
+            "http://sim.example.org:9001/asset/2",
+        )
+        assertEquals(9001, EndpointPolicy.effectivePort(getCrossPortHttp))
+    }
 }

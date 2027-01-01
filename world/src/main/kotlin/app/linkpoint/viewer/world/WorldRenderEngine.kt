@@ -68,6 +68,9 @@ private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
 private val DefaultVisionSphere3dDepthActiveState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
 
+private val DefaultGpuSkinningSupportedState: StateFlow<Boolean?> =
+    MutableStateFlow<Boolean?>(null).asStateFlow()
+
 /** Maps [FilamentBackendApi] to Filament's native [Engine.Backend]. */
 fun FilamentBackendApi.toEngineBackend(): Engine.Backend = when (this) {
     FilamentBackendApi.VULKAN -> Engine.Backend.VULKAN
@@ -152,6 +155,13 @@ interface WorldRenderEngine :
     /** Adaptive exposure + filmic tonemap (core/scene/InteriorLight.kt). */
     var adaptiveExposureEnabled: Boolean
     var gpuSkinningEnabled: Boolean
+
+    /**
+     * Runtime hardware GPU bone skinning support reported by the active renderer, or `null`
+     * while the graphics context has not yet been initialized.
+     */
+    val gpuSkinningSupportedState: StateFlow<Boolean?>
+        get() = DefaultGpuSkinningSupportedState
     var stereoPreviewEnabled: Boolean
     var stereoHeadTrackingPaused: Boolean
     var drawDistanceMeters: Float
