@@ -107,6 +107,7 @@ internal fun RootSplitCockpitContent(
     containerMaxHeightPx: Float,
     worldWeight: Float,
     dockedWeight: Float,
+    wideHorizontalSecondaryWidthDp: Dp? = null,
     mountWorldViewport: Boolean,
     splitPaneTab: SplitCockpitPane,
     focusRequestNonce: Int = 0,
@@ -120,7 +121,42 @@ internal fun RootSplitCockpitContent(
 ) {
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
+    val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    val look = LocalLinkpointLook.current
+    val splitDividerThicknessDp = resolveThemedDividerStyle(
+        look = look,
+        style = ThemedDividerStyle.SINGLE,
+        highContrast = look.highContrast,
+    ).thickness
+    val floatingStartInsetDp = LocalShellOverlayInsets.current.calculateStartPadding(layoutDirection).value
+    val resolvedWideHorizontalGeometry = if (
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL &&
+        containerMaxWidthPx.isFinite() &&
+        containerMaxWidthPx > 0f
+    ) {
+        resolveWideHorizontalSplitGeometry(
+            containerWidthDp = with(density) { containerMaxWidthPx.toDp().value },
+            floatingStartInsetDp = floatingStartInsetDp,
+            dividerWidthDp = splitDividerThicknessDp.value,
+        )
+    } else {
+        null
+    }
+    val effectiveWideHorizontalSecondaryWidthDp = wideHorizontalSecondaryWidthDp?.takeIf {
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL && it.value.isFinite() && it > 0.dp
+    } ?: resolvedWideHorizontalGeometry?.secondaryWidthDp?.takeIf { it > 0f }?.dp
+    val wideHorizontalLeadingPaneWidthPx = when {
+        splitMode != SplitCockpitMode.WIDE_HORIZONTAL || !containerMaxWidthPx.isFinite() || containerMaxWidthPx <= 0f -> null
+
+        effectiveWideHorizontalSecondaryWidthDp != null -> {
+            val dividerPx = with(density) { splitDividerThicknessDp.toPx() }
+            val secondaryPx = with(density) { effectiveWideHorizontalSecondaryWidthDp.toPx() }
+            (containerMaxWidthPx - dividerPx - secondaryPx).coerceAtLeast(0f)
+        }
+
+        else -> null
+    }
     val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
     val expandFullScreen: (() -> Unit)? =
         when {
@@ -165,6 +201,7 @@ internal fun RootSplitCockpitContent(
         tabletopFallbackSecondaryWeight = 0.5f,
         bookFallbackPrimaryWeight = 0.5f,
         bookFallbackSecondaryWeight = 0.5f,
+        wideHorizontalSecondaryWidthDp = effectiveWideHorizontalSecondaryWidthDp,
         primaryContent = { paneModifier ->
             val primaryOverlay = LocalShellOverlayInsets.current
             var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
@@ -185,6 +222,7 @@ internal fun RootSplitCockpitContent(
                 containerHeightPx = containerMaxHeightPx,
                 worldWeight = effectiveSplitWeights.primaryWeight,
                 layoutDirection = layoutDirection,
+                leadingPaneWidthPx = wideHorizontalLeadingPaneWidthPx,
             )
             var measuredWorldPaneBounds by remember(horizontalSplitCockpitActive) {
                 mutableStateOf<SplitCockpitWorldPaneBounds?>(null)

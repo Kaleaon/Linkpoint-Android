@@ -149,8 +149,20 @@ class CanonicalTokenAndContractComplianceTest {
         assertTrue(textFieldError.getValue("requiresNonColorAffordance").jsonPrimitive.boolean)
 
         val splitCockpit = v2.getValue("adaptiveLayouts").jsonObject.getValue("adaptiveSplitCockpit").jsonObject
-        assertEquals(840, splitCockpit.getValue("wideLayoutMinWidth").jsonPrimitive.int)
-        assertEquals(320, splitCockpit.getValue("minPaneWidth").jsonPrimitive.int)
-        assertEquals(420, splitCockpit.getValue("maxPaneWidth").jsonPrimitive.int)
+        val wideLayoutMinWidth = splitCockpit.getValue("wideLayoutMinWidth").jsonPrimitive.int
+        val minPaneWidth = splitCockpit.getValue("minPaneWidth").jsonPrimitive.int
+        val maxPaneWidth = splitCockpit.getValue("maxPaneWidth").jsonPrimitive.int
+        val preferredPaneFraction = splitCockpit.getValue("preferredPaneFraction").jsonPrimitive.double.toFloat()
+        val maxViewportFraction = splitCockpit.getValue("maxViewportFraction").jsonPrimitive.double.toFloat()
+        assertEquals(840, wideLayoutMinWidth)
+        assertEquals(320, minPaneWidth)
+        assertEquals(420, maxPaneWidth)
+        assertEquals(0.36f, preferredPaneFraction, 1e-5f)
+        assertEquals(0.50f, maxViewportFraction, 1e-5f)
+        assertEquals(wideLayoutMinWidth.toFloat(), AdaptiveSplitCockpitTokens.WIDE_LAYOUT_MIN_WIDTH_DP, 1e-5f)
+        assertEquals(minPaneWidth.toFloat(), AdaptiveSplitCockpitTokens.MIN_PANE_WIDTH_DP, 1e-5f)
+        assertEquals(maxPaneWidth.toFloat(), AdaptiveSplitCockpitTokens.MAX_PANE_WIDTH_DP, 1e-5f)
+        assertEquals(preferredPaneFraction, AdaptiveSplitCockpitTokens.PREFERRED_PANE_FRACTION, 1e-5f)
+        assertEquals(maxViewportFraction, AdaptiveSplitCockpitTokens.MAX_VIEWPORT_FRACTION, 1e-5f)
     }
 }

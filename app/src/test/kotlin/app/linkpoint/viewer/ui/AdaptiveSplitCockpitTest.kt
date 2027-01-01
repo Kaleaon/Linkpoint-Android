@@ -86,18 +86,32 @@ class AdaptiveSplitCockpitTest {
         assertTrue(isSplitCockpitEligible(840.dp, 480.dp))
         assertTrue(isSplitCockpitEligible(1024.dp, 768.dp))
 
+        // Portrait tablet widths (< 840dp) retain the 0.56f / 0.44f vertical split weights.
         assertEquals(0.56f to 0.44f, splitCockpitWeights(768.dp))
         assertEquals(0.56f to 0.44f, splitCockpitWeights(800.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(840.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(900.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(959.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(960.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(1280.dp))
+
+        // 840dp wide-horizontal clamps 36% (302.4dp) up to the 320dp floor (38.1%).
+        val (world840, docked840) = splitCockpitWeights(840.dp)
+        assertEquals(520f / 840f, world840, 0.0001f)
+        assertEquals(320f / 840f, docked840, 0.0001f)
+
+        // 900dp and 960dp sit in the 36% preferred fraction band (324dp and 345.6dp).
+        val (world900, docked900) = splitCockpitWeights(900.dp)
+        assertEquals(0.64f, world900, 0.0001f)
+        assertEquals(0.36f, docked900, 0.0001f)
+        val (world960, docked960) = splitCockpitWeights(960.dp)
+        assertEquals(0.64f, world960, 0.0001f)
+        assertEquals(0.36f, docked960, 0.0001f)
+
+        // 1280dp caps secondary pane at 420dp (primary gets 860dp).
+        val (world1280, docked1280) = splitCockpitWeights(1280.dp)
+        assertEquals(860f / 1280f, world1280, 0.0001f)
+        assertEquals(420f / 1280f, docked1280, 0.0001f)
     }
 
     @Test
-    fun postRailSplitCockpitWeightsCompensatesFloatingStartRailOnlyInWideHorizontal() {
-        // 1024dp landscape tablet with 104dp floating start rail -> 920dp post-rail width.
+    fun postRailSplitCockpitWeightsEnforcesBounded320To420DpInWideHorizontal() {
+        // 1024dp landscape tablet with 104dp floating start rail -> 920dp post-rail width (36% = 331.2dp).
         val (world1024, docked1024) = resolvePostRailSplitCockpitWeights(
             splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
             containerWidthDp = 1024f,
@@ -106,10 +120,10 @@ class AdaptiveSplitCockpitTest {
         assertEquals(1f, world1024 + docked1024, 0.0001f)
         val unobstructedWorld1024 = 1024f * world1024 - 104f
         val dockedWidth1024 = 1024f * docked1024
-        assertEquals(920f * SPLIT_COCKPIT_WORLD_WEIGHT, unobstructedWorld1024, 0.01f)
-        assertEquals(920f * SPLIT_COCKPIT_DOCKED_WEIGHT, dockedWidth1024, 0.01f)
+        assertEquals(920f * (1f - ADAPTIVE_SPLIT_PREFERRED_PANE_FRACTION), unobstructedWorld1024, 0.01f)
+        assertEquals(920f * ADAPTIVE_SPLIT_PREFERRED_PANE_FRACTION, dockedWidth1024, 0.01f)
 
-        // 944dp entry width with 104dp floating start rail -> 840dp post-rail width.
+        // 944dp entry width with 104dp floating start rail -> 840dp post-rail width -> clamps up to 320dp floor.
         val (world944, docked944) = resolvePostRailSplitCockpitWeights(
             splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
             containerWidthDp = 944f,
@@ -118,18 +132,35 @@ class AdaptiveSplitCockpitTest {
         assertEquals(1f, world944 + docked944, 0.0001f)
         val unobstructedWorld944 = 944f * world944 - 104f
         val dockedWidth944 = 944f * docked944
-        assertEquals(840f * SPLIT_COCKPIT_WORLD_WEIGHT, unobstructedWorld944, 0.01f)
-        assertEquals(840f * SPLIT_COCKPIT_DOCKED_WEIGHT, dockedWidth944, 0.01f)
+        assertEquals(520f, unobstructedWorld944, 0.01f)
+        assertEquals(320f, dockedWidth944, 0.01f)
 
-        // Zero-inset shells keep exact canonical weights.
-        assertEquals(
-            SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT,
-            resolvePostRailSplitCockpitWeights(
-                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
-                containerWidthDp = 1024f,
-                floatingStartInsetDp = 0f,
-            ),
+        // 1280dp tablet with 108dp start rail (1172dp post-rail) -> caps secondary at 420dp, primary gets 752dp.
+        val (world1280, docked1280) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 1280f,
+            floatingStartInsetDp = 108f,
         )
+        assertEquals(752f, 1280f * world1280 - 108f, 0.01f)
+        assertEquals(420f, 1280f * docked1280, 0.01f)
+
+        // 1400dp tablet with 108dp start rail (1292dp post-rail) -> caps secondary at 420dp, primary gets 872dp.
+        val (world1400, docked1400) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 1400f,
+            floatingStartInsetDp = 108f,
+        )
+        assertEquals(872f, 1400f * world1400 - 108f, 0.01f)
+        assertEquals(420f, 1400f * docked1400, 0.01f)
+
+        // Zero-inset docked-rail shells in WIDE_HORIZONTAL also enforce the 36% / 420dp bounds.
+        val (world1024Docked, docked1024Docked) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 1024f,
+            floatingStartInsetDp = 0f,
+        )
+        assertEquals(1024f * 0.64f, 1024f * world1024Docked, 0.01f)
+        assertEquals(1024f * 0.36f, 1024f * docked1024Docked, 0.01f)
 
         // Non-WIDE_HORIZONTAL modes stay unadjusted even with a positive start inset.
         for (mode in listOf(
@@ -150,26 +181,27 @@ class AdaptiveSplitCockpitTest {
             )
         }
 
-        // Degenerate container or inset bounds fall back safely to positive canonical weights.
-        val degenerateCases = listOf(
-            0f to 104f,
-            -100f to 104f,
-            1024f to -16f,
-            1024f to 1024f,
-            1024f to 1200f,
-            Float.NaN to 104f,
-            1024f to Float.NaN,
-            Float.POSITIVE_INFINITY to 104f,
-            1024f to Float.POSITIVE_INFINITY,
-        )
-        for ((containerWidth, startInset) in degenerateCases) {
+        // Degenerate container widths fall back safely to positive canonical weights.
+        for (badWidth in listOf(0f, -100f, Float.NaN, Float.POSITIVE_INFINITY)) {
             val (world, docked) = resolvePostRailSplitCockpitWeights(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
-                containerWidthDp = containerWidth,
-                floatingStartInsetDp = startInset,
+                containerWidthDp = badWidth,
+                floatingStartInsetDp = 104f,
             )
             assertEquals(SPLIT_COCKPIT_WORLD_WEIGHT, world, 0.0001f)
             assertEquals(SPLIT_COCKPIT_DOCKED_WEIGHT, docked, 0.0001f)
+            assertTrue(world > 0f && docked > 0f)
+        }
+
+        // Invalid start insets fall back to uncompensated bounded weights (still finite & positive).
+        for (badInset in listOf(-16f, 1024f, 1200f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val (world, docked) = resolvePostRailSplitCockpitWeights(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                containerWidthDp = 1024f,
+                floatingStartInsetDp = badInset,
+            )
+            assertEquals(0.64f, world, 0.0001f)
+            assertEquals(0.36f, docked, 0.0001f)
             assertTrue(world > 0f && docked > 0f)
         }
     }
