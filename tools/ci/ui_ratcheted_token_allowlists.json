@@ -244,14 +244,7 @@
     "poser/PoseCaptureDialog.kt": 4,
     "widgets/PresenceGlanceWidget.kt": 3
   },
-  "draw_round_rect_non_chamfer_allowlist": {
-    "AppearanceWireframePreview.kt": 23,
-    "ControllerMappingDiagram.kt": 1,
-    "HudOverlayLayoutControls.kt": 1,
-    "components/SegmentedMeter.kt": 1,
-    "components/SkinSliderControl.kt": 10,
-    "components/ThemedSurfacesAndCards.kt": 1
-  },
+  "draw_round_rect_non_chamfer_allowlist": {},
   "legacy_ad_hoc_max_width_breakpoint_allowlist": {},
   "legacy_fixed_height_container_allowlist": {},
   "legacy_ungated_multi_button_row_allowlist": {},

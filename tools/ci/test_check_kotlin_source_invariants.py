@@ -3664,21 +3664,56 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(find_literal_content_padding_violations(spacing_src, "Sample.kt")), 1)
         self.assertEqual(len(find_literal_spacer_violations(spacing_src, "Sample.kt")), 1)
 
-        # drawRoundRect chamfer guard
+        # drawRoundRect chamfer guard (enclosing when/if-else blocks, >35 lines apart, masked strings/comments)
+        padding_lines = [f"            val spacer{i} = {i}" for i in range(40)]
         drr_src = "\n".join(
             [
                 "Canvas(Modifier) {",
                 "    drawRoundRect(color = cs.primary)",
                 "    when (style) {",
                 "        HudOverlayCornerStyle.CHAMFER -> drawPath(p, cs.primary)",
+                *padding_lines,
                 "        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = cs.secondary)",
                 "    }",
+                "    when (trackStyle) {",
+                "        SliderTrackStyle.ROUNDED -> {",
+                "            drawRoundRect(color = cs.primary)",
+                "        }",
+                *padding_lines,
+                "        SliderTrackStyle.CHAMFERED -> {",
+                "            drawPath(p, cs.primary)",
+                "        }",
+                "        SliderTrackStyle.PILL -> {",
+                "            drawRoundRect(color = cs.secondary)",
+                "        }",
+                "    }",
+                "    when (meterStyle) {",
+                "        SegmentedMeterCornerStyle.CHAMFER -> buildChamferedRectPath(p)",
+                *padding_lines,
+                "        SegmentedMeterCornerStyle.ROUNDED -> drawRoundRect(color = cs.tertiary)",
+                "    }",
+                "    when {",
+                "        isCyber -> {",
+                '            val fakeBrace = "}"',
+                "            reusablePath.setChamferedRect(0f, 0f, w, h, 3f)",
+                "            drawPath(reusablePath, cs.primary)",
+                "        }",
+                "        else -> drawRoundRect(color = cs.background)",
+                "    }",
+                "    if (isChamfered) {",
+                "        drawChamferedRect(p)",
+                "    } else {",
+                "        drawRoundRect(color = cs.surface)",
+                "    }",
+                "    // CardStyle.CHAMFER in a comment must not guard an unguarded call",
+                "    drawRoundRect(color = cs.error)",
                 "}",
             ]
         )
         drr_hits = find_unguarded_draw_round_rect_violations(drr_src, "Card.kt")
-        self.assertEqual(len(drr_hits), 1)
+        self.assertEqual(len(drr_hits), 2, f"Expected 2 unguarded drawRoundRect hits, got: {drr_hits}")
         self.assertIn("Card.kt:2:", drr_hits[0])
+        self.assertIn("drawRoundRect(color = cs.error)", drr_hits[1])
 
         # ad-hoc maxWidth breakpoint & fixed height
         layout_src = "\n".join(
@@ -3967,7 +4002,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 f"Expected inline override growth violation, got: {override_growth}",
             )
 
-            # Non-spacing allowlists retain commit a8f7389877 policy (no count ceiling, no stale failure).
+            # draw_round_rect_non_chamfer_allowlist retains commit a8f7389877 no-ceiling policy
+            # for listed files while pruning stale zero-hit entries under strict_manifest_checks.
             two_round_rects = (
                 "fun A() {\n"
                 "    drawRoundRect(color = c)\n"
@@ -3993,13 +4029,15 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ratcheted_allowlists=non_spacing_budget,
             )
             self.assertFalse(
+                any("ScreenA.kt" in v for v in non_spacing_violations),
+                f"Expected allowlisted file to remain uncapped without count ceiling, got: {non_spacing_violations}",
+            )
+            self.assertTrue(
                 any(
-                    "draw_round_rect_non_chamfer_allowlist" in v
-                    or "ScreenA.kt" in v
-                    or "StaleScreen.kt" in v
+                    "StaleScreen.kt" in v and "stale draw_round_rect_non_chamfer_allowlist entry" in v
                     for v in non_spacing_violations
                 ),
-                f"Expected non-spacing allowlist to stay uncapped, got: {non_spacing_violations}",
+                f"Expected stale draw_round_rect_non_chamfer_allowlist entry to be pruned, got: {non_spacing_violations}",
             )
 
     def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
