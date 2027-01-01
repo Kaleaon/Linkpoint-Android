@@ -58,6 +58,13 @@
     <string name="wear_complication_offline_cd">Linkpoint offline</string>
     <string name="wear_complication_offline_long">Linkpoint offline</string>
     <string name="wear_complication_offline_short">Aus</string>
+    <string name="wear_emote_clap">Klatschen</string>
+    <string name="wear_emote_dance">Tanzen</string>
+    <string name="wear_emote_laugh">Lachen</string>
+    <string name="wear_emote_wave">Winken</string>
+    <string name="wear_emotes_kind_gesture">Geste</string>
+    <string name="wear_emotes_no_gestures">Keine Gesten geladen</string>
+    <string name="wear_emotes_title">Ausdrücke</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d Freund</item>
         <item quantity="other">%1$d Freunde</item>
@@ -71,11 +78,31 @@
     <string name="wear_im_reply_dictate">Antwort diktieren</string>
     <string name="wear_im_reply_prompt">Antwort an %1$s</string>
     <string name="wear_im_title">Ungelesene IMs</string>
+    <string name="wear_local_chat_dictate">Diktieren</string>
+    <string name="wear_local_chat_dictate_prompt_say">Im lokalen Chat sagen</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">Im lokalen Chat flüstern</string>
+    <string name="wear_local_chat_empty">Kein aktueller lokaler Chat</string>
+    <string name="wear_local_chat_mode_say">Modus: Sagen</string>
+    <string name="wear_local_chat_mode_whisper">Modus: Flüstern</string>
+    <string name="wear_local_chat_quick_great_set">Tolles Set!</string>
+    <string name="wear_local_chat_quick_hi">Hallo zusammen!</string>
+    <string name="wear_local_chat_title">Lokaler Chat</string>
+    <string name="wear_local_chat_whisper_badge">Flüstern</string>
     <string name="wear_nav_camera">Kamera</string>
+    <string name="wear_nav_emotes">Ausdrücke</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="one">%1$d Geste</item>
+        <item quantity="other">%1$d Gesten</item>
+    </plurals>
     <string name="wear_nav_im_reply">IMs</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
+    </plurals>
+    <string name="wear_nav_local_chat">Lokaler Chat</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="one">%1$d Nachricht</item>
+        <item quantity="other">%1$d Nachrichten</item>
     </plurals>
     <string name="wear_nav_offers">Angebote</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -97,6 +124,12 @@
         <item quantity="one">%1$d verfügbar</item>
         <item quantity="other">%1$d verfügbar</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">Kein Tragesensor</string>
+    <string name="wear_off_wrist_away_off">Auto-Abwesend · Aus</string>
+    <string name="wear_off_wrist_away_on">Auto-Abwesend · Abgelegt Ein</string>
+    <string name="wear_off_wrist_away_tap_to_disable">Zum Ausschalten tippen</string>
+    <string name="wear_off_wrist_away_tap_to_enable">Abwesend beim Ablegen</string>
+    <string name="wear_off_wrist_away_unavailable">Auto-Abwesend nicht verfügbar</string>
     <string name="wear_offer_accept_cd">%1$s von %2$s annehmen</string>
     <string name="wear_offer_confirm_group_fee_body">%1$s für L$%2$d beitreten?</string>
     <string name="wear_offer_confirm_group_fee_title">Kostenpflichtiger Gruppe beitreten?</string>
