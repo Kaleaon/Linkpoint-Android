@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 3055,
+  "import_build_file_count": 3142,
   "included_exact_files": [
     "tools/ci/app_test_shard_timings.json",
     "tools/ci/baseline_common.py",
@@ -58,12 +58,11 @@
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
-    "tools/j2k/",
-    "tools/ci/raw_material_icons_allowlist/"
+    "tools/j2k/"
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "5a00b79d377b2b9d93d5a3e666c97d681d01e403",
-  "tests_only_file_count": 8800,
-  "tests_only_total_files": 8801
+  "source_sha": "38853b5994612e5d299d6db59f50c65ccade2e53",
+  "tests_only_file_count": 8864,
+  "tests_only_total_files": 8865
 }

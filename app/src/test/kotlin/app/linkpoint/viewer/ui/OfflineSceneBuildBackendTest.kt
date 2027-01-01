@@ -2,11 +2,13 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
@@ -28,6 +30,7 @@ import app.linkpoint.core.scene.InMemoryStudioBuildSyncManifestStore
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
@@ -1839,5 +1842,148 @@ class OfflineSceneBuildBackendTest {
         )
         assertNull(clearError)
         assertEquals(Llsd.NIL_UUID, state.scene.get(prim.localId)!!.materialIds[0])
+    }
+
+    @Test
+    fun customFormatErrorReceivesAllTypedOfflineBuildErrors() = runBlocking {
+        val state = OfflineBuildStudioState()
+        val capturedErrors = mutableListOf<OfflineBuildError>()
+        var localeTag = "en"
+        val backend = OfflineSceneBuildBackend(
+            state = state,
+            formatError = { error ->
+                capturedErrors += error
+                "[$localeTag]$error"
+            },
+        )
+
+        // Dynamic disconnectedMessage updates immediately when localeTag changes.
+        assertEquals("[en]SimulatorOnly", backend.disconnectedMessage)
+        localeTag = "es"
+        assertEquals("[es]SimulatorOnly", backend.disconnectedMessage)
+
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val primA = state.primarySelectedPrim()!!
+        val objId = primA.fullId!!
+
+        // SimulatorOnly callbacks
+        var err: String? = null
+        assertFalse(backend.requestTaskInventory(primA.localId) { err = it })
+        assertEquals("[es]SimulatorOnly", err)
+
+        // GroupDeedUnsupported callbacks
+        assertFalse(backend.setObjectGroup(primA.localId, UUID.randomUUID()) { err = it })
+        assertEquals("[es]GroupDeedUnsupported", err)
+        assertFalse(backend.deedObjectToGroup(primA.localId, UUID.randomUUID()) { err = it })
+        assertEquals("[es]GroupDeedUnsupported", err)
+
+        // ScriptExecutionUnsupported callbacks
+        assertFalse(backend.setScriptRunning(objId, UUID.randomUUID(), running = true) { err = it })
+        assertEquals("[es]ScriptExecutionUnsupported", err)
+        assertFalse(backend.resetScript(objId, UUID.randomUUID()) { err = it })
+        assertEquals("[es]ScriptExecutionUnsupported", err)
+
+        // LocalTextureBaseMaterial callback
+        val syntheticLocalUuid = UUID.fromString("4c504c54-4c54-4123-8123-000000000001")
+        assertFalse(backend.applyBaseMaterial(primA.localId, objId, listOf(0), syntheticLocalUuid) { err = it })
+        assertEquals("[es]LocalTextureBaseMaterial", err)
+
+        // NotecardBodyTooLarge callback
+        assertTrue(backend.createTaskNotecard(primA.localId, "BigNote"))
+        val note = state.taskInventoryFor(primA.localId).single { it.isNotecard }
+        val oversized = "x".repeat(NotecardParser.MAX_NOTECARD_BODY_BYTES + 5)
+        assertFalse(backend.updateTaskNotecardBody(primA.localId, note.itemId, oversized) { err = it })
+        assertEquals(
+            "[es]${OfflineBuildError.NotecardBodyTooLarge(byteCount = NotecardParser.MAX_NOTECARD_BODY_BYTES + 5)}",
+            err,
+        )
+
+        // LinksetSpanExceeded (finite distance)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val primB = state.primarySelectedPrim()!!
+        assertTrue(backend.editObjectTransform(primB.localId, position = Vec3(primA.position.x + 80f, primA.position.y, primA.position.z)))
+        assertFalse(backend.linkObjects(listOf(primA.localId, primB.localId)) { err = it })
+        val finiteSpanError = capturedErrors.last() as OfflineBuildError.LinksetSpanExceeded
+        assertNotNull(finiteSpanError.spanMeters)
+        assertTrue(finiteSpanError.spanMeters!! > LinksetRules.MAX_LINK_DISTANCE_METERS)
+
+        // LinksetSpanExceeded (non-finite distance)
+        state.scene.updateObjectLocal(primB.localId) { it.copy(position = Vec3(Float.NaN, primA.position.y, primA.position.z)) }
+        assertFalse(backend.linkObjects(listOf(primA.localId, primB.localId)) { err = it })
+        val nonFiniteSpanError = capturedErrors.last() as OfflineBuildError.LinksetSpanExceeded
+        assertNull(nonFiniteSpanError.spanMeters)
+        assertTrue(
+            OfflineSceneBuildBackend.formatDefaultError(nonFiniteSpanError).contains("non-finite distance"),
+        )
+
+        // Restore finite position, then test LockedObject (including updateObjectMedia failure message)
+        state.scene.updateObjectLocal(primB.localId) { it.copy(position = primA.position) }
+        val infoA = state.inspectInfoFor(primA.localId)!!
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = primA.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = infoA.ownerMask and InventoryPermissions.PERM_MOVE.inv(),
+                previousMask = infoA.ownerMask,
+            ),
+        )
+        val mediaResult = backend.updateObjectMedia(
+            localId = primA.localId,
+            faceIndices = listOf(0),
+            entry = MediaEntry(homeUrl = "https://example.org", currentUrl = "https://example.org"),
+            onError = { err = it },
+        )
+        assertTrue(mediaResult.isFailure)
+        assertEquals("[es]LockedObject", err)
+        assertEquals("[es]LockedObject", mediaResult.exceptionOrNull()?.message)
+
+        // LinksetTooManyPrims callback
+        val linkState = OfflineBuildStudioState()
+        val linkBackend = OfflineSceneBuildBackend(
+            state = linkState,
+            formatError = { error -> "[$localeTag]$error" },
+        )
+        val linkIds = buildList {
+            repeat(LinksetRules.MAX_LINKSET_PRIMS + 1) {
+                val id = linkState.allocateLocalId()
+                linkState.scene.putObject(
+                    SimObject(
+                        localId = id,
+                        fullId = UUID(0L, id),
+                        position = Vec3(128f, 128f, 25f),
+                    ),
+                )
+                add(id)
+            }
+        }
+        assertFalse(linkBackend.linkObjects(linkIds) { err = it })
+        assertEquals(
+            "[es]${OfflineBuildError.LinksetTooManyPrims(primCount = LinksetRules.MAX_LINKSET_PRIMS + 1)}",
+            err,
+        )
+
+        // MaxPrimsExceeded callback
+        val capState = OfflineBuildStudioState()
+        val capBackend = OfflineSceneBuildBackend(
+            state = capState,
+            formatError = { error -> "[$localeTag]$error" },
+        )
+        assertTrue(capBackend.rezPrim(PrimPreset.BOX))
+        val targetPrim = capState.primarySelectedPrim()!!
+        while (capState.scene.size < PrimforgeProjectCodec.MAX_PRIMS) {
+            val fillerId = capState.allocateLocalId()
+            capState.scene.putObject(
+                SimObject(
+                    localId = fillerId,
+                    fullId = UUID(0L, fillerId),
+                    position = Vec3(128f, 128f, 25f),
+                ),
+            )
+        }
+        assertFalse(capBackend.duplicateObject(targetPrim.localId) { err = it })
+        assertEquals(
+            "[es]${OfflineBuildError.MaxPrimsExceeded(primCount = 1)}",
+            err,
+        )
     }
 }

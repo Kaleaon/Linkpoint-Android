@@ -1220,7 +1220,7 @@ class DeviceTierTest {
         assertEquals(1, constrained.legacyBakeCompositeConcurrency)
         assertEquals(2, constrained.legacyBakeFetchConcurrency)
         assertEquals(2, constrained.legacyBakeUploadConcurrency)
-        assertEquals(256, constrained.legacyBakeDecodeTargetPx)
+        assertEquals(512, constrained.legacyBakeDecodeTargetPx)
         assertTrue(constrained.legacyBakeStrictDecodeBound)
 
         assertTrue(standard.legacyBakeCompositeConcurrency > 1)
@@ -1231,8 +1231,8 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY, highEnd.legacyBakeFetchConcurrency)
         assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY, standard.legacyBakeUploadConcurrency)
         assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY, highEnd.legacyBakeUploadConcurrency)
-        assertEquals(256, standard.legacyBakeDecodeTargetPx)
-        assertEquals(256, highEnd.legacyBakeDecodeTargetPx)
+        assertEquals(1024, standard.legacyBakeDecodeTargetPx)
+        assertEquals(1024, highEnd.legacyBakeDecodeTargetPx)
         assertFalse(standard.legacyBakeStrictDecodeBound)
         assertFalse(highEnd.legacyBakeStrictDecodeBound)
     }
@@ -1298,5 +1298,27 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.CONSTRAINED_METADATA_BATCH_CONCURRENCY, constrained.metadataBatchConcurrency)
         assertEquals(DeviceTierDefaults.STANDARD_METADATA_BATCH_CONCURRENCY, standard.metadataBatchConcurrency)
         assertEquals(DeviceTierDefaults.HIGH_END_METADATA_BATCH_CONCURRENCY, highEnd.metadataBatchConcurrency)
+    }
+
+    @Test
+    fun `script revision, merchant reply template, and SAF pending action caps scale by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(8, constrained.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(2L * 1024L * 1024L, constrained.scriptRevisionMaxBytes)
+        assertEquals(256L * 1024L, constrained.merchantReplyTemplateMaxBytes)
+        assertEquals(8L * 1024L * 1024L, constrained.safPendingActionMaxBytes)
+
+        assertEquals(20, standard.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(16L * 1024L * 1024L, standard.scriptRevisionMaxBytes)
+        assertEquals(1L * 1024L * 1024L, standard.merchantReplyTemplateMaxBytes)
+        assertEquals(32L * 1024L * 1024L, standard.safPendingActionMaxBytes)
+
+        assertEquals(standard.scriptRevisionMaxRevisionsPerScript, highEnd.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(standard.scriptRevisionMaxBytes, highEnd.scriptRevisionMaxBytes)
+        assertEquals(standard.merchantReplyTemplateMaxBytes, highEnd.merchantReplyTemplateMaxBytes)
+        assertEquals(standard.safPendingActionMaxBytes, highEnd.safPendingActionMaxBytes)
     }
 }

@@ -8,18 +8,22 @@ import androidx.benchmark.perfetto.PerfettoTraceProcessor
 
 /**
  * Perfetto [TraceMetric] that measures end-to-end 3D scene rez latency:
- * - [METRIC_TIME_TO_FIRST_3D_FRAME_MS]: elapsed time from activity launch (or trace start for
- *   teleport flows) to the first `Linkpoint.First3DFrame` completion milestone (falling back to
- *   the first `Linkpoint.Frame` slice when the renderer surface was already initialized).
+ * - [METRIC_TIME_TO_FIRST_3D_FRAME_MS]: elapsed time from activity launch to the first
+ *   `Linkpoint.First3DFrame` completion milestone on initial launch (falling back to the first
+ *   `Linkpoint.Frame` slice when the renderer surface was already initialized), or from
+ *   `Linkpoint.SceneRezWindowStart` to the first post-transition `Linkpoint.RegionFirst3DFrame`
+ *   completion milestone for teleport and region-crossing flows.
  * - [METRIC_SCENE_REZ_90_MS]: elapsed time until 90% of expected unique region textures, meshes,
  *   PBR materials, and legacy materials have been fetched.
  * - [METRIC_SCENE_REZ_100_MS]: elapsed time until 100% of expected unique region assets have
- *   converged (`Linkpoint.SceneRezConverged` trace milestone or server convergence snapshot).
+ *   converged (`Linkpoint.SceneRezConverged` trace milestone after `startTs` or
+ *   `RegionRezConvergenceSnapshot.rez100DurationMs`; never aliased to 90% convergence).
  *
  * Shares process-filtering and slice helpers with [ResilientFrameTimingMetric].
  */
 @OptIn(ExperimentalMetricApi::class, ExperimentalPerfettoTraceProcessorApi::class)
 internal class SceneRezMetric(
+    private val requireFullConvergence: Boolean = true,
     private val convergenceSnapshotProvider: () -> RegionRezConvergenceSnapshot? = { null },
 ) : TraceMetric() {
 
@@ -63,6 +67,7 @@ internal class SceneRezMetric(
             slices = slices,
             traceStartTs = traceStartTs,
             convergenceSnapshot = snapshot,
+            requireFullConvergence = requireFullConvergence,
         )
         lastResult = result
         Log.i(
@@ -86,6 +91,8 @@ internal class SceneRezMetric(
         internal const val METRIC_SCENE_REZ_100_MS = "sceneRez100Ms"
 
         private const val SLICE_FIRST_3D_FRAME = "Linkpoint.First3DFrame"
+        private const val SLICE_REGION_FIRST_3D_FRAME = "Linkpoint.RegionFirst3DFrame"
+        private const val SLICE_SCENE_REZ_WINDOW_START = BenchmarkWorkloadServer.SECTION_SCENE_REZ_WINDOW_START
         private const val SLICE_SCENE_REZ_CONVERGED = BenchmarkWorkloadServer.SECTION_SCENE_REZ_CONVERGED
         private const val SLICE_FRAME = "Linkpoint.Frame"
         private const val SLICE_BIND_APPLICATION = "bindApplication"
@@ -108,9 +115,11 @@ internal class SceneRezMetric(
                 INNER JOIN process USING(upid)
                 WHERE
                     slice.dur >= 0 AND (
+                        slice.name = "$SLICE_SCENE_REZ_WINDOW_START" OR
                         slice.name = "$SLICE_SCENE_REZ_CONVERGED" OR (
                             $pkgPredicate AND (
                                 slice.name = "$SLICE_FIRST_3D_FRAME" OR
+                                slice.name = "$SLICE_REGION_FIRST_3D_FRAME" OR
                                 slice.name = "$SLICE_FRAME" OR
                                 slice.name = "launching: $pkg" OR
                                 slice.name = "$SLICE_BIND_APPLICATION" OR
@@ -128,6 +137,7 @@ internal class SceneRezMetric(
             slices: List<ResilientFrameTimingMetric.TraceSlice>,
             traceStartTs: Long?,
             convergenceSnapshot: RegionRezConvergenceSnapshot?,
+            requireFullConvergence: Boolean = true,
         ): SceneRezResult {
             val launchPrefix = "launching: $pkg"
             val launchAnchorTs = slices
@@ -137,21 +147,43 @@ internal class SceneRezMetric(
                         it.name == SLICE_ACTIVITY_START
                 }
                 ?.ts
+            val windowStartAnchorTs = slices
+                .firstOrNull { it.name == SLICE_SCENE_REZ_WINDOW_START }
+                ?.ts
+            val isTransitionTrace = launchAnchorTs == null && windowStartAnchorTs != null
             val uiAnchorTs = slices.firstOrNull { it.name.startsWith(PREFIX_UI) }?.ts
             val startTs = launchAnchorTs
+                ?: windowStartAnchorTs
                 ?: traceStartTs
                 ?: uiAnchorTs
                 ?: slices.firstOrNull()?.ts
                 ?: error("Observed no trace slices or trace_bounds for $pkg when computing SceneRezMetric.")
 
-            val first3DFrameSlice = slices.firstOrNull { it.name == SLICE_FIRST_3D_FRAME && it.endTs >= startTs }
-                ?: slices.firstOrNull { it.name == SLICE_FIRST_3D_FRAME }
-            val fallbackFrameSlice = slices.firstOrNull { it.name == SLICE_FRAME && it.endTs >= startTs }
-                ?: slices.firstOrNull { it.name == SLICE_FRAME }
+            val targetFrameSlice: ResilientFrameTimingMetric.TraceSlice
+            val usedFirst3DFrameSlice: Boolean
+            if (isTransitionTrace) {
+                val regionFirst3DFrameSlice = slices.firstOrNull {
+                    it.name == SLICE_REGION_FIRST_3D_FRAME && it.endTs >= startTs
+                }
+                check(regionFirst3DFrameSlice != null) {
+                    "Observed no $SLICE_REGION_FIRST_3D_FRAME slice after $SLICE_SCENE_REZ_WINDOW_START " +
+                        "(startTs=$startTs) in Perfetto trace for $pkg."
+                }
+                targetFrameSlice = regionFirst3DFrameSlice
+                usedFirst3DFrameSlice = true
+            } else {
+                val first3DFrameSlice = slices.firstOrNull { it.name == SLICE_FIRST_3D_FRAME && it.endTs >= startTs }
+                    ?: slices.firstOrNull { it.name == SLICE_FIRST_3D_FRAME }
+                    ?: slices.firstOrNull { it.name == SLICE_REGION_FIRST_3D_FRAME && it.endTs >= startTs }
+                val fallbackFrameSlice = slices.firstOrNull { it.name == SLICE_FRAME && it.endTs >= startTs }
+                    ?: slices.firstOrNull { it.name == SLICE_FRAME }
 
-            val targetFrameSlice = first3DFrameSlice ?: fallbackFrameSlice
-            check(targetFrameSlice != null) {
-                "Observed neither $SLICE_FIRST_3D_FRAME nor $SLICE_FRAME slices in Perfetto trace for $pkg."
+                val resolvedFrameSlice = first3DFrameSlice ?: fallbackFrameSlice
+                check(resolvedFrameSlice != null) {
+                    "Observed neither $SLICE_FIRST_3D_FRAME nor $SLICE_FRAME slices in Perfetto trace for $pkg."
+                }
+                targetFrameSlice = resolvedFrameSlice
+                usedFirst3DFrameSlice = first3DFrameSlice != null
             }
 
             val timeToFirst3DFrameMs = ((targetFrameSlice.endTs - startTs).coerceAtLeast(1L)) /
@@ -163,12 +195,24 @@ internal class SceneRezMetric(
 
             val sceneRez100Ms = when {
                 convergedSlice != null -> {
-                    ((convergedSlice.endTs - startTs).coerceAtLeast(1L)) / ResilientFrameTimingMetric.NS_PER_MS
+                    (((convergedSlice.endTs - startTs).coerceAtLeast(1L)) / ResilientFrameTimingMetric.NS_PER_MS)
+                        .coerceAtLeast(MIN_POSITIVE_MS)
                 }
 
                 snapRez100Ms != null -> snapRez100Ms.coerceAtLeast(MIN_POSITIVE_MS)
 
-                else -> maxOf(timeToFirst3DFrameMs, snapRez90Ms ?: timeToFirst3DFrameMs)
+                !requireFullConvergence -> {
+                    maxOf(timeToFirst3DFrameMs, snapRez90Ms ?: timeToFirst3DFrameMs)
+                        .coerceAtLeast(MIN_POSITIVE_MS)
+                }
+
+                else -> error(
+                    "Incomplete 100% scene rez convergence for $pkg: observed neither " +
+                        "$SLICE_SCENE_REZ_CONVERGED after startTs=$startTs nor " +
+                        "RegionRezConvergenceSnapshot.rez100DurationMs " +
+                        "(convergenceFraction=${convergenceSnapshot?.convergenceFraction}, " +
+                        "rez90DurationMs=$snapRez90Ms).",
+                )
             }
 
             val sceneRez90Ms = when {
@@ -186,7 +230,7 @@ internal class SceneRezMetric(
                 timeToFirst3DFrameMs = timeToFirst3DFrameMs.coerceAtLeast(MIN_POSITIVE_MS),
                 sceneRez90Ms = sceneRez90Ms,
                 sceneRez100Ms = sceneRez100Ms.coerceAtLeast(sceneRez90Ms),
-                usedFirst3DFrameSlice = first3DFrameSlice != null,
+                usedFirst3DFrameSlice = usedFirst3DFrameSlice,
                 usedPerfettoConvergedSlice = convergedSlice != null,
             )
         }

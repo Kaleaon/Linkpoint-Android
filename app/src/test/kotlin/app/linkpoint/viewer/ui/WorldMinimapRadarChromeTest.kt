@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
@@ -23,9 +24,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.scene.AltitudeRelation
+import app.linkpoint.core.scene.MiniMapAvatarPip
+import app.linkpoint.core.scene.MiniMapRelationshipKind
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ColorVisionMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
@@ -37,6 +43,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -45,6 +52,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 import android.graphics.Canvas as AndroidCanvas
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
@@ -348,6 +356,7 @@ class WorldMinimapRadarChromeTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<app.linkpoint.core.model.NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = LayoutPacks.STARGATE) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -355,7 +364,7 @@ class WorldMinimapRadarChromeTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -432,6 +441,7 @@ class WorldMinimapRadarChromeTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<app.linkpoint.core.model.NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = LayoutPacks.CYBERPUNK) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -439,7 +449,7 @@ class WorldMinimapRadarChromeTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -523,13 +533,14 @@ class WorldMinimapRadarChromeTest {
             hostView = LocalView.current
             val selfPosState = remember { mutableStateOf(Vec3(128f, 128f, 25f)) }
             val cameraYawState = remember { mutableFloatStateOf(0f) }
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<app.linkpoint.core.model.NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = activePack) {
                 WorldMinimapOverlay(
                     state = MiniMapState(visible = true, showChatRings = true),
                     selfPosState = selfPosState,
                     selfId = null,
                     cameraYawRadState = cameraYawState,
-                    nearbyAvatars = emptyList(),
+                    nearbyAvatarsState = nearbyAvatarsState,
                     rlvaCanShowMinimap = true,
                     rlvaCanShowLocation = true,
                     compact = compactMode,
@@ -672,5 +683,100 @@ class WorldMinimapRadarChromeTest {
             "Non-Brutalist minimap subtlePrimaryTint must remain translucent (got ${standardTokens.subtlePrimaryTint.alpha})",
             standardTokens.subtlePrimaryTint.alpha > 0f && standardTokens.subtlePrimaryTint.alpha < 1f,
         )
+    }
+
+    @Test
+    fun drawMiniMapAvatarPipsUsesResolvedPipColorForBlockedSquareCrossCaretAndSelectionRing() {
+        val palette = Palettes.byKey("pipboy_amber")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = true)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, scheme = cs, highContrast = true)
+        val haloColor = cs.background.copy(alpha = 1f)
+        val rawBlockedColor = cs.outlineVariant
+        val pipId = UUID.fromString("00000000-0000-0000-0000-0000000000b2")
+        val pip = MiniMapAvatarPip(
+            id = pipId,
+            name = "Blocked Resident",
+            x = 128f,
+            y = 128f,
+            z = 35f,
+            altitude = AltitudeRelation.ABOVE,
+            relationship = MiniMapRelationshipKind.BLOCKED,
+        )
+        val chromeFloor = ColorContrast.chromeFloor(highContrast = true)
+        val expectedPipColor = resolveMiniMapPipColor(
+            pip = pip,
+            friendColor = extra.ok,
+            blockedColor = rawBlockedColor,
+            residentColor = cs.secondary,
+            haloColor = haloColor,
+            colorVisionMode = ColorVisionMode.DEUTERANOPIA,
+            chromeFloor = chromeFloor,
+        )
+        assertNotEquals(
+            "pipboy_amber HC DEUTERANOPIA blocked pip must remap and clamp away from raw outlineVariant",
+            rawBlockedColor.toArgb(),
+            expectedPipColor.toArgb(),
+        )
+
+        val sizePx = 64
+        val image = ImageBitmap(sizePx, sizePx)
+        val canvas = ComposeCanvas(image)
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = canvas,
+            size = Size(sizePx.toFloat(), sizePx.toFloat()),
+        ) {
+            drawMiniMapAvatarPips(
+                pips = listOf(pip),
+                selectedId = pipId,
+                viewCenterX = 128f,
+                viewCenterY = 128f,
+                zoom = MiniMapZoom.STANDARD_128M,
+                rotateWithCamera = false,
+                cameraYawRad = 0f,
+                friendColor = extra.ok,
+                blockedColor = rawBlockedColor,
+                residentColor = cs.secondary,
+                haloColor = haloColor,
+                scratchPipHaloPath = Path(),
+                scratchPipFillPath = Path(),
+                colorVisionMode = ColorVisionMode.DEUTERANOPIA,
+                chromeFloor = chromeFloor,
+            )
+        }
+        val bitmap = image.asAndroidBitmap()
+        val cx = sizePx / 2
+        val cy = sizePx / 2
+        val expectedArgb = expectedPipColor.toArgb()
+        val rawArgb = rawBlockedColor.toArgb()
+
+        fun colorDistance(a: Int, b: Int): Int {
+            val dr = kotlin.math.abs(((a ushr 16) and 0xFF) - ((b ushr 16) and 0xFF))
+            val dg = kotlin.math.abs(((a ushr 8) and 0xFF) - ((b ushr 8) and 0xFF))
+            val db = kotlin.math.abs((a and 0xFF) - (b and 0xFF))
+            return dr + dg + db
+        }
+
+        val crossPixel = bitmap.getPixel(cx, cy)
+        val squarePixel = bitmap.getPixel(cx - 5, cy)
+        val ringPixel = bitmap.getPixel(cx + 11, cy)
+        val haloArgb = haloColor.toArgb()
+        assertTrue("X-cross center must use resolved pipColor", colorDistance(crossPixel, expectedArgb) <= 6)
+        assertTrue(
+            "Blocked square outline must be closer to resolved pipColor than raw blockedColor",
+            colorDistance(squarePixel, expectedArgb) < colorDistance(squarePixel, rawArgb) &&
+                squarePixel != haloArgb,
+        )
+        assertTrue("Selection ring must use resolved pipColor", colorDistance(ringPixel, expectedArgb) <= 6)
+        assertTrue(
+            "X-cross must be closer to resolved pipColor than raw blockedColor",
+            colorDistance(crossPixel, expectedArgb) < colorDistance(crossPixel, rawArgb),
+        )
+        val caretHasExpectedColor = (-1..1).any { dy ->
+            val px = bitmap.getPixel(cx, cy - 11 + dy)
+            px != 0 && px != haloArgb && colorDistance(px, expectedArgb) < colorDistance(px, rawArgb)
+        }
+        assertTrue("Altitude caret must use resolved pipColor", caretHasExpectedColor)
     }
 }
