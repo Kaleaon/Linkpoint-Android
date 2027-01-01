@@ -2594,7 +2594,7 @@ else
         end
       end
     end
-    required_app_compile_tasks = discovered_android_library_modules.map { |mod| "#{mod}:compileDebugKotlin" } + %w[
+    required_app_compile_tasks = discovered_android_library_modules.flat_map { |mod| ["#{mod}:compileDebugKotlin", "#{mod}:compileDebugUnitTestKotlin"] } + %w[
       :app:compileDebugKotlin
       :app:compileDebugUnitTestKotlin
     ]

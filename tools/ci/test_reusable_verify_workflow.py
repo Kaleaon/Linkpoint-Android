@@ -1751,12 +1751,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("app-compile-debug", compile_by_id)
         _, compile_step = compile_by_id["app-compile-debug"]
         compile_run = str(compile_step.get("run") or "")
+        library_modules = (
+            ":viewer-contracts",
+            ":world",
+            ":viewer-data",
+            ":media-audio",
+            ":viewer-host",
+            ":viewer-theme",
+            ":viewer-ui-state",
+            ":viewer-ui-components",
+            ":viewer-host-ui",
+            ":feature-build-studio",
+            ":feature-settings",
+            ":feature-inventory",
+            ":feature-social",
+            ":feature-world-tools",
+        )
         for task in (
-            ":viewer-contracts:compileDebugKotlin",
-            ":world:compileDebugKotlin",
-            ":viewer-data:compileDebugKotlin",
-            ":media-audio:compileDebugKotlin",
-            ":viewer-host:compileDebugKotlin",
+            *(f"{mod}:compileDebugKotlin" for mod in library_modules),
+            *(f"{mod}:compileDebugUnitTestKotlin" for mod in library_modules),
             ":app:compileFilamentMaterials",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
@@ -1770,6 +1783,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         _, compile_config_step = compile_by_id["restore-config-cache"]
         compile_task_signature = str((compile_config_step.get("with") or {}).get("task-signature") or "")
         for task in (
+            *(f"{mod}:compileDebugKotlin" for mod in library_modules),
+            *(f"{mod}:compileDebugUnitTestKotlin" for mod in library_modules),
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
             ":app:compileNativeOpenJpegHostBenchmark",

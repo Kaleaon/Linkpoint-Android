@@ -8227,36 +8227,37 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_app_compile_debug_omits_extracted_android_library_module(self) -> None:
         for mod in (":viewer-host", ":viewer-theme", ":viewer-ui-state"):
-            task = f"{mod}:compileDebugKotlin"
-            with self.subTest(module=mod, case="missing_from_run_step"):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                workflow = fixture / ".github/workflows/reusable-verify.yml"
-                content = workflow.read_text(encoding="utf-8")
-                target = f"            {task} \\\n"
-                self.assertIn(target, content)
-                workflow.write_text(content.replace(target, "", 1), encoding="utf-8")
+            for task_suffix in ("compileDebugKotlin", "compileDebugUnitTestKotlin"):
+                task = f"{mod}:{task_suffix}"
+                with self.subTest(module=mod, task=task, case="missing_from_run_step"):
+                    fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                    workflow = fixture / ".github/workflows/reusable-verify.yml"
+                    content = workflow.read_text(encoding="utf-8")
+                    target = f"            {task} \\\n"
+                    self.assertIn(target, content)
+                    workflow.write_text(content.replace(target, "", 1), encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f"reusable-verify.yml (job app-compile-debug): must run {task}",
-                    result.stderr,
-                )
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"reusable-verify.yml (job app-compile-debug): must run {task}",
+                        result.stderr,
+                    )
 
-            with self.subTest(module=mod, case="missing_from_task_signature"):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                workflow = fixture / ".github/workflows/reusable-verify.yml"
-                content = workflow.read_text(encoding="utf-8")
-                target = f" {task} "
-                self.assertIn(target, content)
-                workflow.write_text(content.replace(target, " ", 1), encoding="utf-8")
+                with self.subTest(module=mod, task=task, case="missing_from_task_signature"):
+                    fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                    workflow = fixture / ".github/workflows/reusable-verify.yml"
+                    content = workflow.read_text(encoding="utf-8")
+                    target = f" {task} "
+                    self.assertIn(target, content)
+                    workflow.write_text(content.replace(target, " ", 1), encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {task}",
-                    result.stderr,
-                )
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {task}",
+                        result.stderr,
+                    )
 
     def test_dynamic_android_library_discovery_enforces_future_module_and_ignores_pure_jvm_module(
         self,
@@ -8264,6 +8265,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         future_mod = ":viewer-future-panel"
         future_dir = "viewer-future-panel"
         future_task = f"{future_mod}:compileDebugKotlin"
+        future_unit_test_task = f"{future_mod}:compileDebugUnitTestKotlin"
         future_heap_prop = "linkpoint.viewerFuturePanelTestMaxHeapSize"
         future_forks_prop = "linkpoint.viewerFuturePanelTestMaxParallelForks"
 
@@ -8292,6 +8294,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             )
             self.assertIn(
                 f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {future_task}",
+                result.stderr,
+            )
+            self.assertIn(
+                f"reusable-verify.yml (job app-compile-debug): must run {future_unit_test_task}",
+                result.stderr,
+            )
+            self.assertIn(
+                f"reusable-verify.yml (job app-compile-debug, step restore-config-cache): task-signature must include {future_unit_test_task}",
                 result.stderr,
             )
 
@@ -8376,6 +8386,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     ).replace(
                         "            :viewer-ui-state:compileDebugKotlin \\\n",
                         f"            :viewer-ui-state:compileDebugKotlin \\\n            {future_task} \\\n",
+                        1,
+                    ).replace(
+                        " :viewer-ui-state:compileDebugUnitTestKotlin ",
+                        f" :viewer-ui-state:compileDebugUnitTestKotlin {future_unit_test_task} ",
+                        1,
+                    ).replace(
+                        "            :viewer-ui-state:compileDebugUnitTestKotlin \\\n",
+                        f"            :viewer-ui-state:compileDebugUnitTestKotlin \\\n            {future_unit_test_task} \\\n",
                         1,
                     )
                     workflow.write_text(wf_content, encoding="utf-8")
