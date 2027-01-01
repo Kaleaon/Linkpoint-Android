@@ -71,6 +71,8 @@ private const val GRID_CARD_MAX_VISIBLE_TAGS = 2
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
     InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
+    InventoryActionLogic.ASSET_CALLING_CARD -> LinkpointIcons.Avatar.Badge
+
     InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
     InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture

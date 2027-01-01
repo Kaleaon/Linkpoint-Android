@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,6 +29,14 @@ class MemorySoakTelemetryTest {
         vramBudgetMb = 128,
         isLowRamDevice = true,
         deviceTier = DeviceTier.CONSTRAINED,
+    )
+
+    private fun highEndProfile(): MemoryBudgetProfile = MemoryBudgetProfile.forDevice(
+        maxHeapBytes = 512L * 1024L * 1024L,
+        totalDeviceRamBytes = 12L * 1024L * 1024L * 1024L,
+        vramBudgetMb = 512,
+        isLowRamDevice = false,
+        deviceTier = DeviceTier.HIGH_END,
     )
 
     @Test
@@ -1069,5 +1078,285 @@ class MemorySoakTelemetryTest {
         assertTrue(emuJson.contains("\"soakClassification\": \"emulator_functional\""))
         assertTrue(emuJson.contains("\"viewportWidthPx\": 512"))
         assertTrue(emuJson.contains("\"viewportHeightPx\": 512"))
+    }
+
+    @Test
+    fun ceilingFromProfileAppliesTighterHardwareCeilingsThanSoftwareEmulatorAcrossAllTiers() {
+        val profiles = listOf(
+            "CONSTRAINED" to constrainedProfile(),
+            "STANDARD" to standardProfile(),
+            "HIGH_END" to highEndProfile(),
+        )
+
+        for ((label, profile) in profiles) {
+            val emulatorCeiling = MemorySoakBudgetCeiling.fromProfile(profile, isSoftwareEmulator = true)
+            val physicalCeiling = MemorySoakBudgetCeiling.fromProfile(profile, isSoftwareEmulator = false)
+
+            assertTrue(
+                "$label physical maxTotalPssKb (${physicalCeiling.maxTotalPssKb}) must be lower than " +
+                    "emulator (${emulatorCeiling.maxTotalPssKb})",
+                physicalCeiling.maxTotalPssKb < emulatorCeiling.maxTotalPssKb,
+            )
+            assertTrue(
+                "$label physical maxNativeAndGraphicsPssKb (${physicalCeiling.maxNativeAndGraphicsPssKb}) must be lower than " +
+                    "emulator (${emulatorCeiling.maxNativeAndGraphicsPssKb})",
+                physicalCeiling.maxNativeAndGraphicsPssKb < emulatorCeiling.maxNativeAndGraphicsPssKb,
+            )
+            assertTrue(
+                "$label physical maxTotalPssKb (${physicalCeiling.maxTotalPssKb}) must exceed " +
+                    "maxNativeAndGraphicsPssKb (${physicalCeiling.maxNativeAndGraphicsPssKb})",
+                physicalCeiling.maxTotalPssKb > physicalCeiling.maxNativeAndGraphicsPssKb,
+            )
+        }
+
+        val physicalConstrained = MemorySoakBudgetCeiling.fromProfile(constrainedProfile(), isSoftwareEmulator = false)
+        val physicalStandard = MemorySoakBudgetCeiling.fromProfile(standardProfile(), isSoftwareEmulator = false)
+        val physicalHighEnd = MemorySoakBudgetCeiling.fromProfile(highEndProfile(), isSoftwareEmulator = false)
+        val emulatorConstrained = MemorySoakBudgetCeiling.fromProfile(constrainedProfile(), isSoftwareEmulator = true)
+
+        assertTrue(
+            "Physical CONSTRAINED total ceiling (${physicalConstrained.maxTotalPssKb}KB) must stay below 512 MiB SwiftShader floor",
+            physicalConstrained.maxTotalPssKb < MemorySoakBudgetCeiling.MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB,
+        )
+        assertTrue(
+            "Physical STANDARD total ceiling (${physicalStandard.maxTotalPssKb}KB) must stay below 512 MiB SwiftShader floor",
+            physicalStandard.maxTotalPssKb < MemorySoakBudgetCeiling.MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB,
+        )
+        assertTrue(
+            "Emulator CONSTRAINED total ceiling (${emulatorConstrained.maxTotalPssKb}KB) must preserve 512 MiB SwiftShader floor",
+            emulatorConstrained.maxTotalPssKb >= MemorySoakBudgetCeiling.MIN_CONSTRAINED_TOTAL_PSS_CEILING_KB,
+        )
+        assertTrue(
+            "Physical ceilings must scale monotonically across CONSTRAINED < STANDARD < HIGH_END",
+            physicalConstrained.maxTotalPssKb < physicalStandard.maxTotalPssKb &&
+                physicalStandard.maxTotalPssKb < physicalHighEnd.maxTotalPssKb,
+        )
+    }
+
+    @Test
+    fun plateauEvaluatorFailsPhysicalCeilingBreachThatWouldPassEmulatorCeiling() {
+        val constrained = constrainedProfile()
+        val physicalCeiling = MemorySoakBudgetCeiling.fromProfile(constrained, warmupCycles = 2, isSoftwareEmulator = false)
+        val emulatorCeiling = MemorySoakBudgetCeiling.fromProfile(constrained, warmupCycles = 2, isSoftwareEmulator = true)
+
+        // 460 MiB sits inside the 512 MiB SwiftShader emulator floor but well above the physical constrained ceiling.
+        val sampleTotalPssKb = 460 * 1024
+        assertTrue(sampleTotalPssKb.toLong() > physicalCeiling.maxTotalPssKb)
+        assertTrue(sampleTotalPssKb.toLong() < emulatorCeiling.maxTotalPssKb)
+
+        val samples = List(8) { idx ->
+            PssMemorySample(
+                label = "Physical Breach Region %02d".format(idx),
+                cycleIndex = idx,
+                dalvikPssKb = 80_000,
+                nativePssKb = 100_000,
+                graphicsPssKb = 40_000,
+                totalPssKb = sampleTotalPssKb,
+            )
+        }
+
+        val physicalEval = MemorySoakEvaluator.evaluatePlateau(samples, physicalCeiling)
+        assertFalse("460 MiB peak total PSS must fail physical CONSTRAINED ceiling evaluation", physicalEval.passed)
+        assertTrue(
+            "Expected totalPss ceiling violation, got ${physicalEval.violations}",
+            physicalEval.violations.any { it.contains("Peak totalPss", ignoreCase = true) },
+        )
+
+        val emulatorEval = MemorySoakEvaluator.evaluatePlateau(samples, emulatorCeiling)
+        assertTrue("460 MiB peak total PSS remains calibrated to pass emulator ceiling: ${emulatorEval.violations}", emulatorEval.passed)
+    }
+
+    @Test
+    fun uiHiddenDefaultDropFractionMatchesTrimTierAndDeviceTierContract() {
+        assertEquals(
+            MemorySoakEvaluator.DEFAULT_UI_HIDDEN_NORMAL_MIN_CACHE_DROP_FRACTION,
+            MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN"),
+            0.0001,
+        )
+        assertEquals(
+            MemorySoakEvaluator.DEFAULT_UI_HIDDEN_NORMAL_MIN_CACHE_DROP_FRACTION,
+            MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN", MemoryTrimTier.NORMAL),
+            0.0001,
+        )
+        assertEquals(
+            MemorySoakEvaluator.DEFAULT_UI_HIDDEN_AGGRESSIVE_MIN_CACHE_DROP_FRACTION,
+            MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN", MemoryTrimTier.AGGRESSIVE),
+            0.0001,
+        )
+        assertEquals(
+            MemorySoakEvaluator.DEFAULT_UI_HIDDEN_AGGRESSIVE_MIN_CACHE_DROP_FRACTION,
+            MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN", DeviceTier.CONSTRAINED),
+            0.0001,
+        )
+        assertEquals(
+            MemorySoakEvaluator.DEFAULT_UI_HIDDEN_NORMAL_MIN_CACHE_DROP_FRACTION,
+            MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN", DeviceTier.STANDARD),
+            0.0001,
+        )
+        assertEquals(
+            MemorySoakEvaluator.DEFAULT_UI_HIDDEN_NORMAL_MIN_CACHE_DROP_FRACTION,
+            MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN", DeviceTier.HIGH_END),
+            0.0001,
+        )
+        assertTrue(MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN") > 0.0)
+        assertTrue(
+            MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN", DeviceTier.CONSTRAINED) >
+                MemorySoakEvaluator.defaultMinCacheDropFraction("TRIM_MEMORY_UI_HIDDEN", DeviceTier.STANDARD),
+        )
+    }
+
+    @Test
+    fun uiHiddenTrimEvaluatorRejectsOneByteCacheDropAndReportsRequiredFraction() {
+        val preTrim = PssMemorySample(
+            label = "pre-ui-hidden",
+            cycleIndex = 11,
+            dalvikPssKb = 60_000,
+            nativePssKb = 110_000,
+            graphicsPssKb = 80_000,
+            totalPssKb = 250_000,
+            gpuTextureBytes = 32L * 1024L * 1024L,
+            gpuGeometryBytes = 4L * 1024L * 1024L,
+            sharedPoolBytes = 4L * 1024L * 1024L,
+        )
+        // Drop only 1 byte from tracked cache while PSS drops; must still fail fractional contract.
+        val postOneByteDrop = preTrim.copy(
+            label = "post-ui-hidden-1b",
+            cycleIndex = 12,
+            nativePssKb = 100_000,
+            graphicsPssKb = 70_000,
+            totalPssKb = 230_000,
+            gpuTextureBytes = preTrim.gpuTextureBytes - 1L,
+        )
+
+        val defaultEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_UI_HIDDEN",
+            preTrimSample = preTrim,
+            postTrimSample = postOneByteDrop,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = false,
+        )
+        assertFalse("TRIM_MEMORY_UI_HIDDEN must reject a 1-byte cache drop", defaultEval.passed)
+        assertTrue(
+            "Expected violation message to report required 25% fractional threshold, got ${defaultEval.violations}",
+            defaultEval.violations.any { "25%" in it && "required>=" in it },
+        )
+
+        val aggressiveEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_UI_HIDDEN",
+            preTrimSample = preTrim,
+            postTrimSample = postOneByteDrop,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = false,
+            minCacheDropFraction = MemorySoakEvaluator.defaultMinCacheDropFraction(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse("CONSTRAINED TRIM_MEMORY_UI_HIDDEN must reject a 1-byte cache drop", aggressiveEval.passed)
+        assertTrue(
+            "Expected violation message to report required 50% fractional threshold, got ${aggressiveEval.violations}",
+            aggressiveEval.violations.any { "50%" in it && "required>=" in it },
+        )
+    }
+
+    @Test
+    fun stage1UiHiddenEnforcesPssDropOnPhysicalHardwareAndAggressiveEmulator() {
+        assertTrue(
+            "Physical hardware must enforce Stage 1 PSS drop under NORMAL trim tier",
+            MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                isSoftwareEmulator = false,
+                trimTier = MemoryTrimTier.NORMAL,
+            ),
+        )
+        assertTrue(
+            "Physical hardware must enforce Stage 1 PSS drop under AGGRESSIVE trim tier",
+            MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                isSoftwareEmulator = false,
+                trimTier = MemoryTrimTier.AGGRESSIVE,
+            ),
+        )
+        assertTrue(
+            "Software emulator must enforce Stage 1 PSS drop when escalated to AGGRESSIVE",
+            MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                isSoftwareEmulator = true,
+                trimTier = MemoryTrimTier.AGGRESSIVE,
+            ),
+        )
+        assertFalse(
+            "Software emulator NORMAL Stage 1 defers strict PSS drop until TRIM_MEMORY_BACKGROUND",
+            MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                isSoftwareEmulator = true,
+                trimTier = MemoryTrimTier.NORMAL,
+            ),
+        )
+
+        val hwPreTrim = PssMemorySample(
+            label = "pre-hw-ui-hidden",
+            cycleIndex = 11,
+            dalvikPssKb = 60_000,
+            nativePssKb = 120_000,
+            graphicsPssKb = 80_000,
+            totalPssKb = 260_000,
+            gpuTextureBytes = 32L * 1024L * 1024L,
+            gpuGeometryBytes = 4L * 1024L * 1024L,
+            sharedPoolBytes = 4L * 1024L * 1024L,
+        )
+        // Tracked cache drops by 35% (14 MiB / 40 MiB), but native & graphics PSS stay flat -> must fail on physical hardware.
+        val hwPostFlatPss = hwPreTrim.copy(
+            label = "post-hw-ui-hidden-flat-pss",
+            cycleIndex = 12,
+            gpuTextureBytes = 20L * 1024L * 1024L,
+            sharedPoolBytes = 2L * 1024L * 1024L,
+        )
+        val hwFlatPssEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_UI_HIDDEN",
+            preTrimSample = hwPreTrim,
+            postTrimSample = hwPostFlatPss,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                isSoftwareEmulator = false,
+                trimTier = MemoryTrimTier.NORMAL,
+            ),
+            minCacheDropFraction = MemorySoakEvaluator.defaultMinCacheDropFraction(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                trimTier = MemoryTrimTier.NORMAL,
+            ),
+            allowSoftwareGlFallback = false,
+        )
+        assertFalse("Physical Stage 1 must fail when native/graphics PSS stays flat", hwFlatPssEval.passed)
+        assertTrue(
+            "Expected graphics/native PSS violation, got ${hwFlatPssEval.violations}",
+            hwFlatPssEval.violations.any { it.contains("graphics/native PSS did not decrease", ignoreCase = true) },
+        )
+
+        // With real graphics+native PSS reduction and >= 25% cache drop, physical Stage 1 passes.
+        val hwPostReclaimed = hwPostFlatPss.copy(
+            label = "post-hw-ui-hidden-reclaimed",
+            nativePssKb = 112_000,
+            graphicsPssKb = 68_000,
+            totalPssKb = 240_000,
+        )
+        val hwPassEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_UI_HIDDEN",
+            preTrimSample = hwPreTrim,
+            postTrimSample = hwPostReclaimed,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                isSoftwareEmulator = false,
+                trimTier = MemoryTrimTier.NORMAL,
+            ),
+            minCacheDropFraction = MemorySoakEvaluator.defaultMinCacheDropFraction(
+                stageName = "TRIM_MEMORY_UI_HIDDEN",
+                trimTier = MemoryTrimTier.NORMAL,
+            ),
+            allowSoftwareGlFallback = false,
+        )
+        assertTrue("Physical Stage 1 must pass when cache and graphics/native PSS drop: ${hwPassEval.violations}", hwPassEval.passed)
     }
 }

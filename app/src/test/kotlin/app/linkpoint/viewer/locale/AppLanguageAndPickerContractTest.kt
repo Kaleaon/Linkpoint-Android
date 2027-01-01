@@ -300,7 +300,7 @@ class AppLanguageAndPickerContractTest {
             maturityIdx,
         )
         assertEquals(notificationsIdx + 1, connectionIdx)
-        assertEquals(connectionIdx + 1, maturityIdx)
+        assertEquals(connectionIdx + 3, maturityIdx)
 
         val mainActivitySrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt")
         assertTrue(mainActivitySrc.contains("override fun attachBaseContext"))

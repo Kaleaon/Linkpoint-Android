@@ -47,6 +47,7 @@ fun resolveFloaterChromeInternal(
     paletteOverlayOpacity: Float = 0f,
     paletteOverlayBlendMode: String? = null,
     highContrast: Boolean = false,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
 ): ResolvedFloaterChrome {
     val textFloor = ColorContrast.textFloor(highContrast)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -181,7 +182,7 @@ fun resolveFloaterChromeInternal(
 
         isSweepDesk -> {
             val topRadius = wc.panelRadius.coerceAtLeast(0.dp)
-            val bottomRadius = (topRadius - LcarsChromeTokens.Default.sweepDeskBottomCornerDelta).coerceAtLeast(0.dp)
+            val bottomRadius = (topRadius - lcars.sweepDeskBottomCornerDelta).coerceAtLeast(0.dp)
             roundedTopCornerRadius = topRadius
             roundedBottomCornerRadius = when {
                 topRadius <= 0.dp -> 0.dp
@@ -581,7 +582,7 @@ fun resolveFloaterChromeInternal(
         isSweepDesk -> PaddingValues(
             start = 0.dp,
             top = 0.dp,
-            end = LookResolver.lcarsTokensFor(layout).sweepDeskTitleBarEndPadding,
+            end = lcars.sweepDeskTitleBarEndPadding,
             bottom = 0.dp,
         )
 
@@ -635,7 +636,7 @@ fun resolveFloaterChromeInternal(
         label = if (isActive) "LCARS" else "SYS",
         background = elbowBadgeBackground,
         foreground = elbowBadgeForeground,
-        shape = LcarsChromeTokens.Default.floaterElbowBadgeShape(elbowBadgeCapRadius),
+        shape = lcars.floaterElbowBadgeShape(elbowBadgeCapRadius),
         letterSpacingEm = 0.10f,
         elbowWidth = sweep.elbowWidth,
         titleCapRadius = effectiveTitleCapRadius,

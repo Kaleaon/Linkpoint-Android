@@ -161,7 +161,15 @@ fun ThemedChip(
         enabled &&
         isActiveVisual &&
         look.chipActiveContainer.alpha > 0f
-    val applyAquaUnselectedPorcelain = isAquaSurface && enabled && !isActiveVisual
+    val applyAquaUnselectedPorcelain = isAquaSurface &&
+        enabled &&
+        !isActiveVisual &&
+        look.chipInactiveContainer != Color.Transparent
+    val aquaUnselectedPorcelainContainer = if (forceOpaqueContainer) {
+        look.chipInactiveContainer.copy(alpha = 1f)
+    } else {
+        look.chipInactiveContainer
+    }
     val aquaChipCornerRadius = resolveMacAquaControlCornerRadius(
         shape = shape,
         defaultShape = look.chipShape,
@@ -278,6 +286,8 @@ fun ThemedChip(
                         .clip(resolvedShape)
                         .macAquaPorcelainSurface(
                             cornerRadius = aquaChipCornerRadius,
+                            containerColor = aquaUnselectedPorcelainContainer,
+                            paintBaseFill = true,
                         )
 
                 useAeroGloss ->
@@ -389,6 +399,7 @@ fun ThemedChip(
                     useAquaSelectedGel = aquaGelStyle != null,
                     aquaSelectedGelBase = aquaGelStyle?.base,
                     aquaSelectedGelContentColor = aquaGelStyle?.contentColor,
+                    useAquaUnselectedPorcelain = applyAquaUnselectedPorcelain,
                     useAeroGloss = useAeroGloss,
                     frostedSurface = frostedChipSurface,
                     useRetroBevelContainer = applyRetroBevel,
@@ -467,6 +478,7 @@ fun ThemedChip(
                     useAquaSelectedGel = aquaGelStyle != null,
                     aquaSelectedGelBase = aquaGelStyle?.base,
                     aquaSelectedGelContentColor = aquaGelStyle?.contentColor,
+                    useAquaUnselectedPorcelain = applyAquaUnselectedPorcelain,
                     useAeroGloss = useAeroGloss,
                     frostedSurface = frostedChipSurface,
                     useRetroBevelContainer = applyRetroBevel,
@@ -534,6 +546,7 @@ fun resolveThemedFilterChipColors(
     useAquaSelectedGel: Boolean = false,
     aquaSelectedGelBase: Color? = null,
     aquaSelectedGelContentColor: Color? = null,
+    useAquaUnselectedPorcelain: Boolean = false,
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
@@ -550,7 +563,7 @@ fun resolveThemedFilterChipColors(
         stateTokens.chipDisabledContentColor
     }
     val inactiveContainer = when {
-        useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAeroGloss || useAquaUnselectedPorcelain -> Color.Transparent
         useNestedFrostedInset -> nestedInsetFill
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
@@ -599,6 +612,24 @@ fun resolveThemedFilterChipColors(
                 isLight = look.isLight,
                 insetColor = nestedInsetFill,
             )
+
+        useAquaUnselectedPorcelain -> {
+            val base = if (forceOpaqueContainer) look.chipInactiveContainer.copy(alpha = 1f) else look.chipInactiveContainer
+            val isLightBackdrop = ColorContrast.isLightSurface(base)
+            ColorContrast.bestOnAquaPorcelainColor(
+                base = base,
+                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = isLightBackdrop,
+                    specularHighlight = look.specularHighlight,
+                ),
+                shadow = colorScheme.scrim,
+                preferred = look.chipInactiveContent,
+                alternate = colorScheme.onSurface,
+                isLightBackdrop = isLightBackdrop,
+                minRatio = look.textFloor,
+            )
+        }
 
         else -> look.chipInactiveContent
     }
@@ -681,6 +712,7 @@ fun resolveThemedAssistChipColors(
     useAquaSelectedGel: Boolean = false,
     aquaSelectedGelBase: Color? = null,
     aquaSelectedGelContentColor: Color? = null,
+    useAquaUnselectedPorcelain: Boolean = false,
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
@@ -692,7 +724,7 @@ fun resolveThemedAssistChipColors(
         Color.Unspecified
     }
     val inactiveContainer = when {
-        useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAeroGloss || useAquaUnselectedPorcelain -> Color.Transparent
         useNestedFrostedInset -> nestedInsetFill
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
@@ -743,6 +775,24 @@ fun resolveThemedAssistChipColors(
                     isLight = look.isLight,
                     insetColor = nestedInsetFill,
                 )
+
+            useAquaUnselectedPorcelain -> {
+                val base = if (forceOpaqueContainer) look.chipInactiveContainer.copy(alpha = 1f) else look.chipInactiveContainer
+                val isLightBackdrop = ColorContrast.isLightSurface(base)
+                ColorContrast.bestOnAquaPorcelainColor(
+                    base = base,
+                    highlight = ColorContrast.aquaPorcelainHighlightFor(
+                        colorScheme = colorScheme,
+                        isLightBackdrop = isLightBackdrop,
+                        specularHighlight = look.specularHighlight,
+                    ),
+                    shadow = colorScheme.scrim,
+                    preferred = look.chipInactiveContent,
+                    alternate = colorScheme.onSurface,
+                    isLightBackdrop = isLightBackdrop,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast || look.highContrast),
+                )
+            }
 
             else -> look.chipInactiveContent
         }
@@ -1128,7 +1178,7 @@ fun ThemedTabRow(
         inAeroGlossHost = inAeroGlossHost,
     )
     val effectiveContainerColor = when {
-        useFrostedGlass || useAeroGlossRow -> Color.Transparent
+        useFrostedGlass || useAeroGlossRow || useAquaPorcelainRow -> Color.Transparent
 
         (nestedInFrostedHost || nestedInAeroGlossHost) && containerColor != Color.Transparent -> resolveFrostedInsetContainerColor(
             colorScheme = cs,
@@ -1155,6 +1205,7 @@ fun ThemedTabRow(
         Modifier.macAquaPorcelainSurface(
             cornerRadius = 0.dp,
             containerColor = containerColor,
+            paintBaseFill = true,
         )
     } else {
         Modifier
