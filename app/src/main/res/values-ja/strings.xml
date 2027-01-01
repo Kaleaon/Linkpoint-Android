@@ -615,6 +615,7 @@
         <item quantity="other">%1$d枚をPictures/Linkpointに保存しました</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">コンタクトシートを保存しました: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">メモリを解放するためコンタクトシートスタジオを閉じました。</string>
     <string name="contact_sheet_status_upload_unavailable">SLフォトアルバムへアップロードするには、アップロード対応グリッドに接続してください。</string>
     <string name="contact_sheet_status_uploaded_sl">コンタクトシートをSLフォトアルバムにアップロードしました。</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -2679,6 +2680,7 @@
     <string name="phototools_turnaround_action_cancel">シート撮影を中止</string>
     <string name="phototools_turnaround_action_capture">シートを撮影</string>
     <string name="phototools_turnaround_backdrop_title">スタジオ背景</string>
+    <string name="phototools_turnaround_constrained_cap">制限されたデバイス — 低解像度の4アングル・ルックブックに制限されています。</string>
     <string name="phototools_turnaround_preset_4">4アングル・ルックブック (2×2)</string>
     <string name="phototools_turnaround_preset_6">6アングル・ベンダー (3×2)</string>
     <string name="phototools_turnaround_preset_8">8アングル 360° (4×2)</string>
@@ -3885,6 +3887,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
     <string name="settings_parcel_admin_highlight_group_label">グループ</string>
     <string name="settings_parcel_admin_highlight_others_label">その他</string>
+    <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
     <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">%1$d人の所有者</item>
@@ -7070,6 +7073,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa制限が有効です：装着中のHUDは非表示です（@showhud=n）。</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa制限が有効です：HUDの操作はロックされています（@touchhud=n）。</string>
     <string name="world_hud_show_all">すべて表示</string>
+    <string name="world_hud_slt_clock_cd">Second Life 時刻 %1$s、現地時刻 %2$s。タップして時計表示モードを切り替えます。</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d パーティクル</item>
     </plurals>
@@ -7864,12 +7868,33 @@
     <string name="world_poser_export_failed">.anim ファイルを書き出せませんでした: %1$s</string>
     <string name="world_poser_export_io_error">入出力エラー</string>
     <string name="world_poser_export_open_failed">書き込み用の保存先ドキュメントを開けませんでした。</string>
+    <string name="world_poser_export_pose_action">ポーズを書き出す</string>
+    <string name="world_poser_export_pose_dialog_body">現在の関節の回転と位置オフセットを保存する形式を選択してください。</string>
+    <string name="world_poser_export_pose_dialog_title">編集可能なポーズを書き出す</string>
+    <string name="world_poser_export_pose_failed">ポーズファイルを書き出せませんでした: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="other">ポーズファイルを書き出しました（%1$d ボーン）。</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">関節を反転</string>
+    <string name="world_poser_flip_pose_chip">ポーズ反転</string>
     <string name="world_poser_group_preset_apply_summary">自分と近くのアバターにロールをローカル適用します</string>
+    <string name="world_poser_import_pose_action">ポーズを読み込む</string>
+    <string name="world_poser_import_pose_failed">ポーズを読み込めませんでした: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="other">%1$d ボーンを読み込みました（元に戻すで取り消せます）。</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="other">%1$d ボーンを読み込みました（未対応 %2$d 件をスキップ）。</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">ポーズファイルが 2 MiB のサイズ上限を超えています。</string>
     <string name="world_poser_invalid_pose">無効なポーズです</string>
     <string name="world_poser_joint_pitch">%1$s ピッチ</string>
+    <string name="world_poser_joint_pos_x">%1$s X (前後)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (左右)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (上下)</string>
     <string name="world_poser_joint_roll">%1$s ロール</string>
     <string name="world_poser_joint_yaw">%1$s ヨー</string>
     <string name="world_poser_mirror_lr_summary">対になる手足へ対称なヨー/ロールを適用します。</string>
@@ -7951,6 +7976,8 @@
     <string name="world_poser_spatial_offset_y">Y オフセット</string>
     <string name="world_poser_spatial_offset_yaw">向き (Yaw)</string>
     <string name="world_poser_spatial_offset_z">高さ Z</string>
+    <string name="world_poser_symmetrize_lr_chip">左 → 右</string>
+    <string name="world_poser_symmetrize_rl_chip">右 → 左</string>
     <string name="world_poser_target_jellydoll_badge">%1$s（簡易表示）</string>
     <string name="world_poser_target_jellydoll_notice">このアバターは現在簡易表示（JellyDoll）です。ローカル空間配置は適用されますが、関節ポーズを見るには複雑度上限を上げるか常時表示にしてください。</string>
     <string name="world_poser_target_self">自分</string>
@@ -7976,6 +8003,8 @@
     <plurals name="world_poser_timeline_summary">
         <item quantity="other">%1$dキーフレーム · %2$s秒</item>
     </plurals>
+    <string name="world_poser_transform_position">位置</string>
+    <string name="world_poser_transform_rotation">回転</string>
     <string name="world_posture_controls_cd">姿勢コントロール</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · スケール %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s は販売されていません</string>
@@ -8181,6 +8210,7 @@
     <string name="world_screen_parcel_media_no_media_on">%1$s に利用可能なメディアはありません</string>
     <string name="world_screen_parcel_media_none_available">区画メディアは利用できません</string>
     <string name="world_screen_parcel_media_opening">区画メディアを開いています</string>
+    <string name="world_screen_parcel_media_paused">区画メディアを一時停止しました</string>
     <string name="world_screen_parcel_media_playing">区画メディアを再生中</string>
     <string name="world_screen_parcel_media_stopped">区画メディアを停止しました</string>
     <string name="world_screen_parcel_media_unable_open">区画メディアを開けませんでした</string>
@@ -8288,12 +8318,15 @@
     <string name="world_sound_media_kind_audio">オーディオ</string>
     <string name="world_sound_media_kind_video_or_web">動画またはウェブページ</string>
     <string name="world_sound_media_meta_loops">%1$s · ループ</string>
+    <string name="world_sound_mute_in_world">ビデオをミュート</string>
     <string name="world_sound_mute_world_audio">ワールドオーディオをミュート</string>
     <string name="world_sound_open_externally">外部に開く</string>
     <string name="world_sound_parcel_media_none_subtitle">区画にメディアなし</string>
     <string name="world_sound_parcel_media_panel_title">区画メディア (音声と動画)</string>
     <string name="world_sound_parcel_media_volume_label">区画メディア音量</string>
     <string name="world_sound_parcel_video_stream_title">区画ビデオストリーム</string>
+    <string name="world_sound_pause_in_world">インワールド一時停止</string>
+    <string name="world_sound_play_in_world">インワールド再生</string>
     <string name="world_sound_play_media">メディアを再生</string>
     <string name="world_sound_radar_blip_cd">%1$s、距離 %2$s。タップしてクイック音量・ミュート操作を開きます。</string>
     <string name="world_sound_radar_open_mixer">ミキサーを開く</string>
@@ -8327,6 +8360,7 @@
     <string name="world_sound_texture_only_no_url">(テクスチャのみ、URLなし)</string>
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
     <string name="world_sound_underwater_rolloff_factor">水中減衰</string>
+    <string name="world_sound_unmute_in_world">ビデオのミュート解除</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
     <string name="world_sound_uuid_clip_label">サウンドUUID</string>
     <string name="world_sound_video_playback_error">動画再生エラー: %1$s</string>

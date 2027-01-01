@@ -669,6 +669,7 @@
         <item quantity="other">Se guardaron %1$d cuadros en Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Hoja de contactos guardada: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Se cerró el estudio de hoja de contacto para liberar memoria.</string>
     <string name="contact_sheet_status_upload_unavailable">Conéctate a un grid con capacidad de subida para subir al álbum de fotos de SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Hoja de contactos subida al álbum de fotos de SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -2913,6 +2914,7 @@
     <string name="phototools_turnaround_action_cancel">Cancelar hoja</string>
     <string name="phototools_turnaround_action_capture">Capturar hoja</string>
     <string name="phototools_turnaround_backdrop_title">Fondo de estudio</string>
+    <string name="phototools_turnaround_constrained_cap">Dispositivo limitado — restringido al Lookbook de 4 ángulos con resolución reducida.</string>
     <string name="phototools_turnaround_preset_4">Lookbook de 4 ángulos (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vitrina de 6 ángulos (3x2)</string>
     <string name="phototools_turnaround_preset_8">Órbita 360° de 8 ángulos (4x2)</string>
@@ -4245,6 +4247,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
     <string name="settings_parcel_admin_highlight_others_label">Otros</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Propietario</string>
     <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d propietarios</item>
@@ -7816,6 +7819,7 @@
     <string name="world_hud_rlva_hidden_notice">Restricción RLVa activa: los HUD puestos están ocultos (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Restricción RLVa activa: la interacción con los HUD está bloqueada (@touchhud=n).</string>
     <string name="world_hud_show_all">Mostrar todos</string>
+    <string name="world_hud_slt_clock_cd">Hora de Second Life %1$s, hora local %2$s. Toca para cambiar el modo del reloj.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d partícula</item>
         <item quantity="many">%1$d partículas</item>
@@ -8680,14 +8684,41 @@
     <string name="world_poser_export_failed">No se pudo exportar el archivo .anim: %1$s</string>
     <string name="world_poser_export_io_error">Error de E/S</string>
     <string name="world_poser_export_open_failed">No se pudo abrir el documento de destino para escribir.</string>
+    <string name="world_poser_export_pose_action">Exportar pose</string>
+    <string name="world_poser_export_pose_dialog_body">Elige un formato para guardar las rotaciones y desplazamientos de posición actuales.</string>
+    <string name="world_poser_export_pose_dialog_title">Exportar pose editable</string>
+    <string name="world_poser_export_pose_failed">No se pudo exportar el archivo de pose: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Archivo de pose exportado (%1$d hueso).</item>
+        <item quantity="many">Archivo de pose exportado (%1$d huesos).</item>
+        <item quantity="other">Archivo de pose exportado (%1$d huesos).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Archivo .anim v1.0 validado exportado (%1$d articulación).</item>
         <item quantity="many">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
         <item quantity="other">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Voltear articulación</string>
+    <string name="world_poser_flip_pose_chip">Voltear pose</string>
     <string name="world_poser_group_preset_apply_summary">Aplica roles localmente a ti y a avatares cercanos</string>
+    <string name="world_poser_import_pose_action">Importar pose</string>
+    <string name="world_poser_import_pose_failed">No se pudo importar la pose: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">%1$d hueso importado (toca Deshacer para revertir).</item>
+        <item quantity="many">%1$d huesos importados (toca Deshacer para revertir).</item>
+        <item quantity="other">%1$d huesos importados (toca Deshacer para revertir).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">%1$d hueso importado (%2$d no compatibles omitidos).</item>
+        <item quantity="many">%1$d huesos importados (%2$d no compatibles omitidos).</item>
+        <item quantity="other">%1$d huesos importados (%2$d no compatibles omitidos).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">El archivo de pose supera el límite de 2 MiB.</string>
     <string name="world_poser_invalid_pose">Pose no válida</string>
     <string name="world_poser_joint_pitch">%1$s Cabeceo</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Adelante)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Izquierda)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Arriba)</string>
     <string name="world_poser_joint_roll">%1$s Alabeo</string>
     <string name="world_poser_joint_yaw">%1$s Guiñada</string>
     <string name="world_poser_mirror_lr_summary">Aplica guiñada/alabeo simétricos a las extremidades emparejadas.</string>
@@ -8775,6 +8806,8 @@
     <string name="world_poser_spatial_offset_y">Desplazamiento Y</string>
     <string name="world_poser_spatial_offset_yaw">Giro</string>
     <string name="world_poser_spatial_offset_z">Altura Z</string>
+    <string name="world_poser_symmetrize_lr_chip">I → D</string>
+    <string name="world_poser_symmetrize_rl_chip">D → I</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Simplificado)</string>
     <string name="world_poser_target_jellydoll_notice">Este avatar está simplificado (JellyDoll). La alineación espacial local sigue funcionando; aumenta la complejidad o renderízalo siempre para ver las poses de articulaciones.</string>
     <string name="world_poser_target_self">Yo (Propio)</string>
@@ -8802,6 +8835,8 @@
         <item quantity="many">%1$d fotogramas clave · %2$s s</item>
         <item quantity="other">%1$d fotogramas clave · %2$s s</item>
     </plurals>
+    <string name="world_poser_transform_position">Posición</string>
+    <string name="world_poser_transform_rotation">Rotación</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s no está en venta</string>
@@ -9009,6 +9044,7 @@
     <string name="world_screen_parcel_media_no_media_on">No hay medios disponibles en %1$s</string>
     <string name="world_screen_parcel_media_none_available">No hay medios de parcela disponibles</string>
     <string name="world_screen_parcel_media_opening">Abriendo medios de la parcela</string>
+    <string name="world_screen_parcel_media_paused">Medios de parcela pausados</string>
     <string name="world_screen_parcel_media_playing">Reproduciendo medios de la parcela</string>
     <string name="world_screen_parcel_media_stopped">Medios de la parcela detenidos</string>
     <string name="world_screen_parcel_media_unable_open">No se pudieron abrir los medios de la parcela</string>
@@ -9120,12 +9156,15 @@
     <string name="world_sound_media_kind_audio">Audio</string>
     <string name="world_sound_media_kind_video_or_web">Vídeo o página web</string>
     <string name="world_sound_media_meta_loops">%1$s · en bucle</string>
+    <string name="world_sound_mute_in_world">Silenciar vídeo</string>
     <string name="world_sound_mute_world_audio">Silenciar audio del mundo</string>
     <string name="world_sound_open_externally">Abierto externamente</string>
     <string name="world_sound_parcel_media_none_subtitle">Ninguno en la parcela</string>
     <string name="world_sound_parcel_media_panel_title">Medios de la parcela (Audio y vídeo)</string>
     <string name="world_sound_parcel_media_volume_label">Volumen de medios de la parcela</string>
     <string name="world_sound_parcel_video_stream_title">Transmisión de vídeo de la parcela</string>
+    <string name="world_sound_pause_in_world">Pausar en el mundo</string>
+    <string name="world_sound_play_in_world">Reproducir en el mundo</string>
     <string name="world_sound_play_media">Reproducir medios</string>
     <string name="world_sound_radar_blip_cd">%1$s, a %2$s. Toca para abrir los controles rápidos de volumen y silencio.</string>
     <string name="world_sound_radar_open_mixer">Abrir mezclador</string>
@@ -9159,6 +9198,7 @@
     <string name="world_sound_texture_only_no_url">(solo textura, sin URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Esta parcela no tiene transmisión multimedia.</string>
     <string name="world_sound_underwater_rolloff_factor">Atenuación submarina</string>
+    <string name="world_sound_unmute_in_world">Activar sonido del vídeo</string>
     <string name="world_sound_unmute_world_audio">Activar audio del mundo</string>
     <string name="world_sound_uuid_clip_label">UUID del sonido</string>
     <string name="world_sound_video_playback_error">Error de reproducción de video: %1$s</string>

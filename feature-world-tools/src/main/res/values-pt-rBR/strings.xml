@@ -1103,6 +1103,7 @@
     <string name="settings_land_experiences_unsupported_title">Experiências não suportadas aqui</string>
     <string name="settings_parcel_admin_auto_return_apply">Aplicar</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de retorno automático (0 = desativado)</string>
+    <string name="settings_parcel_admin_category_actions_title">Destacar e devolver por categoria</string>
     <string name="settings_parcel_admin_no_object_owners">Nenhum objeto reportado neste terreno ainda.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Nenhum objeto no terreno</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietários de objetos</string>
@@ -1110,6 +1111,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Grupo · Prims: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Atualizar</string>
     <string name="settings_parcel_admin_return_selected">Devolver selecionados (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Mostrar proprietário</string>
     <string name="settings_parcel_bounds_area">Área selecionada: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Área selecionada: —</string>
     <string name="settings_sound_music_stream_summary">Motor Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS e .pls/.m3u</string>
@@ -2042,6 +2044,19 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · malha %2$s · mat %3$s · esc %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s fila · %2$s atv · %3$s GPU (%4$sMB) · %5$s falha</string>
     <string name="world_perf_overlay_hide_cd">Ocultar sobreposição do monitor de desempenho</string>
+    <string name="world_perf_overlay_mobile_health_data">Maior uso: %1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">Equilibrado</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">Restrito</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">Ultra</string>
+    <string name="world_perf_overlay_mobile_health_thermal">Temperatura: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">Térmico auto: Off</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">Térmico auto: On</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">Frio</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">Crítico</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">Quente</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">Redução térmica: %1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">Morno</string>
+    <string name="world_perf_overlay_mobile_health_title">Saúde móvel</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (méd %3$s, máx %4$s)</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Fís %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Tempos: quadro %1$s · rede %2$s · fís %3$s · scr %4$s · ag %5$s · img %6$s</string>

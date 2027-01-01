@@ -234,6 +234,7 @@
     <string name="group_notice_schedule_action">Agendar aviso</string>
     <string name="group_notice_schedule_must_be_future">Escolha uma data e hora futuras.</string>
     <string name="group_notice_schedule_offline_hint">Envia automaticamente se conectado; exibe um lembrete local quando offline.</string>
+    <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_template_delete">Excluir modelo</string>
     <string name="group_notice_template_saved">Modelo salvo para este grupo.</string>
     <string name="group_notice_templates_empty">Nenhum modelo salvo ainda.</string>
@@ -356,6 +357,9 @@
     <string name="group_sort_alphabetical">Alfabética</string>
     <string name="group_sort_recent_activity">Atividade recente</string>
     <string name="group_sort_unread_first">Não lidas primeiro</string>
+    <string name="inline_slt_time_chip_cd">%1$s no seu horário local: %2$s. Toque para exportar para a agenda.</string>
+    <string name="inline_slt_time_tomorrow">amanhã</string>
+    <string name="inline_slt_time_yesterday">ontem</string>
     <string name="pocket_mode_hold_to_talk">Segure para falar</string>
     <string name="pocket_mode_mic_muted">Microfone mudo</string>
     <string name="pocket_mode_mute_mic">Silenciar mic.</string>

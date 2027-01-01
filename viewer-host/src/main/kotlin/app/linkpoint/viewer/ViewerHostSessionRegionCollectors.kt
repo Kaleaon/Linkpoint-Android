@@ -25,31 +25,31 @@ import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
-import app.linkpoint.viewer.data.autoAcceptFriendTp
-import app.linkpoint.viewer.data.autoAwayOnBackground
-import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
-import app.linkpoint.viewer.data.autoResponseEnabled
-import app.linkpoint.viewer.data.autoResponseMessage
-import app.linkpoint.viewer.data.autoResponseMutedEnabled
-import app.linkpoint.viewer.data.autoResponseMutedMessage
-import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
-import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
-import app.linkpoint.viewer.data.awayMessage
-import app.linkpoint.viewer.data.busyAutoDeclineInventory
-import app.linkpoint.viewer.data.busyAutoDeclineTp
-import app.linkpoint.viewer.data.busyExemptFriendsFromTpDecline
-import app.linkpoint.viewer.data.busyMessage
+import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
+import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
+import app.linkpoint.viewer.data.autoAwayTimeoutSecondsForAccount
+import app.linkpoint.viewer.data.autoResponseEnabledForAccount
+import app.linkpoint.viewer.data.autoResponseMessageForAccount
+import app.linkpoint.viewer.data.autoResponseMutedEnabledForAccount
+import app.linkpoint.viewer.data.autoResponseMutedMessageForAccount
+import app.linkpoint.viewer.data.autoResponseNonFriendsEnabledForAccount
+import app.linkpoint.viewer.data.autoResponseNonFriendsMessageForAccount
+import app.linkpoint.viewer.data.awayMessageForAccount
+import app.linkpoint.viewer.data.busyAutoDeclineInventoryForAccount
+import app.linkpoint.viewer.data.busyAutoDeclineTpForAccount
+import app.linkpoint.viewer.data.busyExemptFriendsFromTpDeclineForAccount
+import app.linkpoint.viewer.data.busyMessageForAccount
 import app.linkpoint.viewer.data.loadAoProfile
 import app.linkpoint.viewer.data.loadAssetBlacklist
 import app.linkpoint.viewer.data.loadContactSets
 import app.linkpoint.viewer.data.loadMediaFilterRules
 import app.linkpoint.viewer.data.loadVipFriendIds
 import app.linkpoint.viewer.data.loadVoiceProcessingSettings
-import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
+import app.linkpoint.viewer.data.rlvaEnabledForAccount
+import app.linkpoint.viewer.data.rlvaOwnerVerificationModeForAccount
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.setLastLogoffEpochSec
-import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
+import app.linkpoint.viewer.data.vipFriendsSkipAutoReplyForAccount
 import app.linkpoint.viewer.data.voicePttEnabled
 import app.linkpoint.viewer.data.voicePttToggleMode
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -260,11 +260,12 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     session.voice.setPttToggleMode(prefs.voicePttToggleMode)
     voiceLiveCaptions.startObserving(scope, session.voice)
     session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
-    session.setRlvaEnabled(prefs.rlvaEnabled)
+    val initialAccountScope = activeAccountKey()
+    session.setRlvaEnabled(prefs.rlvaEnabledForAccount(initialAccountScope))
     session.rlva.debugSettingBridge = ViewerHostRlvaDebugSettingBridge(this)
     session.configureLovense(lovenseConfig.value)
     session.configureLslBridge(lslBridgeConfig.value)
-    session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
+    session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationModeForAccount(initialAccountScope))
     session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
     session.setRlvaTrustPolicy(rlvaTrustPolicy.value)
     ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
@@ -531,31 +532,64 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             networkMonitor.isMetered,
             cellularDataSaverMode,
             cellularDataSaverPreset,
-        ) { metered, mode, preset ->
-            Triple(metered, mode, preset)
-        }.collect { (metered, _, _) ->
+            cellularThermalCoordinationEnabled,
+        ) { metered, mode, preset, thermalEnabled ->
+            Pair(metered, Triple(mode, preset, thermalEnabled))
+        }.collect { (metered, _) ->
             syncCellularDataSaverRuntime()
-            val bytes = meteredTrafficTracker.sample(isMeteredNow = metered)
+            voiceEngine.refreshTransportStats()
+            val bytes = meteredTrafficTracker.sample(
+                isMeteredNow = metered,
+                sessionBudgetMb = cellularDataBudgetMb.value,
+                hourlyBudgetMb = cellularHourlyDataBudgetMb.value,
+            )
             _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
                 meteredSessionBytes = bytes,
                 budgetMb = cellularDataBudgetMb.value,
             )
+            _cellularHourlyBudgetWarningActive.value =
+                meteredTrafficTracker.meteredTrafficSnapshot.value.forecast.projectedHourlyExceedsTarget
         }
     }
+    scope.launch {
+        latestWorldStats
+            .map { it.thermalGovernor }
+            .distinctUntilChanged()
+            .collect {
+                syncCellularDataSaverRuntime()
+            }
+    }
+    val effectiveBackgroundBudgetMb = kotlinx.coroutines.flow.combine(
+        cellularDataBudgetMb,
+        cellularHourlyDataBudgetMb,
+    ) { sessionMb, hourlyMb ->
+        maxOf(sessionMb, hourlyMb)
+    }.stateIn(
+        scope = scope,
+        started = kotlinx.coroutines.flow.SharingStarted.Eagerly,
+        initialValue = maxOf(cellularDataBudgetMb.value, cellularHourlyDataBudgetMb.value),
+    )
     scope.launch {
         runMeteredTrafficPollingScheduler(
             isMetered = networkMonitor.isMetered,
             connectionState = session.state,
             appInForeground = appInForeground,
-            budgetMb = cellularDataBudgetMb,
+            budgetMb = effectiveBackgroundBudgetMb,
             foregroundIntervalMs = METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS,
             backgroundIntervalMs = METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS,
         ) {
-            val bytes = meteredTrafficTracker.sample(isMeteredNow = true)
+            voiceEngine.refreshTransportStats()
+            val bytes = meteredTrafficTracker.sample(
+                isMeteredNow = true,
+                sessionBudgetMb = cellularDataBudgetMb.value,
+                hourlyBudgetMb = cellularHourlyDataBudgetMb.value,
+            )
             _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
                 meteredSessionBytes = bytes,
                 budgetMb = cellularDataBudgetMb.value,
             )
+            _cellularHourlyBudgetWarningActive.value =
+                meteredTrafficTracker.meteredTrafficSnapshot.value.forecast.projectedHourlyExceedsTarget
         }
     }
     scope.launch {
@@ -940,6 +974,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     vipFriendIds.value = loadedVipIds
                     session.setVipFriendIds(loadedVipIds)
                     bindRecentPeopleAccount(accountKey)
+                    reloadAccountScopedSocialAndRlvaPrefs(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
                         entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -1216,21 +1251,21 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     session.updatePresenceConfig(
         PresenceConfig(
             status = PresenceStatus.ONLINE,
-            awayMessage = prefs.awayMessage,
-            busyMessage = prefs.busyMessage,
-            busyAutoDeclineTp = prefs.busyAutoDeclineTp,
-            autoAcceptFriendTp = prefs.autoAcceptFriendTp,
-            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
-            busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
-            autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
-            autoAwayOnBackground = prefs.autoAwayOnBackground,
-            autoResponseEnabled = prefs.autoResponseEnabled,
-            autoResponseMessage = prefs.autoResponseMessage,
-            autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
-            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
-            autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
-            autoResponseMutedMessage = prefs.autoResponseMutedMessage,
-            vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
+            awayMessage = prefs.awayMessageForAccount(initialAccountScope),
+            busyMessage = prefs.busyMessageForAccount(initialAccountScope),
+            busyAutoDeclineTp = prefs.busyAutoDeclineTpForAccount(initialAccountScope),
+            autoAcceptFriendTp = prefs.autoAcceptFriendTpForAccount(initialAccountScope),
+            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDeclineForAccount(initialAccountScope),
+            busyAutoDeclineInventory = prefs.busyAutoDeclineInventoryForAccount(initialAccountScope),
+            autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSecondsForAccount(initialAccountScope),
+            autoAwayOnBackground = prefs.autoAwayOnBackgroundForAccount(initialAccountScope),
+            autoResponseEnabled = prefs.autoResponseEnabledForAccount(initialAccountScope),
+            autoResponseMessage = prefs.autoResponseMessageForAccount(initialAccountScope),
+            autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabledForAccount(initialAccountScope),
+            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessageForAccount(initialAccountScope),
+            autoResponseMutedEnabled = prefs.autoResponseMutedEnabledForAccount(initialAccountScope),
+            autoResponseMutedMessage = prefs.autoResponseMutedMessageForAccount(initialAccountScope),
+            vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReplyForAccount(initialAccountScope),
         ),
     )
     session.setVipFriendIds(vipFriendIds.value)
