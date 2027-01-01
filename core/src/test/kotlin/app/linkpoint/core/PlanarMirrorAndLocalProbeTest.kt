@@ -339,12 +339,28 @@ class PlanarMirrorAndLocalProbeTest {
                 allowPlanarMirrors = false,
             ),
         )
-        assertTrue(FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = thermalPower))
-        assertTrue(
+        assertFalse(
             FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
                 shadowDetail = 2,
                 deviceTier = DeviceTier.STANDARD,
                 powerPolicy = normalPower,
+                allowPlanarMirrors = true,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                shadowDetail = 0,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+            ),
+        )
+        assertTrue(FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = thermalPower))
+        val nonConservePower = FilamentPowerLoadPolicy(conserveMode = false)
+        assertTrue(
+            FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = nonConservePower,
                 allowPlanarMirrors = false,
             ),
         )

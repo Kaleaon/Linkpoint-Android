@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.submitEvidenceDossier
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -540,10 +541,8 @@ private fun IncidentEvidenceDossierSwitcherStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+    LinkpointHorizontalScrollStrip(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         dossiers.forEachIndexed { index, dossier ->
@@ -557,6 +556,7 @@ private fun IncidentEvidenceDossierSwitcherStrip(
                 borderColor = if (selected) cs.primary else null,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .linkpointBringIntoViewOnFocus()
                     .testTag("evidence_locker_dossier_tab_${dossier.id}"),
             ) {
                 Row(
@@ -736,10 +736,8 @@ private fun IncidentEvidenceTargetsSection(
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        LinkpointHorizontalScrollStrip(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             activeDossier.targets.forEach { target ->
@@ -755,6 +753,7 @@ private fun IncidentEvidenceTargetsSection(
                     borderColor = if (isSelected) cs.error else null,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .linkpointBringIntoViewOnFocus()
                         .testTag("evidence_locker_target_chip_${target.id}"),
                 ) {
                     Box(
