@@ -949,7 +949,7 @@ class GlesTextureCompressionTest {
             compressorAvailable = true,
         )
         assertEquals(TexturePixelFormat.ASTC_4X4, terrainProfile.srgbFormat)
-        assertEquals(TexturePixelFormat.ASTC_4X4, terrainProfile.normalFormat)
+        assertEquals(TexturePixelFormat.RGBA8, terrainProfile.normalFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, terrainProfile.mrFormat)
     }
 

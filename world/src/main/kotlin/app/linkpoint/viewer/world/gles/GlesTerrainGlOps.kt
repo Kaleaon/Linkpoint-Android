@@ -34,7 +34,14 @@ interface GlesTerrainArrayGlOps {
         anisotropy: Float,
     ) {}
 
-    fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer)
+    fun uploadSlice(
+        textureId: Int,
+        layer: Int,
+        level: Int = 0,
+        width: Int,
+        height: Int = width,
+        buffer: ByteBuffer,
+    )
 
     fun uploadCompressedSlice(
         textureId: Int,
@@ -125,19 +132,26 @@ internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
         GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
     }
 
-    override fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer) {
+    override fun uploadSlice(
+        textureId: Int,
+        layer: Int,
+        level: Int,
+        width: Int,
+        height: Int,
+        buffer: ByteBuffer,
+    ) {
         if (textureId == 0) return
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, textureId)
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
         GLES30.glTexSubImage3D(
             GLES30.GL_TEXTURE_2D_ARRAY,
-            0,
+            level,
             0,
             0,
             layer,
-            dim,
-            dim,
+            width,
+            height,
             1,
             GLES20.GL_RGBA,
             GLES20.GL_UNSIGNED_BYTE,

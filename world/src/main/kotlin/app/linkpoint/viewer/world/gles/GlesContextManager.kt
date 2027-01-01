@@ -340,7 +340,8 @@ internal object GlesTextureCompressionPolicy {
         supportsSrgb8A8: Boolean,
         compressionProfile: TextureCompressionProfile,
         compressorAvailable: Boolean,
-        allowEtc2NormalCompression: Boolean = true,
+        @Suppress("UNUSED_PARAMETER")
+        allowEtc2NormalCompression: Boolean = false,
     ): TerrainPbrArrayFormatProfile {
         if (!isEs3 || !compressorAvailable) {
             return TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = isEs3 && supportsSrgb8A8)
@@ -372,11 +373,7 @@ internal object GlesTextureCompressionPolicy {
             hasEtc2Rgba -> TexturePixelFormat.ETC2_EAC_RGBA8
             else -> TexturePixelFormat.RGBA8
         }
-        val normalFormat = when {
-            hasAstc -> TexturePixelFormat.ASTC_4X4
-            hasEtc2Rgba && allowEtc2NormalCompression -> TexturePixelFormat.ETC2_EAC_RGBA8
-            else -> TexturePixelFormat.RGBA8
-        }
+        val normalFormat = TexturePixelFormat.RGBA8
         return TerrainPbrArrayFormatProfile(
             srgbFormat = srgbFormat,
             srgbHardwareDecode = srgbHardwareDecode,

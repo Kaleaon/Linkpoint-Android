@@ -62,7 +62,7 @@ class GlesEnvironmentPasses(
     internal val allowGpuMipmapGeneration: Boolean = true,
     maxTerrainArrayDimension: Int = minOf(textures.maxTextureSize, textures.maxTextureDimension),
     internal val allowTerrainPbrArrays: Boolean = true,
-    blockCompressor: TextureBlockCompressor? = textures.blockCompressor,
+    internal val blockCompressor: TextureBlockCompressor? = textures.blockCompressor,
 ) {
     internal var currentDeviceTier: DeviceTier = deviceTier
 
@@ -231,9 +231,9 @@ class GlesEnvironmentPasses(
                 )
             },
             bindTexture = { _, _ -> },
-            uploadSlice = { texId, layer, dim, buf, _, callback ->
+            uploadSlice = { texId, layer, level, width, height, buf, _, callback ->
                 try {
-                    terrainArrayGlOps.uploadSlice(texId, layer, dim, buf)
+                    terrainArrayGlOps.uploadSlice(texId, layer, level, width, height, buf)
                 } finally {
                     callback.run()
                 }
