@@ -1974,6 +1974,7 @@ class ThemedModalChromeContractTest {
 
     private val floatingHudOverlayFullFiles = setOf(
         "WorldCamFlyActionCluster.kt",
+        "WorldHudTopEssentialsChips.kt",
         "WorldHudTopOverlay.kt",
         "WorldZenToggleAndRenderReasons.kt",
     )
@@ -2052,6 +2053,7 @@ class ThemedModalChromeContractTest {
                 ThemedHudChip(label = "Fly", onClick = {})
                 ThemedHudIconButton(onClick = {}) {}
             """.trimIndent(),
+            "WorldHudTopEssentialsChips.kt" to "ThemedHudChip(label = \"Quick\", onClick = {})",
             "WorldHudTopOverlay.kt" to "ThemedHudIconButton(onClick = {}) {}",
             "WorldZenToggleAndRenderReasons.kt" to "ThemedHudIconButton(onClick = {}) {}",
             "DesktopCameraHud.kt" to """
