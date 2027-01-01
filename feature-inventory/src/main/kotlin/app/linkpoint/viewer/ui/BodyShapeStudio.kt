@@ -626,14 +626,12 @@ fun BodyShapeStudioContent(
                         host = host,
                         tagPrefix = "shape_studio",
                         showAutoStandToggle = true,
+                        embeddedInAccordion = true,
                     )
                     BodyShapeHeightCalibrationCard(metrics = liveHeightMetrics)
                     BodyShapePresetChipsRow(
                         selectedPresetId = selectedPresetId,
-                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
-                            hydrated = editorState.hydrated,
-                            isSyncInProgress = isSyncInProgress,
-                        ),
+                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(editorState.hydrated, isSyncInProgress),
                         onSelectPreset = ::handleApplyPreset,
                     )
                     val blendStateDesc = if (editorState.morphBlend.active) {

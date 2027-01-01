@@ -571,6 +571,7 @@ internal fun QuickPrefsAddSettingSheet(
     onUnpinSetting: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    developerModeEnabled: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -578,9 +579,10 @@ internal fun QuickPrefsAddSettingSheet(
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
 
-    val filteredEntries = remember(query, selectedCategory) {
+    val filteredEntries = remember(query, selectedCategory, developerModeEnabled) {
         val needle = query.trim().lowercase(Locale.getDefault())
         QuickPrefsCatalog.entries.filter { entry ->
+            if (entry.developerOnly && !developerModeEnabled) return@filter false
             val matchesCategory = selectedCategory == null || entry.category == selectedCategory
             if (!matchesCategory) return@filter false
             if (needle.isEmpty()) return@filter true

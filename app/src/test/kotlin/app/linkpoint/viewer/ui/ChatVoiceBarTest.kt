@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -13,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -40,6 +44,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -53,7 +58,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class ChatVoiceBarTest {
@@ -785,5 +792,73 @@ class ChatVoiceBarTest {
             voice.setMicrophoneMuted(true)
             setVoiceState(voice, VoiceSessionState.IDLE)
         }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun voiceActivityMeterUsesStaticFallbackWhenDecorativeMotionDisallowed() {
+        var capturedView: View? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    VoiceActivityMeter(
+                        isSpeaking = true,
+                        reducedMotion = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val meterNode = composeRule.onNodeWithTag("chat_voice_activity_meter")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(
+            "Active speaking meter must retain stateDescription when decorative motion is disallowed",
+            meterNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        val rootView = requireNotNull(capturedView)
+        val initialBitmap = renderTagToBitmap(rootView, "chat_voice_activity_meter")
+        try {
+            composeRule.mainClock.advanceTimeBy(180L)
+            composeRule.mainClock.advanceTimeByFrame()
+            val laterBitmap = renderTagToBitmap(rootView, "chat_voice_activity_meter")
+            try {
+                assertTrue(
+                    "VoiceActivityMeter must stay on static bars when LocalDecorativeMotionAllowed is false",
+                    initialBitmap.sameAs(laterBitmap),
+                )
+            } finally {
+                laterBitmap.recycle()
+            }
+        } finally {
+            initialBitmap.recycle()
+        }
+    }
+
+    private fun renderTagToBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
     }
 }

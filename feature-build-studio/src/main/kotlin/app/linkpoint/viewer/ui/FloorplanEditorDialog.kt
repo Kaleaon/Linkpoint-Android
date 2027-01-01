@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -44,6 +42,7 @@ import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -142,43 +142,56 @@ fun FloorplanEditorDialog(
         )
     }
 
-    val savePfsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val projectToWrite = compilation.project
+    val savePfsLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/octet-stream",
+    ) { uri, token, metadata ->
+        val exportedPrimCount = metadata?.toIntOrNull() ?: compilation.project.prims.size
         val _ = scope.launch {
+            var completed = false
             try {
-                val summary = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri, SafDocumentWriter.WRITE_TRUNCATE_MODE)?.use { out ->
-                        PrimforgeProjectCodec.write(projectToWrite, out)
-                    } ?: error("Unable to open output stream")
+                val writeResult = withContext(Dispatchers.IO) {
+                    SafPendingActionStore.writeStagedPayloadToUri(
+                        context = context,
+                        uri = uri,
+                        token = token,
+                    )
                 }
-                val msg = ViewerResourceBridge.getQuantityStringByName(
-                    context = context,
-                    name = "world_build_floorplan_export_success",
-                    fallbackOne = "Exported %1\$d prim to .pfs",
-                    fallbackOther = "Exported %1\$d prims to .pfs",
-                    quantity = summary.primCount,
-                    summary.primCount,
+                writeResult.fold(
+                    onSuccess = {
+                        completed = true
+                        val msg = ViewerResourceBridge.getQuantityStringByName(
+                            context = context,
+                            name = "world_build_floorplan_export_success",
+                            fallbackOne = "Exported %1\$d prim to .pfs",
+                            fallbackOther = "Exported %1\$d prims to .pfs",
+                            quantity = exportedPrimCount,
+                            exportedPrimCount,
+                        )
+                        exportStatus = msg to false
+                        onStatus(msg, false)
+                    },
+                    onFailure = { err ->
+                        val fallbackMessage = ViewerResourceBridge.getStringByName(
+                            context = context,
+                            name = "world_build_floorplan_export_failed",
+                            fallbackText = "Failed to export .pfs",
+                        )
+                        val msg = err.toUserFacingError(
+                            context = context,
+                            fallbackMessage = fallbackMessage,
+                            logTag = "FloorplanEditorDialog",
+                        )
+                        exportStatus = msg to true
+                        onStatus(msg, true)
+                    },
                 )
-                exportStatus = msg to false
-                onStatus(msg, false)
             } catch (ce: CancellationException) {
+                if (!completed) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                    }
+                }
                 throw ce
-            } catch (e: Exception) {
-                val fallbackMessage = ViewerResourceBridge.getStringByName(
-                    context = context,
-                    name = "world_build_floorplan_export_failed",
-                    fallbackText = "Failed to export .pfs",
-                )
-                val msg = e.toUserFacingError(
-                    context = context,
-                    fallbackMessage = fallbackMessage,
-                    logTag = "FloorplanEditorDialog",
-                )
-                exportStatus = msg to true
-                onStatus(msg, true)
             }
         }
     }
@@ -527,15 +540,39 @@ fun FloorplanEditorDialog(
                     icon = LinkpointIcons.Action.UploadFile,
                     enabled = compilation.totalPrimCount > 0,
                     onClick = {
-                        val _ = savePfsLauncher.safeLaunch("${document.name.ifBlank { "floorplan" }}.pfs") {
-                            val msg = ViewerResourceBridge.getStringByName(
-                                context = context,
-                                name = "picker_file_unavailable",
-                                fallbackText = "No file picker app is available on this device.",
-                            )
-                            exportStatus = msg to true
-                            onStatus(msg, true)
-                        }
+                        val projectToWrite = compilation.project
+                        val suggestedFileName = "${document.name.ifBlank { "floorplan" }}.pfs"
+                        savePfsLauncher.launchWithStagedStream(
+                            suggestedFileName = suggestedFileName,
+                            metadata = projectToWrite.prims.size.toString(),
+                            requireIdle = true,
+                            writer = { out ->
+                                val _ = PrimforgeProjectCodec.write(projectToWrite, out)
+                            },
+                            onStageFailed = { err ->
+                                val fallbackMessage = ViewerResourceBridge.getStringByName(
+                                    context = context,
+                                    name = "world_build_floorplan_export_failed",
+                                    fallbackText = "Failed to export .pfs",
+                                )
+                                val msg = err.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = fallbackMessage,
+                                    logTag = "FloorplanEditorDialog",
+                                )
+                                exportStatus = msg to true
+                                onStatus(msg, true)
+                            },
+                            onUnavailable = {
+                                val msg = ViewerResourceBridge.getStringByName(
+                                    context = context,
+                                    name = "picker_file_unavailable",
+                                    fallbackText = "No file picker app is available on this device.",
+                                )
+                                exportStatus = msg to true
+                                onStatus(msg, true)
+                            },
+                        )
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

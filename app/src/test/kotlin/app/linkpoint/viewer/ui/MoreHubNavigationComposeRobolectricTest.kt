@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -1361,6 +1362,212 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_my_profile").performClick()
         composeRule.waitForIdle()
         assertTrue("Expected tapping Pip-Boy MoreProfileCard to invoke onClick", clicked)
+    }
+
+    @Test
+    fun pipBoyMoreHubCornerFrameSpecResolvesContrastCompliantBracketsAndPreservesBordersAcrossAllFivePalettes() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val pipBoyPack = LayoutPacks.PIP_BOY
+        assertFalse(
+            "Expected SurfaceCornerFrame.PIP_BOY_BRACKETS.ownsOuterBorder to remain false",
+            SurfaceCornerFrame.PIP_BOY_BRACKETS.ownsOuterBorder,
+        )
+
+        pipBoyPaletteKeys.forEach { key ->
+            val palette = Palettes.byKey(key)
+            val colorScheme = buildLinkpointColorScheme(palette, pipBoyPack)
+            val extra = buildLinkpointExtraColors(palette, pipBoyPack)
+
+            listOf(false, true).forEach { highContrast ->
+                val minRatio = if (highContrast) 4.5 else 3.0
+                val look = LookResolver.resolve(
+                    layout = pipBoyPack,
+                    colorScheme = colorScheme,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "Expected PIP_BOY to resolve SurfaceCornerFrame.PIP_BOY_BRACKETS ($key, hc=$highContrast)",
+                    SurfaceCornerFrame.PIP_BOY_BRACKETS,
+                    look.toolPanelChrome.surfaceCornerFrame,
+                )
+
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = pipBoyPack,
+                    look = look,
+                    glassEnabled = false,
+                )
+                assertNotNull(
+                    "Expected PIP_BOY profileAndTileBorder to be preserved ($key, hc=$highContrast)",
+                    hubChrome.profileAndTileBorder,
+                )
+                assertNotNull(
+                    "Expected PIP_BOY sectionCardBorder to be preserved ($key, hc=$highContrast)",
+                    hubChrome.sectionCardBorder,
+                )
+
+                val roleSurfaces = listOf(
+                    Triple(MoreHubCornerFrameRole.PROFILE, hubChrome.profileSurfaceColor, 10.dp to 2.dp),
+                    Triple(MoreHubCornerFrameRole.SECTION, hubChrome.sectionSurfaceColor, 10.dp to 2.dp),
+                    Triple(MoreHubCornerFrameRole.TILE, hubChrome.tileSurfaceColor, 6.dp to 1.5.dp),
+                )
+                roleSurfaces.forEach { (role, surfaceColor, expectedGeometry) ->
+                    val spec = resolveMoreHubCornerFrameSpec(
+                        look = look,
+                        role = role,
+                        accentColor = colorScheme.primary,
+                        surfaceBackground = surfaceColor,
+                        fallbackBackground = colorScheme.background,
+                    )
+                    assertNotNull(
+                        "Expected non-null corner-frame spec for $role ($key, hc=$highContrast)",
+                        spec,
+                    )
+                    val resolved = spec!!
+                    assertEquals(SurfaceCornerFrame.PIP_BOY_BRACKETS, resolved.cornerFrame)
+                    assertEquals(
+                        "Unexpected armLength for $role ($key, hc=$highContrast)",
+                        expectedGeometry.first,
+                        resolved.armLength,
+                    )
+                    assertEquals(
+                        "Unexpected strokeWidth for $role ($key, hc=$highContrast)",
+                        expectedGeometry.second,
+                        resolved.strokeWidth,
+                    )
+                    val opaqueSurface = surfaceColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                        ?.copy(alpha = 1f)
+                        ?: colorScheme.background.copy(alpha = 1f)
+                    val contrast = ColorContrast.contrastRatio(resolved.accentColor, opaqueSurface)
+                    assertTrue(
+                        "Expected $role bracket contrast >= $minRatio for $key (hc=$highContrast), got $contrast",
+                        contrast >= minRatio,
+                    )
+                }
+            }
+        }
+
+        // Non-Pip-Boy layout packs must not resolve Pip-Boy corner-frame brackets.
+        val fallbackPalette = Palettes.byKey("ink")
+        LayoutPacks.ALL.filter { it.navChrome != NavChrome.PIP_BOY }.forEach { pack ->
+            val cs = buildLinkpointColorScheme(fallbackPalette, pack)
+            val lp = buildLinkpointExtraColors(fallbackPalette, pack)
+            val look = LookResolver.resolve(pack, cs, lp)
+            MoreHubCornerFrameRole.entries.forEach { role ->
+                assertNull(
+                    "Expected ${pack.key} ($role) to skip Pip-Boy More Hub corner-frame spec",
+                    resolveMoreHubCornerFrameSpec(
+                        look = look,
+                        role = role,
+                        accentColor = cs.primary,
+                        surfaceBackground = look.cardSurface,
+                        fallbackBackground = cs.background,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyMoreHubRendersCornerBracketDecoratorsAndTouchTargetsInDarkAndManualPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.closePlacesDrawer()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_green"),
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = false,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val profileNode = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "Expected Pip-Boy MoreProfileCard to attach pipBoyCornerBrackets drawWithContent modifier",
+            hasDrawWithContentModifier(profileNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val sectionCardNode = composeRule
+            .onNodeWithTag("more_section_card_world_and_assets")
+            .assertIsDisplayed()
+        assertTrue(
+            "Expected Pip-Boy MoreSection card container to attach pipBoyCornerBrackets drawWithContent modifier",
+            hasDrawWithContentModifier(sectionCardNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val tileNode = composeRule
+            .onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+        assertTrue(
+            "Expected Pip-Boy MoreHubTile to attach pipBoyCornerBrackets drawWithContent modifier",
+            hasDrawWithContentModifier(tileNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val _ = composeRule.onNodeWithTag("more_item_outfits").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expected tapping Pip-Boy outfits tile to open OUTFITS", "OUTFITS", host.activeMoreSubscreen.value)
+    }
+
+    @Test
+    fun pipBoyMoreHubRendersCornerBracketDecoratorsInDaylightManualHighContrastMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.closePlacesDrawer()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_manual"),
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = true,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val profileNode = composeRule
+            .onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "Expected Pip-Boy manual HC MoreProfileCard to attach pipBoyCornerBrackets drawWithContent modifier",
+            hasDrawWithContentModifier(profileNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val sectionCardNode = composeRule
+            .onNodeWithTag("more_section_card_world_and_assets")
+            .assertIsDisplayed()
+        assertTrue(
+            "Expected Pip-Boy manual HC MoreSection card container to attach pipBoyCornerBrackets drawWithContent modifier",
+            hasDrawWithContentModifier(sectionCardNode.fetchSemanticsNode().layoutInfo),
+        )
+
+        val tileNode = composeRule
+            .onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+        assertTrue(
+            "Expected Pip-Boy manual HC MoreHubTile to attach pipBoyCornerBrackets drawWithContent modifier",
+            hasDrawWithContentModifier(tileNode.fetchSemanticsNode().layoutInfo),
+        )
     }
 
     @Test
