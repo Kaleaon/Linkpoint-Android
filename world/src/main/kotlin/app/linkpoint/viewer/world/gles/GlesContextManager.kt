@@ -645,6 +645,8 @@ class GlesContextManager {
         private set
     var eglConfigSamples: Int = 0
         private set
+    var es2WindowMsaaHardwareFallback: Boolean = false
+        private set
     var compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED
         private set
     var supportsUintIndices: Boolean = false
@@ -732,6 +734,13 @@ class GlesContextManager {
         }
 
         queryDriverCaps()
+        if (activeMajor >= 3 &&
+            glMajorVersion < 3 &&
+            allowEs2WindowMsaa &&
+            eglConfigSamples < GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES
+        ) {
+            es2WindowMsaaHardwareFallback = true
+        }
         return true
     }
 
@@ -870,6 +879,7 @@ class GlesContextManager {
         maxHdrMsaaSamples = 0
         msaaFormatCaps = GlesFormatMsaaCaps()
         eglConfigSamples = 0
+        es2WindowMsaaHardwareFallback = false
         compressionProfile = TextureCompressionProfile.UNCOMPRESSED
         supportsUintIndices = false
         supportsAnisotropicFiltering = false
@@ -906,10 +916,16 @@ class GlesContextManager {
                 } else {
                     eglConfigSamples = 0
                 }
+                es2WindowMsaaHardwareFallback = GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                    preferEs3 = preferEs3,
+                    allowEs2WindowMsaa = allowEs2WindowMsaa,
+                    chosenSamples = eglConfigSamples,
+                )
                 return chosen
             }
         }
         eglConfigSamples = 0
+        es2WindowMsaaHardwareFallback = false
         return null
     }
 

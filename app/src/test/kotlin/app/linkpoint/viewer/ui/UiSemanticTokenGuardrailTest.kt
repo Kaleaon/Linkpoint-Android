@@ -832,7 +832,8 @@ class UiSemanticTokenGuardrailTest {
      * skin-native controls only. Zero non-shell UI screens may appear here.
      */
     private val circularBoxAllowlist = mapOf(
-        // Geometric viewport optics (2 files)
+        // Geometric viewport optics (3 files)
+        "GamepadActionWheelOverlay.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls

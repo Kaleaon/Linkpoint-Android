@@ -109,9 +109,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
      KeyboardActions.
- 27. Production @Composable declarations outside ui_kotlin_source_roots and
-     wear/: every production Kotlin file declaring @Composable outside the
-     audited UI source roots (excluding Wear OS) must be listed in
+ 27. Production @Composable declarations outside ui_kotlin_source_roots:
+     every production Kotlin file declaring @Composable outside the
+     audited UI source roots (including Wear OS) must be listed in
      non_ui_root_composable_allowlist in
      tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
  28. Robolectric Compose layout, bounds, TextLayoutResult, and fontScale test
@@ -1997,7 +1997,7 @@ def find_non_ui_root_composable_violations(
     *,
     check_stale_allowlist: bool = True,
 ) -> list[str]:
-    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots and wear/ unless allowlisted."""
+    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots unless allowlisted."""
     normalized_roots = tuple(
         (root.as_posix() if isinstance(root, Path) else str(root)).strip("/")
         for root in ui_kotlin_source_roots
@@ -2008,8 +2008,6 @@ def find_non_ui_root_composable_violations(
 
     for rel_repo, source in sorted(main_sources.items()):
         normalized_rel = rel_repo.strip("/")
-        if normalized_rel.startswith("wear/"):
-            continue
         if any(normalized_rel.startswith(f"{root}/") for root in normalized_roots):
             continue
         if "@Composable" not in source:

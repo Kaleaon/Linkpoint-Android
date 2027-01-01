@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.wear
 
 import android.content.Context
+import android.util.Log
 import app.linkpoint.core.acceptOfferResult
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineStatus
@@ -657,10 +658,13 @@ internal suspend fun executeRemoteSnapshotCapture(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
+        val _ = runCatching {
+            Log.w("LinkpointWearable", "Remote camera snapshot failed (${error::class.java.simpleName}): ${error.message}", error)
+        }
         publishCameraStatus(
             WearCameraStatusSnapshot(
                 state = WearCameraCaptureState.ERROR,
-                errorMessage = error.message ?: snapshotSaveFailedError,
+                errorMessage = snapshotSaveFailedError,
             ),
         )
     }

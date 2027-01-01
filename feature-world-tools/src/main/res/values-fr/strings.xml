@@ -89,8 +89,8 @@
     <string name="blacklist_search_label">Recherche par nom, UUID ou région</string>
     <plurals name="blacklist_summary_temporary_count">
         <item quantity="one">%1$d temporaire</item>
-        <item quantity="many">%1$d temporaire</item>
-        <item quantity="other">%1$d temporaire</item>
+        <item quantity="many">%1$d temporaires</item>
+        <item quantity="other">%1$d temporaires</item>
     </plurals>
     <string name="blacklist_type_all">Tous types</string>
     <string name="blacklist_unnamed_entry">%1$s sans nom</string>
