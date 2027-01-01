@@ -181,6 +181,10 @@
     <string name="commerce_grid_search_classified_expires">Vence %1$s</string>
     <string name="commerce_grid_search_clear_action">Borrar</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Coordenadas de destino no disponibles para %1$s</string>
+    <string name="commerce_grid_search_empty_friends">Aún no tienes amigos en tu lista.</string>
+    <string name="commerce_grid_search_empty_friends_filtered">Ningún amigo coincidió con tu filtro.</string>
+    <string name="commerce_grid_search_empty_nearby">No se detectaron residentes cercanos.</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">Ningún residente cercano coincidió con tu filtro.</string>
     <string name="commerce_grid_search_event_date_mode_by_date">Por fecha</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">Próximos</string>
     <string name="commerce_grid_search_event_day_today">Hoy</string>
@@ -205,6 +209,11 @@
     <string name="commerce_grid_search_min_area">Área mín. (m²)</string>
     <string name="commerce_grid_search_next_page">Siguiente</string>
     <string name="commerce_grid_search_parcel_details_unavailable">Detalles de la parcela no disponibles para %1$s</string>
+    <string name="commerce_grid_search_people_filter_friends">Filtrar amigos</string>
+    <string name="commerce_grid_search_people_filter_nearby">Filtrar cercanos</string>
+    <string name="commerce_grid_search_people_scope_friends">Amigos</string>
+    <string name="commerce_grid_search_people_scope_grid">Red</string>
+    <string name="commerce_grid_search_people_scope_nearby">Cercanos</string>
     <string name="commerce_grid_search_previous_page">Anterior</string>
     <string name="commerce_grid_search_region_apply">Aplicar</string>
     <string name="commerce_grid_search_region_dialog_subtitle">Limita los resultados de búsqueda de lugares a una región específica</string>
@@ -217,6 +226,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">Evento programado n.º %1$s</string>
     <string name="commerce_grid_search_sort">Ordenar</string>
+    <string name="commerce_grid_search_sort_chip">Ordenar: %1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">Tarifa L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">Miembros ↓</string>
+    <string name="commerce_grid_search_sort_soonest">Más próximo</string>
     <string name="commerce_grid_search_status_offline_hidden">Desconectado / Oculto</string>
     <string name="commerce_ledger_projected_balance_on_sale">Saldo proyectado tras la venta</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Origen glTF</string>

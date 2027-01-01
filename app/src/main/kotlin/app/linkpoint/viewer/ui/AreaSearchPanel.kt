@@ -42,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -129,7 +128,6 @@ data class AreaSearchActionCallbacks(
     val onReturnObject: (Long) -> Unit,
     val onDeleteObject: (Long) -> Unit,
     val onTakeObject: (Long) -> Unit,
-    val onBuyObject: suspend (AreaSearchItem) -> BuyObjectResult,
     val onBlacklistObject: (UUID, String) -> Boolean,
     val onMuteObject: (UUID, String) -> Unit,
     val onRequestObjectProperties: (Long, UUID?, Boolean) -> Unit,
@@ -146,15 +144,6 @@ data class AreaSearchActionCallbacks(
             },
             onTakeObject = { localId ->
                 val _ = host.session.takeObject(localId)
-            },
-            onBuyObject = { item ->
-                host.session.buyObjectAsync(
-                    localId = item.localId,
-                    saleType = item.saleType,
-                    salePrice = item.salePrice,
-                    objectName = item.name,
-                    objectId = item.fullId,
-                )
             },
             onBlacklistObject = { id, name ->
                 host.derenderPermanent(id = id, name = name, type = AssetBlacklistType.OBJECT)

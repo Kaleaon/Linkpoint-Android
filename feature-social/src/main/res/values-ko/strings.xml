@@ -488,6 +488,7 @@
     <string name="social_chat_auto_replace_banner_summary">“%1$s” → “%2$s” 확장됨</string>
     <string name="social_chat_auto_replace_undo">실행 취소</string>
     <string name="social_chat_block_resident">블록 주거</string>
+    <string name="social_chat_clip_evidence">증거 보관함에 클립</string>
     <string name="social_chat_copy_message">본문 바로가기</string>
     <string name="social_chat_emoji_category_animals">동물</string>
     <string name="social_chat_emoji_category_gestures">제스처</string>
@@ -543,6 +544,8 @@
         <item quantity="other">%1$s 멘션, %2$d미터 거리</item>
     </plurals>
     <string name="social_chat_open_profile">공지사항</string>
+    <string name="social_chat_remove_bookmark">북마크 제거</string>
+    <string name="social_chat_save_bookmark">북마크 저장</string>
     <string name="social_chat_send_im">IM 보내기</string>
     <string name="social_chat_slash_command_chip_cd">명령어 %1$s(%2$s) 삽입</string>
     <string name="social_chat_slash_command_hint_cd">명령어 구문 %1$s(%2$s)</string>

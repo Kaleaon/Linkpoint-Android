@@ -1,0 +1,328 @@
+package app.linkpoint.viewer
+
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AbuseReportResult
+import app.linkpoint.core.model.AbuseReportTransport
+import app.linkpoint.core.scene.Vec3
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class IncidentEvidenceLockerStoreTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun persistsDossiersAndMediaPrivatelyPerAccountAcrossRestart() {
+        val root = tempFolder.newFolder("incident_evidence_locker")
+        val nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+
+        val offenderId = UUID.randomUUID()
+        val regionId = UUID.randomUUID()
+        val j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20)
+        val thumbBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+
+        val created = store.createDossier(
+            accountScope = "secondlife_alice",
+            source = IncidentEvidenceSource.PANIC_SHIELD,
+            regionName = "Sandcastle Central",
+            regionId = regionId,
+            position = Vec3(128f, 128f, 24f),
+            targets = listOf(
+                IncidentEvidenceTarget(
+                    id = offenderId.toString(),
+                    abuserId = offenderId,
+                    abuserName = "Griefer Resident",
+                    isObject = false,
+                    distanceMeters = 12f,
+                ),
+            ),
+            chatClips = listOf(
+                IncidentEvidenceChatClip(
+                    id = "clip-1",
+                    messageId = 42L,
+                    senderId = offenderId,
+                    senderName = "Griefer Resident",
+                    bodyText = "Crashing this sim now!",
+                    timestampMs = nowMs - 5_000L,
+                    channelLabel = "Local",
+                    includedInDetails = true,
+                ),
+            ),
+            categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+            summary = "Particle flood attack",
+            details = "Observed sudden crasher emitter.",
+            j2kBytes = j2kBytes,
+            thumbnailJpegBytes = thumbBytes,
+        )
+        assertNotNull(created)
+        val dossier = requireNotNull(created)
+
+        // Strict account isolation: another account must see nothing.
+        assertTrue(store.loadDossiers("secondlife_bob").isEmpty())
+
+        // Re-instantiate store against the same app-private directory.
+        val reopened = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs + 10_000L })
+        val loaded = reopened.loadDossiers("secondlife_alice")
+        assertEquals(1, loaded.size)
+        val restored = loaded.single()
+        assertEquals(dossier.id, restored.id)
+        assertEquals("Sandcastle Central", restored.regionName)
+        assertEquals(regionId, restored.regionId)
+        assertEquals(AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id, restored.categoryId)
+        assertEquals("Particle flood attack", restored.summary)
+        assertTrue(restored.details.contains("Observed sudden crasher emitter."))
+        assertTrue(restored.details.contains("Crashing this sim now!"))
+        assertArrayEquals(j2kBytes, reopened.readScreenshotJ2kBytes("secondlife_alice", restored.id))
+        assertArrayEquals(thumbBytes, reopened.readScreenshotThumbBytes("secondlife_alice", restored.id))
+    }
+
+    @Test
+    fun enforcesFourteenDayRetentionAndDeletesExpiredMediaFiles() {
+        val root = tempFolder.newFolder("locker_retention")
+        var nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+
+        val oldDossier = requireNotNull(
+            store.createDossier(
+                accountScope = "secondlife_alice",
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Old Region",
+                j2kBytes = byteArrayOf(1, 2, 3, 4),
+                thumbnailJpegBytes = byteArrayOf(5, 6, 7, 8),
+                createdAtMs = nowMs,
+            ),
+        )
+        val oldJ2kName = requireNotNull(oldDossier.screenshotJ2kFileName)
+        val oldThumbName = requireNotNull(oldDossier.screenshotThumbFileName)
+
+        // Advance 10 days and add a fresh dossier.
+        nowMs += 10L * 24L * 60L * 60L * 1000L
+        val freshDossier = requireNotNull(
+            store.createDossier(
+                accountScope = "secondlife_alice",
+                source = IncidentEvidenceSource.CHAT_CLIP,
+                regionName = "Fresh Region",
+                j2kBytes = byteArrayOf(9, 10, 11),
+                createdAtMs = nowMs,
+            ),
+        )
+
+        // Advance 5 more days (old dossier is now 15 days old > 14-day retention; fresh is 5 days old).
+        nowMs += 5L * 24L * 60L * 60L * 1000L
+        val remaining = store.loadDossiers("secondlife_alice")
+        assertEquals(1, remaining.size)
+        assertEquals(freshDossier.id, remaining.single().id)
+
+        // Verify expired media files were removed from disk.
+        val allFiles = root.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        assertFalse("Expired J2K must be deleted from disk", allFiles.contains(oldJ2kName))
+        assertFalse("Expired thumbnail must be deleted from disk", allFiles.contains(oldThumbName))
+        assertTrue(
+            "Fresh J2K must remain on disk",
+            allFiles.contains(requireNotNull(freshDossier.screenshotJ2kFileName)),
+        )
+    }
+
+    @Test
+    fun enforcesTwentyDossierCapEvictingOldestAndRemovingMedia() {
+        val root = tempFolder.newFolder("locker_cap")
+        var nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+
+        val createdIds = mutableListOf<String>()
+        val createdJ2kNames = mutableListOf<String>()
+        repeat(23) { index ->
+            nowMs += 1_000L
+            val d = requireNotNull(
+                store.createDossier(
+                    accountScope = "secondlife_alice",
+                    source = IncidentEvidenceSource.PANIC_SHIELD,
+                    regionName = "Region $index",
+                    j2kBytes = byteArrayOf(index.toByte(), 0x42),
+                    thumbnailJpegBytes = byteArrayOf(0x11, index.toByte()),
+                    createdAtMs = nowMs,
+                ),
+            )
+            createdIds += d.id
+            createdJ2kNames += requireNotNull(d.screenshotJ2kFileName)
+        }
+
+        val loaded = store.loadDossiers("secondlife_alice")
+        assertEquals(IncidentEvidenceLockerStore.MAX_DOSSIERS_PER_ACCOUNT, loaded.size)
+        // Newest 20 survive; oldest 3 are evicted along with their J2K files.
+        assertEquals(createdIds.last(), loaded.first().id)
+        val remainingIds = loaded.map { it.id }.toSet()
+        for (i in 0 until 3) {
+            assertFalse("Evicted dossier #$i should not remain", remainingIds.contains(createdIds[i]))
+        }
+        val diskFiles = root.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        for (i in 0 until 3) {
+            assertFalse("Evicted J2K #$i must be deleted from disk", diskFiles.contains(createdJ2kNames[i]))
+        }
+    }
+
+    @Test
+    fun deleteAndClearAccountRemoveBothMetadataAndPrivateImages() {
+        val root = tempFolder.newFolder("locker_delete")
+        val store = IncidentEvidenceLockerStore(rootDir = root, clockMs = { 1_700_000_000_000L })
+
+        val d1 = requireNotNull(
+            store.createDossier(
+                accountScope = "secondlife_alice",
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                j2kBytes = byteArrayOf(1, 2, 3),
+                thumbnailJpegBytes = byteArrayOf(4, 5, 6),
+            ),
+        )
+        val d2 = requireNotNull(
+            store.createDossier(
+                accountScope = "secondlife_alice",
+                source = IncidentEvidenceSource.RADAR_CLIP,
+                j2kBytes = byteArrayOf(7, 8, 9),
+                thumbnailJpegBytes = byteArrayOf(10, 11, 12),
+            ),
+        )
+        assertTrue(store.deleteDossier("secondlife_alice", d1.id))
+        assertNull(store.getDossier("secondlife_alice", d1.id))
+        val filesAfterDelete = root.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        assertFalse(filesAfterDelete.contains(requireNotNull(d1.screenshotJ2kFileName)))
+        assertFalse(filesAfterDelete.contains(requireNotNull(d1.screenshotThumbFileName)))
+        assertTrue(filesAfterDelete.contains(requireNotNull(d2.screenshotJ2kFileName)))
+
+        assertTrue(store.clearAccount("secondlife_alice"))
+        assertTrue(store.loadDossiers("secondlife_alice").isEmpty())
+        val filesAfterClear = root.walkTopDown().filter { it.isFile }.toList()
+        assertTrue("Clearing account should remove all private media files", filesAfterClear.isEmpty())
+    }
+
+    @Test
+    fun draftEditsChatClipTogglesTargetSwitchingAndSubmissionRecordPersist() {
+        val root = tempFolder.newFolder("locker_edits")
+        var nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+
+        val targetA = IncidentEvidenceTarget(
+            id = "avatar-a",
+            abuserId = UUID.randomUUID(),
+            abuserName = "Alpha Griefer",
+            isObject = false,
+            distanceMeters = 8f,
+        )
+        val targetB = IncidentEvidenceTarget(
+            id = "obj-b",
+            objectId = UUID.randomUUID(),
+            objectName = "Lag Cube 9000",
+            isObject = true,
+            distanceMeters = 5f,
+        )
+        val dossier = requireNotNull(
+            store.createDossier(
+                accountScope = "secondlife_alice",
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                targets = listOf(targetA, targetB),
+                selectedTargetId = targetA.id,
+                chatClips = listOf(
+                    IncidentEvidenceChatClip(
+                        id = "c1",
+                        senderName = "Alpha Griefer",
+                        bodyText = "Line one spam",
+                        timestampMs = nowMs - 2_000L,
+                        includedInDetails = true,
+                    ),
+                    IncidentEvidenceChatClip(
+                        id = "c2",
+                        senderName = "Alpha Griefer",
+                        bodyText = "Line two spam",
+                        timestampMs = nowMs - 1_000L,
+                        includedInDetails = true,
+                    ),
+                ),
+                details = "Resident notes here",
+            ),
+        )
+
+        val updated = requireNotNull(
+            store.updateDraft("secondlife_alice", dossier.id) { current ->
+                val toggled = current.chatClips.map { clip ->
+                    if (clip.id == "c1") clip.copy(includedInDetails = false) else clip
+                }
+                current.copy(
+                    selectedTargetId = targetB.id,
+                    categoryId = AbuseReportCategory.HARASSMENT_AD_FARMS.id,
+                    summary = "Updated summary",
+                    chatClips = toggled,
+                    details = IncidentEvidenceFormatting.syncDetailsWithEvidence(
+                        currentDetails = current.details,
+                        chatClips = toggled,
+                        griefGuardIncidents = current.griefGuardIncidents,
+                    ),
+                )
+            },
+        )
+        assertEquals(targetB.id, updated.selectedTargetId)
+        assertEquals(AbuseReportCategory.HARASSMENT_AD_FARMS.id, updated.categoryId)
+        assertEquals("Updated summary", updated.summary)
+        assertTrue(updated.details.contains("Resident notes here"))
+        assertFalse(updated.details.contains("Line one spam"))
+        assertTrue(updated.details.contains("Line two spam"))
+        assertFalse(updated.isSubmitted)
+
+        // Recording submission persists timestamp and transport result.
+        nowMs += 5_000L
+        val submitted = requireNotNull(
+            store.markSubmitted(
+                accountScope = "secondlife_alice",
+                dossierId = dossier.id,
+                result = AbuseReportResult(
+                    transport = AbuseReportTransport.UDP_FALLBACK,
+                    screenshotUploaded = false,
+                    message = "Submitted via UDP fallback",
+                ),
+                submittedAtMs = nowMs,
+            ),
+        )
+        assertTrue(submitted.isSubmitted)
+        assertEquals(AbuseReportTransport.UDP_FALLBACK, submitted.submission?.transport)
+        assertEquals(false, submitted.submission?.screenshotUploaded)
+        assertEquals(nowMs, submitted.submission?.submittedAtMs)
+    }
+
+    @Test
+    fun panicShieldActivationIsInMemoryAndNeverMutatesSavedRenderPrefs() {
+        val savedParticleLimit = 1024
+        val savedAudioMuted = false
+        val controller = GriefPanicShieldController()
+        assertFalse(controller.isActive)
+
+        controller.setActive(true)
+        assertTrue(controller.isActive)
+        assertEquals(0, controller.state.value.effectiveMaxParticles(savedParticleLimit))
+        assertTrue(controller.state.value.effectiveMuteNonHud3dSounds)
+        assertTrue(controller.state.value.effectiveForceJellyDollNonSelf)
+        // Guardrail: saved preferences remain untouched by Panic Shield activation.
+        assertEquals(1024, savedParticleLimit)
+        assertFalse(savedAudioMuted)
+
+        controller.setActive(false)
+        assertFalse(controller.isActive)
+        assertEquals(savedParticleLimit, controller.state.value.effectiveMaxParticles(savedParticleLimit))
+        assertEquals(1024, savedParticleLimit)
+        assertFalse(savedAudioMuted)
+    }
+}

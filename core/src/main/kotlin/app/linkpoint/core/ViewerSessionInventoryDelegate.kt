@@ -323,6 +323,13 @@ internal class ViewerSessionInventoryDelegate(
         requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
         shareInventoryTargetsBulkAsyncImpl(folderIds, itemIds, recipientId, recipientName, onProgress)
     }
+    override suspend fun deliverGiftBundleAsync(
+        request: GiftBundleDeliveryRequest,
+        onProgress: (GiftBundleDeliveryProgress) -> Unit,
+    ): GiftBundleDeliveryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        deliverGiftBundleAsyncImpl(request, onProgress)
+    }
     override suspend fun restoreInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,

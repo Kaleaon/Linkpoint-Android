@@ -127,6 +127,35 @@
     <string name="event_reminder_scheduled_approximate_feedback">Teleport reminder saved with approximate timing. Allow Alarms &amp; reminders in Android settings for exact alerts.</string>
     <string name="event_reminder_scheduled_feedback">Teleport reminder scheduled.</string>
     <string name="event_reminder_synced_with_grid">Synced with grid</string>
+    <string name="evidence_locker_autosaved_note">Draft auto-saved locally</string>
+    <string name="evidence_locker_back_cd">Back</string>
+    <string name="evidence_locker_captured_label">Captured</string>
+    <string name="evidence_locker_captured_targets_header">Captured Targets (%1$d)</string>
+    <string name="evidence_locker_clip_action">Clip Evidence</string>
+    <string name="evidence_locker_clip_to_locker_action">Clip to Evidence Locker</string>
+    <string name="evidence_locker_clipped_chat_header">Clipped Chat (%1$d)</string>
+    <string name="evidence_locker_delete_cd">Delete Evidence</string>
+    <string name="evidence_locker_delete_dossier">Delete Dossier</string>
+    <string name="evidence_locker_dossier_chip_label">Dossier %1$d</string>
+    <string name="evidence_locker_empty_body">Activate Grief Panic Shield or clip chat messages, radar avatars, or Grief Guard incidents to save proof safely before reporting.</string>
+    <string name="evidence_locker_empty_title">No saved incident dossiers</string>
+    <string name="evidence_locker_frozen_j2k_badge">Frozen J2K</string>
+    <string name="evidence_locker_frozen_screenshot_hint">Uses the pre-captured frozen J2K screenshot saved in this dossier.</string>
+    <string name="evidence_locker_grief_guard_header">Grief Guard Incidents (%1$d)</string>
+    <string name="evidence_locker_new_draft_action">New Incident Draft</string>
+    <string name="evidence_locker_no_screenshot_badge">No Screenshot</string>
+    <string name="evidence_locker_open_action">Evidence Locker</string>
+    <string name="evidence_locker_open_action_count">Evidence Locker (%1$d)</string>
+    <string name="evidence_locker_source_chat">Chat Clip</string>
+    <string name="evidence_locker_source_grief_guard">Grief Guard</string>
+    <string name="evidence_locker_source_manual">Draft</string>
+    <string name="evidence_locker_source_panic_shield">Panic Shield</string>
+    <string name="evidence_locker_source_radar">Radar Clip</string>
+    <string name="evidence_locker_submitted_badge">Submitted</string>
+    <string name="evidence_locker_submitted_capability">Submitted with frozen screenshot · %1$s UTC</string>
+    <string name="evidence_locker_submitted_udp">Submitted (standard report) · %1$s UTC</string>
+    <string name="evidence_locker_subtitle_saved">Saved from %1$s · %2$s UTC</string>
+    <string name="evidence_locker_title">Incident Evidence Locker</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">Experience Details</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
@@ -177,6 +206,8 @@
     <string name="more_diagnostics_label">Diagnostics &amp; bug reports</string>
     <string name="more_diagnostics_subtitle">Connection health, logs &amp; reports</string>
     <string name="more_empty_subtitle" translatable="false"></string>
+    <string name="more_evidence_locker_label">Evidence Locker</string>
+    <string name="more_evidence_locker_subtitle">Saved grief panic snapshots &amp; abuse report drafts</string>
     <string name="more_experiences_label">Experiences</string>
     <string name="more_experiences_subtitle">Manage allowed and blocked Experiences</string>
     <string name="more_gestures_label">Gestures</string>
@@ -740,6 +771,7 @@
     <string name="shell_classic_menu_world">World</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_classic_start_sidebar_brand" translatable="false">Linkpoint 95</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crt_status_off_cd">CRT scanlines off</string>
     <string name="shell_crt_status_on_cd">CRT scanlines on</string>

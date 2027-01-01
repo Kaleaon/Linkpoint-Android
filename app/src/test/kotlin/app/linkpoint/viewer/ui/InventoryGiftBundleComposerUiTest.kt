@@ -1,0 +1,262 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.GiftBundleDeliveryRequest
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class InventoryGiftBundleComposerUiTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+    private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
+
+    private val copyableItem = InventoryItem(
+        id = UUID.fromString("10000000-0000-4000-8000-000000000001"),
+        parentId = objectsId,
+        name = "Mesh Tea Set",
+        assetType = InventoryActionLogic.ASSET_OBJECT,
+        invType = 6,
+        description = "",
+        assetId = UUID.fromString("90000000-0000-4000-8000-000000000001"),
+        baseMask = InventoryItem.PERM_ALL,
+        ownerMask = (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER),
+    )
+
+    private val noCopyItem = InventoryItem(
+        id = UUID.fromString("10000000-0000-4000-8000-000000000002"),
+        parentId = objectsId,
+        name = "Collector Key",
+        assetType = InventoryActionLogic.ASSET_OBJECT,
+        invType = 6,
+        description = "",
+        assetId = UUID.fromString("90000000-0000-4000-8000-000000000002"),
+        baseMask = InventoryItem.PERM_ALL,
+        ownerMask = InventoryPermissions.PERM_TRANSFER,
+    )
+
+    private val blockedItem = InventoryItem(
+        id = UUID.fromString("10000000-0000-4000-8000-000000000003"),
+        parentId = objectsId,
+        name = "Personal HUD",
+        assetType = InventoryActionLogic.ASSET_OBJECT,
+        invType = 6,
+        description = "",
+        assetId = UUID.fromString("90000000-0000-4000-8000-000000000003"),
+        baseMask = InventoryItem.PERM_ALL,
+        ownerMask = InventoryPermissions.PERM_COPY,
+    )
+
+    private val friendA = GiftBundleRecipientOption(
+        id = UUID.fromString("22222222-3333-4444-5555-666666666601"),
+        displayName = "Aria Vance",
+        subtitle = "Online",
+        isOnline = true,
+    )
+
+    private val friendB = GiftBundleRecipientOption(
+        id = UUID.fromString("22222222-3333-4444-5555-666666666602"),
+        displayName = "Kaelen Frost",
+        subtitle = "Online",
+        isOnline = true,
+    )
+
+    private fun samplePreflight(targets: List<InventoryTarget>): GiftBundlePreflightResult {
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+            ),
+            items = linkedMapOf(objectsId to listOf(copyableItem, noCopyItem, blockedItem)),
+            loaded = setOf(rootId, objectsId),
+        )
+        return InventoryActionLogic.resolveGiftBundlePreflight(state, targets)
+    }
+
+    @Test
+    fun excludeBlockedRemovesBlockedRowAndEnforcesNoCopySingleRecipientWithConfirmation() {
+        val preflight = samplePreflight(
+            listOf(
+                InventoryTarget.Item(copyableItem),
+                InventoryTarget.Item(noCopyItem),
+                InventoryTarget.Item(blockedItem),
+            ),
+        )
+        var submittedRequest: GiftBundleDeliveryRequest? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                var selectedTab by remember { mutableIntStateOf(0) }
+                var searchQuery by remember { mutableStateOf("") }
+                InventoryGiftBundleComposerContent(
+                    preflight = preflight,
+                    initialFolderName = "Gift Bundle",
+                    initialNotecardTitle = "Gift Note",
+                    friendOptions = listOf(friendA, friendB),
+                    nearbyOptions = emptyList(),
+                    directoryOptions = emptyList(),
+                    fallbackUuidOption = null,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    onCancel = {},
+                    onSendBundle = { submittedRequest = it },
+                )
+            }
+        }
+
+        // Blocked row and Exclude blocked button are shown initially.
+        val _ = composeRule.onNodeWithTag("gift_bundle_blocked_badge_${blockedItem.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gift_bundle_exclude_blocked").performClick()
+        composeRule.onNodeWithTag("gift_bundle_item_row_${blockedItem.id}").assertDoesNotExist()
+
+        // No-copy badge and single-recipient limit banner are shown.
+        val _ = composeRule.onNodeWithTag("gift_bundle_nocopy_badge_${noCopyItem.id}").assertIsDisplayed()
+
+        // Select first recipient -> allowed; attempting second recipient is ignored while no-copy is included.
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_chip_${friendA.id}").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendB.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("gift_bundle_recipient_chip_${friendB.id}").assertDoesNotExist()
+
+        // Clicking Send opens the no-copy confirmation dialog instead of sending immediately.
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
+        assertNull("No-copy bundle must require explicit confirmation before sending", submittedRequest)
+        val _ = composeRule.onNodeWithTag("gift_bundle_nocopy_confirm_dialog").assertIsDisplayed()
+
+        // Confirming submits the GiftBundleDeliveryRequest with both shareable items and single recipient.
+        val _ = composeRule.onNodeWithTag("gift_bundle_nocopy_confirm").performClick()
+        val req = submittedRequest
+        assertNotNull(req)
+        assertEquals(listOf(copyableItem.id, noCopyItem.id), req!!.itemIds)
+        assertEquals(listOf(friendA.id), req.recipients.map { it.agentId })
+    }
+
+    @Test
+    fun uncheckingNoCopyUnlocksMultiRecipientDeliveryWithNotecardAndKeepLocalCopy() {
+        val preflight = samplePreflight(
+            listOf(
+                InventoryTarget.Item(copyableItem),
+                InventoryTarget.Item(noCopyItem),
+            ),
+        )
+        var submittedRequest: GiftBundleDeliveryRequest? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                var selectedTab by remember { mutableIntStateOf(0) }
+                var searchQuery by remember { mutableStateOf("") }
+                InventoryGiftBundleComposerContent(
+                    preflight = preflight,
+                    initialFolderName = "Gift Bundle",
+                    initialNotecardTitle = "Gift Note",
+                    friendOptions = listOf(friendA, friendB),
+                    nearbyOptions = emptyList(),
+                    directoryOptions = emptyList(),
+                    fallbackUuidOption = null,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    onCancel = {},
+                    onSendBundle = { submittedRequest = it },
+                )
+            }
+        }
+
+        // Uncheck the no-copy item so only copyableItem remains included.
+        val _ = composeRule.onNodeWithTag("gift_bundle_item_row_${noCopyItem.id}").performClick()
+
+        // Edit folder name, enable greeting notecard, and toggle keep local copy.
+        composeRule.onNodeWithTag("gift_bundle_folder_name").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("gift_bundle_folder_name").performTextInput("Tea Party Pack")
+        val _ = composeRule.onNodeWithTag("gift_bundle_notecard_toggle").performScrollTo().performClick()
+        composeRule.onNodeWithTag("gift_bundle_notecard_title").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("gift_bundle_notecard_title").performTextInput("Enjoy!")
+        composeRule.onNodeWithTag("gift_bundle_notecard_body").performScrollTo().performTextInput("Fresh brewed tea.")
+        val _ = composeRule.onNodeWithTag("gift_bundle_keep_local_copy").performScrollTo().performClick()
+
+        // Select two recipients and send immediately (no no-copy confirm dialog needed).
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendB.id}").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
+
+        val req = submittedRequest
+        assertNotNull("Copyable multi-recipient bundle should submit directly", req)
+        assertEquals("Tea Party Pack", req!!.folderName)
+        assertEquals(listOf(copyableItem.id), req.itemIds)
+        assertEquals(listOf(friendA.id, friendB.id), req.recipients.map { it.agentId })
+        assertEquals("Enjoy!", req.notecardTitle)
+        assertEquals("Fresh brewed tea.", req.notecardBody)
+        assertTrue(req.keepLocalCopy)
+    }
+
+    @Test
+    fun offlineMutationGateShowsNoticeAndDisablesSend() {
+        val preflight = samplePreflight(listOf(InventoryTarget.Item(copyableItem)))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                var selectedTab by remember { mutableIntStateOf(0) }
+                var searchQuery by remember { mutableStateOf("") }
+                InventoryGiftBundleComposerContent(
+                    preflight = preflight,
+                    initialFolderName = "Gift Bundle",
+                    initialNotecardTitle = "Gift Note",
+                    friendOptions = listOf(friendA),
+                    nearbyOptions = emptyList(),
+                    directoryOptions = emptyList(),
+                    fallbackUuidOption = null,
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    mutationGate = InventoryMutationGateState(
+                        isConnected = false,
+                        isBusy = false,
+                    ),
+                    onCancel = {},
+                    onSendBundle = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsNotEnabled()
+    }
+}

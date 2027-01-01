@@ -138,6 +138,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                             allowAurora = false,
                             counters = offscreenFrameCounters,
                             cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+                            cloudsPaused = auroraSettings.cloudsPaused,
                             cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                         )
                     }
@@ -420,6 +421,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                                 allowAurora = false,
                                 counters = offscreenFrameCounters,
                                 cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+                                cloudsPaused = auroraSettings.cloudsPaused,
                                 cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                             )
                         }

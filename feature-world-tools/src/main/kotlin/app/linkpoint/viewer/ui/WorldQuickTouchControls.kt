@@ -317,7 +317,7 @@ fun dispatchQuickTouch(
                                 }
                             }
 
-                            sitReach.blockedBySitRestriction -> {
+                            sitReach.blockedBySitRestriction || sitReach.blockedByMissingPosition -> {
                                 UiText.StringResource(ViewerResourceBridge.stringResByName("world_action_sit_blocked_rlva", "Sit blocked by RLVa"))
                             }
 

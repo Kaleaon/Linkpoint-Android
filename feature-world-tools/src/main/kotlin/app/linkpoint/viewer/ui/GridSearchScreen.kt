@@ -117,6 +117,11 @@ class GridSearchScreenState(
     regionFilterState: MutableState<String>,
     regionDraftState: MutableState<String>,
     initialTab: GridSearchTab,
+    placesSortOrderState: MutableState<GridSearchSortOrder> = mutableStateOf(GridSearchSortOrder.DWELL_DESC),
+    eventsSortOrderState: MutableState<GridSearchEventsSortOrder> = mutableStateOf(GridSearchEventsSortOrder.SOONEST),
+    groupsSortOrderState: MutableState<GridSearchGroupsSortOrder> = mutableStateOf(GridSearchGroupsSortOrder.MEMBERS_DESC),
+    classifiedsSortOrderState: MutableState<GridSearchClassifiedsSortOrder> = mutableStateOf(GridSearchClassifiedsSortOrder.LISTING_FEE_DESC),
+    peopleScopeState: MutableState<GridSearchPeopleScope> = mutableStateOf(GridSearchPeopleScope.GRID),
 ) {
     var tab by mutableStateOf(initialTab)
     var moderateAllowed by mutableStateOf(true)
@@ -142,9 +147,24 @@ class GridSearchScreenState(
     var maxPriceText by maxPriceTextState
     var minAreaText by minAreaTextState
     var sortOrder by sortOrderState
+    var placesSortOrder by placesSortOrderState
+    var eventsSortOrder by eventsSortOrderState
+    var groupsSortOrder by groupsSortOrderState
+    var classifiedsSortOrder by classifiedsSortOrderState
+    var peopleScope by peopleScopeState
     var regionFilter by regionFilterState
     var categoryMenuOpen by mutableStateOf(false)
+    var sortMenuOpen by mutableStateOf(false)
     var regionDialogOpen by mutableStateOf(false)
+
+    val isLocalPeopleScope: Boolean
+        get() = tab == GridSearchTab.PEOPLE && peopleScope != GridSearchPeopleScope.GRID
+
+    fun activeServerSortOrder(targetTab: GridSearchTab = tab): GridSearchSortOrder = when (targetTab) {
+        GridSearchTab.PLACES -> placesSortOrder
+        GridSearchTab.LAND_SALES -> sortOrder
+        else -> GridSearchSortOrder.DEFAULT
+    }
     var regionDraft by regionDraftState
     var eventReminderDraft by mutableStateOf<CalendarEventDraft?>(null)
     var selectedPlace by mutableStateOf<ParcelDirectoryInfo?>(null)
@@ -206,9 +226,12 @@ class GridSearchScreenState(
         targetLandType: GridSearchLandType = landType,
         targetMaxPrice: Int? = maxPriceText.toIntOrNull(),
         targetMinArea: Int? = minAreaText.toIntOrNull(),
-        targetSortOrder: GridSearchSortOrder = sortOrder,
+        targetSortOrder: GridSearchSortOrder = activeServerSortOrder(targetTab),
         region: String = regionFilter,
     ) {
+        if (targetTab == GridSearchTab.PEOPLE && peopleScope != GridSearchPeopleScope.GRID) {
+            return
+        }
         statusMessage = null
         statusIsError = true
         val effectiveFilter = currentFilter.copy(
@@ -262,7 +285,9 @@ class GridSearchScreenState(
     fun clearSearch() {
         query = ""
         statusMessage = null
-        host.session.clearGridSearch()
+        if (!isLocalPeopleScope) {
+            host.session.clearGridSearch()
+        }
     }
 }
 
@@ -309,7 +334,28 @@ fun GridSearchScreen(
     val landTypeState = rememberSaveable { mutableStateOf(searchState.filter.landType) }
     val maxPriceTextState = rememberSaveable { mutableStateOf(searchState.filter.maxPrice?.toString().orEmpty()) }
     val minAreaTextState = rememberSaveable { mutableStateOf(searchState.filter.minArea?.toString().orEmpty()) }
-    val sortOrderState = rememberSaveable { mutableStateOf(searchState.filter.sortOrder) }
+    val sortOrderState = rememberSaveable {
+        mutableStateOf(
+            if (searchState.tab == GridSearchTab.LAND_SALES && searchState.filter.sortOrder != GridSearchSortOrder.DWELL_DESC) {
+                searchState.filter.sortOrder
+            } else {
+                GridSearchSortOrder.DEFAULT
+            },
+        )
+    }
+    val placesSortOrderState = rememberSaveable {
+        mutableStateOf(
+            if (searchState.tab == GridSearchTab.PLACES && searchState.filter.sortOrder in PLACES_SORT_OPTIONS) {
+                searchState.filter.sortOrder
+            } else {
+                GridSearchSortOrder.DWELL_DESC
+            },
+        )
+    }
+    val eventsSortOrderState = rememberSaveable { mutableStateOf(GridSearchEventsSortOrder.SOONEST) }
+    val groupsSortOrderState = rememberSaveable { mutableStateOf(GridSearchGroupsSortOrder.MEMBERS_DESC) }
+    val classifiedsSortOrderState = rememberSaveable { mutableStateOf(GridSearchClassifiedsSortOrder.LISTING_FEE_DESC) }
+    val peopleScopeState = rememberSaveable { mutableStateOf(GridSearchPeopleScope.GRID) }
     val regionFilterState = rememberSaveable { mutableStateOf(searchState.regionFilter) }
     val regionDraftState = rememberSaveable { mutableStateOf(searchState.regionFilter) }
     val ctx = LocalContext.current
@@ -356,6 +402,11 @@ fun GridSearchScreen(
             regionFilterState = regionFilterState,
             regionDraftState = regionDraftState,
             initialTab = tab,
+            placesSortOrderState = placesSortOrderState,
+            eventsSortOrderState = eventsSortOrderState,
+            groupsSortOrderState = groupsSortOrderState,
+            classifiedsSortOrderState = classifiedsSortOrderState,
+            peopleScopeState = peopleScopeState,
         )
     }
     if (resolvedDirectoryTab != null) {
@@ -384,6 +435,8 @@ fun GridSearchScreen(
             maxPriceText,
             minAreaText,
             sortOrder,
+            placesSortOrder,
+            tab,
         ) {
             GridSearchFilter(
                 includeGeneral = includeGeneral,
@@ -397,7 +450,7 @@ fun GridSearchScreen(
                 landType = landType,
                 maxPrice = maxPriceText.toIntOrNull(),
                 minArea = minAreaText.toIntOrNull(),
-                sortOrder = sortOrder,
+                sortOrder = activeServerSortOrder(tab),
             ).normalized()
         }
         currentFilter = computedFilter
@@ -407,7 +460,7 @@ fun GridSearchScreen(
             if (landType != GridSearchLandType.ALL) count++
             if ((maxPriceText.toIntOrNull() ?: 0) > 0) count++
             if ((minAreaText.toIntOrNull() ?: 0) > 0) count++
-            if (sortOrder != GridSearchSortOrder.DEFAULT) count++
+            if (sortOrder != GridSearchSortOrder.DEFAULT && sortOrder != GridSearchSortOrder.DWELL_DESC) count++
             count
         }
 
@@ -436,8 +489,9 @@ fun GridSearchScreen(
             if (!isDestinationsSubView && tab != lastRequestedTab) {
                 lastRequestedTab = tab
                 categoryMenuOpen = false
+                sortMenuOpen = false
                 filtersExpanded = false
-                if (query.isNotBlank() || tab == GridSearchTab.LAND_SALES) {
+                if (!isLocalPeopleScope && (query.isNotBlank() || tab == GridSearchTab.LAND_SALES)) {
                     submitSearch(targetTab = tab, targetQueryStart = 0)
                 }
             }
@@ -451,7 +505,9 @@ fun GridSearchScreen(
             GridSearchTab.PEOPLE -> searchState.people.isNotEmpty()
             GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
         }
-        val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
+        val showPaginationBar = !isLocalPeopleScope &&
+            searchState.tab == tab &&
+            (currentTabHasResults || searchState.queryStart > 0)
         val shellOverlayBottomPadding = LocalShellOverlayInsets.current.calculateBottomPadding()
         val hasShellOverlayBottom = shellOverlayBottomPadding > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
@@ -618,21 +674,36 @@ fun GridSearchScreenState.SearchQueryTextField(
     localizedTabLabel: String,
     modifier: Modifier = Modifier,
 ) {
+    val inputLabel = when {
+        tab == GridSearchTab.PEOPLE && peopleScope == GridSearchPeopleScope.FRIENDS ->
+            stringResource(FeatureWorldToolsR.string.commerce_grid_search_people_filter_friends)
+
+        tab == GridSearchTab.PEOPLE && peopleScope == GridSearchPeopleScope.NEARBY ->
+            stringResource(FeatureWorldToolsR.string.commerce_grid_search_people_filter_nearby)
+
+        else ->
+            stringResource(UiComponentsR.string.commerce_grid_search_search, localizedTabLabel)
+    }
+    val showClearButton = if (isLocalPeopleScope) {
+        query.isNotEmpty()
+    } else {
+        query.isNotEmpty() || searchState.hasSearched || searchState.searching
+    }
     ThemedTextField(
         value = query,
         onValueChange = {
             query = it
             statusMessage = null
         },
-        label = { Text(stringResource(UiComponentsR.string.commerce_grid_search_search, localizedTabLabel)) },
+        label = { Text(inputLabel) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(
             onSearch = {
-                if (!searchState.searching) submitSearch(targetQueryStart = 0)
+                if (!isLocalPeopleScope && !searchState.searching) submitSearch(targetQueryStart = 0)
             },
         ),
-        trailingIcon = if (query.isNotEmpty() || searchState.hasSearched || searchState.searching) {
+        trailingIcon = if (showClearButton) {
             {
                 ThemedIconButton(
                     onClick = { clearSearch() },
@@ -660,14 +731,16 @@ fun GridSearchScreenState.SearchActionButtons(
     supportsAdvancedFilters: Boolean,
     activeAdvancedFilterCount: Int,
 ) {
-    ThemedButton(
-        onClick = { submitSearch(targetTab = tab, targetQueryStart = 0) },
-        enabled = isConnected && !searchState.searching,
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
-    ) {
-        Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-        Text(stringResource(UiComponentsR.string.commerce_grid_search_find))
+    if (!isLocalPeopleScope) {
+        ThemedButton(
+            onClick = { submitSearch(targetTab = tab, targetQueryStart = 0) },
+            enabled = isConnected && !searchState.searching,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
+        ) {
+            Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+            Text(stringResource(UiComponentsR.string.commerce_grid_search_find))
+        }
     }
     if (supportsAdvancedFilters) {
         ThemedButton(

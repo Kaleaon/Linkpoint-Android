@@ -964,6 +964,7 @@ data class LoginFormViewState(
     val passwordFocusRequester: FocusRequester,
     val mfaFocusRequester: FocusRequester = FocusRequester(),
     val customStartFocusRequester: FocusRequester = FocusRequester(),
+    val createAccountFocusRequester: FocusRequester = FocusRequester(),
     val hasOfflineData: Boolean,
     val gridHealthByKey: Map<String, GridHealthProbeResult> = emptyMap(),
     val gridHealthRefreshing: Boolean = false,
@@ -1002,6 +1003,7 @@ class LoginFormCallbacks(
     val onOpenOfflineHub: () -> Unit,
     val onOpenOfflineBuildStudio: () -> Unit,
     val onRefreshGridHealth: () -> Unit = {},
+    val onRequestCreateAccount: () -> Unit = {},
 )
 
 @Composable
@@ -1296,6 +1298,8 @@ fun LoginFormCard(
                 onSubmitLogin = submitLogin,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
                 onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
+                onRequestCreateAccount = callbacks.onRequestCreateAccount,
+                createAccountFocusRequester = state.createAccountFocusRequester,
             )
         }
     }
