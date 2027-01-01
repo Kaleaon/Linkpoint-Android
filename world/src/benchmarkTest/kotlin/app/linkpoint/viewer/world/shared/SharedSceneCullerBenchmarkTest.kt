@@ -319,6 +319,117 @@ class SharedSceneCullerBenchmarkTest {
             totalOcclusionActivity > 0L,
         )
 
+        val sunShadowVolume = SunShadowCullingVolume.fromHalfExtent(
+            center = Vec3(128f, 128f, 25f),
+            halfExtentMeters = 64f,
+            drawDistanceMeters = 128f,
+            tinyObjectRadiusMeters = 0.35f,
+            tinyObjectMaxDistanceMeters = 32f,
+        )
+        val projectorShadowFrustums = listOf(
+            FrustumCuller.fromCamera(
+                CameraPose(
+                    eye = Vec3(110f, 128f, 34f),
+                    center = Vec3(128f, 128f, 25f),
+                    up = Vec3(0f, 0f, 1f),
+                    fovYDegrees = 55f,
+                ),
+                aspect = 1f,
+                near = 0.25f,
+                far = 48f,
+            ),
+            FrustumCuller.fromCamera(
+                CameraPose(
+                    eye = Vec3(146f, 134f, 32f),
+                    center = Vec3(128f, 122f, 24f),
+                    up = Vec3(0f, 0f, 1f),
+                    fovYDegrees = 50f,
+                ),
+                aspect = 1f,
+                near = 0.25f,
+                far = 44f,
+            ),
+        )
+        val lightVolumeScratch = SharedSceneCuller.Scratch()
+        repeat(24) { w ->
+            val res = SharedSceneCuller.collectCandidates(
+                all = allObjects,
+                scene = scene,
+                camX = 128f,
+                camY = 128f,
+                camZ = 27f,
+                drawDistanceMeters = 128f,
+                culler = cullers[w % poseCount],
+                filter = filter,
+                selfLocalId = selfLocalId,
+                isMouselook = false,
+                waterHiddenLocalIds = waterHidden,
+                isJellyDolled = { false },
+                selfAvatarId = selfAvatarId,
+                minScreenSizePx = 4f,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                priorVisibleLocalIds = priorVisible,
+                scratch = lightVolumeScratch,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowFrustums = projectorShadowFrustums,
+            )
+            blackhole.consume(res.candidates.size)
+            blackhole.consume(res.culledCount)
+        }
+
+        val lightVolumeBatch = 8
+        val lightVolumeSamplesNs = LongArray(samples)
+        var shadowOnlyRetained = 0L
+        for (s in 0 until samples) {
+            val culler = cullers[s % poseCount]
+            val t3 = System.nanoTime()
+            repeat(lightVolumeBatch) {
+                val res = SharedSceneCuller.collectCandidates(
+                    all = allObjects,
+                    scene = scene,
+                    camX = 128f,
+                    camY = 128f,
+                    camZ = 27f,
+                    drawDistanceMeters = 128f,
+                    culler = culler,
+                    filter = filter,
+                    selfLocalId = selfLocalId,
+                    isMouselook = false,
+                    waterHiddenLocalIds = waterHidden,
+                    isJellyDolled = { false },
+                    selfAvatarId = selfAvatarId,
+                    minScreenSizePx = 4f,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    priorVisibleLocalIds = priorVisible,
+                    scratch = lightVolumeScratch,
+                    sunShadowVolume = sunShadowVolume,
+                    projectorShadowFrustums = projectorShadowFrustums,
+                )
+                if (s == 0) {
+                    for (c in res.candidates) {
+                        if ((c.visibilityMask and SceneDrawCandidate.PASS_MAIN) == 0 &&
+                            (
+                                (c.visibilityMask and SceneDrawCandidate.PASS_SUN_SHADOW) != 0 ||
+                                    (c.visibilityMask and SceneDrawCandidate.PASS_PROJECTOR_SHADOW) != 0
+                                )
+                        ) {
+                            shadowOnlyRetained++
+                        }
+                    }
+                }
+                blackhole.consume(res.candidates.size)
+                blackhole.consume(res.culledCount)
+            }
+            lightVolumeSamplesNs[s] = (System.nanoTime() - t3) / lightVolumeBatch
+        }
+
+        assertTrue(
+            "Expected light-volume shadow culling to retain off-frustum shadow-only candidates",
+            shadowOnlyRetained > 0L,
+        )
+
         val flushedBlackhole = blackhole.flush()
         assertTrue("Expected blackhole to consume culling results", blackhole.consumedCount > 0L)
         assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
@@ -386,6 +497,12 @@ class SharedSceneCullerBenchmarkTest {
             suite = "SharedSceneCullerBenchmarkTest",
             metric = "collect_candidates_1650_objs_kotlin_occlusion",
             samplesNanos = occlusionSamplesNs,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "SharedSceneCullerBenchmarkTest",
+            metric = "collect_candidates_1650_objs_light_volumes",
+            samplesNanos = lightVolumeSamplesNs,
             unit = "ms",
         )
     }

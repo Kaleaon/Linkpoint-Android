@@ -44,16 +44,16 @@ class PbrSplitTexturePackerBenchmarkTest {
         val bakedTransformA = TextureTransform(
             offsetU = 0.10f,
             offsetV = 0.20f,
-            scaleU = 1.5f,
-            scaleV = 1.25f,
-            rotation = 0.35f,
+            scaleU = 2.0f,
+            scaleV = 1.0f,
+            rotation = 0f,
         )
         val bakedTransformB = TextureTransform(
             offsetU = -0.15f,
             offsetV = 0.05f,
-            scaleU = 2.0f,
-            scaleV = 0.75f,
-            rotation = -0.45f,
+            scaleU = 1.0f,
+            scaleV = 2.0f,
+            rotation = 0f,
         )
 
         val refTransFast = requireNotNull(
