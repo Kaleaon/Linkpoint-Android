@@ -31,11 +31,13 @@ import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
+import app.linkpoint.viewer.ui.components.FrostedControlSurfaceMode
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedIconButtonSurfaceKind
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveEditorialControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveEditorialRadioBorderWidth
 import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurfaceMode
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
@@ -77,6 +80,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedIconButtonSurfaceSpec
 import app.linkpoint.viewer.ui.components.resolveThemedLinearProgressStyle
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
@@ -4421,11 +4425,376 @@ class LookTokenAndControlContractTest {
             )
             assertEquals("${pack.key} active icon button must clip/fill with look.buttonShape", look.buttonShape, activeStyle.shape)
             assertEquals(scheme.secondaryContainer, activeStyle.containerColor)
-            assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
+            val opaqueActiveBg = if (activeStyle.containerColor.alpha < 1f) {
+                ColorContrast.compositeOver(activeStyle.containerColor, look.cardContrastSurface)
+            } else {
+                activeStyle.containerColor.copy(alpha = 1f)
+            }
+            assertMinContrast(
+                "${pack.key} active icon button content vs active container",
+                activeStyle.contentColor,
+                opaqueActiveBg,
+                ColorContrast.WCAG_AA_TEXT,
+            )
             if (pack.look.card == CardStyle.TONAL) {
                 assertNull("${pack.key} active icon button must omit border under CardStyle.TONAL", activeStyle.borderColor)
             } else {
-                assertEquals(scheme.primary, activeStyle.borderColor)
+                val borderColor = activeStyle.borderColor
+                assertNotNull("${pack.key} active icon button must keep border under ${pack.look.card}", borderColor)
+                assertMinContrast(
+                    "${pack.key} active icon button border vs cardContrastSurface",
+                    borderColor!!,
+                    look.cardContrastSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertMinContrast(
+                    "${pack.key} active icon button border vs panelSurface",
+                    borderColor,
+                    look.panelSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun activeThemedIconButtonCalibratesForegroundAndBorderAcrossAll21PacksAndHighContrast() {
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        val customContentColor = Color(0xFF00E5FF)
+        val customColors = transparentColors.copy(contentColor = customContentColor)
+
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (pack in LayoutPacks.ALL) {
+                val tag = "${pack.key}(hc=$highContrast)"
+                val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, scheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(look, scheme, highContrast = highContrast)
+
+                val activeStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = true,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                assertEquals("$tag active shape must match look.buttonShape", look.buttonShape, activeStyle.shape)
+                assertEquals("$tag active container must use secondaryContainer", scheme.secondaryContainer, activeStyle.containerColor)
+
+                val opaqueActiveBg = if (activeStyle.containerColor.alpha < 1f) {
+                    ColorContrast.compositeOver(activeStyle.containerColor, look.cardContrastSurface)
+                } else {
+                    activeStyle.containerColor.copy(alpha = 1f)
+                }
+                assertMinContrast(
+                    "$tag active icon foreground vs active container",
+                    activeStyle.contentColor,
+                    opaqueActiveBg,
+                    textFloor,
+                )
+                if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                    val glossedBg = ColorContrast.aeroGlossCompositedSurface(opaqueActiveBg, look.specularHighlight)
+                    assertMinContrast(
+                        "$tag GLOSS active icon foreground vs peak glossed container",
+                        activeStyle.contentColor,
+                        glossedBg,
+                        textFloor,
+                    )
+                }
+
+                if (pack.look.card == CardStyle.TONAL && !highContrast) {
+                    assertNull("$tag tonal active icon button must omit border in standard contrast", activeStyle.borderColor)
+                } else {
+                    val border = activeStyle.borderColor
+                    assertNotNull("$tag active icon button must render calibrated border", border)
+                    assertMinContrast(
+                        "$tag active icon border vs cardContrastSurface",
+                        border!!,
+                        look.cardContrastSurface,
+                        chromeFloor,
+                    )
+                    assertMinContrast(
+                        "$tag active icon border vs panelSurface",
+                        border,
+                        look.panelSurface,
+                        chromeFloor,
+                    )
+                }
+
+                val customStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = true,
+                    baseColors = customColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = true,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                assertEquals("$tag caller-supplied custom contentColor must be preserved", customContentColor, customStyle.contentColor)
+
+                val inactiveStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = false,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                assertEquals("$tag inactive container must stay transparent", Color.Transparent, inactiveStyle.containerColor)
+                assertNull("$tag inactive border must stay null", inactiveStyle.borderColor)
+            }
+        }
+    }
+
+    @Test
+    fun activeThemedIconButtonRoutesSpecialSurfacesAndCalibratesForegroundsAcrossAll21Packs() {
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        val frostedPackKeys = setOf("polished", "liquid_glass", "orbital", "psp_xmb")
+        val retroBevelPackKeys = setOf("win95", "winamp")
+
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (pack in LayoutPacks.ALL) {
+                val tag = "${pack.key}(hc=$highContrast)"
+                val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, scheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(look, scheme, highContrast = highContrast)
+                val containerStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = true,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                val activeColors = IconButtonColors(
+                    containerColor = containerStyle.containerColor,
+                    contentColor = containerStyle.contentColor,
+                    disabledContainerColor = containerStyle.containerColor,
+                    disabledContentColor = stateTokens.filledTonalIconButtonDisabledContentColor,
+                )
+
+                when {
+                    pack.key in frostedPackKeys && !highContrast -> {
+                        val standalone = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = true, inFrostedHost = false),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+                        )
+                        assertEquals("$tag standalone frosted must route to FROSTED_STANDALONE_GLASS", ThemedIconButtonSurfaceKind.FROSTED_STANDALONE_GLASS, standalone.kind)
+                        val frosted = standalone.frostedButtonSurface
+                        assertNotNull("$tag standalone frosted spec must be present", frosted)
+                        for (bg in frosted!!.compositeEnvelope) {
+                            assertMinContrast("$tag standalone frosted fg vs envelope", standalone.effectiveColors.contentColor, bg, textFloor)
+                            assertMinContrast("$tag standalone frosted rim vs envelope", frosted.rimBorderColor, bg, chromeFloor)
+                        }
+
+                        val nested = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = true, inFrostedHost = true),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+                        )
+                        assertEquals("$tag nested frosted must route to FROSTED_NESTED_INSET", ThemedIconButtonSurfaceKind.FROSTED_NESTED_INSET, nested.kind)
+                        assertTrue("$tag nested inset fill must be specified", nested.nestedInsetFill != Color.Unspecified)
+                        val nestedEnvelope = resolveNestedFrostedInsetEnvelope(
+                            look = look,
+                            colorScheme = scheme,
+                            isLight = extra.isLight,
+                            insetColor = nested.nestedInsetFill,
+                        )
+                        for (bg in nestedEnvelope) {
+                            assertMinContrast("$tag nested frosted fg vs inset envelope", nested.effectiveColors.contentColor, bg, textFloor)
+                        }
+
+                        val opaqueFallback = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = false,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = false, inFrostedHost = false),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+                        )
+                        assertEquals("$tag glass-disabled frosted must route to FROSTED_OPAQUE_FALLBACK", ThemedIconButtonSurfaceKind.FROSTED_OPAQUE_FALLBACK, opaqueFallback.kind)
+                        assertEquals("$tag opaque fallback container must be fully opaque", 1f, opaqueFallback.effectiveColors.containerColor.alpha, 0.0001f)
+                    }
+
+                    pack.key == "frutiger_aero" && !highContrast -> {
+                        val gloss = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag FRUTIGER_AERO must route to GLOSS", ThemedIconButtonSurfaceKind.GLOSS, gloss.kind)
+                        assertEquals("$tag GLOSS M3 container must be transparent", Color.Transparent, gloss.effectiveColors.containerColor)
+                        assertMinContrast(
+                            "$tag GLOSS fg vs peak glossed surface",
+                            gloss.effectiveColors.contentColor,
+                            ColorContrast.aeroGlossCompositedSurface(gloss.baseContainer, extra.specularHighlight),
+                            textFloor,
+                        )
+                    }
+
+                    pack.key == "mac_aqua" && !highContrast -> {
+                        val aqua = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag MAC_AQUA must route to AQUA_PORCELAIN", ThemedIconButtonSurfaceKind.AQUA_PORCELAIN, aqua.kind)
+                        assertNotNull("$tag MAC_AQUA must resolve MacAquaButtonGelStyle", aqua.aquaGelStyle)
+                        assertEquals("$tag MAC_AQUA M3 container must be transparent", Color.Transparent, aqua.effectiveColors.containerColor)
+                    }
+
+                    pack.key in retroBevelPackKeys -> {
+                        val retro = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag retro pack must route to RETRO_BEVEL", ThemedIconButtonSurfaceKind.RETRO_BEVEL, retro.kind)
+                    }
+
+                    pack.key == "skeuomorph" -> {
+                        val skeuo = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag SKEUOMORPH must route to SKEUOMORPH_BEVEL", ThemedIconButtonSurfaceKind.SKEUOMORPH_BEVEL, skeuo.kind)
+                        assertTrue("$tag SKEUOMORPH must apply tactile bevel", skeuo.applySkeuomorphBevel)
+                    }
+
+                    else -> {
+                        val standard = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = true, inFrostedHost = false),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag non-special or high-contrast pack must route to STANDARD", ThemedIconButtonSurfaceKind.STANDARD, standard.kind)
+                        val opaqueActiveBg = if (standard.effectiveColors.containerColor.alpha < 1f) {
+                            ColorContrast.compositeOver(standard.effectiveColors.containerColor, look.cardContrastSurface)
+                        } else {
+                            standard.effectiveColors.containerColor.copy(alpha = 1f)
+                        }
+                        assertMinContrast(
+                            "$tag STANDARD active fg vs container",
+                            standard.effectiveColors.contentColor,
+                            opaqueActiveBg,
+                            textFloor,
+                        )
+                    }
+                }
+
+                val inactiveSpec = resolveThemedIconButtonSurfaceSpec(
+                    look = look,
+                    colorScheme = scheme,
+                    colors = transparentColors,
+                    shape = containerStyle.shape,
+                    cornerSmall = pack.cornerSmall,
+                    enabled = true,
+                    isPressed = false,
+                    glassEnabled = true,
+                    frostedMode = FrostedControlSurfaceMode.NONE,
+                    specularHighlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                assertEquals("$tag inactive transparent button must route to NONE", ThemedIconButtonSurfaceKind.NONE, inactiveSpec.kind)
             }
         }
     }

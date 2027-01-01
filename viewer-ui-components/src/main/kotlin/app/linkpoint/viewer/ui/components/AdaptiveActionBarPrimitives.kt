@@ -158,18 +158,16 @@ private fun AdaptiveInlineActionButton(action: AdaptiveActionItem) {
     }
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
-    val resolvedTint = action.iconTint ?: when {
+    val explicitTint = action.iconTint ?: when {
         !action.enabled -> if (action.destructive) {
             stateTokens.destructiveDisabledContentColor
         } else {
-            stateTokens.iconButtonDisabledContentColor
+            null
         }
 
         action.destructive -> cs.error
 
-        action.selected == true -> cs.primary
-
-        else -> LocalContentColor.current
+        else -> null
     }
     ThemedIconButton(
         onClick = action.onClick,
@@ -195,7 +193,7 @@ private fun AdaptiveInlineActionButton(action: AdaptiveActionItem) {
             Icon(
                 imageVector = action.icon,
                 contentDescription = action.label,
-                tint = resolvedTint,
+                tint = explicitTint ?: LocalContentColor.current,
             )
         } else {
             Text(
