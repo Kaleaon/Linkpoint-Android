@@ -4,6 +4,7 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.LandScriptObjectEntry
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -373,7 +374,7 @@ object AreaSearchEngine {
         when (query.effectiveSortMode) {
             AreaSearchSortMode.DISTANCE -> out.sortBy { it.distanceMeters }
 
-            AreaSearchSortMode.NAME -> out.sortBy { it.name.lowercase() }
+            AreaSearchSortMode.NAME -> out.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
 
             AreaSearchSortMode.LAND_IMPACT -> out.sortWith(
                 compareByDescending<AreaSearchItem> { it.landImpact != null }
