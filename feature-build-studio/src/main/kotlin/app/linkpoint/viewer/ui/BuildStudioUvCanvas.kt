@@ -794,26 +794,13 @@ fun BuildStudioUvCanvasCard(
                         }
 
                         if (activeBitmap == null) {
-                            ThemedViewportOverlay(
-                                shape = look.tileShape,
-                                containerColor = contentCs.hudOverlaySurface(look),
-                                tonalElevation = 0.dp,
-                                shadowElevation = 0.dp,
-                                allowRuleBorderRouting = false,
-                                allowTacticalFrame = false,
+                            BuildStudioUvWireframeFallbackBadge(
+                                tagPrefix = tagPrefix,
                                 enabled = enabled,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
-                                    .padding(density.listSpacing)
-                                    .testTag("${tagPrefix}_uv_canvas_fallback_badge"),
-                            ) {
-                                Text(
-                                    text = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_wireframe_label),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
-                                )
-                            }
+                                    .padding(density.listSpacing),
+                            )
                         }
 
                         if (!lockAspect && enabled) {
@@ -945,6 +932,34 @@ fun BuildStudioUvCanvasCard(
                 }
             },
             onResetUv = resetUv,
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioUvWireframeFallbackBadge(
+    tagPrefix: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val contentCs = MaterialTheme.colorScheme
+    ThemedViewportOverlay(
+        shape = look.tileShape,
+        containerColor = contentCs.hudOverlaySurface(look),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        allowRuleBorderRouting = false,
+        allowTacticalFrame = false,
+        enabled = enabled,
+        modifier = modifier.testTag("${tagPrefix}_uv_canvas_fallback_badge"),
+    ) {
+        Text(
+            text = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_wireframe_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
         )
     }
 }
