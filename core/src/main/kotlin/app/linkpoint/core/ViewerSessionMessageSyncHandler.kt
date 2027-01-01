@@ -1504,6 +1504,59 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             system(SystemChatReason.FriendshipEnded(exName))
         }
 
+        is Incoming.OfferCallingCard -> {
+            val senderId = m.sourceId
+            if (senderId == Messages.NULL_UUID || senderId == agentId) return
+            val resolvedName = names[senderId]
+                ?: _friends.value.firstOrNull { it.id == senderId }?.name
+                ?: _nearby.value.firstOrNull { it.id == senderId }?.name
+            val senderName = resolvedName?.takeIf { it.isNotBlank() } ?: "Resident"
+            if (resolvedName.isNullOrBlank()) {
+                requestNames(listOf(senderId))
+            }
+            val exemptLinden = MuteListCodec.isLinden(senderName)
+            val muted = !exemptLinden && isMuted(senderId, senderName)
+            val busy = !exemptLinden && _doNotDisturb.value
+            if (muted || busy) {
+                circuit?.send(Messages.declineCallingCard(agentId, sessionId, m.transactionId))
+                return
+            }
+            val offer = PendingOffer.CallingCard(
+                id = m.transactionId,
+                fromName = senderName,
+                text = "$senderName is offering you their calling card.",
+                fromId = senderId,
+            )
+            var added = false
+            _offers.update { list ->
+                if (list.any { it.id == offer.id }) {
+                    list
+                } else {
+                    added = true
+                    list + offer
+                }
+            }
+            if (added) {
+                recordOfferNotification(offer)
+            }
+        }
+
+        is Incoming.AcceptCallingCard -> {
+            val accepterName = names[m.agentId]
+                ?: _friends.value.firstOrNull { it.id == m.agentId }?.name
+                ?: _nearby.value.firstOrNull { it.id == m.agentId }?.name
+                ?: "Resident"
+            system(SystemChatReason.CallingCardOfferAccepted(accepterName))
+        }
+
+        is Incoming.DeclineCallingCard -> {
+            val declinerName = names[m.agentId]
+                ?: _friends.value.firstOrNull { it.id == m.agentId }?.name
+                ?: _nearby.value.firstOrNull { it.id == m.agentId }?.name
+                ?: "Resident"
+            system(SystemChatReason.CallingCardOfferDeclined(declinerName))
+        }
+
         is Incoming.ChangeUserRights -> {
             val revokedMapIds = ArrayList<UUID>()
             _friends.update { list ->

@@ -833,6 +833,8 @@
     <string name="settings_graphics_hw_bone_skinning">硬件骨骼蒙皮（GPU）</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">骨骼化身与 Animesh 通过 Filament 核心材质在 GPU 上蒙皮</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">关闭 — 所有骨骼网格回退至 CPU 顶点蒙皮</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">缩放视野时保持远景网格使用基础 LOD，以降低 GPU 负载</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">LOD 忽略视野缩放</string>
     <string name="settings_graphics_imu_head_tracking">硬件 IMU 头部追踪</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">使用设备旋转传感器控制立体视角</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">此设备未检测到旋转矢量传感器</string>
