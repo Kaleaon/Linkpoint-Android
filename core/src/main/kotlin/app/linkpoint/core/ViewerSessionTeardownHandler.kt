@@ -296,6 +296,7 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
         _agentExperiences.value = AgentExperiencesState()
         _parcelExperiences.value = ParcelExperiencesState()
         _regionExperiences.value = RegionExperiencesState()
+        _groupExperiences.value = emptyMap()
     }
     clearScriptControlState()
     clearFollowCamState()

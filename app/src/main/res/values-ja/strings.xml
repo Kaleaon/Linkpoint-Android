@@ -267,6 +267,20 @@
     <string name="group_eject_failed">グループからメンバーをエジェクトできません。</string>
     <string name="group_enrollment_invite_only">招待状のみ</string>
     <string name="group_enrollment_open">入学手続き</string>
+    <string name="group_experiences_action_refresh">更新</string>
+    <string name="group_experiences_cap_unavailable_body">このグリッドまたはリージョンはグループエクスペリエンスに対応していないため、ここでは利用できません。</string>
+    <string name="group_experiences_cap_unavailable_title">グループエクスペリエンス利用不可</string>
+    <string name="group_experiences_empty">このグループが所有するエクスペリエンスはありません。</string>
+    <string name="group_experiences_header">グループエクスペリエンス</string>
+    <string name="group_experiences_header_count">グループエクスペリエンス (%1$d)</string>
+    <string name="group_experiences_load_error">グループエクスペリエンスを読み込めませんでした。もう一度お試しください。</string>
+    <string name="group_experiences_loading">グループエクスペリエンスを読み込み中…</string>
+    <string name="group_experiences_maturity_adult">アダルト</string>
+    <string name="group_experiences_maturity_moderate">モデレート</string>
+    <string name="group_experiences_owner_label">所有者: %1$s</string>
+    <string name="group_experiences_reconnecting">シミュレーターに再接続しています。セッションが回復するまで更新は無効です。</string>
+    <string name="group_experiences_refresh_cd">エクスペリエンスを更新</string>
+    <string name="group_experiences_unknown_owner">不明</string>
     <string name="group_fetching_profile">グループのチャーターとロースター統計をフェッチ…</string>
     <string name="group_filter_role_all">すべての役割</string>
     <string name="group_filter_roles_cd">役割によるフィルタメンバー</string>
@@ -359,6 +373,7 @@
         <item quantity="other">%1$dメンバーを検索する…</item>
     </plurals>
     <string name="group_tab_bans">追放リスト</string>
+    <string name="group_tab_experiences">エクスペリエンス</string>
     <string name="group_tab_land_and_money">土地と L$</string>
     <string name="group_tab_members">メンバー紹介</string>
     <string name="group_tab_notices">インフォメーション</string>

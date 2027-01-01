@@ -619,6 +619,7 @@
     <string name="social_group_notice_meta_from">Von %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · Von %2$s</string>
     <string name="social_group_tab_bans">Sperren</string>
+    <string name="social_group_tab_experiences">Erlebnisse</string>
     <string name="social_group_tab_land_and_money">Land &amp; Geld</string>
     <string name="social_group_tab_members">Mitglieder</string>
     <string name="social_group_tab_notices">Mitteilungen</string>
