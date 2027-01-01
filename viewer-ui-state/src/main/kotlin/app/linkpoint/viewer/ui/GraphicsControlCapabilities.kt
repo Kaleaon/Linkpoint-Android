@@ -484,6 +484,65 @@ data class GraphicsControlCapabilities(
         else -> BatterySaverSummaryKey.OFF
     }
 
+    fun effectiveDrawDistanceMeters(
+        rawDrawDistanceMeters: Float,
+        drawDistanceScale: Float = 1f,
+    ): Float {
+        val clampedUser = RenderSettingBounds.clampDrawDistance(rawDrawDistanceMeters)
+        val tierCapped = if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.drawDistanceMeters)
+        } else {
+            clampedUser
+        }
+        val safeScale = if (drawDistanceScale.isNaN()) {
+            1.0f
+        } else {
+            drawDistanceScale.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        val floor = minOf(tierCapped, RenderSettingBounds.MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
+        return (tierCapped * safeScale).coerceAtLeast(floor)
+    }
+
+    fun effectiveMaxDrawnObjects(
+        rawMaxDrawnObjects: Int,
+        drawnObjectsScale: Float = 1f,
+    ): Int {
+        val clampedUser = RenderSettingBounds.clampMaxObjects(rawMaxDrawnObjects)
+        val tierCapped = if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxDrawnObjects)
+        } else {
+            clampedUser
+        }
+        val safeScale = if (drawnObjectsScale.isNaN()) {
+            1.0f
+        } else {
+            drawnObjectsScale.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        val floor = minOf(tierCapped, RenderSettingBounds.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
+        return (tierCapped * safeScale).roundToInt().coerceAtLeast(floor)
+    }
+
+    fun effectiveLodFactor(
+        rawLodFactor: Float,
+        lodScaleMultiplier: Float = 1f,
+    ): Float {
+        val clampedUser = RenderSettingBounds.clampLodFactor(rawLodFactor)
+        val tierCapped = if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.lodFactor)
+        } else {
+            clampedUser
+        }
+        val safeScale = if (lodScaleMultiplier.isNaN()) {
+            1.0f
+        } else {
+            lodScaleMultiplier.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        return (tierCapped * safeScale).coerceAtLeast(RenderSettingBounds.MIN_EFFECTIVE_LOD_FACTOR_FLOOR)
+    }
+
     fun effectiveMaxAvatarComplexity(
         rawMaxAvatarComplexity: Int,
         avatarComplexityScale: Float = 1f,
