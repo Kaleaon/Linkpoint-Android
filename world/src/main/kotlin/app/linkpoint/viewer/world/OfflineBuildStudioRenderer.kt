@@ -13,6 +13,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -243,6 +244,11 @@ class OfflineBuildStudioRenderer(
     internal val allowGpuMipmapGeneration: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
+    internal val studioUploadCapabilities: StudioTextureUploadCapabilities =
+        StudioTextureUploadCapabilities.probe(
+            engine = engine,
+            allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        )
     internal val stagingBufferPool = DressingRoomStagingBufferPool()
     internal val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     internal val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
@@ -278,6 +284,7 @@ class OfflineBuildStudioRenderer(
     internal var assetResolutionJob: Job? = null
     private var extendedPbrMaterialsJob: Job? = null
     internal var activeRequiredColorSpaces: Map<UUID, Set<TextureColorSpace>> = emptyMap()
+    internal var activeRequiredUsages: Map<UUID, Set<TextureUsage>> = emptyMap()
 
     internal val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()

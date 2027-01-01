@@ -24,7 +24,6 @@ import app.linkpoint.viewer.data.HydratedOfflineAvatar
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
-import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
@@ -235,6 +234,11 @@ class OfflineDressingRoomRenderer(
     private val allowGpuMipmapGeneration: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
+    private val studioUploadCapabilities: StudioTextureUploadCapabilities =
+        StudioTextureUploadCapabilities.probe(
+            engine = engine,
+            allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        )
     private val stagingBufferPool = DressingRoomStagingBufferPool()
     internal val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     private val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
@@ -381,6 +385,7 @@ class OfflineDressingRoomRenderer(
                 maxDecodedBytes = budget.maxDecodedBytes,
                 gridCacheKeyResolver = gridCacheKeyResolver,
                 deviceTier = deviceTier,
+                uploadCapabilities = studioUploadCapabilities,
             )
             withContext(Dispatchers.Main) {
                 if (destroyed) return@withContext
@@ -1179,30 +1184,37 @@ class OfflineDressingRoomRenderer(
     }
 
     private fun uploadCachedTextures(loaded: OfflineDecodedOutfitAssets) {
-        val requiredColorSpaces = LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>>()
-        for (key in collectDressingRoomTextureKeys(snapshot, loaded.materials)) {
-            val spaces = requiredColorSpaces.getOrPut(key.id) { LinkedHashSet() }
-            val _ = spaces.add(key.colorSpace)
+        val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
+        if (keys.isEmpty()) return
+        val requiredUsages = LinkedHashMap<UUID, LinkedHashSet<app.linkpoint.core.image.TextureUsage>>()
+        val orderedPrepared = LinkedHashMap<DressingRoomTextureKey, TextureData>(keys.size)
+        for (key in keys) {
+            val usages = requiredUsages.getOrPut(key.id) { LinkedHashSet() }
+            val _ = usages.add(key.usage)
+            val prepared = loaded.preparedTextures[key]
+                ?: loaded.textures[key.id]?.takeIf { it.levels.isNotEmpty() }?.let { raw ->
+                    prepareStudioTextureMipChain(
+                        base = raw,
+                        usage = key.usage,
+                        capabilities = studioUploadCapabilities,
+                    )
+                }
+                ?: continue
+            orderedPrepared[key] = prepared
         }
-        if (requiredColorSpaces.isEmpty()) return
-        val orderedDecoded = LinkedHashMap<UUID, TextureData>(requiredColorSpaces.size)
-        for (id in requiredColorSpaces.keys) {
-            val texData = loaded.textures[id] ?: continue
-            orderedDecoded[id] = texData
-        }
-        if (orderedDecoded.isEmpty()) return
-        val _ = textureBudgetController.commitDecodedTextures(
-            decoded = orderedDecoded,
+        if (orderedPrepared.isEmpty()) return
+        val _ = textureBudgetController.commitPreparedTextures(
+            prepared = orderedPrepared,
             deviceTier = deviceTier,
-            requiredColorSpaces = requiredColorSpaces,
-        ) { texData, internalFormat ->
-            uploadStudioRgba8Texture(
+            requiredUsages = requiredUsages,
+        ) { key, texData ->
+            uploadStudioTexture(
                 engine = engine,
                 texData = texData,
-                internalFormat = internalFormat,
+                colorSpace = key.colorSpace,
+                usage = key.usage,
+                capabilities = studioUploadCapabilities,
                 stagingBufferPool = stagingBufferPool,
-                enableMipmaps = true,
-                allowGpuMipmapGeneration = allowGpuMipmapGeneration,
             )
         }
     }
