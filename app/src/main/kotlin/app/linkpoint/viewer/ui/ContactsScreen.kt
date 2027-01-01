@@ -70,12 +70,12 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing
-import app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -1210,11 +1210,19 @@ internal fun ContactEditor(
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         val pack = LocalLinkpointLayout.current
-        val contactTitleStyle = resolveHeadStyleTitleTypography(pack, MaterialTheme.typography)
-        val formattedContactName = resolveHeadStyleTitleCasing(pack).format(c.name)
+        val cs = MaterialTheme.colorScheme
+        val contactHeaderStyle = LookResolver.resolveScreenHeaderStyle(
+            layout = pack,
+            colorScheme = cs,
+            typography = MaterialTheme.typography,
+            accentColor = cs.primary,
+            extra = LocalLinkpoint.current,
+            highContrast = LocalLinkpointLook.current.highContrast,
+        )
+        val formattedContactName = contactHeaderStyle.formatTitle(c.name)
         Text(
             text = formattedContactName,
-            style = contactTitleStyle,
+            style = contactHeaderStyle.titleStyle,
             modifier = Modifier.linkpointHeaderTitleSemantics(
                 rawTitle = c.name,
                 formattedTitle = formattedContactName,

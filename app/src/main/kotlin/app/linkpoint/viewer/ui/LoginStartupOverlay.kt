@@ -4,20 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 
 @Composable
 internal fun LoginStartupOverlay(
@@ -76,26 +72,20 @@ internal fun LoginStartupOverlay(
                         .safeAreaChromePadding()
                         .imePadding(),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedIconButton(
-                            onClick = navigateStartupOverlayBack,
-                            playInteractionSound = false,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("startup_settings_back"),
-                        ) {
-                            Icon(LinkpointIcons.Nav.Back, contentDescription = stringResource(R.string.shell_login_back_cd))
-                        }
-                        Text(
-                            text = overlayTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                    }
-                    ThemedHorizontalDivider()
+                    ThemedScreenHeader(
+                        title = overlayTitle,
+                        onBack = navigateStartupOverlayBack,
+                        backContentDescription = stringResource(R.string.shell_login_back_cd),
+                        backButtonTestTag = "startup_settings_back",
+                        playBackInteractionSound = false,
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.microSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
+                        applyDefaultContentPadding = false,
+                        minHeight = 48.dp,
+                        compactOnNarrowOrLargeFont = false,
+                    )
                     if (startupOverlay == StartupOverlay.SOUND) {
                         SubViewBarHost(
                             host = host,
