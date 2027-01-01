@@ -36,12 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -78,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
+import app.linkpoint.viewer.ui.components.themedDashedBorder
 import kotlin.math.roundToInt
 
 /**
@@ -711,36 +707,15 @@ internal fun SystemDialogMetadataBox(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val shape = look.tileShape
-    val density = LocalDensity.current
-    val dashEffect = remember(density) {
-        with(density) {
-            PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f)
-        }
-    }
-    val borderColor = resolveSystemDialogMetadataBorderColor(
-        outlineVariant = cs.outlineVariant,
-        surfaceContainerLow = cs.surfaceContainerLow,
-        chromeFloor = look.chromeFloor,
-    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(cs.surfaceContainerLow)
-            .drawBehind {
-                val strokeWidthPx = 1.dp.toPx()
-                if (size.width > strokeWidthPx && size.height > strokeWidthPx) {
-                    val halfStroke = strokeWidthPx / 2f
-                    inset(halfStroke) {
-                        val outline = shape.createOutline(size, layoutDirection, this)
-                        drawOutline(
-                            outline = outline,
-                            color = borderColor,
-                            style = Stroke(width = strokeWidthPx, pathEffect = dashEffect),
-                        )
-                    }
-                }
-            }
+            .themedDashedBorder(
+                shape = shape,
+                containerColor = cs.surfaceContainerLow,
+            )
             .padding(LocalLinkpointDensity.current.listSpacing)
             .testTag(testTag),
     ) {
