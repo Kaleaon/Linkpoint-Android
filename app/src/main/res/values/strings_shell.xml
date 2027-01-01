@@ -797,10 +797,14 @@
     <string name="shell_desktop_floater_settings">Settings</string>
     <string name="shell_desktop_floater_teleport">Teleport</string>
     <string name="shell_desktop_floater_transactions">Transactions</string>
+    <string name="shell_desktop_menu_avatar">Avatar</string>
     <string name="shell_desktop_menu_build">Build</string>
     <string name="shell_desktop_menu_edit">Edit</string>
     <string name="shell_desktop_menu_file">File</string>
     <string name="shell_desktop_menu_help">Help</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">Appearance…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">Force Appearance Update (Rebake)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">Reset Skeleton</string>
     <string name="shell_desktop_menu_item_build_area_search">Area Search</string>
     <string name="shell_desktop_menu_item_build_focus">Focus / Select</string>
     <string name="shell_desktop_menu_item_build_move">Move</string>

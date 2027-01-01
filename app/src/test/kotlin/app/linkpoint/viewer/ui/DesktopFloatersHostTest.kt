@@ -115,6 +115,7 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -4738,6 +4739,96 @@ class DesktopFloatersHostTest {
             "Closing hoisted docked tool with no visible floaters must return focus to viewport",
             returnFocusCount > returnFocusBefore,
         )
+    }
+
+    @Test
+    fun executeDesktopMenuAction_dispatchesAvatarRecoveryCommandsOnlyWhenConnected() {
+        assertNull(host.pendingSkeletonReset.value)
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ResetSkeleton,
+            host = host,
+            session = host.session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertNull(
+            "ResetSkeleton must not trigger while disconnected",
+            host.pendingSkeletonReset.value,
+        )
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ForceAppearanceRebake,
+            host = host,
+            session = host.session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+
+        val dir = java.nio.file.Files.createTempDirectory("desktop-avatar-recovery-test").toFile()
+        val sessionScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined,
+        )
+        try {
+            val http = app.linkpoint.core.net.UrlConnectionHttp(
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            val localSession = app.linkpoint.core.ViewerSession(
+                http = http,
+                scope = sessionScope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            app.linkpoint.core.sim.LocalGridServer(
+                dir.resolve("residents.properties"),
+                "127.0.0.1",
+                httpPort = 0,
+                udpPort = 0,
+            ).use { server ->
+                server.start()
+                val grid = app.linkpoint.core.login.Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                kotlinx.coroutines.runBlocking {
+                    val login = app.linkpoint.core.login.LoginClient.login(
+                        http,
+                        app.linkpoint.core.login.LoginRequest(
+                            grid,
+                            "Desktop Avatar Recovery",
+                            "local",
+                            deviceId = "dev-desktop-avatar-recovery",
+                        ),
+                    )
+                    localSession.connect(login)
+                    try {
+                        assertEquals(ConnectionState.CONNECTED, localSession.state.value)
+                        executeDesktopMenuAction(
+                            action = DesktopMenuAction.ResetSkeleton,
+                            host = host,
+                            session = localSession,
+                            onOpenAppearance = {},
+                            onSelectDestination = {},
+                            onToggleFloater = {},
+                        )
+                        assertNotNull(
+                            "ResetSkeleton must invoke host.requestAvatarSkeletonReset() when connected",
+                            host.pendingSkeletonReset.value,
+                        )
+
+                        executeDesktopMenuAction(
+                            action = DesktopMenuAction.ForceAppearanceRebake,
+                            host = host,
+                            session = localSession,
+                            onOpenAppearance = {},
+                            onSelectDestination = {},
+                            onToggleFloater = {},
+                        )
+                    } finally {
+                        localSession.logout()
+                    }
+                }
+            }
+        } finally {
+            sessionScope.cancel()
+            dir.deleteRecursively()
+        }
     }
 }
 

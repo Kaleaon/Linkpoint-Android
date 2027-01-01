@@ -750,10 +750,14 @@
     <string name="shell_desktop_floater_settings">设置</string>
     <string name="shell_desktop_floater_teleport">远程传送</string>
     <string name="shell_desktop_floater_transactions">交易记录</string>
+    <string name="shell_desktop_menu_avatar">虚拟化身</string>
     <string name="shell_desktop_menu_build">建造</string>
     <string name="shell_desktop_menu_edit">编辑</string>
     <string name="shell_desktop_menu_file">文件</string>
     <string name="shell_desktop_menu_help">帮助</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">外观…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">强制更新外观（重新烘焙）</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">重置骨骼</string>
     <string name="shell_desktop_menu_item_build_area_search">区域搜索</string>
     <string name="shell_desktop_menu_item_build_focus">聚焦 / 选择</string>
     <string name="shell_desktop_menu_item_build_move">移动</string>

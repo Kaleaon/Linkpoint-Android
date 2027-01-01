@@ -838,10 +838,14 @@
     <string name="shell_desktop_floater_settings">Paramètres</string>
     <string name="shell_desktop_floater_teleport">Téléportation</string>
     <string name="shell_desktop_floater_transactions">Transactions</string>
+    <string name="shell_desktop_menu_avatar">Avatar</string>
     <string name="shell_desktop_menu_build">Construire</string>
     <string name="shell_desktop_menu_edit">Modifier</string>
     <string name="shell_desktop_menu_file">Fichier</string>
     <string name="shell_desktop_menu_help">Aide</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">Apparence…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">Forcer la mise à jour de l\'apparence (Rebake)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">Réinitialiser le squelette</string>
     <string name="shell_desktop_menu_item_build_area_search">Recherche de zone</string>
     <string name="shell_desktop_menu_item_build_focus">Focaliser / Sélectionner</string>
     <string name="shell_desktop_menu_item_build_move">Déplacer</string>

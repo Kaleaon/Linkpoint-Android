@@ -750,10 +750,14 @@
     <string name="shell_desktop_floater_settings">설정</string>
     <string name="shell_desktop_floater_teleport">텔레포트</string>
     <string name="shell_desktop_floater_transactions">거래 내역</string>
+    <string name="shell_desktop_menu_avatar">아바타</string>
     <string name="shell_desktop_menu_build">빌드</string>
     <string name="shell_desktop_menu_edit">편집</string>
     <string name="shell_desktop_menu_file">파일</string>
     <string name="shell_desktop_menu_help">도움말</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">외모…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">외모 업데이트 강제 (리베이크)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">스켈레톤 초기화</string>
     <string name="shell_desktop_menu_item_build_area_search">영역 검색</string>
     <string name="shell_desktop_menu_item_build_focus">포커스 / 선택</string>
     <string name="shell_desktop_menu_item_build_move">이동</string>
