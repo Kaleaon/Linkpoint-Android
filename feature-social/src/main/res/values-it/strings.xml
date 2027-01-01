@@ -236,6 +236,9 @@
     <string name="group_notice_schedule_offline_hint">Invia automaticamente se connesso; mostra un promemoria locale offline.</string>
     <string name="group_notice_schedule_zone_local">Locale</string>
     <string name="group_notice_template_delete">Elimina modello</string>
+    <string name="group_notice_template_delete_confirm_action">Elimina</string>
+    <string name="group_notice_template_delete_confirm_message">Eliminare \"%1$s\"? Questo modello di avviso di gruppo salvato non può essere recuperato.</string>
+    <string name="group_notice_template_delete_confirm_title">Eliminare il modello di avviso?</string>
     <string name="group_notice_template_saved">Modello salvato per questo gruppo.</string>
     <string name="group_notice_templates_empty">Nessun modello salvato.</string>
     <string name="group_notice_templates_label">Modelli</string>
@@ -874,6 +877,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
     <string name="venue_profile_delete_cd">Elimina profilo luogo</string>
+    <string name="venue_profile_delete_confirm_action">Elimina</string>
+    <string name="venue_profile_delete_confirm_message">Eliminare il profilo del luogo salvato per \"%1$s\"? Le impostazioni salvate di illuminazione, audio, grafica e outfit per questa parcella verranno rimosse.</string>
+    <string name="venue_profile_delete_confirm_title">Eliminare il profilo del luogo?</string>
     <string name="venue_profile_device_caps_note">I limiti attivi di fascia hardware, dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
     <string name="venue_profile_graphics_custom">Personalizzato</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m disegno</string>

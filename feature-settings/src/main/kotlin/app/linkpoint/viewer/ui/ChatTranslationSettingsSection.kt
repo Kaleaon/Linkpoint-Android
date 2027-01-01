@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -456,6 +457,7 @@ fun OfflineLanguagePacksSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     var query by remember { mutableStateOf("") }
+    var pendingDeleteLanguage by remember { mutableStateOf<ChatTranslationLanguage?>(null) }
     val orderedLanguages = remember(query, downloadedModels, activeLocale) {
         filterAndSortOfflineLanguagePacks(
             query = query,
@@ -546,7 +548,7 @@ fun OfflineLanguagePacksSheet(
 
                                 isDownloaded -> {
                                     ThemedButton(
-                                        onClick = { onDelete(lang.code) },
+                                        onClick = { pendingDeleteLanguage = lang },
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
@@ -586,5 +588,25 @@ fun OfflineLanguagePacksSheet(
                 }
             }
         }
+    }
+
+    val activePendingDeleteLanguage = pendingDeleteLanguage?.takeIf { it.code in downloadedModels }
+    activePendingDeleteLanguage?.let { target ->
+        val displayName = "${target.localizedDisplayName(activeLocale)} (${target.code.uppercase(activeLocale)})"
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete_confirm_title),
+            message = stringResource(
+                FeatureSettingsR.string.settings_chat_translation_pack_delete_confirm_message,
+                displayName,
+            ),
+            confirmLabel = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteLanguage = null
+                onDelete(target.code)
+            },
+            onDismiss = { pendingDeleteLanguage = null },
+            confirmTestTag = "offline_pack_delete_confirm",
+            dismissTestTag = "offline_pack_delete_dismiss",
+        )
     }
 }

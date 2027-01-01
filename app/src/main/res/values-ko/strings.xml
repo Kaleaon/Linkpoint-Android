@@ -433,6 +433,9 @@
     <string name="im_merchant_redeliver_cd">%1$s 재전송</string>
     <string name="im_merchant_template_body_hint">답장 메시지</string>
     <string name="im_merchant_template_delete_cd">템플릿 %1$s 삭제</string>
+    <string name="im_merchant_template_delete_confirm_action">삭제</string>
+    <string name="im_merchant_template_delete_confirm_message">\"%1$s\"을(를) 삭제할까요? 저장된 판매자 답장 템플릿은 복구할 수 없습니다.</string>
+    <string name="im_merchant_template_delete_confirm_title">답장 템플릿을 삭제할까요?</string>
     <string name="im_merchant_template_edit_cd">템플릿 %1$s 편집</string>
     <string name="im_merchant_template_insert_cd">템플릿 %1$s 삽입</string>
     <string name="im_merchant_template_item_fallback">구매 항목</string>

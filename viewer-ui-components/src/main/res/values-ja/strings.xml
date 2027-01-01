@@ -1993,6 +1993,9 @@
     <plurals name="script_dialog_macro_completed">
         <item quantity="other">マクロ「%1$s」が完了しました（%2$d ステップ）。</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">削除</string>
+    <string name="script_dialog_macro_delete_confirm_message">「%1$s」を削除しますか？保存されたこのスクリプトダイアログマクロは復元できません。</string>
+    <string name="script_dialog_macro_delete_confirm_title">スクリプトマクロを削除しますか？</string>
     <string name="script_dialog_macro_halted_cancelled">マクロ %1$s を停止しました。</string>
     <string name="script_dialog_macro_halted_different_object">マクロ %1$s を一時停止しました: 別のオブジェクトがダイアログを開きました。</string>
     <string name="script_dialog_macro_halted_disconnected">マクロ %1$s を一時停止しました: シミュレーターから切断されました。</string>

@@ -471,6 +471,9 @@
     <string name="im_merchant_redeliver_cd">Riconsegna %1$s</string>
     <string name="im_merchant_template_body_hint">Messaggio di risposta</string>
     <string name="im_merchant_template_delete_cd">Elimina modello %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Elimina</string>
+    <string name="im_merchant_template_delete_confirm_message">Eliminare \"%1$s\"? Questo modello di risposta venditore salvato non può essere recuperato.</string>
+    <string name="im_merchant_template_delete_confirm_title">Eliminare il modello di risposta?</string>
     <string name="im_merchant_template_edit_cd">Modifica modello %1$s</string>
     <string name="im_merchant_template_insert_cd">Inserisci modello %1$s</string>
     <string name="im_merchant_template_item_fallback">il tuo articolo</string>

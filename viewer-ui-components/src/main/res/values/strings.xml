@@ -2061,6 +2061,9 @@
         <item quantity="one">Macro %1$s finished (%2$d step).</item>
         <item quantity="other">Macro %1$s finished (%2$d steps).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">Delete</string>
+    <string name="script_dialog_macro_delete_confirm_message">Delete \"%1$s\"? This saved script dialog macro cannot be recovered.</string>
+    <string name="script_dialog_macro_delete_confirm_title">Delete script macro?</string>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s stopped.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s paused: another object opened a dialog.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s paused: simulator disconnected.</string>

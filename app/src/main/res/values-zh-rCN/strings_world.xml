@@ -2486,6 +2486,7 @@
     <string name="world_sound_live_mixer_loudness_label">实时响度</string>
     <string name="world_sound_live_mixer_mute_session">本次会话静音</string>
     <string name="world_sound_live_mixer_muted_badge">会话已静音</string>
+    <string name="world_sound_live_mixer_reset_all_undo">已重置所有空间音频覆盖设置</string>
     <string name="world_sound_live_mixer_source_volume_cd">%1$s 的音量</string>
     <string name="world_sound_live_mixer_unmute_session">取消会话静音</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

@@ -2119,6 +2119,9 @@
         <item quantity="many">Macro %1$s finalizada (%2$d pasos).</item>
         <item quantity="other">Macro %1$s finalizada (%2$d pasos).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">Eliminar</string>
+    <string name="script_dialog_macro_delete_confirm_message">¿Eliminar \"%1$s\"? Esta macro guardada de diálogo de script no se puede recuperar.</string>
+    <string name="script_dialog_macro_delete_confirm_title">¿Eliminar macro de script?</string>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s detenida.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s en pausa: otro objeto abrió un diálogo.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s en pausa: simulador desconectado.</string>

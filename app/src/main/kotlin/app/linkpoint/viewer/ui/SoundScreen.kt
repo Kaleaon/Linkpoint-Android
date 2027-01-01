@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -117,6 +119,7 @@ fun SoundScreen(host: ViewerHost) {
     val ctx = LocalContext.current
     val performUiAudio = rememberUiAudioPerformer()
     val scope = rememberCoroutineScope()
+    val snackbarHost = LocalSnackbarHostState.current
 
     ScopedSoundScreenAudioEffects(host = host)
 
@@ -360,7 +363,21 @@ fun SoundScreen(host: ViewerHost) {
                                     LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
                                 },
                                 onResetAllOverrides = {
+                                    val previousOverrides = host.soundController.sourceOverrides.value
                                     host.soundController.resetSourceOverrides()
+                                    if (snackbarHost != null && previousOverrides.hasOverrides) {
+                                        val msg = ctx.getString(R.string.world_sound_live_mixer_reset_all_undo)
+                                        val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                        scope.launch {
+                                            val _ = showUndoSnackbar(
+                                                hostState = snackbarHost,
+                                                message = msg,
+                                                undoLabel = undoLabel,
+                                            ) {
+                                                host.soundController.restoreSourceOverrides(previousOverrides)
+                                            }
+                                        }
+                                    }
                                 },
                             )
                             ThemedHorizontalDivider()

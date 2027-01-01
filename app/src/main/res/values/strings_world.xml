@@ -2672,6 +2672,7 @@
     <string name="world_sound_live_mixer_loudness_label">Live Loudness</string>
     <string name="world_sound_live_mixer_mute_session">Mute Session</string>
     <string name="world_sound_live_mixer_muted_badge">Session muted</string>
+    <string name="world_sound_live_mixer_reset_all_undo">Reset all spatial audio overrides</string>
     <string name="world_sound_live_mixer_source_volume_cd">Volume for %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">Unmute Session</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

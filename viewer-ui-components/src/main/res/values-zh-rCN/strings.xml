@@ -1993,6 +1993,9 @@
     <plurals name="script_dialog_macro_completed">
         <item quantity="other">宏 %1$s 已完成（%2$d 步）。</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">删除</string>
+    <string name="script_dialog_macro_delete_confirm_message">删除“%1$s”？此已保存的脚本对话框宏无法恢复。</string>
+    <string name="script_dialog_macro_delete_confirm_title">删除脚本宏？</string>
     <string name="script_dialog_macro_halted_cancelled">宏 %1$s 已停止。</string>
     <string name="script_dialog_macro_halted_different_object">宏 %1$s 已暂停：另一个对象打开了对话框。</string>
     <string name="script_dialog_macro_halted_disconnected">宏 %1$s 已暂停：模拟器已断开连接。</string>

@@ -220,6 +220,9 @@
     <string name="group_notice_schedule_offline_hint">연결되어 있으면 자동 전송되며, 오프라인일 때는 로컬 알림을 표시합니다.</string>
     <string name="group_notice_schedule_zone_local">로컬</string>
     <string name="group_notice_template_delete">템플릿 삭제</string>
+    <string name="group_notice_template_delete_confirm_action">삭제</string>
+    <string name="group_notice_template_delete_confirm_message">\"%1$s\"을(를) 삭제할까요? 저장된 그룹 공지 템플릿은 복구할 수 없습니다.</string>
+    <string name="group_notice_template_delete_confirm_title">공지 템플릿을 삭제할까요?</string>
     <string name="group_notice_template_saved">이 그룹의 템플릿이 저장되었습니다.</string>
     <string name="group_notice_templates_empty">저장된 템플릿이 없습니다.</string>
     <string name="group_notice_templates_label">템플릿</string>
@@ -808,6 +811,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d천 ARC</string>
     <string name="venue_profile_complexity_unlimited">무제한</string>
     <string name="venue_profile_delete_cd">장소 프로필 삭제</string>
+    <string name="venue_profile_delete_confirm_action">삭제</string>
+    <string name="venue_profile_delete_confirm_message">\"%1$s\"의 저장된 장소 프로필을 삭제할까요? 이 구획에 저장된 조명, 오디오, 그래픽, 의상 재설정이 제거됩니다.</string>
+    <string name="venue_profile_delete_confirm_title">장소 프로필을 삭제할까요?</string>
     <string name="venue_profile_device_caps_note">활성 기기 하드웨어 등급, 데이터, 배터리 또는 발열 제한은 계속 상한으로 적용됩니다.</string>
     <string name="venue_profile_graphics_custom">사용자 지정</string>
     <string name="venue_profile_graphics_value">%1$s · 가시거리 %2$d m</string>

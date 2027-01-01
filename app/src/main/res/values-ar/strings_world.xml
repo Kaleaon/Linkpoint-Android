@@ -3371,6 +3371,7 @@
     <string name="world_sound_live_mixer_loudness_label">شدة الصوت المباشرة</string>
     <string name="world_sound_live_mixer_mute_session">كتم للجلسة</string>
     <string name="world_sound_live_mixer_muted_badge">مكتوم في الجلسة</string>
+    <string name="world_sound_live_mixer_reset_all_undo">تمت إعادة تعيين جميع تجاوزات الصوت المكاني</string>
     <string name="world_sound_live_mixer_source_volume_cd">مستوى الصوت لـ %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">إلغاء كتم الجلسة</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

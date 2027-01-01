@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Выкл. — не передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Вкл. — передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
+    <string name="settings_chat_text_colors_reset_undo">Цвета текста чата сброшены к значениям темы</string>
     <string name="settings_chat_text_colors_source_friends">Друзья</string>
     <string name="settings_chat_text_colors_source_group">Группа</string>
     <string name="settings_chat_text_colors_source_im">Личные</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>
     <string name="settings_chat_translation_manage_packs_action">Управление офлайн-пакетами языков</string>
     <string name="settings_chat_translation_pack_delete">Удалить</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">Удалить</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">Удалить загруженную офлайн-модель перевода для %1$s? Для офлайн-перевода её придётся загрузить снова.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">Удалить офлайн-пакет языка?</string>
     <string name="settings_chat_translation_pack_download">Загрузить</string>
     <string name="settings_chat_translation_pack_downloaded">Загружен · Готов офлайн</string>
     <string name="settings_chat_translation_pack_downloading">Загрузка…</string>
@@ -857,6 +861,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d с</string>
     <string name="settings_graphics_progressive_draw_distance_summary">Начинает с 32 м при входе или телепортации и удваивается до целевой дальности</string>
     <string name="settings_graphics_progressive_draw_distance_title">Постепенная дальность прорисовки</string>
+    <string name="settings_graphics_reset_undo">Графика сброшена до %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">Атмосфера Aurora и шейдеры</string>
     <string name="settings_graphics_section_custom">Пользовательские настройки графики</string>
     <string name="settings_graphics_section_quality_speed">Качество и скорость (от низкого до ультра)</string>

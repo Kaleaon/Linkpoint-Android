@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -102,6 +103,7 @@ fun PostGroupNoticeDialogContent(
     var templateSavedNotice by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteTemplate by remember { mutableStateOf<GroupNoticeTemplate?>(null) }
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val autoPersistDrafts = onSaveDraft != null
     val emptySubjectMsg = stringResource(FeatureSocialR.string.group_post_notice_empty_subject)
@@ -296,7 +298,7 @@ fun PostGroupNoticeDialogContent(
                                                     )
                                                 },
                                                 onClick = {
-                                                    onDeleteTemplate(tpl.id)
+                                                    pendingDeleteTemplate = tpl
                                                     templatesMenuExpanded = false
                                                 },
                                                 modifier = Modifier.testTag("group_notice_template_delete_${tpl.id}"),
@@ -568,6 +570,27 @@ fun PostGroupNoticeDialogContent(
             onKeepEditing = { showDiscardConfirm = false },
             discardTestTag = "group_post_notice_discard_confirm",
             keepEditingTestTag = "group_post_notice_discard_keep_editing",
+        )
+    }
+
+    val activePendingDeleteTemplate = pendingDeleteTemplate?.let { pending ->
+        templates.firstOrNull { it.id == pending.id }
+    }
+    if (activePendingDeleteTemplate != null && onDeleteTemplate != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSocialR.string.group_notice_template_delete_confirm_title),
+            message = stringResource(
+                FeatureSocialR.string.group_notice_template_delete_confirm_message,
+                activePendingDeleteTemplate.name,
+            ),
+            confirmLabel = stringResource(FeatureSocialR.string.group_notice_template_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteTemplate = null
+                onDeleteTemplate(activePendingDeleteTemplate.id)
+            },
+            onDismiss = { pendingDeleteTemplate = null },
+            confirmTestTag = "group_notice_template_delete_confirm",
+            dismissTestTag = "group_notice_template_delete_dismiss",
         )
     }
 }

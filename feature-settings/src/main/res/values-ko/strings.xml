@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">꺼짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알리지 않습니다</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">켜짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알립니다</string>
     <string name="settings_chat_send_local_typing_indicators_title">로컬 채팅 입력 상태 보내기</string>
+    <string name="settings_chat_text_colors_reset_undo">채팅 글자 색상을 테마 기본값으로 초기화했습니다</string>
     <string name="settings_chat_text_colors_source_friends">친구</string>
     <string name="settings_chat_text_colors_source_group">그룹</string>
     <string name="settings_chat_text_colors_source_im">개인 메시지</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
     <string name="settings_chat_translation_manage_packs_action">오프라인 언어 팩 관리</string>
     <string name="settings_chat_translation_pack_delete">삭제</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">삭제</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">%1$s의 다운로드된 오프라인 번역 모델을 삭제할까요? 오프라인 번역을 사용하려면 다시 다운로드해야 합니다.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">오프라인 언어 팩을 삭제할까요?</string>
     <string name="settings_chat_translation_pack_download">다운로드</string>
     <string name="settings_chat_translation_pack_downloaded">다운로드됨 · 오프라인 사용 가능</string>
     <string name="settings_chat_translation_pack_downloading">다운로드 중…</string>
@@ -857,6 +861,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d초</string>
     <string name="settings_graphics_progressive_draw_distance_summary">로그인 또는 텔레포트 시 32m에서 시작해 목표 그리기 거리까지 2배씩 확대합니다</string>
     <string name="settings_graphics_progressive_draw_distance_title">점진적 그리기 거리</string>
+    <string name="settings_graphics_reset_undo">그래픽을 %1$s(으)로 초기화했습니다</string>
     <string name="settings_graphics_section_aurora_shaders">오로라 대기 및 셰이더</string>
     <string name="settings_graphics_section_custom">사용자 지정 그래픽 설정</string>
     <string name="settings_graphics_section_quality_speed">품질 및 속도 (낮음~울트라)</string>

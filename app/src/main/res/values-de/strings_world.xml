@@ -2663,6 +2663,7 @@
     <string name="world_sound_live_mixer_loudness_label">Live-Lautstärke</string>
     <string name="world_sound_live_mixer_mute_session">Sitzung stummschalten</string>
     <string name="world_sound_live_mixer_muted_badge">Für Sitzung stumm</string>
+    <string name="world_sound_live_mixer_reset_all_undo">Alle Raumklang-Überschreibungen zurückgesetzt</string>
     <string name="world_sound_live_mixer_source_volume_cd">Lautstärke für %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">Stummschaltung aufheben</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

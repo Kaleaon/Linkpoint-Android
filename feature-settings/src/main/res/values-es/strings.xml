@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Desactivado — no transmitir el estado de escritura a residentes cercanos en el chat local</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activado — transmitir el estado de escritura a residentes cercanos en el chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Enviar estado de escritura del chat local</string>
+    <string name="settings_chat_text_colors_reset_undo">Colores del texto del chat restablecidos a los valores del tema</string>
     <string name="settings_chat_text_colors_source_friends">Amigos</string>
     <string name="settings_chat_text_colors_source_group">Grupo</string>
     <string name="settings_chat_text_colors_source_im">MI</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">Traducir chat local automáticamente</string>
     <string name="settings_chat_translation_manage_packs_action">Administrar paquetes de idiomas sin conexión</string>
     <string name="settings_chat_translation_pack_delete">Eliminar</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">Eliminar</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">¿Eliminar el modelo de traducción sin conexión descargado para %1$s? Deberás descargarlo de nuevo para traducir sin conexión.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">¿Eliminar paquete de idioma sin conexión?</string>
     <string name="settings_chat_translation_pack_download">Descargar</string>
     <string name="settings_chat_translation_pack_downloaded">Descargado · Listo sin conexión</string>
     <string name="settings_chat_translation_pack_downloading">Descargando…</string>
@@ -857,6 +861,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
     <string name="settings_graphics_progressive_draw_distance_summary">Inicia en 32 m al iniciar sesión o teletransportarse y se duplica hasta la distancia objetivo</string>
     <string name="settings_graphics_progressive_draw_distance_title">Distancia de dibujado progresiva</string>
+    <string name="settings_graphics_reset_undo">Gráficos restablecidos a %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">Atmósfera aurora y shaders</string>
     <string name="settings_graphics_section_custom">Ajustes gráficos personalizados</string>
     <string name="settings_graphics_section_quality_speed">Calidad y velocidad (de Baja a Ultra)</string>

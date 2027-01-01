@@ -2486,6 +2486,7 @@
     <string name="world_sound_live_mixer_loudness_label">실시간 음량</string>
     <string name="world_sound_live_mixer_mute_session">세션 음소거</string>
     <string name="world_sound_live_mixer_muted_badge">세션 음소거됨</string>
+    <string name="world_sound_live_mixer_reset_all_undo">모든 공간 오디오 재설정을 초기화했습니다</string>
     <string name="world_sound_live_mixer_source_volume_cd">%1$s 음량</string>
     <string name="world_sound_live_mixer_unmute_session">세션 음소거 해제</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

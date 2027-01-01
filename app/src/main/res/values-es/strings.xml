@@ -471,6 +471,9 @@
     <string name="im_merchant_redeliver_cd">Reenviar %1$s</string>
     <string name="im_merchant_template_body_hint">Mensaje de respuesta</string>
     <string name="im_merchant_template_delete_cd">Eliminar plantilla %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Eliminar</string>
+    <string name="im_merchant_template_delete_confirm_message">¿Eliminar \"%1$s\"? Esta plantilla de respuesta de vendedor guardada no se puede recuperar.</string>
+    <string name="im_merchant_template_delete_confirm_title">¿Eliminar plantilla de respuesta?</string>
     <string name="im_merchant_template_edit_cd">Editar plantilla %1$s</string>
     <string name="im_merchant_template_insert_cd">Insertar plantilla %1$s</string>
     <string name="im_merchant_template_item_fallback">tu artículo</string>

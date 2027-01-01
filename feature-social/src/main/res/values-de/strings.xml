@@ -228,6 +228,9 @@
     <string name="group_notice_schedule_offline_hint">Sendet automatisch bei Verbindung; zeigt offline eine lokale Erinnerung.</string>
     <string name="group_notice_schedule_zone_local">Lokal</string>
     <string name="group_notice_template_delete">Vorlage löschen</string>
+    <string name="group_notice_template_delete_confirm_action">Löschen</string>
+    <string name="group_notice_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Gruppenmitteilungsvorlage kann nicht wiederhergestellt werden.</string>
+    <string name="group_notice_template_delete_confirm_title">Mitteilungsvorlage löschen?</string>
     <string name="group_notice_template_saved">Vorlage für diese Gruppe gespeichert.</string>
     <string name="group_notice_templates_empty">Noch keine gespeicherten Vorlagen.</string>
     <string name="group_notice_templates_label">Vorlagen</string>
@@ -841,6 +844,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d Tsd. ARC</string>
     <string name="venue_profile_complexity_unlimited">Unbegrenzt</string>
     <string name="venue_profile_delete_cd">Ortsprofil löschen</string>
+    <string name="venue_profile_delete_confirm_action">Löschen</string>
+    <string name="venue_profile_delete_confirm_message">Gespeichertes Ortsprofil für \"%1$s\" löschen? Gespeicherte Licht-, Audio-, Grafik- und Outfit-Überschreibungen für diese Parzelle werden entfernt.</string>
+    <string name="venue_profile_delete_confirm_title">Ortsprofil löschen?</string>
     <string name="venue_profile_device_caps_note">Aktive Hardware-Stufen-, Daten-, Akku- oder Wärmegrenzen des Geräts bleiben als Obergrenzen aktiv.</string>
     <string name="venue_profile_graphics_custom">Benutzerdefiniert</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Sichtweite</string>

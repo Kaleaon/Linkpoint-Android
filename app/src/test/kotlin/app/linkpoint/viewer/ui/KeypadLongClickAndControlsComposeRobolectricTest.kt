@@ -389,17 +389,29 @@ class KeypadLongClickAndControlsComposeRobolectricTest {
         val _ = macroChip.requestFocus()
         composeRule.waitForIdle()
         val _ = macroChip.assertIsFocused()
-        val _ = macroChip.performKeyInput {
-            pressKey(Key.Menu)
-            pressKey(Key.SoftLeft)
-        }
+        val _ = macroChip.performKeyInput { pressKey(Key.Menu) }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), deletedMacros)
+        val _ = composeRule.onNodeWithTag("script_dialog_macro_delete_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Book Read"), deletedMacros)
+
+        val _ = macroChip.requestFocus()
+        composeRule.waitForIdle()
+        val _ = macroChip.performKeyInput { pressKey(Key.SoftLeft) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("script_dialog_macro_delete_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("Book Read", "Book Read"), deletedMacros)
 
+        val _ = macroChip.requestFocus()
+        composeRule.waitForIdle()
         val _ = macroChip.performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.waitForIdle()
         val _ = macroDeleteButton.assertIsFocused()
         val _ = macroDeleteButton.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("script_dialog_macro_delete_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(3, deletedMacros.size)
 

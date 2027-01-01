@@ -433,6 +433,9 @@
     <string name="im_merchant_redeliver_cd">%1$sを再配達</string>
     <string name="im_merchant_template_body_hint">返信メッセージ</string>
     <string name="im_merchant_template_delete_cd">テンプレート%1$sを削除</string>
+    <string name="im_merchant_template_delete_confirm_action">削除</string>
+    <string name="im_merchant_template_delete_confirm_message">「%1$s」を削除しますか？保存されたこの出品者返信テンプレートは復元できません。</string>
+    <string name="im_merchant_template_delete_confirm_title">返信テンプレートを削除しますか？</string>
     <string name="im_merchant_template_edit_cd">テンプレート%1$sを編集</string>
     <string name="im_merchant_template_insert_cd">テンプレート%1$sを挿入</string>
     <string name="im_merchant_template_item_fallback">商品</string>

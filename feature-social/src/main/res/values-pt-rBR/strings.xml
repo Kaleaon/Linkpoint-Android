@@ -236,6 +236,9 @@
     <string name="group_notice_schedule_offline_hint">Envia automaticamente se conectado; exibe um lembrete local quando offline.</string>
     <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_template_delete">Excluir modelo</string>
+    <string name="group_notice_template_delete_confirm_action">Excluir</string>
+    <string name="group_notice_template_delete_confirm_message">Excluir \"%1$s\"? Este modelo de aviso de grupo salvo não poderá ser recuperado.</string>
+    <string name="group_notice_template_delete_confirm_title">Excluir modelo de aviso?</string>
     <string name="group_notice_template_saved">Modelo salvo para este grupo.</string>
     <string name="group_notice_templates_empty">Nenhum modelo salvo ainda.</string>
     <string name="group_notice_templates_label">Modelos</string>
@@ -874,6 +877,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
     <string name="venue_profile_delete_cd">Excluir perfil do local</string>
+    <string name="venue_profile_delete_confirm_action">Excluir</string>
+    <string name="venue_profile_delete_confirm_message">Excluir o perfil de local salvo para \"%1$s\"? As substituições salvas de iluminação, áudio, gráficos e traje deste terreno serão removidas.</string>
+    <string name="venue_profile_delete_confirm_title">Excluir perfil do local?</string>
     <string name="venue_profile_device_caps_note">Os limites ativos de nível de hardware, dados, bateria ou temperatura do dispositivo continuam aplicados como tetos.</string>
     <string name="venue_profile_graphics_custom">Personalizado</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m desenho</string>

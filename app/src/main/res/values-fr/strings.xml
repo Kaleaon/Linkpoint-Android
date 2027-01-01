@@ -471,6 +471,9 @@
     <string name="im_merchant_redeliver_cd">Relivrer %1$s</string>
     <string name="im_merchant_template_body_hint">Message de réponse</string>
     <string name="im_merchant_template_delete_cd">Supprimer le modèle %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Supprimer</string>
+    <string name="im_merchant_template_delete_confirm_message">Supprimer « %1$s » ? Ce modèle de réponse marchand enregistré ne pourra pas être récupéré.</string>
+    <string name="im_merchant_template_delete_confirm_title">Supprimer le modèle de réponse ?</string>
     <string name="im_merchant_template_edit_cd">Modifier le modèle %1$s</string>
     <string name="im_merchant_template_insert_cd">Insérer le modèle %1$s</string>
     <string name="im_merchant_template_item_fallback">votre article</string>
