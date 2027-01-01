@@ -190,6 +190,10 @@
     <string name="more_mcp_agent_subtitle">로컬 AI 브리지, 권한 및 킬 스위치</string>
     <string name="more_my_land_label">내 토지</string>
     <string name="more_my_land_subtitle">소유 구획, 티어 한도 및 그룹 기부</string>
+    <string name="more_nav_chat_subtitle">로컬 채팅, IM 및 그룹 대화</string>
+    <string name="more_nav_friends_subtitle">온라인 친구 및 주변 주민</string>
+    <string name="more_nav_map_subtitle">월드 지도, 리전 및 텔레포트</string>
+    <string name="more_nav_radar_subtitle">주변 주민, 거리 및 알림</string>
     <string name="more_offline_grid_label">Offline 그리드</string>
     <string name="more_offline_grid_subtitle">로컬 단일 방향 샌드박스 호스팅</string>
     <string name="more_outfits_label">걸출한 착용 &amp; 모양</string>
@@ -220,7 +224,7 @@
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
     <string name="notif_channel_scheduled_group_notices_desc">다시 연결한 후 보낼 수 있는 예약된 그룹 공지의 오프라인 알림</string>
     <string name="notif_channel_scheduled_group_notices_name">예약된 그룹 공지</string>
-    <string name="offline_build_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
+    <string name="offline_build_advisory_li_note">참고 추정치입니다. 연결 시 리전의 실제 랜드 임팩트가 공식 기준이 됩니다.</string>
     <string name="offline_build_advisory_li_summary">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="offline_build_budget_button_active">예산: %1$d LI</string>
     <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
@@ -588,8 +592,8 @@
     <string name="report_abuse_location_label">지역 및 좌표</string>
     <string name="report_abuse_object_label">의 특징</string>
     <string name="report_abuse_offender_label">Abuser / 소유자</string>
-    <string name="report_abuse_screenshot_fallback_hint">이 지역은 SendUserReportWithScreenshot 광고하지 않습니다. 이 보고서는 스크린 샷없이 UDP UserReport를 통해 전송됩니다.</string>
-    <string name="report_abuse_screenshot_hint">현재 3D보기를 캡처하고 SendUserReportWithScreenshot을 통해 업로드합니다.</string>
+    <string name="report_abuse_screenshot_fallback_hint">이 리전은 신고 스크린샷을 지원하지 않습니다. 스크린샷 없이 신고가 전송됩니다.</string>
+    <string name="report_abuse_screenshot_hint">현재 3D 화면을 캡처하여 신고에 첨부합니다.</string>
     <string name="report_abuse_screenshot_label">첨부파일 viewport 스크린샷</string>
     <string name="report_abuse_submit">제출하기</string>
     <string name="report_abuse_submitting">제출 …</string>
@@ -954,10 +958,14 @@
     <string name="shell_more_block_manager_title">차단 및 음소거 관리자</string>
     <string name="shell_more_block_no_objects">일치하는 주변 오브젝트가 없습니다. 아래에 UUID를 입력해 보세요.</string>
     <string name="shell_more_block_no_residents">일치하는 주민이 없습니다. 아래에 이름 또는 UUID를 입력해 보세요.</string>
+    <string name="shell_more_block_no_sounds">일치하는 최근 사운드가 없습니다. 인벤토리에서 선택하거나 아래에 UUID를 입력하세요.</string>
     <string name="shell_more_block_search_objects">주변 오브젝트 검색</string>
     <string name="shell_more_block_search_residents">주민 검색</string>
+    <string name="shell_more_block_search_sounds">최근 사운드 검색</string>
     <string name="shell_more_block_sound_name_optional">사운드 이름(선택 사항)</string>
+    <string name="shell_more_block_sound_selected">선택된 사운드: %1$s</string>
     <string name="shell_more_block_sound_type">사운드</string>
+    <string name="shell_more_block_sound_unnamed">월드 사운드</string>
     <string name="shell_more_block_sound_uuid_label">사운드 UUID</string>
     <string name="shell_more_block_summary_counts">전체: %1$d · 주민: %2$d · 오브젝트: %3$d · 사운드: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">차단된 UUID</string>
@@ -1090,7 +1098,26 @@
         <item quantity="other">최근 텔레포트 %1$d개를 지웠습니다</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">검색 지역 또는 coords …</string>
+    <string name="shell_topbar_location_cluster_cd">%1$s 위치 세부 정보입니다. 두 번 탭하여 구획 상태 및 빠른 작업을 봅니다.</string>
+    <string name="shell_topbar_maturity_badge_cd">등급: %1$s</string>
     <string name="shell_topbar_notifications_count">알림 (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">토지 정보</string>
+    <string name="shell_topbar_parcel_action_add_landmark">랜드마크 추가</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">SLurl 복사</string>
+    <string name="shell_topbar_parcel_location_hidden_note">위치 개인정보 보호가 활성화된 동안 위치 세부 정보와 공유 작업이 숨겨집니다.</string>
+    <string name="shell_topbar_parcel_no_restrictions">활성 구획 제한 없음</string>
+    <string name="shell_topbar_parcel_open_details_action">구획 상태 열기</string>
+    <string name="shell_topbar_parcel_restriction_damage">피해 허용</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">판매 중</string>
+    <string name="shell_topbar_parcel_restriction_no_build">건축 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">비행 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_push">밀기 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">스크립트 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">음성 금지</string>
+    <string name="shell_topbar_parcel_restrictions_heading">구획 제한</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="other">구획 제한 %1$d개 더 보기</item>
+    </plurals>
     <string name="shell_undo_action">실행 취소</string>
     <string name="shell_update_available_body">v%1$s에 있습니다. 프로젝트의 GitHub 릴리스에서 새로운 빌드 다운로드를 시작하고이 작업을 통해 설치됩니다. 설정이 유지됩니다.</string>
     <string name="shell_update_available_title">업데이트 가능</string>

@@ -48,38 +48,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-internal data class InventoryMutationGateState(
-    val isConnected: Boolean = true,
-    val isBusy: Boolean = false,
-) {
-    val canMutate: Boolean
-        get() = isConnected && !isBusy
-}
-
-@Composable
-internal fun InventoryMutationGateState.statusMessage(): String? = when {
-    !isConnected -> stringResource(R.string.inventory_mutation_offline_notice)
-    isBusy -> stringResource(R.string.inventory_mutation_busy_notice)
-    else -> null
-}
-
-@Composable
-internal fun InventoryMutationGateNotice(
-    gateState: InventoryMutationGateState,
-    modifier: Modifier = Modifier,
-) {
-    val message = gateState.statusMessage() ?: return
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointPoliteStatus()
-            .testTag("inventory_mutation_gate_notice"),
-    )
-}
-
 @Composable
 internal fun InventoryScreenModalsHost(
     host: ViewerHost,
@@ -422,6 +390,11 @@ private fun InventoryOrganizeDialogsHost(
     with(uiState) {
         confirmApplySettingsParcel?.let { settingsItem ->
             val parcel by host.session.parcel.collectAsStateWithLifecycle()
+            val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+                !host.session.rlva.canSetEnvironment()
+            }
             val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
                 ?: stringResource(R.string.world_current_parcel_fallback)
             ThemedDialog(
@@ -440,9 +413,14 @@ private fun InventoryOrganizeDialogsHost(
                 },
                 confirmButton = {
                     ThemedButton(
-                        enabled = mutationGate.canMutate,
+                        enabled = mutationGate.canMutate && !envLockedByRlva,
                         onClick = {
                             if (!mutationGate.canMutate) return@ThemedButton
+                            if (!host.session.rlva.canSetEnvironment()) {
+                                confirmApplySettingsParcel = null
+                                outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                                return@ThemedButton
+                            }
                             val targetParcelId = parcel?.localId
                             confirmApplySettingsParcel = null
                             val resolved = inv.resolveItem(settingsItem)
@@ -454,13 +432,17 @@ private fun InventoryOrganizeDialogsHost(
                             } else {
                                 runMutation("apply parcel settings") {
                                     try {
-                                        val _ = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
-                                        host.auroraWeather.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
-                                        outfitNotice = ctx.getString(
-                                            R.string.social_info_notice_applied_settings_parcel,
-                                            settingsItem.name,
-                                            parcelName,
-                                        )
+                                        val applied = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
+                                        if (applied != null) {
+                                            host.auroraWeather.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
+                                            outfitNotice = ctx.getString(
+                                                R.string.social_info_notice_applied_settings_parcel,
+                                                settingsItem.name,
+                                                parcelName,
+                                            )
+                                        } else {
+                                            outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                                        }
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -486,6 +468,17 @@ private fun InventoryOrganizeDialogsHost(
                             LocaleFormatters.isolateBidi(parcelName),
                         ),
                     )
+                    if (envLockedByRlva) {
+                        Text(
+                            text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("inventory_settings_parcel_rlva_notice"),
+                        )
+                    }
                     InventoryMutationGateNotice(gateState = mutationGate)
                 }
             }

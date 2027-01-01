@@ -299,6 +299,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         var staticCandidatesPrepared = 0
         var drawnCount = 0
         val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
+        val lodFovDegrees = effectiveLodFovDegrees()
         val eyeForAlpha = cullingParams.camPos
         val pendingStaticInstances = ArrayList<Pair<StaticInstanceBatchKey, PendingStaticInstance>>()
         visibleStaticCandidateIds.clear()
@@ -343,7 +344,13 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             val objectLodFactor = if (c.ownerAvatar != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
             val currentMeshLod = drawn[o.localId]?.meshLod ?: staticInstancePool.meshLodFor(o.localId)
             val meshLod = if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-                MeshLod.selectLodName(dist, effectiveRadius, objectLodFactor, currentLod = currentMeshLod)
+                MeshLod.selectLodName(
+                    dist,
+                    effectiveRadius,
+                    objectLodFactor,
+                    currentLod = currentMeshLod,
+                    fovDegrees = lodFovDegrees,
+                )
             } else {
                 null
             }

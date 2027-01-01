@@ -51,7 +51,7 @@ private fun MaterialAuthoringError.toSpec(
             LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_cannot_create_in_cof", "Cannot create items inside Current Outfit."))
 
         MaterialAuthoringError.CAPABILITY_UNAVAILABLE ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("material_editor_error_capability_unavailable", "This region does not advertise UpdateMaterialAgentInventory."))
+            LocalizedStringSpec(ViewerResourceBridge.stringResByName("material_editor_error_capability_unavailable", "This region does not support saving PBR materials."))
 
         MaterialAuthoringError.UPDATE_REQUEST_HTTP_ERROR ->
             if (httpStatus != null) {
@@ -61,7 +61,7 @@ private fun MaterialAuthoringError.toSpec(
             }
 
         MaterialAuthoringError.MALFORMED_UPDATE_RESPONSE ->
-            LocalizedStringSpec(ViewerResourceBridge.stringResByName("material_editor_error_malformed_response", "Malformed UpdateMaterialAgentInventory response."))
+            LocalizedStringSpec(ViewerResourceBridge.stringResByName("material_editor_error_malformed_response", "The region returned an unexpected response while saving the material."))
 
         MaterialAuthoringError.UPLOAD_DENIED_BY_REGION ->
             if (cleanDetail != null) {
@@ -215,7 +215,7 @@ private fun RegionDebugConsoleError.toSpec(): LocalizedStringSpec = when (this) 
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("region_debug_console_error_permission_denied", "Estate manager or region owner permissions are required."))
 
     RegionDebugConsoleError.CapabilityUnavailable ->
-        LocalizedStringSpec(ViewerResourceBridge.stringResByName("region_debug_console_error_capability_unavailable", "Simulator does not advertise SimConsoleAsync or SimConsole."))
+        LocalizedStringSpec(ViewerResourceBridge.stringResByName("region_debug_console_error_capability_unavailable", "This region does not support the debug console."))
 
     is RegionDebugConsoleError.HttpError ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("region_debug_console_error_http", "%1\$s failed (HTTP %2\$d)."), listOf(capabilityName, statusCode))

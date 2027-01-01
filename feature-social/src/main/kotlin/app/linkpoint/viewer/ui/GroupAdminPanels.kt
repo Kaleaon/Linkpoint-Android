@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -514,15 +515,21 @@ fun LazyListScope.groupBansTabContent(
                 title = stringResource(FeatureSocialR.string.group_bans_cap_unavailable_title),
                 modifier = Modifier.testTag("group_bans_cap_unavailable"),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(LinkpointIcons.Status.SecurityFailed, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = stringResource(FeatureSocialR.string.group_bans_cap_unavailable_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        Icon(LinkpointIcons.Status.SecurityFailed, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = stringResource(FeatureSocialR.string.group_bans_cap_unavailable_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    CapabilityTechnicalDetailsDisclosure(
+                        missingCapability = "GroupBanList",
+                        testTagPrefix = "group_bans_capability_details",
                     )
                 }
             }

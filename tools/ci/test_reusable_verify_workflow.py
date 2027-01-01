@@ -709,6 +709,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         if isinstance(s, dict)
                         and '"${RUNNER_TEMP}/lint-build-cache"' in str(s.get("run") or "")
                         and "${HOME}/.gradle/caches/build-cache-1" in str(s.get("run") or "")
+                        and "mv -n" in str(s.get("run") or "")
                     ]
                     self.assertEqual(
                         len(merge_steps),
@@ -754,7 +755,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     pkg_run = str(pkg_step.get("run") or "")
                     self.assertIn("comm -13", pkg_run)
                     self.assertIn("${RUNNER_TEMP}/shared-build-cache-before.txt", pkg_run)
-                    self.assertIn("${RUNNER_TEMP}/lint-build-cache-delta", pkg_run)
+                    self.assertIn('DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"', pkg_run)
                     self.assertIn("has_entries=true", pkg_run)
                     pkg_if = str(pkg_step.get("if") or "")
                     self.assertIn("always()", pkg_if)
@@ -786,12 +787,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         for idx, s in enumerate(steps)
                         if isinstance(s, dict)
                         and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-                        and s.get("with", {}).get("path") == "${{ runner.temp }}/lint-build-cache-delta"
+                        and s.get("with", {}).get("path") == "${{ runner.temp }}/lint-build-cache"
                     ]
                     self.assertEqual(
                         len(lint_delta_saves),
                         1,
-                        f"{job_id}: dedicated lint writer expected 1 lint-build-cache-delta save step",
+                        f"{job_id}: dedicated lint writer expected 1 lint-build-cache save step",
                     )
                     save_idx, build_save = lint_delta_saves[0]
                     self.assertLess(pkg_idx, save_idx, f"{job_id}: delta packaging must precede cache save")
@@ -819,12 +820,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertEqual(
                         len(prune_steps),
                         1,
-                        f"{job_id}: dedicated lint writer must prune lint-build-cache-delta before save",
+                        f"{job_id}: dedicated lint writer must prune lint-build-cache before save",
                     )
                     prune_idx, prune_step = prune_steps[0]
                     self.assertLess(pkg_idx, prune_idx, f"{job_id}: delta packaging must precede prune step")
                     self.assertLess(prune_idx, save_idx, f"{job_id}: prune step must precede build-cache save")
-                    self.assertIn("${RUNNER_TEMP}/lint-build-cache-delta", str(prune_step.get("run") or ""))
+                    self.assertIn('--cache-dir "${RUNNER_TEMP}/lint-build-cache"', str(prune_step.get("run") or ""))
                     self.assertEqual(prune_step.get("if"), build_save.get("if"))
                 else:
                     self.assertEqual(
@@ -2047,6 +2048,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(unit_job.get("name"), "Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)")
         self.assertEqual(unit_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(unit_job.get("timeout-minutes"), 45)
         self.assertEqual(unit_job.get("strategy", {}).get("fail-fast"), False)
         self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2, 3])
         unit_steps = unit_job["steps"]
@@ -2060,6 +2062,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn(":app:testDebugUnitTest", unit_run)
         self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', unit_run)
         self.assertIn("-Plinkpoint.testShardCount=4", unit_run)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=30", unit_run)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", unit_run)
         self.assertNotIn("-Plinkpoint.roborazziOnly=true", unit_run)
         self.assertNotIn(":app:verifyRoborazziDebug", unit_run)
@@ -2067,10 +2070,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--continue", unit_run)
         self.assertNotIn(":app:lintDebug", unit_run)
         _, restore_config_step = unit_by_id["restore-config-cache"]
-        self.assertIn(
-            "-Plinkpoint.testShardCount=4",
-            str(restore_config_step.get("with", {}).get("task-signature") or ""),
-        )
+        restore_task_signature = str(restore_config_step.get("with", {}).get("task-signature") or "")
+        self.assertIn("-Plinkpoint.testShardCount=4", restore_task_signature)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=30", restore_task_signature)
 
         unit_junit_steps = [
             s for s in unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
@@ -2204,6 +2206,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             [
                 "detect-changes",
                 "ci-helper-tests",
+                "core-and-mockgrid",
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
@@ -2221,6 +2224,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
@@ -2258,6 +2262,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         fast_wave_jobs = [
             "ci-helper-tests",
+            "core-and-mockgrid",
             "android-spotless",
             "app-compile-debug",
             "app-checks",
@@ -3433,6 +3438,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             [
                 "detect-changes",
                 "ci-helper-tests",
+                "core-and-mockgrid",
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
@@ -3449,6 +3455,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
                 "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
+                "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
@@ -6135,6 +6142,7 @@ fi
 
         fast_wave_jobs = (
             "ci-helper-tests",
+            "core-and-mockgrid",
             "android-spotless",
             "app-checks",
             "lib-unit-tests",
@@ -6587,6 +6595,140 @@ fi
                         value,
                         f"${{{{ steps.changes.outputs.{key} || 'false' }}}}",
                     )
+
+    def test_cache_restore_and_save_pairs_use_identical_paths(self) -> None:
+        def _normalize_cache_paths(step: dict) -> list[str]:
+            return [
+                line.strip()
+                for line in str((step.get("with") or {}).get("path") or "").splitlines()
+                if line.strip()
+            ]
+
+        checked_pairs = 0
+        checked_jobs: set[str] = set()
+        for job_id, job in sorted(self._jobs.items()):
+            if not isinstance(job, dict):
+                continue
+            steps = job.get("steps") or []
+            if not isinstance(steps, list):
+                continue
+            restores_by_key: dict[str, list[dict]] = {}
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                uses = str(step.get("uses") or "")
+                if not uses.startswith("actions/cache/restore@"):
+                    continue
+                key = str((step.get("with") or {}).get("key") or "").strip()
+                if key:
+                    restores_by_key.setdefault(key, []).append(step)
+
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                uses = str(step.get("uses") or "")
+                if not uses.startswith("actions/cache/save@"):
+                    continue
+                key = str((step.get("with") or {}).get("key") or "").strip()
+                matching_restores = restores_by_key.get(key)
+                if not matching_restores:
+                    continue
+                save_paths = _normalize_cache_paths(step)
+                save_name = str(step.get("name") or step.get("id") or "<unnamed save>")
+                for restore_step in matching_restores:
+                    restore_paths = _normalize_cache_paths(restore_step)
+                    restore_name = str(
+                        restore_step.get("name") or restore_step.get("id") or "<unnamed restore>"
+                    )
+                    with self.subTest(job=job_id, key=key, restore=restore_name, save=save_name):
+                        self.assertEqual(
+                            save_paths,
+                            restore_paths,
+                            (
+                                f"{job_id}: actions/cache/save step {save_name!r} and "
+                                f"actions/cache/restore step {restore_name!r} share key {key!r} "
+                                "but use different path inputs"
+                            ),
+                        )
+                    checked_pairs += 1
+                    checked_jobs.add(job_id)
+
+        self.assertGreater(checked_pairs, 0, "Expected at least one restore/save cache pair")
+        for job_id in DEDICATED_LINT_BUILD_CACHE_WRITERS:
+            self.assertIn(
+                job_id,
+                checked_jobs,
+                f"{job_id}: expected dedicated lint build-cache restore/save pair to be verified",
+            )
+
+    def test_all_workflow_and_action_cache_save_steps_set_continue_on_error_true(self) -> None:
+        workflow_files = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+        action_files = sorted((REPO_ROOT / ".github" / "actions").glob("*/action.yml"))
+        all_files = workflow_files + action_files
+        self.assertTrue(all_files, "Expected workflow and composite action YAML files")
+
+        save_step_count = 0
+        unprotected: list[str] = []
+        for path in all_files:
+            rel_path = path.relative_to(REPO_ROOT).as_posix()
+            doc = _load_workflow(path)
+            if not isinstance(doc, dict):
+                continue
+            step_groups: list[tuple[str, list]] = []
+            jobs = doc.get("jobs")
+            if isinstance(jobs, dict):
+                for job_id, job in jobs.items():
+                    if isinstance(job, dict) and isinstance(job.get("steps"), list):
+                        step_groups.append((f"job {job_id}", job["steps"]))
+            runs = doc.get("runs")
+            if isinstance(runs, dict) and isinstance(runs.get("steps"), list):
+                step_groups.append(("composite", runs["steps"]))
+
+            for group_label, steps in step_groups:
+                for idx, step in enumerate(steps):
+                    if not isinstance(step, dict):
+                        continue
+                    uses = str(step.get("uses") or "").strip()
+                    if not uses.startswith("actions/cache/save@"):
+                        continue
+                    save_step_count += 1
+                    self.assertEqual(
+                        uses,
+                        f"actions/cache/save@{EXPECTED_CACHE_SHA}",
+                        f"{rel_path} ({group_label}, step #{idx + 1}): expected pinned actions/cache/save SHA",
+                    )
+                    if step.get("continue-on-error") is not True:
+                        step_name = step.get("name") or f"step #{idx + 1}"
+                        unprotected.append(f"{rel_path} ({group_label}, {step_name!r})")
+
+        self.assertGreaterEqual(save_step_count, 49)
+        self.assertEqual(
+            unprotected,
+            [],
+            f"All actions/cache/save steps must set continue-on-error: true; unprotected: {unprotected}",
+        )
+
+    def test_all_late_wave_jobs_gate_on_core_and_mockgrid(self) -> None:
+        expected_gate = (
+            "(needs.core-and-mockgrid.result == 'success' || "
+            "needs.core-and-mockgrid.result == 'skipped')"
+        )
+        for job_id in (
+            "app-lint-release",
+            "app-build",
+            "app-instrumentation",
+            "app-macrobenchmark",
+            "import-build-compile",
+            "benchmarks",
+        ):
+            with self.subTest(late_wave_job=job_id):
+                job = self._jobs[job_id]
+                needs = job.get("needs") or []
+                job_if = str(job.get("if") or "")
+                self.assertIn("core-and-mockgrid", needs)
+                self.assertIn(expected_gate, job_if)
+                self.assertNotIn("repo-guardrails", needs)
+                self.assertNotIn("needs.repo-guardrails", job_if)
 
 
 if __name__ == "__main__":

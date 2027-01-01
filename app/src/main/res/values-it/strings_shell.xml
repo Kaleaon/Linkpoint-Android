@@ -202,6 +202,10 @@
     <string name="more_mcp_agent_subtitle">Bridge IA locale, permessi e interruttore di emergenza</string>
     <string name="more_my_land_label">I miei terreni</string>
     <string name="more_my_land_subtitle">Lotti di proprietà, quota di livello e contributi ai gruppi</string>
+    <string name="more_nav_chat_subtitle">Chat locale, IM e conversazioni di gruppo</string>
+    <string name="more_nav_friends_subtitle">Amici online e residenti nelle vicinanze</string>
+    <string name="more_nav_map_subtitle">Mappa del mondo, regioni e teletrasporto</string>
+    <string name="more_nav_radar_subtitle">Residenti nelle vicinanze, distanza e avvisi</string>
     <string name="more_offline_grid_label">Grid offline</string>
     <string name="more_offline_grid_subtitle">Ospita una sandbox locale a regione singola</string>
     <string name="more_outfits_label">Abbigliamento, indossa e forma</string>
@@ -232,7 +236,7 @@
     <string name="notif_channel_mcp_approvals_name">Approvazioni MCP</string>
     <string name="notif_channel_scheduled_group_notices_desc">Promemoria offline per gli avvisi di gruppo programmati pronti per l\'invio dopo la riconnessione</string>
     <string name="notif_channel_scheduled_group_notices_name">Avvisi di gruppo programmati</string>
-    <string name="offline_build_advisory_li_note">Stima indicativa: GetObjectCost del simulatore è autorevole quando connesso.</string>
+    <string name="offline_build_advisory_li_note">Stima indicativa — il Land Impact effettivo della regione fa fede quando sei connesso.</string>
     <string name="offline_build_advisory_li_summary">Land Impact stimato (indicativo): ~%1$d LI</string>
     <string name="offline_build_budget_button_active">Budget: %1$d LI</string>
     <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
@@ -646,8 +650,8 @@
     <string name="report_abuse_location_label">Regione e coordinate</string>
     <string name="report_abuse_object_label">Oggetto</string>
     <string name="report_abuse_offender_label">Autore / Proprietario</string>
-    <string name="report_abuse_screenshot_fallback_hint">Questa regione non annuncia SendUserReportWithScreenshot; le segnalazioni verranno inviate via UDP UserReport senza schermata.</string>
-    <string name="report_abuse_screenshot_hint">Acquisisce la vista 3D corrente e la carica tramite SendUserReportWithScreenshot.</string>
+    <string name="report_abuse_screenshot_fallback_hint">Questa regione non supporta gli screenshot nei report; la tua segnalazione verrà comunque inviata senza.</string>
+    <string name="report_abuse_screenshot_hint">Cattura la vista 3D attuale e la allega alla segnalazione.</string>
     <string name="report_abuse_screenshot_label">Allega schermata della vista 3D</string>
     <string name="report_abuse_submit">Invia segnalazione</string>
     <string name="report_abuse_submitting">Invio in corso…</string>
@@ -1056,10 +1060,14 @@
     <string name="shell_more_block_manager_title">Gestione blocchi e silenziamento</string>
     <string name="shell_more_block_no_objects">Nessun oggetto vicino corrispondente trovato. Prova a inserire un UUID qui sotto.</string>
     <string name="shell_more_block_no_residents">Nessun residente corrispondente trovato. Prova a digitare un nome o inserire un UUID qui sotto.</string>
+    <string name="shell_more_block_no_sounds">Nessun suono recente corrispondente. Scegline uno dall’inventario o inserisci un UUID qui sotto.</string>
     <string name="shell_more_block_search_objects">Cerca oggetti vicini</string>
     <string name="shell_more_block_search_residents">Cerca residenti</string>
+    <string name="shell_more_block_search_sounds">Cerca suoni recenti</string>
     <string name="shell_more_block_sound_name_optional">Etichetta suono (facoltativa)</string>
+    <string name="shell_more_block_sound_selected">Suono selezionato: %1$s</string>
     <string name="shell_more_block_sound_type">Suono</string>
+    <string name="shell_more_block_sound_unnamed">Suono del mondo</string>
     <string name="shell_more_block_sound_uuid_label">UUID suono</string>
     <string name="shell_more_block_summary_counts">Totale: %1$d · Residenti: %2$d · Oggetti: %3$d · Suoni: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">UUID bloccato</string>
@@ -1200,7 +1208,28 @@
         <item quantity="other">Cancellati %1$d teletrasporti recenti</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Cerca regione o coordinate…</string>
+    <string name="shell_topbar_location_cluster_cd">Dettagli posizione per %1$s. Tocca due volte per vedere lo stato della parcella e le azioni rapide.</string>
+    <string name="shell_topbar_maturity_badge_cd">Classificazione: %1$s</string>
     <string name="shell_topbar_notifications_count">Notifiche (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">Info sul terreno</string>
+    <string name="shell_topbar_parcel_action_add_landmark">Aggiungi segnaposto</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">Copia SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">I dettagli sulla posizione e le azioni di condivisione sono nascosti mentre la privacy della posizione è attiva.</string>
+    <string name="shell_topbar_parcel_no_restrictions">Nessuna restrizione attiva sulla parcella</string>
+    <string name="shell_topbar_parcel_open_details_action">apri stato parcella</string>
+    <string name="shell_topbar_parcel_restriction_damage">Danno attivo</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">In vendita</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Costruzione vietata</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Volo vietato</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Spinte vietate</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Script vietati</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Voce vietata</string>
+    <string name="shell_topbar_parcel_restrictions_heading">Restrizioni della parcella</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="one">Un\'altra restrizione della parcella (%1$d)</item>
+        <item quantity="many">Altre %1$d restrizioni della parcella</item>
+        <item quantity="other">Altre %1$d restrizioni della parcella</item>
+    </plurals>
     <string name="shell_undo_action">Annulla</string>
     <string name="shell_update_available_body">Stai usando la v%1$s. La nuova build viene scaricata dalle release GitHub del progetto e installata sopra questa — le tue impostazioni vengono mantenute.</string>
     <string name="shell_update_available_title">Aggiornamento disponibile</string>

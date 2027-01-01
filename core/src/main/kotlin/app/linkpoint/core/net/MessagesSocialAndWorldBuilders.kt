@@ -27,6 +27,53 @@ interface MessagesSocialAndWorldBuilders {
         true,
     )
 
+    /** Offer a calling card to [destId] (`OfferCallingCard`, Low 301, NotTrusted, Unencoded). */
+    fun offerCallingCard(
+        agentId: UUID,
+        sessionId: UUID,
+        destId: UUID,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.OfferCallingCard,
+        Messages.agentData(agentId, sessionId)
+            .uuid(destId)
+            .uuid(transactionId)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = false,
+    )
+
+    /** Accept a calling card offer into [folderId] (`AcceptCallingCard`, Low 302, NotTrusted, Unencoded). */
+    fun acceptCallingCard(
+        agentId: UUID,
+        sessionId: UUID,
+        transactionId: UUID,
+        folderId: UUID,
+    ): Outgoing = Outgoing(
+        Msg.AcceptCallingCard,
+        Messages.agentData(agentId, sessionId)
+            .uuid(transactionId)
+            .u8(1)
+            .uuid(folderId)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = false,
+    )
+
+    /** Decline a calling card offer (`DeclineCallingCard`, Low 303, NotTrusted, Unencoded). */
+    fun declineCallingCard(
+        agentId: UUID,
+        sessionId: UUID,
+        transactionId: UUID,
+    ): Outgoing = Outgoing(
+        Msg.DeclineCallingCard,
+        Messages.agentData(agentId, sessionId)
+            .uuid(transactionId)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = false,
+    )
+
     /** Grant or revoke online/map/modify rights for a friend (`GrantUserRights`, Low 320). */
     fun grantUserRights(agentId: UUID, sessionId: UUID, friendId: UUID, rightsMask: Int): Outgoing = Outgoing(
         Msg.GrantUserRights,

@@ -3,9 +3,12 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -14,11 +17,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Immutable
 data class ThemedInlineStatusBannerColors(
@@ -380,6 +390,7 @@ fun ThemedInlineStatusBanner(
     titleStyle: TextStyle = MaterialTheme.typography.titleSmall,
     markTitleAsHeading: Boolean = false,
     messageMaxLines: Int = Int.MAX_VALUE,
+    titleModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -469,7 +480,9 @@ fun ThemedInlineStatusBanner(
                                 style = titleStyle,
                                 fontWeight = FontWeight.SemiBold,
                                 color = foreground.contentColor,
-                                modifier = if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
+                                modifier = titleModifier.then(
+                                    if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
+                                ),
                             )
                             Text(
                                 text = message,
@@ -493,6 +506,63 @@ fun ThemedInlineStatusBanner(
                 }
                 bottomAction?.invoke()
             }
+        }
+    }
+}
+
+/**
+ * Lightweight, collapsed-by-default disclosure that keeps raw protocol capability identifiers out
+ * of default user-facing banners while letting estate managers and support reporters inspect the
+ * missing capability name on demand.
+ */
+@Composable
+fun CapabilityTechnicalDetailsDisclosure(
+    missingCapability: String,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String = "capability_technical_details",
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    var expanded by remember(missingCapability) { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+    ) {
+        ThemedButton(
+            onClick = { expanded = !expanded },
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("${testTagPrefix}_toggle"),
+        ) {
+            Icon(
+                imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(look.densityTokens.microSpacing))
+            Text(
+                text = stringResource(
+                    if (expanded) {
+                        UiComponentsR.string.technical_details_hide
+                    } else {
+                        UiComponentsR.string.technical_details_show
+                    },
+                ),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        if (expanded) {
+            Text(
+                text = stringResource(
+                    UiComponentsR.string.technical_details_missing_capability,
+                    missingCapability,
+                ),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("${testTagPrefix}_body"),
+            )
         }
     }
 }

@@ -158,7 +158,11 @@ fun FloorplanEditorDialog(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                val msg = "Failed to export .pfs: ${e.message ?: "I/O error"}"
+                val msg = e.toUserFacingError(
+                    context = context,
+                    fallbackMessage = "Failed to export .pfs",
+                    logTag = "FloorplanEditorDialog",
+                )
                 exportStatus = msg to true
                 onStatus(msg, true)
             }

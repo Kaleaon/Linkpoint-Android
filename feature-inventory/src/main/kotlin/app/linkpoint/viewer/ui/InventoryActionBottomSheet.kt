@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AttachConflictPreview
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -33,7 +34,6 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
@@ -104,6 +104,11 @@ fun InventoryActionBottomSheet(
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit = {},
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
     onUseSharedEnvironment: () -> Unit = {},
+    onCallingCardViewProfile: (UUID, String) -> Unit = { _, _ -> },
+    onCallingCardSendIm: (UUID, String) -> Unit = { _, _ -> },
+    onCallingCardOfferTeleport: (UUID, String) -> Unit = { _, _ -> },
+    onCallingCardRequestTeleport: (UUID, String) -> Unit = { _, _ -> },
+    onFolderConferenceChat: (InventoryFolder, List<UUID>) -> Unit = { _, _ -> },
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
     onManageTags: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
@@ -154,6 +159,14 @@ fun InventoryActionBottomSheet(
                 showTitleAndClose = false,
             )
 
+            InventoryMutationGateNotice(
+                gateState = uiState.mutationGate,
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -163,8 +176,11 @@ fun InventoryActionBottomSheet(
                     InventoryActionFolderSection(
                         folder = target.folder,
                         inv = inv,
+                        host = host,
                         uiState = uiState,
+                        mutationBusy = mutationBusy,
                         isCrowdDietActive = isCrowdDietActive,
+                        onFolderConferenceChat = onFolderConferenceChat,
                         onWearFolderOutfit = onWearFolderOutfit,
                         onTryOnFolderOutfit = onTryOnFolderOutfit,
                         onRemoveFolderOutfit = onRemoveFolderOutfit,
@@ -215,6 +231,10 @@ fun InventoryActionBottomSheet(
                         onApplySettingsToParcelRequest = onApplySettingsToParcelRequest,
                         onOpenSettingsInEepEditor = onOpenSettingsInEepEditor,
                         onUseSharedEnvironment = onUseSharedEnvironment,
+                        onCallingCardViewProfile = onCallingCardViewProfile,
+                        onCallingCardSendIm = onCallingCardSendIm,
+                        onCallingCardOfferTeleport = onCallingCardOfferTeleport,
+                        onCallingCardRequestTeleport = onCallingCardRequestTeleport,
                     )
 
                     ThemedHorizontalDivider(
@@ -301,11 +321,78 @@ private fun InventoryActionItemPrimarySection(
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit,
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit,
     onUseSharedEnvironment: () -> Unit,
+    onCallingCardViewProfile: (UUID, String) -> Unit,
+    onCallingCardSendIm: (UUID, String) -> Unit,
+    onCallingCardOfferTeleport: (UUID, String) -> Unit,
+    onCallingCardRequestTeleport: (UUID, String) -> Unit,
 ) {
     val resolved = inv.resolveItem(item)
     val targetId = inv.linkTargetId(item)
     val caps = uiState.caps
     when (inv.effectiveAssetType(item)) {
+        InventoryActionLogic.ASSET_CALLING_CARD -> {
+            val recipientId = remember(inv, item) {
+                InventoryActionLogic.callingCardRecipientId(inv, item)
+            }
+            if (recipientId != null) {
+                val sessionState by host.session.state.collectAsStateWithLifecycle()
+                val isConnected = sessionState == ConnectionState.CONNECTED
+                val displayName = remember(recipientId, resolved.name, host.session.knownNames) {
+                    host.session.knownName(recipientId)?.takeIf { it.isNotBlank() }
+                        ?: resolved.name.ifBlank { "—" }
+                }
+                SafeListItem(
+                    headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_view_profile)) },
+                    leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_sheet_calling_card_profile"),
+                    role = Role.Button,
+                    onClick = { onCallingCardViewProfile(recipientId, displayName) },
+                )
+                SafeListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(FeatureInventoryR.string.inventory_calling_card_send_im),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            LinkpointIcons.Comms.ChatThread,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_sheet_calling_card_im"),
+                    role = Role.Button,
+                    onClick = { onCallingCardSendIm(recipientId, displayName) },
+                )
+                SafeListItem(
+                    enabled = isConnected && !mutationBusy,
+                    headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_offer_teleport)) },
+                    leadingContent = { Icon(LinkpointIcons.World.LocationPlace, contentDescription = null) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .themedEnabledState(isConnected && !mutationBusy)
+                        .testTag("inventory_sheet_calling_card_offer_tp"),
+                    role = Role.Button,
+                    onClick = { onCallingCardOfferTeleport(recipientId, displayName) },
+                )
+                SafeListItem(
+                    enabled = isConnected && !mutationBusy,
+                    headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_request_teleport)) },
+                    leadingContent = { Icon(LinkpointIcons.Comms.Send, contentDescription = null) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .themedEnabledState(isConnected && !mutationBusy)
+                        .testTag("inventory_sheet_calling_card_request_tp"),
+                    role = Role.Button,
+                    onClick = { onCallingCardRequestTeleport(recipientId, displayName) },
+                )
+            }
+        }
+
         InventoryActionLogic.ASSET_TEXTURE -> {
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_preview_texture)) },
@@ -1202,6 +1289,7 @@ private fun InventoryActionCommonManagementSection(
     onEmptyLostAndFoundRequest: () -> Unit,
 ) {
     val caps = uiState.caps
+    val canMutate = uiState.mutationGate.canMutate
     // Share action (enabled for transferable items & user folders; disabled with explanation when blocked)
     InventoryActionSheetShareRow(
         inv = inv,
@@ -1277,7 +1365,10 @@ private fun InventoryActionCommonManagementSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_copy_to_suitcase)) },
                 leadingContent = { Icon(LinkpointIcons.Inventory.Package, contentDescription = null) },
-                modifier = Modifier.testTag("inventory_sheet_copy_to_suitcase"),
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_copy_to_suitcase"),
+                enabled = canMutate,
                 role = Role.Button,
                 onClick = { onCopyToSuitcase(target.item, suitcaseFolderId) },
             )
@@ -1286,7 +1377,10 @@ private fun InventoryActionCommonManagementSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_move_to_suitcase)) },
                 leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
-                modifier = Modifier.testTag("inventory_sheet_move_to_suitcase"),
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_move_to_suitcase"),
+                enabled = canMutate,
                 role = Role.Button,
                 onClick = { onMoveToSuitcase(target.item, suitcaseFolderId) },
             )
@@ -1297,7 +1391,10 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_create_link)) },
             leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
-            modifier = Modifier.testTag("inventory_sheet_create_link"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_create_link"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onCreateLink(target.item) },
         )
@@ -1318,7 +1415,10 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_restore_from_trash)) },
             leadingContent = { Icon(LinkpointIcons.Inventory.RestoreTrash, contentDescription = null) },
-            modifier = Modifier.testTag("inventory_sheet_restore_from_trash"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_restore_from_trash"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onRestoreFromTrash(target) },
         )
@@ -1332,6 +1432,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("social_info_new_folder"))) },
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onCreateSubfolder(parentForNew) },
         )
@@ -1361,7 +1463,10 @@ private fun InventoryActionCommonManagementSection(
                     contentDescription = null,
                 )
             },
-            modifier = Modifier.testTag("inventory_sheet_toggle_protection"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_toggle_protection"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = {
                 onToggleProtection(target.folder, protectNext)
@@ -1373,6 +1478,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_rename)) },
             leadingContent = { Icon(LinkpointIcons.Action.Edit, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onRename(target) },
         )
@@ -1382,6 +1489,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_move_to_folder)) },
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onMove(target) },
         )
@@ -1393,7 +1502,7 @@ private fun InventoryActionCommonManagementSection(
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_ungroup_folder"),
-            enabled = !mutationBusy && uiState.isConnected,
+            enabled = canMutate,
             role = Role.Button,
             onClick = {
                 onUngroupFolder(target.folder)

@@ -482,16 +482,41 @@ internal suspend fun ViewerSession.materializeLibraryOutfitItems(
             for ((_, copiedId) in directEntries) {
                 val _ = claimedIds.add(copiedId)
             }
-            val matchedFallbackIds = ArrayList<UUID>()
-            for ((targetFolderId, folderRequests) in refreshRequestsByFolder) {
-                var refreshError: Throwable? = null
+            val targetFolderIds = refreshRequestsByFolder.keys.toList()
+            val refreshErrorsByFolder = HashMap<UUID, Throwable>()
+            if (targetFolderIds.size == 1) {
+                val singleFolderId = targetFolderIds[0]
                 try {
-                    fetchInventoryFolder(targetFolderId, force = true)
+                    fetchInventoryFolder(singleFolderId, force = true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    refreshError = t
+                    refreshErrorsByFolder[singleFolderId] = t
                 }
+            } else {
+                try {
+                    val _ = fetchInventoryFoldersBatchImpl(
+                        folderIds = targetFolderIds,
+                        requireAllRequested = true,
+                        force = true,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    for (targetFolderId in targetFolderIds) {
+                        try {
+                            fetchInventoryFolder(targetFolderId, force = true)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (folderError: Throwable) {
+                            refreshErrorsByFolder[targetFolderId] = folderError
+                        }
+                    }
+                }
+            }
+            val matchedFallbackIds = ArrayList<UUID>()
+            for ((targetFolderId, folderRequests) in refreshRequestsByFolder) {
+                val refreshError = refreshErrorsByFolder[targetFolderId]
                 val beforeIds = beforeIdsByFolder[targetFolderId].orEmpty()
                 val latestInv = _inventory.value
                 val folderItems = latestInv.items[targetFolderId].orEmpty()

@@ -336,14 +336,14 @@
     <string name="material_editor_alpha_mask">Mask</string>
     <string name="material_editor_alpha_opaque">Opaque</string>
     <string name="material_editor_discard_confirm">Discard</string>
-    <string name="material_editor_error_capability_unavailable">This region does not advertise UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">This region does not support saving PBR materials.</string>
     <string name="material_editor_error_create_timeout">Timed out waiting for simulator to create material. Please try again.</string>
     <string name="material_editor_error_create_timeout_named">Timed out waiting for simulator to create material “%1$s”. Please try again.</string>
     <string name="material_editor_error_in_trash">Restore this material from Trash before editing.</string>
     <string name="material_editor_error_invalid_asset_id">The region returned an invalid material asset ID.</string>
     <string name="material_editor_error_library_folder_read_only">Cannot create materials inside the Library.</string>
     <string name="material_editor_error_library_read_only">Library materials are read-only. Use Save As to copy this material to your inventory.</string>
-    <string name="material_editor_error_malformed_response">Malformed UpdateMaterialAgentInventory response.</string>
+    <string name="material_editor_error_malformed_response">The region returned an unexpected response while saving the material.</string>
     <string name="material_editor_error_no_modify">You do not have modify permission for this material.</string>
     <string name="material_editor_error_no_modify_named">You do not have modify permission for “%1$s”.</string>
     <string name="material_editor_error_not_a_material">This item is not a PBR material.</string>
@@ -596,6 +596,11 @@
     <string name="social_contacts_add_name_label">Resident name</string>
     <string name="social_contacts_add_note_label">Note (optional)</string>
     <string name="social_contacts_add_pick_section">Friends &amp; recent residents</string>
+    <string name="social_contacts_add_rlva_hidden">Resident names and directory search are hidden while RLVa privacy restrictions are active.</string>
+    <string name="social_contacts_add_search_clear_cd">Clear resident search</string>
+    <string name="social_contacts_add_search_empty">No matching residents found. Enter a UUID manually below if needed.</string>
+    <string name="social_contacts_add_search_label">Search residents</string>
+    <string name="social_contacts_add_search_placeholder">Type a resident name…</string>
     <string name="social_contacts_add_uuid_label">Resident UUID</string>
     <string name="social_contacts_blocked_empty">No blocked residents, objects, or groups.</string>
     <string name="social_contacts_blocked_filter_empty">No blocked entries match “%1$s”.</string>
@@ -856,6 +861,7 @@
     <string name="social_profile_delete_pick_title">Delete Pick?</string>
     <string name="social_profile_err_fl_photo_uuid">Enter a valid First Life photo UUID or leave blank.</string>
     <string name="social_profile_err_sl_portrait_uuid">Enter a valid SL portrait UUID or leave blank.</string>
+    <string name="social_profile_error_offer_calling_card">Could not offer calling card</string>
     <string name="social_profile_error_save_notes">Could not save notes.</string>
     <string name="social_profile_error_save_profile">Could not save profile.</string>
     <string name="social_profile_error_send_friend_request">Could not send friend request.</string>
@@ -906,6 +912,7 @@
     <string name="social_profile_no_description">(No description)</string>
     <string name="social_profile_notes_private_hint">Private notes stored on the grid (visible only to you)</string>
     <string name="social_profile_notes_unsaved">Unsaved changes · visible only to you</string>
+    <string name="social_profile_offer_calling_card">Offer Calling Card</string>
     <string name="social_profile_pick_detail_failed">Could not load details for %1$s.</string>
     <string name="social_profile_pick_loading_details">Loading pick details…</string>
     <string name="social_profile_pick_tap_to_inspect">Tap to inspect location</string>
@@ -928,6 +935,7 @@
         <item quantity="other">%1$d shared groups</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>
+    <string name="social_profile_status_calling_card_offered">Offered calling card to %1$s</string>
     <string name="social_profile_status_deleted_classified">Deleted classified.</string>
     <string name="social_profile_status_deleted_pick">Deleted pick.</string>
     <string name="social_profile_status_saved">Profile saved to grid.</string>
