@@ -775,8 +775,8 @@ class TonalBorderlessSurfaceContractTest {
         )
         assertFalse("pipboy must not suppress tonal elevation", pipBoyStyle.suppressTonalElevation)
         assertEquals(
-            "pipboy uses ShadowPolicy.NONE so dialog chrome elevation must resolve flat 0.dp",
-            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            "pipboy uses ShadowPolicy.ELEVATED so dialog chrome elevation must resolve tonal 6.dp and shadow 12.dp",
+            ChromeElevation(tonal = 6.dp, shadow = 12.dp),
             chromeElevationFor(
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 12.dp,

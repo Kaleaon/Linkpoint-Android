@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
@@ -674,71 +675,85 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
         if (!frozen) {
             stepParticles(simDt)
         }
-        val labelsStartNs = System.nanoTime()
-        val labelAvatarQuality = resolveAvatarQualityPolicy()
-        val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
-            effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
-            effectiveAvatarDrawDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        updateProjectedLabelsAndGizmo(
+            pose = pose,
+            now = now,
+            isMouselookNow = isMouselookNow,
+            effectsBudget = effectsBudget,
         )
-        val labelVisibilityFilter = AvatarVisibilityFilter(
-            renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
-            friendAvatarIds = friendAvatarIds,
+    }
+}
+
+private fun WorldRenderer.updateProjectedLabelsAndGizmo(
+    pose: CameraPose,
+    now: Long,
+    isMouselookNow: Boolean,
+    effectsBudget: ResolvedEffectsBudget,
+) {
+    val labelsStartNs = System.nanoTime()
+    val labelAvatarQuality = resolveAvatarQualityPolicy()
+    val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+        effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        effectiveAvatarDrawDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+    )
+    val labelVisibilityFilter = AvatarVisibilityFilter(
+        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        isolatedLocalId = renderDebugFilter.isolatedLocalId,
+        selfLocalId = ownLocalId,
+        ownAvatarId = session.selfId,
+    )
+    CoreTrace.section("Linkpoint.ProjectedLabels") {
+        projectedLabels.update(
+            session = session,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = labelFarPlane,
+            selfLocalId = ownLocalId,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = now,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
+            derenderedIds = assetBlacklist.objectAndAvatarIds,
+            hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
+            avatarPoseProvider = { avatarRenderer.poseFor(it) },
+            hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+            hideSelfHeadOnly = isMouselookNow &&
+                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            minUpdateIntervalNanos = effectsBudget.worldLabelUpdateIntervalNs,
+            maxLabels = effectsBudget.maxVisibleWorldLabels,
+            maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
+            maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
+            positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+            avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
+            maxAvatarComplexity = effectiveMaxAvatarComplexity(),
+            isRiggedProvider = pickingSupport::isRiggedMeshObject,
+            riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = renderDebugFilter.isolatedLocalId,
-            selfLocalId = ownLocalId,
-            ownAvatarId = session.selfId,
+            avatarVisibilityFilter = labelVisibilityFilter,
         )
-        CoreTrace.section("Linkpoint.ProjectedLabels") {
-            projectedLabels.update(
-                session = session,
-                pose = pose,
-                fovDegrees = fovDegrees,
-                nearPlane = CAMERA_NEAR,
-                farPlane = labelFarPlane,
-                selfLocalId = ownLocalId,
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                nowNanos = now,
-                destroyed = destroyed,
-                cubemapPoseOverride = cubemapPoseOverride,
-                stereoPreviewEnabled = stereoPreviewEnabled,
-                lastStereoEyes = lastStereoEyes,
-                derenderedIds = assetBlacklist.objectAndAvatarIds,
-                hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
-                avatarPoseProvider = { avatarRenderer.poseFor(it) },
-                hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
-                hideSelfHeadOnly = isMouselookNow &&
-                    renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
-                minUpdateIntervalNanos = effectsBudget.worldLabelUpdateIntervalNs,
-                maxLabels = effectsBudget.maxVisibleWorldLabels,
-                maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
-                maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
-                positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
-                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
-                avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
-                maxAvatarComplexity = effectiveMaxAvatarComplexity(),
-                isRiggedProvider = pickingSupport::isRiggedMeshObject,
-                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
-                maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
-                isolatedLocalId = renderDebugFilter.isolatedLocalId,
-                avatarVisibilityFilter = labelVisibilityFilter,
-            )
-            gizmoController.updateFrame(
-                pose = pose,
-                fovDegrees = fovDegrees,
-                nearPlane = CAMERA_NEAR,
-                farPlane = effectiveDrawDistanceMeters(),
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                nowNanos = now,
-                destroyed = destroyed,
-                cubemapPoseOverride = cubemapPoseOverride,
-                stereoPreviewEnabled = stereoPreviewEnabled,
-                lastStereoEyes = lastStereoEyes,
-            )
-        }
-        frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
+        gizmoController.updateFrame(
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = effectiveDrawDistanceMeters(),
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = now,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
+        )
     }
+    frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
 }
 
 internal fun shouldForceSyncForMovedMeshLod(

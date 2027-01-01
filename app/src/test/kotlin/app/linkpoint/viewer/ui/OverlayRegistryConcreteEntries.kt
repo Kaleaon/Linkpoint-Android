@@ -219,7 +219,7 @@ private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): Concr
  */
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
-    val byFile = OverlayRegistry.CATALOG_ENTRIES.associateBy { entry ->
+    val byFile = OverlayRegistry.PRIMARY_CATALOG_ENTRIES.associateBy { entry ->
         entry.sourceFile.substringAfter("/src/main/kotlin/app/linkpoint/viewer/ui/")
     }
     fun catalogBacked(relativeFilePath: String): ConcreteOverlayEntry = requireNotNull(byFile[relativeFilePath]) {
@@ -2956,7 +2956,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                         targetRegionName = "Ahern",
                     ),
                     onDismiss = {},
-                    onSave = { _, _, _, _, _ -> },
+                    onSave = { _, _, _, _, _, _ -> },
                 )
             },
         ),

@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -14,15 +17,25 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GiftBundleDeliveryRequest
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -258,5 +271,166 @@ class InventoryGiftBundleComposerUiTest {
         val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsNotEnabled()
+    }
+
+    private fun createHost(prefsName: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp))
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(Friend(id = friendA.id, name = friendA.displayName, online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+        return host
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun createUiState(): InventoryUiState {
+        var lastFailed: UUID? = null
+        var notecardMode: NotecardEditMode? = null
+        var linkManagerReq: LinkManagerLaunchRequest? = null
+        return InventoryUiState(
+            initialLayoutMode = InventoryLayoutMode.LIST,
+            onPersistLayoutMode = {},
+            initialRecentsStripCollapsed = false,
+            onPersistRecentsStripCollapsed = {},
+            getLastFailedRefreshFolderId = { lastFailed },
+            setLastFailedRefreshFolderId = { lastFailed = it },
+            getNotecardEditorMode = { notecardMode },
+            setNotecardEditorMode = { notecardMode = it },
+            getLinkManagerRequest = { linkManagerReq },
+            setLinkManagerRequest = { linkManagerReq = it },
+        )
+    }
+
+    private fun sampleInventoryState(): InventoryState = InventoryState(
+        rootId = rootId,
+        folders = linkedMapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+        ),
+        items = linkedMapOf(objectsId to listOf(copyableItem, noCopyItem, blockedItem)),
+        loaded = setOf(rootId, objectsId),
+    )
+
+    @Test
+    fun runMutationBackedDeliveryLocksControlsHidesBusyNoticeAndCancelsCleanly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("gift_bundle_composer_run_mutation_cancel")
+        val inv = sampleInventoryState()
+        val uiState = createUiState()
+        val gate = CompletableDeferred<Unit>()
+        var launchedJob: Job? = null
+        var dismissCount = 0
+
+        composeRule.setContent {
+            val uiScope = rememberCoroutineScope()
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryGiftBundleComposerSheet(
+                    targets = listOf(InventoryTarget.Item(copyableItem)),
+                    inv = inv,
+                    host = host,
+                    mutationGate = InventoryMutationGateState(
+                        isConnected = true,
+                        isBusy = uiState.mutationBusy,
+                    ),
+                    onDismiss = { dismissCount++ },
+                    onDeliverySuccess = { _, _ -> },
+                    runMutation = { label, block ->
+                        launchInventoryMutation(
+                            ctx = app,
+                            uiScope = uiScope,
+                            uiState = uiState,
+                            actionLabel = label,
+                            isConnected = { true },
+                        ) {
+                            gate.await()
+                            block()
+                        }.also { launchedJob = it }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        // Active delivery: mutationBusy is true, busy notice is hidden, progress is shown, controls are disabled.
+        assertNotNull(launchedJob)
+        assertTrue(launchedJob!!.isActive)
+        assertTrue(uiState.mutationBusy)
+        val _ = composeRule.onNodeWithTag("gift_bundle_delivery_progress").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("gift_bundle_folder_name").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_search").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsNotEnabled()
+
+        // Cancel stops active delivery job, clears mutationBusy, shows cancelled notice, and does not dismiss.
+        val _ = composeRule.onNodeWithTag("gift_bundle_cancel").performClick()
+        composeRule.waitForIdle()
+        assertTrue(launchedJob!!.isCancelled)
+        assertFalse(uiState.mutationBusy)
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithTag("gift_bundle_delivery_progress").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("gift_bundle_delivery_cancelled").performScrollTo().assertIsDisplayed()
+
+        // Tapping close after cancellation dismisses the sheet.
+        val _ = composeRule.onNodeWithTag("gift_bundle_close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun skippedRunMutationReturningNullDoesNotStickInAssembling() {
+        val host = createHost("gift_bundle_composer_run_mutation_null")
+        val inv = sampleInventoryState()
+        var mutationCalls = 0
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryGiftBundleComposerSheet(
+                    targets = listOf(InventoryTarget.Item(copyableItem)),
+                    inv = inv,
+                    host = host,
+                    mutationGate = InventoryMutationGateState(
+                        isConnected = true,
+                        isBusy = false,
+                    ),
+                    onDismiss = { dismissCount++ },
+                    onDeliverySuccess = { _, _ -> },
+                    runMutation = { _, _ ->
+                        mutationCalls++
+                        null
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gift_bundle_recipient_row_${friendA.id}").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, mutationCalls)
+        composeRule.onNodeWithTag("gift_bundle_delivery_progress").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag("gift_bundle_close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
     }
 }

@@ -1661,6 +1661,7 @@ class GlesWorldRenderer(
                         maxTextureSize = glContext.maxTextureSize,
                         deviceTier = tier,
                     )
+                    _gpuSkinningSupportedState.value = useEs3Pipeline && glContext.supportsHardwareSkinning
                 }
                 val tierResult = framePacing.updateDeviceTier(tier)
                 SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(

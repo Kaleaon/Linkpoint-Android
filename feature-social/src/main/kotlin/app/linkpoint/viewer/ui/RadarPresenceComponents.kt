@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -718,28 +719,28 @@ fun RadarModerationBar(
     headerText: String,
     permissionHint: String?,
     modifier: Modifier = Modifier,
+    embeddedInAccordion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
     val barBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,
         minRatio = look.textFloor,
     )
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        modifier = modifier.fillMaxWidth(),
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = barBg,
-        borderColor = cs.error,
-    ) {
+    val boxedPadding = PaddingValues(
+        horizontal = density.listSpacing,
+        vertical = density.menuItemVerticalPadding,
+    )
+    val barContent: @Composable (PaddingValues) -> Unit = { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -771,6 +772,26 @@ fun RadarModerationBar(
             ) {
                 content()
             }
+        }
+    }
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            containerColor = barBg,
+            shape = look.tileShape,
+            borderColor = cs.error,
+            boxedContentPadding = boxedPadding,
+            modifier = modifier.fillMaxWidth(),
+            content = barContent,
+        )
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = modifier.fillMaxWidth(),
+            shape = look.tileShape,
+            containerColor = barBg,
+            borderColor = cs.error,
+        ) {
+            barContent(boxedPadding)
         }
     }
 }

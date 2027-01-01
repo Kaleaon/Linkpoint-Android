@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimGeometryNormalizer
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
@@ -923,6 +924,8 @@ interface BuildStudioViewportRenderer :
     fun markSceneTransformsDirty()
 
     fun setArrayGhostPreview(preview: ProceduralArrayGhostPreview?) {}
+
+    fun setParticlePreviewOverride(override: ParticlePreviewOverride?) {}
 
     fun configureGizmo(config: ViewportGizmoConfig)
 

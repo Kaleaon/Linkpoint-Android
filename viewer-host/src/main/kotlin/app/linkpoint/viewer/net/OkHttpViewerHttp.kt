@@ -551,7 +551,15 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                             hopResult.location,
                             allowHttpsDowngrade = allowDowngrade,
                         )
+                        val currentPort = EndpointPolicy.effectivePort(currentUri)
+                        val nextPort = EndpointPolicy.effectivePort(nextUri)
                         val sameHost = nextUri.host.equals(currentUri.host, ignoreCase = true)
+                        val samePort = currentPort == nextPort
+                        val sameHostDefaultUpgrade = sameHost &&
+                            currentUri.scheme.equals("http", ignoreCase = true) &&
+                            nextUri.scheme.equals("https", ignoreCase = true) &&
+                            currentPort == 80 &&
+                            nextPort == 443
                         if (!isSameOrigin(currentUri, nextUri)) {
                             currentHeaders = currentHeaders.filterKeys { k ->
                                 !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
@@ -560,13 +568,13 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                         if (currentMethod == "POST" && hopResult.status in setOf(301, 302, 303)) {
                             // A cap POST must never silently become a bodyless GET
                             // (curl's default, which breaks LLSD cap calls). Same-host
-                            // redirects (incl. http -> https proxy upgrades) preserve
-                            // method and body like 307/308; cross-host ones are an
-                            // error the caller can retry against the original URL.
-                            if (!sameHost) {
+                            // same-port redirects (incl. http:80 -> https:443 proxy upgrades)
+                            // preserve method and body like 307/308; cross-host or cross-port
+                            // ones are an error the caller can retry against the original URL.
+                            if (!sameHost || (!samePort && !sameHostDefaultUpgrade)) {
                                 throw IOException(
-                                    "Blocked cross-host HTTP ${hopResult.status} redirect for POST " +
-                                        "from ${currentUri.host} to ${nextUri.host}; retry the original URL",
+                                    "Blocked cross-origin HTTP ${hopResult.status} redirect for POST " +
+                                        "from ${currentUri.host}:$currentPort to ${nextUri.host}:$nextPort; retry the original URL",
                                 )
                             }
                             // preserve currentMethod/currentBody/currentContentType
@@ -609,14 +617,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             val nextHost = nextUri.host?.lowercase() ?: return false
             return currentScheme == nextScheme &&
                 currentHost == nextHost &&
-                effectivePort(currentUri) == effectivePort(nextUri)
-        }
-
-        private fun effectivePort(uri: URI): Int = when {
-            uri.port != -1 -> uri.port
-            uri.scheme.equals("http", ignoreCase = true) -> 80
-            uri.scheme.equals("https", ignoreCase = true) -> 443
-            else -> -1
+                EndpointPolicy.effectivePort(currentUri) == EndpointPolicy.effectivePort(nextUri)
         }
 
         private const val SAN_DNS_NAME = 2
