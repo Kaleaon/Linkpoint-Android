@@ -15,12 +15,13 @@ an already-merged PR, and meet one of: both ``--min-commits-behind`` (default:
 fast-track gate for ``dot/``, ``codex/``, ``stitch/``, and ``follow-up/pr-``
 branches (conflicting merge-tree, ``>= --min-commits-behind``, and
 ``>= --orphan-min-age-days``); or the severe-drift fast-track gate of
-``--orphan-severe-drift-commits`` (default: 1000) and ``--orphan-min-age-days``
-(default: 1 day). Closed-unmerged and SHA-mismatch PR
+``--orphan-severe-drift-commits`` (default: 1000) and the severe-drift age floor
+(default: 0.083 days / 2 hours, bounded by ``--orphan-min-age-days`` default:
+0.25 days / 6 hours). Closed-unmerged and SHA-mismatch PR
 branches expire on ``--closed-sha-mismatch-max-age-days`` (default: 14 days),
 conflicting drift (``>= --min-commits-behind`` and ``>= --orphan-min-age-days``),
 or severe drift (``>= --orphan-severe-drift-commits`` and
-``>= --orphan-min-age-days``). Every non-noop orphan expiry pushes and verifies
+``>= --orphan-severe-drift-min-age-days``). Every non-noop orphan expiry pushes and verifies
 an archive ref under ``refs/archives/`` before remote deletion.
 
 Archive ref TTL pruning mode (``--prune-archive-refs``) scans ``refs/archives/*``
@@ -43,11 +44,11 @@ Usage:
   ./tools/ci/prune_merged_branches.py [--remote origin] [--base main]
       [--prefix stitch/] [--repo owner/repo] [--open-pr-branches-file PATH]
       [--closed-prs-file PATH] [--max-age-days 14]
-      [--orphan-severe-drift-commits 1000] [--orphan-min-age-days 1]
+      [--orphan-severe-drift-commits 1000] [--orphan-min-age-days 0.25]
       [--fetch] [--dry-run]
   ./tools/ci/prune_merged_branches.py --prune-stale-without-pr
       [--min-commits-behind 250] [--max-age-days 7]
-      [--orphan-severe-drift-commits 1000] [--orphan-min-age-days 1]
+      [--orphan-severe-drift-commits 1000] [--orphan-min-age-days 0.25]
       [--prefix ''] [--repo owner/repo] [--open-pr-branches-file PATH]
       [--closed-prs-file PATH] [--dry-run]
   ./tools/ci/prune_merged_branches.py --handle-pr-close --repo owner/repo
@@ -89,7 +90,8 @@ DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS = 1000
 DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS = 14
 DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS = 14
 DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS = DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS
-DEFAULT_ORPHAN_MIN_AGE_DAYS = 1.0
+DEFAULT_ORPHAN_MIN_AGE_DAYS = 0.25
+DEFAULT_ORPHAN_SEVERE_DRIFT_MIN_AGE_DAYS = 0.083
 DEFAULT_DRAFT_EXPIRY_PREFIXES: tuple[str, ...] = ("dot/", "codex/", "stitch/")
 DEFAULT_DRAFT_EXPIRY_TTL_DAYS = 7
 DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES = 20
@@ -139,13 +141,19 @@ BASE_PROTECTED_BRANCHES: frozenset[str] = frozenset(
     }
 )
 
+TREE_NOOP_DELETE_REASONS: frozenset[str] = frozenset(
+    {
+        "delete_post_merge_noop",
+        "delete_closed_pr_noop",
+        "delete_orphan_follow_up_noop",
+    }
+)
+
 NOOP_DELETE_REASONS: frozenset[str] = frozenset(
     {
         "git-merged",
         "delete_merged_pr",
-        "delete_post_merge_noop",
-        "delete_closed_pr_noop",
-        "delete_orphan_follow_up_noop",
+        *TREE_NOOP_DELETE_REASONS,
     }
 )
 
@@ -413,6 +421,52 @@ def evaluate_tree_equivalence(
         base_tree_oid=base_tree_oid,
         detail=f"git merge-tree failed ({merge_proc.returncode}): {detail}",
     )
+
+
+def verify_or_advance_base_sha(
+    remote: str,
+    base_branch: str,
+    evaluated_base_sha: str,
+    cwd: Path | None = None,
+) -> tuple[bool, str, bool]:
+    """Verify the live remote base SHA matches or is a verified fast-forward descendant.
+
+    Returns ``(ok, current_base_sha, advanced)``:
+      - ``(True, evaluated_base_sha, False)`` when ``refs/heads/<base_branch>`` still
+        points at ``evaluated_base_sha``.
+      - ``(True, current_base_sha, True)`` when the live SHA differs, fetching
+        ``refs/heads/<base_branch>`` once succeeds (fast-forward only), and
+        ``git merge-base --is-ancestor evaluated_base_sha current_base_sha`` succeeds.
+      - ``(False, evaluated_base_sha, False)`` (fail-closed) if the live base ref is
+        unreachable, the fetch fails, or ``evaluated_base_sha`` is not an ancestor of
+        ``current_base_sha``.
+    """
+    target_base_ref = f"refs/heads/{base_branch}"
+    base_probe = run_git(["ls-remote", "--exit-code", "--heads", remote, target_base_ref], cwd=cwd)
+    if base_probe.returncode != 0:
+        return False, evaluated_base_sha, False
+    probe_parts = base_probe.stdout.strip().split()
+    if len(probe_parts) != 2 or probe_parts[1] != target_base_ref or not _HEX_OID_RE.match(probe_parts[0]):
+        return False, evaluated_base_sha, False
+    current_base_sha = probe_parts[0]
+    if current_base_sha == evaluated_base_sha:
+        return True, evaluated_base_sha, False
+
+    fetch_proc = run_git(
+        ["fetch", "--no-tags", remote, f"{target_base_ref}:refs/remotes/{remote}/{base_branch}"],
+        cwd=cwd,
+    )
+    if fetch_proc.returncode != 0:
+        return False, evaluated_base_sha, False
+
+    ancestry_proc = run_git(
+        ["merge-base", "--is-ancestor", evaluated_base_sha, current_base_sha],
+        cwd=cwd,
+    )
+    if ancestry_proc.returncode != 0:
+        return False, evaluated_base_sha, False
+
+    return True, current_base_sha, True
 
 
 def parse_github_repo(remote_url: str) -> str | None:
@@ -776,8 +830,15 @@ def classify_reconciliation_branch(
     closed_sha_mismatch_max_age_days: int | None = None,
     orphan_severe_drift_commits: int = DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS,
     orphan_min_age_days: float = DEFAULT_ORPHAN_MIN_AGE_DAYS,
+    orphan_severe_drift_min_age_days: float | None = None,
 ) -> BranchDecision:
     """Shared classifier for reconciliation across merged, closed-PR, post-merge, and stale branches."""
+    effective_severe_drift_min_age_days = (
+        orphan_severe_drift_min_age_days
+        if orphan_severe_drift_min_age_days is not None
+        else min(orphan_min_age_days, DEFAULT_ORPHAN_SEVERE_DRIFT_MIN_AGE_DAYS)
+    )
+    age_display = f"{age_days:.2f}" if age_days is not None and age_days < 1.0 else (f"{age_days:.1f}" if age_days is not None else "")
     if is_protected_branch(branch, base_branch, extra_protected):
         return BranchDecision(
             action="skip_protected",
@@ -1008,7 +1069,7 @@ def classify_reconciliation_branch(
             commits_behind is not None
             and commits_behind >= orphan_severe_drift_commits
             and age_days is not None
-            and age_days >= orphan_min_age_days
+            and age_days >= effective_severe_drift_min_age_days
         )
         if (tree_eval is None or tree_eval.status != "error") and (
             closed_age_expired or closed_conflict_drift_expired or closed_severe_drift_expired
@@ -1033,16 +1094,16 @@ def classify_reconciliation_branch(
                 else "delete_closed_sha_mismatch_expired"
             )
             if closed_age_expired:
-                trigger_detail = f"aged {age_days:.1f}d (>= {effective_closed_max_age}d)"
+                trigger_detail = f"aged {age_display}d (>= {effective_closed_max_age}d)"
             elif closed_conflict_drift_expired:
                 trigger_detail = (
                     f"conflicts with '{base_branch}', {commits_behind} commits behind "
-                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                    f"(>= {min_commits_behind}) and {age_display}d old (>= {orphan_min_age_days:g}d)"
                 )
             else:
                 trigger_detail = (
                     f"severely drifted {commits_behind} commits behind "
-                    f"(>= {orphan_severe_drift_commits}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                    f"(>= {orphan_severe_drift_commits}) and {age_display}d old (>= {effective_severe_drift_min_age_days:g}d)"
                 )
             return BranchDecision(
                 action=expired_action,
@@ -1091,7 +1152,7 @@ def classify_reconciliation_branch(
         commits_behind is not None
         and commits_behind >= orphan_severe_drift_commits
         and age_days is not None
-        and age_days >= orphan_min_age_days
+        and age_days >= effective_severe_drift_min_age_days
     )
     if branch.startswith(FOLLOW_UP_BRANCH_PREFIX):
         if tree_eval is not None and tree_eval.is_noop:
@@ -1136,17 +1197,17 @@ def classify_reconciliation_branch(
             if standard_prless_expired:
                 prless_detail = (
                     f"is {commits_behind} commits behind (>= {min_commits_behind}) "
-                    f"and {age_days:.1f}d old (>= {effective_prless_max_age}d)"
+                    f"and {age_display}d old (>= {effective_prless_max_age}d)"
                 )
             elif conflict_drift_prless_expired:
                 prless_detail = (
                     f"conflicts with '{base_branch}', {commits_behind} commits behind "
-                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                    f"(>= {min_commits_behind}) and {age_display}d old (>= {orphan_min_age_days:g}d)"
                 )
             else:
                 prless_detail = (
                     f"is severely drifted {commits_behind} commits behind "
-                    f"(>= {orphan_severe_drift_commits}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                    f"(>= {orphan_severe_drift_commits}) and {age_display}d old (>= {effective_severe_drift_min_age_days:g}d)"
                 )
             return BranchDecision(
                 action="delete_orphan_follow_up_stale",
@@ -1168,17 +1229,17 @@ def classify_reconciliation_branch(
             if standard_prless_expired:
                 prless_detail = (
                     f"is {commits_behind} commits behind (>= {min_commits_behind}) "
-                    f"and {age_days:.1f}d old (>= {effective_prless_max_age}d)"
+                    f"and {age_display}d old (>= {effective_prless_max_age}d)"
                 )
             elif conflict_drift_prless_expired:
                 prless_detail = (
                     f"conflicts with '{base_branch}', {commits_behind} commits behind "
-                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                    f"(>= {min_commits_behind}) and {age_display}d old (>= {orphan_min_age_days:g}d)"
                 )
             else:
                 prless_detail = (
                     f"is severely drifted {commits_behind} commits behind "
-                    f"(>= {orphan_severe_drift_commits}) and {age_days:.1f}d old (>= {orphan_min_age_days:g}d)"
+                    f"(>= {orphan_severe_drift_commits}) and {age_display}d old (>= {effective_severe_drift_min_age_days:g}d)"
                 )
             return BranchDecision(
                 action="delete_stale_prless",
@@ -4021,6 +4082,7 @@ def collect_reconciliation_candidates(
     closed_sha_mismatch_max_age_days: int | None = None,
     orphan_severe_drift_commits: int = DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS,
     orphan_min_age_days: float = DEFAULT_ORPHAN_MIN_AGE_DAYS,
+    orphan_severe_drift_min_age_days: float | None = None,
     now: float | None = None,
     closed_prs_by_branch: Mapping[str, Sequence[PullRequestInfo]] | None = None,
     closed_pr_fetcher: Callable[[str], Sequence[PullRequestInfo]] | None = None,
@@ -4114,6 +4176,7 @@ def collect_reconciliation_candidates(
                     closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
                     orphan_severe_drift_commits=orphan_severe_drift_commits,
                     orphan_min_age_days=orphan_min_age_days,
+                    orphan_severe_drift_min_age_days=orphan_severe_drift_min_age_days,
                 )
                 if decision.action in (
                     "delete_merged_pr",
@@ -4198,6 +4261,7 @@ def collect_reconciliation_candidates(
             closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
             orphan_severe_drift_commits=orphan_severe_drift_commits,
             orphan_min_age_days=orphan_min_age_days,
+            orphan_severe_drift_min_age_days=orphan_severe_drift_min_age_days,
         )
         if decision.action == "delete_stale_prless":
             eligible.append(
@@ -4946,6 +5010,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--orphan-severe-drift-min-age-days",
+        type=float,
+        default=None,
+        help=(
+            "Optional shorter minimum branch age in days for severe-drift (>= --orphan-severe-drift-commits) "
+            "archive-backed expiry of PR-less or closed-unmerged orphan branches "
+            f"(default: min(--orphan-min-age-days, {DEFAULT_ORPHAN_SEVERE_DRIFT_MIN_AGE_DAYS:g}))."
+        ),
+    )
+    parser.add_argument(
         "--archive-ref-prefix",
         default="",
         help=(
@@ -5502,6 +5576,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.orphan_severe_drift_min_age_days is not None and (
+        not math.isfinite(args.orphan_severe_drift_min_age_days) or args.orphan_severe_drift_min_age_days < 0
+    ):
+        print(
+            "prune_merged_branches error: --orphan-severe-drift-min-age-days must be finite and non-negative.",
+            file=sys.stderr,
+        )
+        return 2
     archive_ref_prefix = (args.archive_ref_prefix or "").strip()
     if archive_ref_prefix:
         try:
@@ -5571,6 +5653,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             closed_sha_mismatch_max_age_days=args.closed_sha_mismatch_max_age_days,
             orphan_severe_drift_commits=args.orphan_severe_drift_commits,
             orphan_min_age_days=args.orphan_min_age_days,
+            orphan_severe_drift_min_age_days=args.orphan_severe_drift_min_age_days,
             closed_prs_by_branch=closed_prs_by_branch,
             closed_pr_fetcher=closed_pr_fetcher,
             recovery_comment_fetcher=recovery_comment_fetcher,
@@ -5679,6 +5762,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     deleted = 0
     failed = 0
     deleted_by_reason: dict[str, int] = {}
+    initial_base_sha = evaluated_base_sha
     for cand in candidates:
         details = [f"sha={cand.sha}"]
         if cand.commits_behind is not None:
@@ -5707,14 +5791,43 @@ def main(argv: Sequence[str] | None = None) -> int:
                 failed += 1
                 print(f"prune_merged_branches error: fresh open PR check failed: {exc}", file=sys.stderr)
                 continue
-        # Ensure proofs from the fetched base still apply. A changed or
-        # unavailable base requires a new audit, not deletion.
-        target_base_ref = f"refs/heads/{args.base}"
-        base_probe = run_git(["ls-remote", "--exit-code", "--heads", args.remote, target_base_ref])
-        if base_probe.returncode != 0 or base_probe.stdout.strip().split() != [evaluated_base_sha, target_base_ref]:
+        # Ensure proofs from the fetched base still apply. Allow verified monotonic
+        # fast-forward advances of refs/heads/<base> (fetching once and checking
+        # git merge-base --is-ancestor), but fail closed on non-FF rewrites or
+        # unreachable bases.
+        base_ok, current_base_sha, base_advanced = verify_or_advance_base_sha(
+            args.remote,
+            args.base,
+            evaluated_base_sha,
+        )
+        if not base_ok:
             failed += 1
             print(f"prune_merged_branches error: base changed or unavailable; preserving {args.remote}/{cand.branch}", file=sys.stderr)
             continue
+        if base_advanced:
+            print(
+                f"[prune_merged_branches] Base '{args.remote}/{args.base}' fast-forwarded "
+                f"from {evaluated_base_sha} to {current_base_sha}; continuing with monotonic base."
+            )
+            evaluated_base_sha = current_base_sha
+
+        if cand.reason in TREE_NOOP_DELETE_REASONS and evaluated_base_sha != initial_base_sha:
+            recheck = evaluate_tree_equivalence(evaluated_base_sha, cand.sha)
+            if not recheck.is_noop:
+                if recheck.status == "error":
+                    failed += 1
+                    print(
+                        f"prune_merged_branches error: merge-tree re-evaluation failed against refreshed base "
+                        f"{evaluated_base_sha} for {args.remote}/{cand.branch} ({recheck.detail}); preserving",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"[prune_merged_branches] Preserving {args.remote}/{cand.branch}: "
+                        f"no longer a tree-level no-op against refreshed base {evaluated_base_sha} "
+                        f"(status={recheck.status})."
+                    )
+                continue
 
         archive_ref: str | None = None
         if is_archive_backed:
