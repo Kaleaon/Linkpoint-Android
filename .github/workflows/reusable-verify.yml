@@ -1569,7 +1569,7 @@ jobs:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-4
           key-version: v5
           include-shard-timings: 'true'
-          task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
+          task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.unitTestTimeoutMinutes=30 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -1605,6 +1605,7 @@ jobs:
             :app:testDebugUnitTest \
             "-Plinkpoint.testShardIndex=${SHARD_INDEX}" \
             -Plinkpoint.testShardCount=4 \
+            -Plinkpoint.unitTestTimeoutMinutes=30 \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.excludeRoborazzi=true \
             -Plinkpoint.skipNativeBuild=true \

@@ -2048,6 +2048,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(unit_job.get("name"), "Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)")
         self.assertEqual(unit_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(unit_job.get("timeout-minutes"), 45)
         self.assertEqual(unit_job.get("strategy", {}).get("fail-fast"), False)
         self.assertEqual(unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2, 3])
         unit_steps = unit_job["steps"]
@@ -2061,6 +2062,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn(":app:testDebugUnitTest", unit_run)
         self.assertIn('"-Plinkpoint.testShardIndex=${SHARD_INDEX}"', unit_run)
         self.assertIn("-Plinkpoint.testShardCount=4", unit_run)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=30", unit_run)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", unit_run)
         self.assertNotIn("-Plinkpoint.roborazziOnly=true", unit_run)
         self.assertNotIn(":app:verifyRoborazziDebug", unit_run)
@@ -2068,10 +2070,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--continue", unit_run)
         self.assertNotIn(":app:lintDebug", unit_run)
         _, restore_config_step = unit_by_id["restore-config-cache"]
-        self.assertIn(
-            "-Plinkpoint.testShardCount=4",
-            str(restore_config_step.get("with", {}).get("task-signature") or ""),
-        )
+        restore_task_signature = str(restore_config_step.get("with", {}).get("task-signature") or "")
+        self.assertIn("-Plinkpoint.testShardCount=4", restore_task_signature)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=30", restore_task_signature)
 
         unit_junit_steps = [
             s for s in unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
