@@ -25,7 +25,9 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -72,8 +74,8 @@ internal fun GraphicsMeshAvatarsTabSection(
         )
     }
 
-    val effectiveLod = WorldRenderOptimization.resolveEffectiveLodFactor(
-        userLodFactor = lodFactor,
+    val effectiveLod = controlCap.effectiveLodFactor(
+        rawLodFactor = lodFactor,
         lodScaleMultiplier = activeGovernorBudget.lodScaleMultiplier,
     )
     val lodScaledDown = effectiveLod < lodFactor - 0.01f
@@ -204,20 +206,72 @@ internal fun GraphicsMeshAvatarsTabSection(
         pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
         pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
     )
+    val clampedAvatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail)
+    val effectiveAvatarPhysicsDetail = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+        baseDetail = clampedAvatarPhysicsDetail,
+        isSelf = true,
+        batterySaverEnabled = effectiveBatterySaver,
+        governorTier = activeGovernorBudget.tier,
+        camDistSq = 0f,
+        hasCamera = false,
+        deviceTier = deviceTier,
+        degradationPriority = activeGovernorBudget.degradationPriority,
+    )
+    val avatarPhysicsTargetPercent = (clampedAvatarPhysicsDetail * 100f).roundToInt()
+    val avatarPhysicsEffectivePercent = (effectiveAvatarPhysicsDetail * 100f).roundToInt()
+    val avatarPhysicsScaledDown = clampedAvatarPhysicsDetail > 0f &&
+        avatarPhysicsEffectivePercent < avatarPhysicsTargetPercent
+    val avatarPhysicsBadgeKey = if (deviceTier == DeviceTier.CONSTRAINED && clampedAvatarPhysicsDetail > 0f) {
+        GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+    } else {
+        controlCap.sliderGovernorBadgeKey(avatarPhysicsScaledDown)
+    }
+    val avatarPhysicsBadgeLabel = avatarPhysicsBadgeKey?.localizedLabel()
+    val avatarPhysicsEffectiveLabel = if (avatarPhysicsBadgeLabel != null) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            AccessibleControlsDefaults.formatSliderValue(clampedAvatarPhysicsDetail, SliderValueUnit.PERCENT),
+            AccessibleControlsDefaults.formatSliderValue(effectiveAvatarPhysicsDetail, SliderValueUnit.PERCENT),
+        )
+    } else {
+        null
+    }
     ThemedLabeledSlider(
         label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
         summary = when {
-            avatarPhysicsDetail <= 0f -> viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
+            clampedAvatarPhysicsDetail <= 0f ->
+                viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
 
-            thermalProtectionActive || effectiveBatterySaver ->
+            deviceTier == DeviceTier.CONSTRAINED ->
+                stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary_constrained)
+
+            avatarPhysicsScaledDown || thermalProtectionActive || effectiveBatterySaver ->
                 viewerStringResource("settings_graphics_avatar_physics_summary_scaled", "Active — automatically scaled down under battery saver or thermal limits.")
 
             else -> viewerStringResource("settings_graphics_avatar_physics_summary", "Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).")
         },
-        value = avatarPhysicsDetail,
+        value = clampedAvatarPhysicsDetail,
         onValueChange = { host.setAvatarPhysicsDetail(it) },
         valueRange = 0f..1f,
         unit = SliderValueUnit.PERCENT,
+        valueFormatter = { sliderValue ->
+            val clampedSlider = RenderSettingBounds.clampAvatarPhysicsDetail(sliderValue)
+            if (abs(clampedSlider - clampedAvatarPhysicsDetail) < 1e-4f && avatarPhysicsEffectiveLabel != null) {
+                avatarPhysicsEffectiveLabel
+            } else {
+                AccessibleControlsDefaults.formatSliderValue(clampedSlider, SliderValueUnit.PERCENT)
+            }
+        },
+        titleAccessory = avatarPhysicsBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_avatar_physics_governor_badge"),
+                    mergeSemantics = true,
+                )
+            }
+        },
         sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
     )
     ThemedSwitchRow(
