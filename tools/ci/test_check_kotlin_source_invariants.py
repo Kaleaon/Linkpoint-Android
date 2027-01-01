@@ -5533,6 +5533,42 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_unguarded_brutalist_ui_wash_flags_camelcase_alpha_variables(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable\n"
+            "fun ShimmerBar(cs: ColorScheme, shimmerAlpha: Float) {\n"
+            "    Box(Modifier.background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)))\n"
+            "    Box(Modifier.background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha * 0.85f)))\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/ShimmerSample.kt"
+        )
+        self.assertEqual(len(violations), 2, msg=f"Expected 2 violations, got: {violations}")
+        self.assertIn("ShimmerSample.kt:4:", violations[0])
+        self.assertIn("shimmerAlpha", violations[0])
+        self.assertIn("ShimmerSample.kt:5:", violations[1])
+        self.assertIn("shimmerAlpha", violations[1])
+
+        guarded = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable\n"
+            "fun GuardedShimmerBar(cs: ColorScheme, look: ResolvedLook, shimmerAlpha: Float) {\n"
+            "    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST\n"
+            "    val fill = if (isBrutalist) cs.surfaceContainerHighest else cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)\n"
+            "    Box(Modifier.background(fill))\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                guarded, "app/src/main/kotlin/app/linkpoint/viewer/ui/GuardedShimmerSample.kt"
+            ),
+            [],
+        )
+
     def test_unguarded_brutalist_ui_wash_flags_hatch_stroke_drag_handle_and_pill_divider_washes(self) -> None:
         from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
 

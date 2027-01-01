@@ -5662,7 +5662,7 @@ _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS = frozenset(
 )
 _BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
     r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?"
-    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*Fraction)\b)"
+    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*(?:Fraction|Alpha))\b)"
 )
 _BRUTALIST_TINTED_HELPER_CALL_RE = re.compile(
     r"\b(resolve(?:TintedSurface|StatusBadge|StatusCard)Colors)\s*\("

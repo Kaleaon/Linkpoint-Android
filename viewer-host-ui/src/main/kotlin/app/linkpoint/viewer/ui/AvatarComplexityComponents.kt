@@ -239,13 +239,19 @@ fun resolveOverlayArcBadgeColors(
     } else {
         0.94f
     }
+    val isBrutalist = look?.chromeProfile == ChromeProfile.BRUTALIST
     val textFloor = look?.textFloor ?: ColorContrast.WCAG_AA_TEXT
     val chromeFloor = look?.chromeFloor ?: ColorContrast.WCAG_AA_CHROME
-    val badgeContainerColor = ColorContrast.blend(
+    val blendedBadgeContainer = ColorContrast.blend(
         a = colorScheme.surfaceContainer,
         b = rawAccent,
         fraction = COMPLEXITY_BADGE_TINT_ALPHA,
-    ).copy(alpha = containerAlpha)
+    )
+    val badgeContainerColor = if (isBrutalist || containerAlpha >= 1f) {
+        blendedBadgeContainer.copy(alpha = 1f)
+    } else {
+        blendedBadgeContainer.copy(alpha = containerAlpha)
+    }
     val bgOverBlack = ColorContrast.compositeOver(badgeContainerColor, pillOverBlack)
     val bgOverWhite = ColorContrast.compositeOver(badgeContainerColor, pillOverWhite)
     val badgeTextColor = ColorContrast.ensureMinContrastAgainstBoth(

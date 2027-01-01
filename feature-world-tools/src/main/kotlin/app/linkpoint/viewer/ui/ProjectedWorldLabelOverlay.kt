@@ -48,6 +48,7 @@ import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -725,15 +726,17 @@ private fun DrawScope.drawProjectedWorldLabels(
                 minTopPx = minTopBound,
                 maxTopPx = maxBubbleTop,
             )
-            val fillColor = voiceBubbleBaseFill.copy(alpha = voiceBubbleBaseFill.alpha * fadeAlpha)
+            val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+            val effectiveFadeAlpha = if (isBrutalist) 1f else fadeAlpha
+            val fillColor = voiceBubbleBaseFill.copy(alpha = voiceBubbleBaseFill.alpha * effectiveFadeAlpha)
             val baseBorder = if (label.isLiveVoice) {
                 voiceBubbleLiveBorderColor
             } else {
                 voiceBubbleRecentBorderColor
             }
-            val borderColor = baseBorder.copy(alpha = fadeAlpha)
-            val textColor = voiceBubbleTextColor.copy(alpha = fadeAlpha)
-            val micColor = voiceBubbleLiveBorderColor.copy(alpha = fadeAlpha)
+            val borderColor = baseBorder.copy(alpha = effectiveFadeAlpha)
+            val textColor = voiceBubbleTextColor.copy(alpha = effectiveFadeAlpha)
+            val micColor = voiceBubbleLiveBorderColor.copy(alpha = effectiveFadeAlpha)
             val bubbleBorderWidth = if (label.isLiveVoice) voiceBorderWidthPx else borderWidth
 
             drawProjectedLabelFrame(

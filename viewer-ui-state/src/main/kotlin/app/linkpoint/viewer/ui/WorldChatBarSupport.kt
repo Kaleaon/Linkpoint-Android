@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
@@ -413,7 +414,11 @@ fun resolveNearbyChatToastBorder(
 
     NearbyChatToastBorderPolicy.STANDARD_UNFOCUSED ->
         look.borderStroke(
-            color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+            color = if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+                look.controlBorder.copy(alpha = 1f)
+            } else {
+                look.inputUnfocusedBorder.copy(alpha = borderAlpha)
+            },
         )
 }
 
@@ -823,6 +828,7 @@ fun resolveNearbyChatToastGlossContainerColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     highContrast: Boolean = false,
+    brutalist: Boolean = false,
 ): Color {
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val opaqueBase = shiftHighContrastChatGlossFill(
@@ -831,7 +837,7 @@ fun resolveNearbyChatToastGlossContainerColor(
         highContrast = highContrast,
     )
     val initialAlpha = containerColor.alpha.coerceIn(0f, 1f)
-    if (initialAlpha >= 1f) return opaqueBase
+    if (brutalist || initialAlpha >= 1f) return opaqueBase
     val minRatio = (if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT) + 0.05
     val initialSurfaces = nearbyChatToastGlossSurfaces(
         opaqueBase = opaqueBase,
@@ -858,7 +864,7 @@ fun resolveNearbyChatToastGlossContainerColor(
     } else {
         initialAlpha
     }
-    return if (resolvedAlpha < 1f) opaqueBase.copy(alpha = resolvedAlpha) else opaqueBase
+    return if (!brutalist && resolvedAlpha < 1f) opaqueBase.copy(alpha = resolvedAlpha) else opaqueBase
 }
 
 /**

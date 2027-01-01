@@ -41,6 +41,7 @@ import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -362,7 +363,10 @@ fun NearbyChatOverlayStrip(
                 ageFromNewest = ageFromNewest,
                 highContrast = effectiveHighContrast,
             )
-            val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+            val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+            val pillContainerColor = if (isBrutalist) {
+                look.panelSurface.copy(alpha = 1f)
+            } else if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
                 resolveNearbyChatToastGlossContainerColor(
                     containerColor = look.panelSurface.copy(alpha = basePillContainerAlpha),
                     colorScheme = cs,

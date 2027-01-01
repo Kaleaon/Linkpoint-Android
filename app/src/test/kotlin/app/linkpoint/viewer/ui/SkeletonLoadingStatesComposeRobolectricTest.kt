@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,6 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +33,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -43,9 +51,13 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -56,6 +68,7 @@ import app.linkpoint.viewer.ui.components.SkeletonTree
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -626,6 +639,243 @@ class SkeletonLoadingStatesComposeRobolectricTest {
         } finally {
             setSessionField(host.session, "_inventory", initialInventory)
             setSessionField(host.session, "_state", initialConnState)
+        }
+    }
+
+    private fun collectSubtreeLayoutInfos(rootLayoutInfo: LayoutInfo): List<LayoutInfo> {
+        val result = mutableListOf<LayoutInfo>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            result.add(current)
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun readFieldValue(target: Any, fieldName: String): Any? {
+        val field = generateSequence<Class<*>>(target.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField(fieldName) }.getOrNull() }
+            .firstOrNull()
+            ?: return null
+        field.isAccessible = true
+        return field.get(target)
+    }
+
+    private fun extractSubtreeNonTransparentBackgroundColors(rootLayoutInfo: LayoutInfo): List<Color> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+            val rawColor = readFieldValue(modifier, "color") ?: return@mapNotNull null
+            val color = when (rawColor) {
+                is Color -> rawColor
+                is Long -> Color(rawColor.toULong())
+                else -> null
+            } ?: return@mapNotNull null
+            if (color == Color.Transparent || color == Color.Unspecified) null else color
+        }
+    }
+
+    private fun extractSubtreeBorders(rootLayoutInfo: LayoutInfo): List<Triple<Dp, Float, Shape?>> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) return@mapNotNull null
+            val widthDp = when (val value = readFieldValue(modifier, "width")) {
+                is Dp -> value
+                is Float -> value.dp
+                else -> null
+            } ?: return@mapNotNull null
+            val brush = readFieldValue(modifier, "brush") as? SolidColor ?: return@mapNotNull null
+            val shape = readFieldValue(modifier, "shape") as? Shape
+            Triple(widthDp, brush.value.alpha, shape)
+        }
+    }
+
+    @Test
+    fun brutalistSkeletonPrimitivesRenderOpaqueFillsAndOneDpSharpBordersUnderReducedMotion() {
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                observedScheme = MaterialTheme.colorScheme
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SkeletonCardList(count = 2, contentDescription = "Loading results")
+                        SkeletonTree(rows = 3, contentDescription = "Loading folders")
+                        SkeletonDetail(contentDescription = "Loading details")
+                    }
+                }
+            }
+        }
+
+        assertEquals(ChromeProfile.BRUTALIST, observedLook?.chromeProfile)
+        val cs = requireNotNull(observedScheme)
+        val politeLiveRegion = SemanticsMatcher.expectValue(
+            SemanticsProperties.LiveRegion,
+            LiveRegionMode.Polite,
+        )
+
+        for (tag in listOf("skeleton_card_list", "skeleton_tree", "skeleton_detail")) {
+            val node = composeRule.onNodeWithTag(tag).assertExists().assert(politeLiveRegion)
+            val layoutInfo = node.fetchSemanticsNode().layoutInfo
+            val bgColors = extractSubtreeNonTransparentBackgroundColors(layoutInfo)
+            assertTrue("$tag must render non-transparent background fills", bgColors.isNotEmpty())
+            assertTrue(
+                "$tag must render only opaque fills (alpha == 1.0f) in Brutalist mode; found $bgColors",
+                bgColors.all { it.alpha == 1.0f },
+            )
+            assertTrue(
+                "$tag must render static surfaceContainerHighest under reduced motion",
+                bgColors.any { it == cs.surfaceContainerHighest.copy(alpha = 1f) },
+            )
+            val borders = extractSubtreeBorders(layoutInfo)
+            assertTrue("$tag must render 1dp borders in Brutalist mode", borders.isNotEmpty())
+            assertTrue(
+                "$tag must render 1dp opaque sharp borders in Brutalist mode; found $borders",
+                borders.all { (width, alpha, shape) ->
+                    width == 1.dp && alpha == 1.0f && shape == RectangleShape
+                },
+            )
+        }
+    }
+
+    @Test
+    fun brutalistSkeletonPrimitivesStepDiscretelyBetweenOpaqueSurfaceTonesWhenAnimated() {
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                observedScheme = MaterialTheme.colorScheme
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SkeletonCardList(count = 1, contentDescription = "Loading results")
+                        SkeletonTree(rows = 2, contentDescription = "Loading folders")
+                        SkeletonDetail(contentDescription = "Loading details")
+                    }
+                }
+            }
+        }
+
+        assertEquals(ChromeProfile.BRUTALIST, observedLook?.chromeProfile)
+        val cs = requireNotNull(observedScheme)
+        val expectedHigh = cs.surfaceContainerHigh.copy(alpha = 1f)
+        val expectedHighest = cs.surfaceContainerHighest.copy(alpha = 1f)
+
+        val seenByTag = mutableMapOf(
+            "skeleton_card_list" to mutableSetOf<Color>(),
+            "skeleton_tree" to mutableSetOf<Color>(),
+            "skeleton_detail" to mutableSetOf<Color>(),
+        )
+
+        // Sample across a full SHIMMER_DURATION_MS cycle: every frame must remain opaque (alpha == 1f)
+        // with 1dp sharp borders, and must visit both opaque surfaceContainerHigh and surfaceContainerHighest.
+        for (step in 0..8) {
+            if (step > 0) {
+                composeRule.mainClock.advanceTimeBy(150L)
+            } else {
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            for (tag in seenByTag.keys) {
+                val layoutInfo = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+                val bgColors = extractSubtreeNonTransparentBackgroundColors(layoutInfo)
+                assertTrue(
+                    "$tag frame $step must keep all fills opaque (alpha == 1.0f); found $bgColors",
+                    bgColors.all { it.alpha == 1.0f },
+                )
+                bgColors.forEach { color ->
+                    if (color == expectedHigh || color == expectedHighest) {
+                        seenByTag.getValue(tag).add(color)
+                    }
+                }
+                val borders = extractSubtreeBorders(layoutInfo)
+                assertTrue(
+                    "$tag frame $step must keep 1dp opaque sharp borders; found $borders",
+                    borders.isNotEmpty() && borders.all { (width, alpha, shape) ->
+                        width == 1.dp && alpha == 1.0f && shape == RectangleShape
+                    },
+                )
+            }
+        }
+
+        for ((tag, seenColors) in seenByTag) {
+            assertTrue(
+                "$tag should step discretely through opaque surfaceContainerHigh during Brutalist animation; saw $seenColors",
+                expectedHigh in seenColors,
+            )
+            assertTrue(
+                "$tag should step discretely through opaque surfaceContainerHighest during Brutalist animation; saw $seenColors",
+                expectedHighest in seenColors,
+            )
+        }
+    }
+
+    @Test
+    fun nonBrutalistSkeletonPrimitivesPreserveTranslucentShimmerAndPoliteLiveRegion() {
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SkeletonCardList(count = 1, contentDescription = "Loading results")
+                        SkeletonTree(rows = 2, contentDescription = "Loading folders")
+                        SkeletonDetail(contentDescription = "Loading details")
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Expected non-Brutalist chrome profile",
+            observedLook?.chromeProfile != ChromeProfile.BRUTALIST,
+        )
+        val politeLiveRegion = SemanticsMatcher.expectValue(
+            SemanticsProperties.LiveRegion,
+            LiveRegionMode.Polite,
+        )
+
+        for (tag in listOf("skeleton_card_list", "skeleton_tree", "skeleton_detail")) {
+            val node = composeRule.onNodeWithTag(tag).assertExists().assert(politeLiveRegion)
+            val bgColors = extractSubtreeNonTransparentBackgroundColors(node.fetchSemanticsNode().layoutInfo)
+            assertTrue(
+                "$tag must preserve translucent shimmer placeholders (alpha < 1.0f) in non-Brutalist themes; found $bgColors",
+                bgColors.any { it.alpha in 0.20f..0.85f },
+            )
         }
     }
 }
