@@ -2575,6 +2575,7 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -2800,6 +2801,7 @@ jobs:
         uses: ./.github/actions/setup-android-gmd
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -3062,6 +3064,7 @@ jobs:
         uses: ./.github/actions/setup-android-gmd
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -3528,6 +3531,7 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
