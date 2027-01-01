@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Intent
+import android.webkit.WebBackForwardList
 import android.webkit.WebView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -213,6 +214,7 @@ fun SharedMediaSheet(
 
     val isOwner = observedMedia.isOwner
     val isGroupMember = observedMedia.isGroupMember
+    val canInteract = SharedMediaLogic.canInteractMedia(activeEntry, isOwner, isGroupMember)
     val canControl = SharedMediaLogic.canControlMedia(activeEntry, isOwner, isGroupMember)
     val canNavigate = SharedMediaLogic.canEditUrlOrNavigate(activeEntry, isOwner, isGroupMember)
 
@@ -446,7 +448,8 @@ fun SharedMediaSheet(
             refreshImpl()
         }
         if (probe.plugin == MediaPlugin.WEB &&
-            SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl, domainFilterCheck)
+            SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(activeUrl, domainFilterCheck) &&
+            webViewRef?.url != activeUrl
         ) {
             webViewRef?.loadUrlWithAppLocale(activeUrl, host)
         }
@@ -554,6 +557,39 @@ fun SharedMediaSheet(
             isPlaying = true
             reloadNonce++
         }
+    }
+
+    fun navigateWebHistory(steps: Int) {
+        performSharedMediaHistoryNavigation(
+            steps = steps,
+            canNavigate = canNavigate,
+            canInteract = canInteract,
+            webView = webViewRef,
+            activeUrl = activeUrl,
+            domainFilterCheck = domainFilterCheck,
+            onDomainPromptRequired = { targetUrl ->
+                val _ = host.mediaDomainFilterStore.requestPrompt(targetUrl, MediaFilterSource.SHARED_MEDIA)
+            },
+            onValidateLocation = if (targetId != null) {
+                { targetUrl -> session.onMediaLocationChanged(targetId, activeFaceIndex, targetUrl, isOwner, isGroupMember) }
+            } else {
+                null
+            },
+            onAllowed = { targetUrl ->
+                lastBounceBackUrl = null
+                activeStatus = null
+                activeUrl = targetUrl
+                urlInput = targetUrl
+                refreshImpl()
+            },
+            onBounceBack = { bounceUrl -> handleBounceBack(bounceUrl) },
+            onFailed = {
+                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_blocked)
+                stopAllPlayback()
+                refreshImpl()
+            },
+            onPolicyNotice = { status -> activeStatus = status },
+        )
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -679,6 +715,7 @@ fun SharedMediaSheet(
                         gridCacheKey = activeGridCacheKey,
                         generation = webViewGeneration,
                         webViewStorage = host.webViewStorage,
+                        canInteract = canInteract,
                         appLanguageTag = host.appLanguageTag.collectAsStateWithLifecycle().value,
                         audioFocusCoordinator = host.audioFocusCoordinator,
                         isPlaybackActive = isPlaying,
@@ -734,6 +771,10 @@ fun SharedMediaSheet(
                             if (candidateUrl == lastBounceBackUrl) {
                                 lastBounceBackUrl = null
                                 return@SharedMediaWebViewCanvas false
+                            }
+                            if (!canInteract) {
+                                activeStatus = SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_disabled)
+                                return@SharedMediaWebViewCanvas true
                             }
                             if (targetId == null) return@SharedMediaWebViewCanvas false
                             when (val result = session.onMediaLocationChanged(targetId, activeFaceIndex, candidateUrl, isOwner, isGroupMember)) {
@@ -854,8 +895,8 @@ fun SharedMediaSheet(
             isPlaying = isPlaying,
             isMuted = isMuted,
             contentCs = contentCs,
-            onBack = { webViewRef?.goBack() },
-            onForward = { webViewRef?.goForward() },
+            onBack = { navigateWebHistory(-1) },
+            onForward = { navigateWebHistory(1) },
             onHome = { navigateFromControls(activeEntry.homeUrl) },
             onTogglePlayPause = {
                 if (!canControl) {
@@ -1320,5 +1361,84 @@ private fun SharedMediaActionStripAndDetails(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSectionTitle(stringResource(R.string.world_shared_media_details_heading))
         detailsContent()
+    }
+}
+
+internal fun resolveWebViewHistoryTargetUrl(history: WebBackForwardList?, steps: Int): String? {
+    if (history == null) return null
+    val targetIndex = history.currentIndex + steps
+    if (targetIndex !in 0 until history.size) return null
+    return history.getItemAtIndex(targetIndex)?.url?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+internal fun performSharedMediaHistoryNavigation(
+    steps: Int,
+    canNavigate: Boolean,
+    canInteract: Boolean,
+    webView: WebView?,
+    activeUrl: String,
+    domainFilterCheck: (String) -> MediaDomainEvaluation = { MediaDomainEvaluation.ALLOWED },
+    onDomainPromptRequired: (String) -> Unit = {},
+    onValidateLocation: ((String) -> MediaNavigateResult)? = null,
+    onAllowed: (String) -> Unit = {},
+    onBounceBack: (String) -> Unit = {},
+    onFailed: () -> Unit = {},
+    onPolicyNotice: (SharedMediaStatus) -> Unit = {},
+) {
+    if (!canNavigate || !canInteract) {
+        onPolicyNotice(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_navigation_disabled))
+        return
+    }
+    val wv = webView ?: return
+    val canMove = if (steps < 0) wv.canGoBack() else wv.canGoForward()
+    if (!canMove) return
+    val targetUrl = resolveWebViewHistoryTargetUrl(wv.copyBackForwardList(), steps) ?: return
+    if (!SharedMediaLogic.isAllowedWebViewScheme(targetUrl)) {
+        onPolicyNotice(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_unsupported_scheme))
+        return
+    }
+    if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(targetUrl)) {
+        onPolicyNotice(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+        return
+    }
+    if (!SharedMediaLogic.isAboutBlank(targetUrl)) {
+        when (domainFilterCheck(targetUrl)) {
+            MediaDomainEvaluation.BLOCKED -> {
+                onPolicyNotice(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_blocked))
+                return
+            }
+
+            MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                onDomainPromptRequired(targetUrl)
+                onPolicyNotice(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_domain_pending))
+                return
+            }
+
+            MediaDomainEvaluation.INVALID_HOST -> {
+                onPolicyNotice(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_non_public_address))
+                return
+            }
+
+            MediaDomainEvaluation.ALLOWED -> Unit
+        }
+    }
+    if (SharedMediaWebViewGuard.isHttpsToHttpDowngrade(activeUrl, targetUrl)) {
+        onPolicyNotice(SharedMediaRecovery.policyNotice(R.string.world_shared_media_error_https_downgrade))
+        return
+    }
+    val result = onValidateLocation?.invoke(targetUrl) ?: MediaNavigateResult.Allowed
+    when (result) {
+        MediaNavigateResult.Allowed -> {
+            if (steps < 0) wv.goBack() else wv.goForward()
+            onAllowed(targetUrl)
+        }
+
+        is MediaNavigateResult.BounceBack -> {
+            onBounceBack(result.url)
+        }
+
+        MediaNavigateResult.Failed -> {
+            onFailed()
+        }
     }
 }
