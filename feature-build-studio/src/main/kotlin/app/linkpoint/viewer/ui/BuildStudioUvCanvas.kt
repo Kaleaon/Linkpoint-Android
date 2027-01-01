@@ -810,94 +810,44 @@ fun BuildStudioUvCanvasCard(
                         }
 
                         if (!lockAspect && enabled) {
-                            val uHandleDesc = stringResource(BuildStudioR.string.world_build_studio_uv_axis_u_handle_cd)
-                            val vHandleDesc = stringResource(BuildStudioR.string.world_build_studio_uv_axis_v_handle_cd)
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .size(48.dp)
-                                    .semantics { contentDescription = uHandleDesc }
-                                    .pointerInput(enabled) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                isGestureActive = true
-                                                currentOnGestureActiveChange(true)
-                                            },
-                                            onDragEnd = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                            onDragCancel = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
-                                                raw = rawTransform,
-                                                deltaPxU = dragAmount.x,
-                                                deltaPxV = 0f,
-                                                canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
-                                            )
-                                            emitQuantized(nextRaw)
-                                        }
-                                    }
-                                    .testTag("${tagPrefix}_uv_axis_u_handle"),
-                            ) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    containerColor = contentCs.hudOverlaySurface(look),
-                                    shape = look.badgeShape,
-                                    borderColor = contentCs.primary,
-                                    allowRuleBorderRouting = false,
-                                    enabled = enabled,
-                                    modifier = Modifier.size(16.dp),
-                                ) {}
-                            }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .size(48.dp)
-                                    .semantics { contentDescription = vHandleDesc }
-                                    .pointerInput(enabled) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                isGestureActive = true
-                                                currentOnGestureActiveChange(true)
-                                            },
-                                            onDragEnd = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                            onDragCancel = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
-                                                raw = rawTransform,
-                                                deltaPxU = 0f,
-                                                deltaPxV = dragAmount.y,
-                                                canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
-                                            )
-                                            emitQuantized(nextRaw)
-                                        }
-                                    }
-                                    .testTag("${tagPrefix}_uv_axis_v_handle"),
-                            ) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    containerColor = contentCs.hudOverlaySurface(look),
-                                    shape = look.badgeShape,
-                                    borderColor = contentCs.primary,
-                                    allowRuleBorderRouting = false,
-                                    enabled = enabled,
-                                    modifier = Modifier.size(16.dp),
-                                ) {}
-                            }
+                            BuildStudioUvAxisDragHandle(
+                                contentDescription = stringResource(BuildStudioR.string.world_build_studio_uv_axis_u_handle_cd),
+                                tag = "${tagPrefix}_uv_axis_u_handle",
+                                enabled = enabled,
+                                onGestureActiveChange = { active ->
+                                    isGestureActive = active
+                                    currentOnGestureActiveChange(active)
+                                },
+                                onDrag = { dragAmount ->
+                                    val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
+                                        raw = rawTransform,
+                                        deltaPxU = dragAmount.x,
+                                        deltaPxV = 0f,
+                                        canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
+                                    )
+                                    emitQuantized(nextRaw)
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                            BuildStudioUvAxisDragHandle(
+                                contentDescription = stringResource(BuildStudioR.string.world_build_studio_uv_axis_v_handle_cd),
+                                tag = "${tagPrefix}_uv_axis_v_handle",
+                                enabled = enabled,
+                                onGestureActiveChange = { active ->
+                                    isGestureActive = active
+                                    currentOnGestureActiveChange(active)
+                                },
+                                onDrag = { dragAmount ->
+                                    val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
+                                        raw = rawTransform,
+                                        deltaPxU = 0f,
+                                        deltaPxV = dragAmount.y,
+                                        canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
+                                    )
+                                    emitQuantized(nextRaw)
+                                },
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
                         }
                     }
                 }
@@ -1217,6 +1167,48 @@ fun BuildStudioUvFlipToggleRow(
                 .weight(1f)
                 .testTag("${tagPrefix}_flip_v"),
         )
+    }
+}
+
+@Composable
+private fun BuildStudioUvAxisDragHandle(
+    contentDescription: String,
+    tag: String,
+    enabled: Boolean,
+    onGestureActiveChange: (Boolean) -> Unit,
+    onDrag: (Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val currentOnGestureActiveChange by rememberUpdatedState(onGestureActiveChange)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(48.dp)
+            .semantics { this.contentDescription = contentDescription }
+            .pointerInput(enabled) {
+                detectDragGestures(
+                    onDragStart = { currentOnGestureActiveChange(true) },
+                    onDragEnd = { currentOnGestureActiveChange(false) },
+                    onDragCancel = { currentOnGestureActiveChange(false) },
+                ) { change, dragAmount ->
+                    change.consume()
+                    currentOnDrag(dragAmount)
+                }
+            }
+            .testTag(tag),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = contentCs.hudOverlaySurface(look),
+            shape = look.badgeShape,
+            borderColor = contentCs.primary,
+            allowRuleBorderRouting = false,
+            enabled = enabled,
+            modifier = Modifier.size(16.dp),
+        ) {}
     }
 }
 
