@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -453,7 +452,6 @@ internal val AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.C
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
  * and quick touch actions. Styled via [ThemedToolPanel] to match all 6 Layout Packs.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AreaSearchPanel(
     host: ViewerHost,
