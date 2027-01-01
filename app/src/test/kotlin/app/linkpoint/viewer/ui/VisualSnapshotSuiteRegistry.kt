@@ -287,7 +287,7 @@ object VisualSnapshotTestSupport {
         filePath: String? = null,
         file: File? = null,
         captureSnapshot: Boolean = true,
-        roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
+        roborazziOptions: RoborazziOptions = defaultSnapshotOptionsForViewport(config.viewportWidthDp),
         collectFailures: MutableList<String>? = null,
     ): List<LayoutInvariantViolation> {
         if (entry.id == "cache") {

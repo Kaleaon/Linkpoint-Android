@@ -1321,6 +1321,63 @@ class MeshAndSceneTest {
         assertEquals(22f, moved.y, 1e-4f)
         assertEquals(29f, moved.z, 1e-4f)
 
+        // 1b. FOLLOW_SRC ignores non-zero burstRadius at spawn while keeping velocity and origin tracking.
+        val followBurstEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                dataFlags = ParticleParams.FLAG_FOLLOW_SRC,
+                burstRadius = 5f,
+                burstRate = 0.5f,
+                burstSpeedMin = 4f,
+                burstSpeedMax = 4f,
+                partMaxAge = 5f,
+            ),
+            seed = 11L,
+        )
+        followBurstEmitter.step(0.5f, Vec3(10f, 20f, 30f), Quat.IDENTITY)
+        assertEquals(1, followBurstEmitter.count)
+        val followSpawned = followBurstEmitter.sprites().first()
+        // Direction is +Z, speed is 4 m/s, burstRadius=5m must be ignored so z = 30 + 4 * 0.5 = 32 (not 37).
+        assertEquals(10f, followSpawned.x, 1e-4f)
+        assertEquals(20f, followSpawned.y, 1e-4f)
+        assertEquals(32f, followSpawned.z, 1e-4f)
+        assertEquals(0f, followSpawned.vx, 1e-4f)
+        assertEquals(0f, followSpawned.vy, 1e-4f)
+        assertEquals(4f, followSpawned.vz, 1e-4f)
+        // Subsequent origin delta (+5, +2, -1) still translates the live particle plus 0.1s velocity (+0.4 on Z).
+        followBurstEmitter.step(0.1f, Vec3(15f, 22f, 29f), Quat.IDENTITY)
+        val followTracked = followBurstEmitter.sprites().first()
+        assertEquals(15f, followTracked.x, 1e-4f)
+        assertEquals(22f, followTracked.y, 1e-4f)
+        assertEquals(31.4f, followTracked.z, 1e-4f)
+
+        // Control: without FOLLOW_SRC, burstRadius still offsets spawn position along +Z (30 + 5 + 4 * 0.5 = 37).
+        val nonFollowBurstEmitter = ParticleEmitter(
+            coneParticleParams(
+                pattern = ParticleParams.PATTERN_ANGLE,
+                innerAngle = 0f,
+                outerAngle = 0f,
+                burstPartCount = 1,
+            ).copy(
+                dataFlags = 0L,
+                burstRadius = 5f,
+                burstRate = 0.5f,
+                burstSpeedMin = 4f,
+                burstSpeedMax = 4f,
+                partMaxAge = 5f,
+            ),
+            seed = 11L,
+        )
+        nonFollowBurstEmitter.step(0.5f, Vec3(10f, 20f, 30f), Quat.IDENTITY)
+        val nonFollowSpawned = nonFollowBurstEmitter.sprites().first()
+        assertEquals(10f, nonFollowSpawned.x, 1e-4f)
+        assertEquals(20f, nonFollowSpawned.y, 1e-4f)
+        assertEquals(37f, nonFollowSpawned.z, 1e-4f)
+
         // 2. angularVelocity rotates emission direction over time.
         val spinEmitter = ParticleEmitter(
             coneParticleParams(

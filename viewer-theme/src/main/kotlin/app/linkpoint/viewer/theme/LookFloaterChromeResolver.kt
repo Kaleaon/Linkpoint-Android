@@ -95,7 +95,7 @@ fun resolveFloaterChromeInternal(
         layout.look.card != CardStyle.CHAMFER
     val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
     val shadowPolicy = layout.shadowPolicy
-    val isFlatOverlay = LookResolver.isFlatOverlayChrome(layout)
+    val isFlatOverlay = LookResolver.isFlatOverlayChrome(layout, highContrast = highContrast)
     val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
     val isSharpFlatOverlay = isFlatOverlay &&
         layout.cornerProfile == CornerProfile.SHARP &&

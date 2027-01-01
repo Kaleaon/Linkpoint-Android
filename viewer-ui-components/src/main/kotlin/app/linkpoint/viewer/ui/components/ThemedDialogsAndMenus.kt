@@ -28,6 +28,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuItemColors
+import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,11 +47,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -201,6 +204,157 @@ fun ThemedAlertDialog(
                         .linkpointFocusable(),
                 )
             }
+        },
+        modifier = modifier,
+        accentColor = accentColor,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = textContentColor,
+        tonalElevation = tonalElevation,
+        scrollableBody = scrollableBody,
+        compactHeightScrollAdaptive = compactHeightScrollAdaptive,
+        paneTitleText = paneTitleText,
+        properties = properties,
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+        headerFocusRequester = headerFocusRequester,
+        restoreFocusRequester = restoreFocusRequester,
+        focusKey = focusKey,
+        dismissButton = dismissButton?.let { dismissContent ->
+            {
+                Box(
+                    modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    dismissContent()
+                }
+            }
+        },
+        confirmButton = {
+            Box(
+                modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+                contentAlignment = Alignment.Center,
+            ) {
+                confirmButton()
+            }
+        },
+        content = text?.let { bodyContent ->
+            {
+                CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium) {
+                    bodyContent()
+                }
+            }
+        },
+    )
+}
+
+/**
+ * Accessible layout-pack modal alert dialog with a plain [String] [title] formatted through
+ * [PanelChromeStyle.formatTitle] to match sibling [ThemedDialog] and [ThemedBottomSheet] headers.
+ *
+ * Preserves the raw unformatted [title] as TalkBack `contentDescription` whenever the active
+ * layout pack alters casing or adds brackets, defaults [paneTitleText] to [title], attaches
+ * `Modifier.semantics { heading() }` and initial header focus, and enforces 48dp minimum action
+ * button heights.
+ */
+@Composable
+fun ThemedAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    shape: Shape? = null,
+    containerColor: Color = Color.Unspecified,
+    iconContentColor: Color = Color.Unspecified,
+    titleContentColor: Color = Color.Unspecified,
+    textContentColor: Color = Color.Unspecified,
+    tonalElevation: Dp = Dp.Unspecified,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    playTransitionSound: Boolean = true,
+    scrollableBody: Boolean = true,
+    compactHeightScrollAdaptive: Boolean = true,
+    canDismiss: Boolean = true,
+    paneTitleText: String = title,
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
+) {
+    val accentColor = MaterialTheme.colorScheme.primary
+    ThemedDialog(
+        onDismissRequest = onDismissRequest,
+        headerContent = { style, focusRequester, _ ->
+            if (style.topStripHeight > 0.dp) {
+                val hostMetrics = LocalChromeTopStripHostMetrics.current
+                val resolvedLook = LocalLinkpointLook.current
+                val resolvedSurfaceBg = hostMetrics?.surfaceBackground
+                    ?: containerColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: style.containerColor.takeIf { it.alpha > 0f }
+                    ?: resolvedLook.panelSurface
+                ChromeTopAccentStrip(
+                    height = style.topStripHeight,
+                    accentColor = accentColor,
+                    surfaceBackground = resolvedSurfaceBg,
+                    outerBorderThickness = hostMetrics?.outerBorderThickness ?: 0.dp,
+                    chromeFloor = resolvedLook.chromeFloor,
+                    testTag = "alert_dialog_top_strip",
+                )
+            }
+            val formattedTitle = style.formatTitle(title)
+            val headerBgModifier = when {
+                style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
+                style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
+                else -> Modifier
+            }
+            val resolvedTitleColor = if (titleContentColor != Color.Unspecified) {
+                titleContentColor
+            } else {
+                style.titleColor
+            }
+            val resolvedIconColor = if (iconContentColor != Color.Unspecified) {
+                iconContentColor
+            } else {
+                resolvedTitleColor
+            }
+            val headerSpacing = if (style.headerSpacing > 0.dp) style.headerSpacing else 10.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(headerBgModifier)
+                    .padding(style.headerPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(headerSpacing),
+            ) {
+                PanelLeadingDecoration(
+                    badge = style.leadingBadge,
+                    accentColor = style.leadingBadgeColor,
+                )
+                if (icon != null) {
+                    CompositionLocalProvider(LocalContentColor provides resolvedIconColor) {
+                        icon()
+                    }
+                }
+                Text(
+                    text = formattedTitle,
+                    style = style.titleStyle,
+                    color = resolvedTitleColor,
+                    maxLines = if (formattedTitle.any { it.isWhitespace() }) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .linkpointFocusable()
+                        .semantics {
+                            heading()
+                            if (formattedTitle != title) {
+                                contentDescription = title
+                            }
+                        },
+                )
+            }
+            PanelDividerRule(style)
         },
         modifier = modifier,
         accentColor = accentColor,
@@ -494,6 +648,7 @@ fun ThemedDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val defaultStyle = resolveThemedDropdownContainerStyle(look)
@@ -565,14 +720,16 @@ fun ThemedDropdownMenu(
                         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                     ) {
                         Column(
-                            modifier = Modifier.popupOverlayPreviewKeyEvent(
-                                softKeyRegistry = softKeyRegistry,
-                                focusedView = popupView,
-                                isImeVisible = imeVisible,
-                                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                                canDismiss = properties.dismissOnBackPress,
-                                onDismiss = handleDismissRequest,
-                            ),
+                            modifier = Modifier
+                                .sharpBevelFrameInset(look = look, layout = layout)
+                                .popupOverlayPreviewKeyEvent(
+                                    softKeyRegistry = softKeyRegistry,
+                                    focusedView = popupView,
+                                    isImeVisible = imeVisible,
+                                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                                    canDismiss = properties.dismissOnBackPress,
+                                    onDismiss = handleDismissRequest,
+                                ),
                         ) {
                             content()
                         }
@@ -736,6 +893,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val defaultStyle = resolveThemedDropdownContainerStyle(look)
@@ -808,14 +966,16 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
                         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                     ) {
                         Column(
-                            modifier = Modifier.popupOverlayPreviewKeyEvent(
-                                softKeyRegistry = softKeyRegistry,
-                                focusedView = popupView,
-                                isImeVisible = imeVisible,
-                                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                                canDismiss = true,
-                                onDismiss = handleDismissRequest,
-                            ),
+                            modifier = Modifier
+                                .sharpBevelFrameInset(look = look, layout = layout)
+                                .popupOverlayPreviewKeyEvent(
+                                    softKeyRegistry = softKeyRegistry,
+                                    focusedView = popupView,
+                                    isImeVisible = imeVisible,
+                                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                                    canDismiss = true,
+                                    onDismiss = handleDismissRequest,
+                                ),
                         ) {
                             content()
                         }
