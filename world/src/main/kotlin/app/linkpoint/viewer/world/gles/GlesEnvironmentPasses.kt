@@ -183,6 +183,7 @@ class GlesEnvironmentPasses(
             supportsSrgb8A8 = supportsSrgb8A8,
             compressionProfile = textures.compressionProfile,
             compressorAvailable = blockCompressor != null,
+            isSrgbSupported = textures::isCompressedSrgbSupported,
         )
     internal val terrainPbrStagingPool: NativeBufferPool = createTerrainPbrStagingPool(deviceTier)
     internal val terrainSliceCache: TerrainPbrSliceCache =
@@ -222,6 +223,7 @@ class GlesEnvironmentPasses(
                         format = pixelFormat,
                         colorSpace = colorSpace,
                         isEs3 = isEs3,
+                        isSrgbSupported = textures::isCompressedSrgbSupported,
                     ),
                 ) { "Missing GLES compressed internal format for $pixelFormat ($colorSpace)" }
                 terrainArrayGlOps.createCompressedArrayTexture(
@@ -247,6 +249,7 @@ class GlesEnvironmentPasses(
                             format = pixelFormat,
                             colorSpace = colorSpace,
                             isEs3 = isEs3,
+                            isSrgbSupported = textures::isCompressedSrgbSupported,
                         ),
                     ) { "Missing GLES compressed internal format for $pixelFormat ($colorSpace)" }
                     terrainArrayGlOps.uploadCompressedSlice(
