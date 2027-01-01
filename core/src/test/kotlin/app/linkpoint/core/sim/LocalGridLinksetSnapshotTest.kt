@@ -42,16 +42,25 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.logging.Handler
+import java.util.logging.Level
+import java.util.logging.LogRecord
+import java.util.logging.Logger
 
 class LocalGridLinksetSnapshotTest {
     @get:Rule
@@ -538,6 +547,501 @@ class LocalGridLinksetSnapshotTest {
         }
     }
 
+    @Test
+    fun iarImportedMultiPrimObjectResolvesLazilyFromXmlOnRezAndRestore(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-iar-lazy-rez").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val socket = DatagramSocket()
+        socket.receiveBufferSize = 1 * 1024 * 1024
+        socket.soTimeout = 1_500
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Iar Builder", "local", deviceId = "iar-rez"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+
+            val udpAddr = InetAddress.getByName("127.0.0.1")
+            val udpPort = server.endpoint.udpPort
+            val seq = AtomicInteger(0)
+            fun sendUdp(outgoing: Outgoing): Int {
+                val s = seq.incrementAndGet()
+                val wire = PacketCodec.encode(s, if (outgoing.reliable) PacketFlags.RELIABLE else 0, outgoing.id, outgoing.body)
+                socket.send(DatagramPacket(wire, wire.size, udpAddr, udpPort))
+                return s
+            }
+
+            val _ = sendUdp(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+            val _ = sendUdp(Messages.completeAgentMovement(agentId, sessionId, login.circuitCode))
+
+            val savedRootPos = Vec3(142.5f, 151.25f, LocalGridServer.TERRAIN_HEIGHT + 3.75f)
+            val originalLinkset = buildRichThreePrimLinkset(
+                baseLocalId = 900L,
+                rootName = "IAR Studio Sofa",
+                rootPos = savedRootPos,
+                ownerId = agentId,
+            )
+            val origRoot = originalLinkset[0]
+            val origChild1 = originalLinkset[1]
+            val origChild2 = originalLinkset[2]
+            val objectXmlBytes = LocalGridOarCodec.serializeSceneObjectGroup(origRoot, listOf(origChild1, origChild2))
+                .toByteArray(Charsets.UTF_8)
+
+            val folderId = UUID.randomUUID()
+            val itemId = UUID.randomUUID()
+            val objectAssetId = UUID.randomUUID()
+            val iarOut = ByteArrayOutputStream()
+            val _ = LocalGridIarCodec.writeIar(
+                folders = listOf(
+                    IarArchiveFolder(id = folderId, parentId = null, name = "Furniture", path = "inventory/Furniture"),
+                ),
+                items = listOf(
+                    IarArchiveItem(
+                        id = itemId,
+                        parentFolderId = folderId,
+                        name = "IAR Studio Sofa",
+                        description = "Imported from OpenSim IAR",
+                        assetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                        invType = 6,
+                        assetId = objectAssetId,
+                        creatorId = agentId,
+                        ownerMask = InventoryPermissions.PERM_CMT,
+                        nextOwnerMask = InventoryPermissions.PERM_CMT,
+                    ),
+                ),
+                assets = listOf(
+                    IarArchiveAsset(
+                        assetId = objectAssetId,
+                        assetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                        path = "assets/${objectAssetId}_object.xml",
+                        data = objectXmlBytes,
+                    ),
+                ),
+                output = iarOut,
+            )
+
+            val summary = server.importIar(ByteArrayInputStream(iarOut.toByteArray()))
+            assertEquals(1, summary.importedItemCount)
+            assertEquals(1, summary.importedAssetCount)
+            // Lazy parsing: importing IAR must not eagerly populate the snapshot cache.
+            assertEquals(0, server.savedLinksetSnapshotCount)
+
+            server.replaceSceneObjects(emptyList())
+            val rezPos = Vec3(115f, 121f, LocalGridServer.TERRAIN_HEIGHT + 2.0f)
+            val rezSeq = sendUdp(
+                Messages.rezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = itemId,
+                    folderId = folderId,
+                    assetId = objectAssetId,
+                    invType = 6,
+                    assetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                    rayStart = Vec3(113f, 119f, LocalGridServer.SPAWN_Z),
+                    rayEnd = rezPos,
+                    name = "IAR Studio Sofa",
+                    description = "Imported from OpenSim IAR",
+                ),
+            )
+            var rezAcked = false
+            val _ = receiveUntil(socket) { msgId, body ->
+                if (msgId == Msg.PacketAck && rezSeq in parsePacketAcks(body)) rezAcked = true
+                rezAcked && server.sceneObjectsSnapshot().size == 3
+            }
+            assertTrue("Expected PacketAck for IAR RezObject", rezAcked)
+            assertEquals("Expected parsed snapshot to be cached after first rez", 1, server.savedLinksetSnapshotCount)
+
+            val rezzedPrims = server.sceneObjectsSnapshot()
+            assertEquals(3, rezzedPrims.size)
+            val rezzedRoot = rezzedPrims.first { it.parentId == 0L }
+            val rezzedChildren = rezzedPrims.filter { it.parentId == rezzedRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(2, rezzedChildren.size)
+            assertEquals(rezPos.x, rezzedRoot.x, 0.01f)
+            assertEquals(rezPos.y, rezzedRoot.y, 0.01f)
+            assertEquals(rezPos.z, rezzedRoot.z, 0.01f)
+            assertXmlRoundTripPrimFieldsPreserved(origRoot, rezzedRoot, isRoot = true)
+            assertEquals(origChild1.x, rezzedChildren[0].x, 0.01f)
+            assertEquals(origChild1.y, rezzedChildren[0].y, 0.01f)
+            assertEquals(origChild1.z, rezzedChildren[0].z, 0.01f)
+            assertXmlRoundTripPrimFieldsPreserved(origChild1, rezzedChildren[0], isRoot = false)
+            assertEquals(origChild2.x, rezzedChildren[1].x, 0.01f)
+            assertEquals(origChild2.y, rezzedChildren[1].y, 0.01f)
+            assertEquals(origChild2.z, rezzedChildren[1].z, 0.01f)
+            assertXmlRoundTripPrimFieldsPreserved(origChild2, rezzedChildren[1], isRoot = false)
+            assertEquals(rezzedRoot.fullId, rezzedRoot.taskInventory.single().parentId)
+            assertEquals(rezzedChildren[0].fullId, rezzedChildren[0].taskInventory.single().parentId)
+
+            // Evict cache and verify RezRestoreToWorld (restoreSavedTransform = true) restores saved XML root coordinates.
+            server.clearSavedLinksetSnapshots()
+            assertEquals(0, server.savedLinksetSnapshotCount)
+            server.replaceSceneObjects(emptyList())
+            val restoreSeq = sendUdp(
+                Messages.rezRestoreToWorld(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = itemId,
+                    folderId = folderId,
+                    assetId = objectAssetId,
+                    invType = 6,
+                    assetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                    name = "IAR Studio Sofa",
+                    description = "Imported from OpenSim IAR",
+                ),
+            )
+            var restoreAcked = false
+            val _ = receiveUntil(socket) { msgId, body ->
+                if (msgId == Msg.PacketAck && restoreSeq in parsePacketAcks(body)) restoreAcked = true
+                restoreAcked && server.sceneObjectsSnapshot().size == 3
+            }
+            assertTrue("Expected PacketAck for IAR RezRestoreToWorld", restoreAcked)
+            val restoredPrims = server.sceneObjectsSnapshot()
+            assertEquals(3, restoredPrims.size)
+            val restoredRoot = restoredPrims.first { it.parentId == 0L }
+            val restoredChildren = restoredPrims.filter { it.parentId == restoredRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(savedRootPos.x, restoredRoot.x, 0.01f)
+            assertEquals(savedRootPos.y, restoredRoot.y, 0.01f)
+            assertEquals(savedRootPos.z, restoredRoot.z, 0.01f)
+            assertXmlRoundTripPrimFieldsPreserved(origRoot, restoredRoot, isRoot = true)
+            assertXmlRoundTripPrimFieldsPreserved(origChild1, restoredChildren[0], isRoot = false)
+            assertXmlRoundTripPrimFieldsPreserved(origChild2, restoredChildren[1], isRoot = false)
+        } finally {
+            socket.close()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cacheEvictionBeyond256SnapshotsRecoversBothIarAndDeRezzedObjectsFromXmlStore(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-lru-eviction-rez").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val socket = DatagramSocket()
+        socket.receiveBufferSize = 1 * 1024 * 1024
+        socket.soTimeout = 1_500
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Eviction Tester", "local", deviceId = "lru-rez"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val objectsFolderId = login.inventorySkeleton.first { it.typeDefault == 6 }.id
+
+            val udpAddr = InetAddress.getByName("127.0.0.1")
+            val udpPort = server.endpoint.udpPort
+            val seq = AtomicInteger(0)
+            fun sendUdp(outgoing: Outgoing): Int {
+                val s = seq.incrementAndGet()
+                val wire = PacketCodec.encode(s, if (outgoing.reliable) PacketFlags.RELIABLE else 0, outgoing.id, outgoing.body)
+                socket.send(DatagramPacket(wire, wire.size, udpAddr, udpPort))
+                return s
+            }
+
+            val _ = sendUdp(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+            val _ = sendUdp(Messages.completeAgentMovement(agentId, sessionId, login.circuitCode))
+
+            // 1. Import an IAR multi-prim object.
+            val iarLinkset = buildRichThreePrimLinkset(
+                baseLocalId = 1000L,
+                rootName = "Evicted IAR Object",
+                rootPos = Vec3(130f, 130f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                ownerId = agentId,
+            )
+            val iarFolderId = UUID.randomUUID()
+            val iarItemId = UUID.randomUUID()
+            val iarAssetId = UUID.randomUUID()
+            val iarOut = ByteArrayOutputStream()
+            val _ = LocalGridIarCodec.writeIar(
+                folders = listOf(IarArchiveFolder(iarFolderId, null, "Archive", "inventory/Archive")),
+                items = listOf(
+                    IarArchiveItem(
+                        id = iarItemId,
+                        parentFolderId = iarFolderId,
+                        name = "Evicted IAR Object",
+                        assetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                        invType = 6,
+                        assetId = iarAssetId,
+                        ownerMask = InventoryPermissions.PERM_CMT,
+                        nextOwnerMask = InventoryPermissions.PERM_CMT,
+                    ),
+                ),
+                assets = listOf(
+                    IarArchiveAsset(
+                        assetId = iarAssetId,
+                        assetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                        path = "assets/${iarAssetId}_object.xml",
+                        data = LocalGridOarCodec.serializeSceneObjectGroup(iarLinkset[0], iarLinkset.drop(1))
+                            .toByteArray(Charsets.UTF_8),
+                    ),
+                ),
+                output = iarOut,
+            )
+            val _ = server.importIar(ByteArrayInputStream(iarOut.toByteArray()))
+
+            // 2. De-rez a second rich multi-prim linkset into inventory; verify XML is persisted in importedAssets.
+            val deRezzedLinkset = buildRichThreePrimLinkset(
+                baseLocalId = 1100L,
+                rootName = "Evicted DeRezzed Object",
+                rootPos = Vec3(144f, 148f, LocalGridServer.TERRAIN_HEIGHT + 3f),
+                ownerId = agentId,
+            )
+            server.replaceSceneObjects(deRezzedLinkset)
+            val takeTx = UUID.randomUUID()
+            val _ = sendUdp(
+                Messages.deRezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    localIds = listOf(deRezzedLinkset[0].localId),
+                    destination = Messages.DEST_TAKE_TO_INVENTORY,
+                    destFolderId = objectsFolderId,
+                    transactionId = takeTx,
+                ),
+            )
+            var takenItem: InventoryItem? = null
+            val _ = receiveUntil(socket) { msgId, body ->
+                if (msgId == Msg.BulkUpdateInventory) {
+                    val bulk = Messages.parse(msgId, body) as Incoming.BulkUpdateInventory
+                    if (bulk.transactionId == takeTx) takenItem = bulk.items.singleOrNull()
+                }
+                takenItem != null && server.sceneObjectsSnapshot().isEmpty()
+            }
+            val deRezzedItem = requireNotNull(takenItem)
+            assertNotNull(
+                "Expected de-rezzed linkset XML to be stored in importedAssets",
+                server.importedAssetBytes(requireNotNull(deRezzedItem.assetId)),
+            )
+
+            // 3. Fill and overflow the 256-entry LRU snapshot cache with 270 distinct filler objects.
+            val fillerCount = LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS + 14
+            val fillers = (0 until fillerCount).map { idx ->
+                LocalScenePrim(
+                    localId = 2000L + idx,
+                    name = "Filler $idx",
+                    x = 128f,
+                    y = 128f,
+                    z = LocalGridServer.TERRAIN_HEIGHT + 1f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                )
+            }
+            server.replaceSceneObjects(fillers)
+            for (batch in fillers.chunked(140)) {
+                val batchTx = UUID.randomUUID()
+                val _ = sendUdp(
+                    Messages.deRezObject(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localIds = batch.map { it.localId },
+                        destination = Messages.DEST_TAKE_COPY,
+                        destFolderId = objectsFolderId,
+                        transactionId = batchTx,
+                    ),
+                )
+                var batchAcked = false
+                val _ = receiveUntil(socket) { msgId, body ->
+                    if (msgId == Msg.DeRezAck) {
+                        val ack = Messages.parse(msgId, body) as Incoming.DeRezAck
+                        if (ack.transactionId == batchTx && ack.success) batchAcked = true
+                    }
+                    batchAcked
+                }
+                assertTrue("Expected DeRezAck for filler batch", batchAcked)
+            }
+            assertEquals(LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS, server.savedLinksetSnapshotCount)
+
+            // 4. Rez both the evicted de-rezzed object and the IAR object; both must recover full linksets from XML.
+            server.replaceSceneObjects(emptyList())
+            val _ = sendUdp(
+                Messages.rezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = deRezzedItem.id,
+                    folderId = deRezzedItem.parentId,
+                    assetId = requireNotNull(deRezzedItem.assetId),
+                    invType = deRezzedItem.invType,
+                    assetType = deRezzedItem.assetType,
+                    rayStart = Vec3(120f, 120f, LocalGridServer.SPAWN_Z),
+                    rayEnd = Vec3(122f, 124f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                    name = deRezzedItem.name,
+                    description = deRezzedItem.description,
+                ),
+            )
+            val _ = sendUdp(
+                Messages.rezObject(
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    itemId = iarItemId,
+                    folderId = iarFolderId,
+                    assetId = iarAssetId,
+                    invType = 6,
+                    assetType = LocalGridOarCodec.ASSET_TYPE_OBJECT,
+                    rayStart = Vec3(135f, 135f, LocalGridServer.SPAWN_Z),
+                    rayEnd = Vec3(138f, 140f, LocalGridServer.TERRAIN_HEIGHT + 2f),
+                    name = "Evicted IAR Object",
+                    description = "",
+                ),
+            )
+            val _ = receiveUntil(socket) { _, _ -> server.sceneObjectsSnapshot().size == 6 }
+
+            val allPrims = server.sceneObjectsSnapshot()
+            assertEquals("Expected 6 prims across both recovered linksets", 6, allPrims.size)
+            val recoveredDeRezRoot = allPrims.first { it.parentId == 0L && it.name == "Evicted DeRezzed Object" }
+            val recoveredDeRezChildren = allPrims.filter { it.parentId == recoveredDeRezRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(2, recoveredDeRezChildren.size)
+            assertXmlRoundTripPrimFieldsPreserved(deRezzedLinkset[0], recoveredDeRezRoot, isRoot = true)
+            assertXmlRoundTripPrimFieldsPreserved(deRezzedLinkset[1], recoveredDeRezChildren[0], isRoot = false)
+            assertXmlRoundTripPrimFieldsPreserved(deRezzedLinkset[2], recoveredDeRezChildren[1], isRoot = false)
+
+            val recoveredIarRoot = allPrims.first { it.parentId == 0L && it.name == "Evicted IAR Object" }
+            val recoveredIarChildren = allPrims.filter { it.parentId == recoveredIarRoot.localId }.sortedBy { it.linkOrder }
+            assertEquals(2, recoveredIarChildren.size)
+            assertXmlRoundTripPrimFieldsPreserved(iarLinkset[0], recoveredIarRoot, isRoot = true)
+            assertXmlRoundTripPrimFieldsPreserved(iarLinkset[1], recoveredIarChildren[0], isRoot = false)
+            assertXmlRoundTripPrimFieldsPreserved(iarLinkset[2], recoveredIarChildren[1], isRoot = false)
+        } finally {
+            socket.close()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun missingMalformedXxeAndOversizedObjectXmlFallBackToDefaultCubeWithWarning(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-malformed-xml-rez").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val socket = DatagramSocket()
+        socket.receiveBufferSize = 1 * 1024 * 1024
+        socket.soTimeout = 1_500
+        val warnings = CopyOnWriteArrayList<String>()
+        val logger = Logger.getLogger("LocalGridServer")
+        val handler = object : Handler() {
+            override fun publish(record: LogRecord) {
+                if (record.level == Level.WARNING) {
+                    warnings += record.message.orEmpty()
+                }
+            }
+
+            override fun flush() = Unit
+
+            override fun close() = Unit
+        }
+        logger.addHandler(handler)
+        try {
+            // Verify prim-count safety bound matches OAR limits.
+            val oversizedLinkset = buildRichThreePrimLinkset(
+                baseLocalId = 1200L,
+                rootName = "Oversized",
+                rootPos = Vec3(128f, 128f, LocalGridServer.TERRAIN_HEIGHT + 1f),
+                ownerId = UUID.randomUUID(),
+            )
+            val oversizedXml = LocalGridOarCodec.serializeSceneObjectGroup(oversizedLinkset[0], oversizedLinkset.drop(1))
+                .toByteArray(Charsets.UTF_8)
+            val limitEx = assertThrows(OarLimitExceededException::class.java) {
+                val _ = LocalGridOarCodec.parseSceneObjectGroupXml(oversizedXml, fallbackName = "Oversized", maxPrims = 2)
+            }
+            assertEquals(OarLimitType.MAX_PRIMS, limitEx.limitType)
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Fallback Tester", "local", deviceId = "fallback-rez"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+
+            val udpAddr = InetAddress.getByName("127.0.0.1")
+            val udpPort = server.endpoint.udpPort
+            val seq = AtomicInteger(0)
+            fun sendUdp(outgoing: Outgoing): Int {
+                val s = seq.incrementAndGet()
+                val wire = PacketCodec.encode(s, if (outgoing.reliable) PacketFlags.RELIABLE else 0, outgoing.id, outgoing.body)
+                socket.send(DatagramPacket(wire, wire.size, udpAddr, udpPort))
+                return s
+            }
+
+            val _ = sendUdp(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+            val _ = sendUdp(Messages.completeAgentMovement(agentId, sessionId, login.circuitCode))
+
+            val folderId = UUID.randomUUID()
+            val missingItemId = UUID.randomUUID()
+            val missingAssetId = UUID.randomUUID()
+            val corruptItemId = UUID.randomUUID()
+            val corruptAssetId = UUID.randomUUID()
+            val xxeItemId = UUID.randomUUID()
+            val xxeAssetId = UUID.randomUUID()
+            val emptyGroupItemId = UUID.randomUUID()
+            val emptyGroupAssetId = UUID.randomUUID()
+
+            val xxePayload = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <!DOCTYPE foo [<!ENTITY xxe "pwned">]>
+                <SceneObjectGroup><RootPart><SceneObjectPart><Name>&xxe;</Name></SceneObjectPart></RootPart></SceneObjectGroup>
+            """.trimIndent().toByteArray(Charsets.UTF_8)
+
+            val iarOut = ByteArrayOutputStream()
+            val _ = LocalGridIarCodec.writeIar(
+                folders = listOf(IarArchiveFolder(folderId, null, "Broken", "inventory/Broken")),
+                items = listOf(
+                    IarArchiveItem(missingItemId, folderId, "Missing Object", assetType = 6, invType = 6, assetId = missingAssetId),
+                    IarArchiveItem(corruptItemId, folderId, "Corrupt Object", assetType = 6, invType = 6, assetId = corruptAssetId),
+                    IarArchiveItem(xxeItemId, folderId, "XXE Object", assetType = 6, invType = 6, assetId = xxeAssetId),
+                    IarArchiveItem(emptyGroupItemId, folderId, "Empty Group Object", assetType = 6, invType = 6, assetId = emptyGroupAssetId),
+                ),
+                assets = listOf(
+                    IarArchiveAsset(corruptAssetId, 6, "assets/${corruptAssetId}_object.xml", "<<<not valid xml>>>".toByteArray(Charsets.UTF_8)),
+                    IarArchiveAsset(xxeAssetId, 6, "assets/${xxeAssetId}_object.xml", xxePayload),
+                    IarArchiveAsset(emptyGroupAssetId, 6, "assets/${emptyGroupAssetId}_object.xml", "<SceneObjectGroup />".toByteArray(Charsets.UTF_8)),
+                ),
+                output = iarOut,
+            )
+            val _ = server.importIar(ByteArrayInputStream(iarOut.toByteArray()))
+
+            val cases = listOf(
+                Triple(missingItemId, missingAssetId, "Missing Object"),
+                Triple(corruptItemId, corruptAssetId, "Corrupt Object"),
+                Triple(xxeItemId, xxeAssetId, "XXE Object"),
+                Triple(emptyGroupItemId, emptyGroupAssetId, "Empty Group Object"),
+            )
+            for ((itemId, assetId, name) in cases) {
+                server.replaceSceneObjects(emptyList())
+                val rezSeq = sendUdp(
+                    Messages.rezObject(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        itemId = itemId,
+                        folderId = folderId,
+                        assetId = assetId,
+                        invType = 6,
+                        assetType = 6,
+                        rayStart = Vec3(128f, 126f, LocalGridServer.SPAWN_Z),
+                        rayEnd = Vec3(128f, 128f, LocalGridServer.TERRAIN_HEIGHT + 1f),
+                        name = name,
+                        description = "",
+                    ),
+                )
+                var acked = false
+                val _ = receiveUntil(socket) { msgId, body ->
+                    if (msgId == Msg.PacketAck && rezSeq in parsePacketAcks(body)) acked = true
+                    acked && server.sceneObjectsSnapshot().size == 1
+                }
+                assertTrue("Expected PacketAck for fallback rez of '$name'", acked)
+                val spawned = server.sceneObjectsSnapshot().single()
+                assertEquals(name, spawned.name)
+                assertEquals(0.5f, spawned.sx, 0.001f)
+                assertEquals(0.5f, spawned.sy, 0.001f)
+                assertEquals(0.5f, spawned.sz, 0.001f)
+            }
+            assertEquals("Failed parses must not populate snapshot cache", 0, server.savedLinksetSnapshotCount)
+            assertTrue(
+                "Expected at least 4 diagnostic warnings, got ${warnings.size}: $warnings",
+                warnings.size >= 4,
+            )
+        } finally {
+            logger.removeHandler(handler)
+            socket.close()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
     private fun buildRichThreePrimLinkset(
         baseLocalId: Long,
         rootName: String,
@@ -754,6 +1258,61 @@ class LocalGridLinksetSnapshotTest {
         assertEquals(expected.materialIds, actual.materialIds)
         assertEquals(expected.light, actual.light)
         assertEquals(expected.flexible, actual.flexible)
+        assertEquals(expected.physicsData, actual.physicsData)
+        assertEquals(expected.sculpt, actual.sculpt)
+        assertEquals(expected.particles?.pattern, actual.particles?.pattern)
+        assertEquals(expected.particles?.textureId, actual.particles?.textureId)
+        assertEquals(expected.physicalMaterial, actual.physicalMaterial)
+        assertEquals(expected.clickAction, actual.clickAction)
+        assertEquals(expected.text, actual.text)
+        assertEquals(expected.textColor, actual.textColor)
+        assertEquals(expected.faceMaterialOverrides, actual.faceMaterialOverrides)
+        assertEquals(expected.faceLegacyMaterials, actual.faceLegacyMaterials)
+        assertEquals(expected.taskInventory.size, actual.taskInventory.size)
+        for (i in expected.taskInventory.indices) {
+            assertEquals(expected.taskInventory[i].name, actual.taskInventory[i].name)
+            assertEquals(expected.taskInventory[i].assetId, actual.taskInventory[i].assetId)
+            assertEquals(expected.taskInventory[i].itemId, actual.taskInventory[i].itemId)
+        }
+    }
+
+    private fun assertXmlRoundTripPrimFieldsPreserved(
+        expected: LocalScenePrim,
+        actual: LocalScenePrim,
+        isRoot: Boolean,
+    ) {
+        assertEquals(expected.sx, actual.sx, 0.001f)
+        assertEquals(expected.sy, actual.sy, 0.001f)
+        assertEquals(expected.sz, actual.sz, 0.001f)
+        assertEquals(expected.rotation.x, actual.rotation.x, 1e-4f)
+        assertEquals(expected.rotation.y, actual.rotation.y, 1e-4f)
+        assertEquals(expected.rotation.z, actual.rotation.z, 1e-4f)
+        assertEquals(expected.rotation.w, actual.rotation.w, 1e-4f)
+        if (!isRoot) {
+            assertEquals(expected.linkOrder, actual.linkOrder)
+        }
+        assertEquals(expected.params.pathCurve, actual.params.pathCurve)
+        assertEquals(expected.params.profileCurve, actual.params.profileCurve)
+        assertEquals(expected.params.pathBegin, actual.params.pathBegin, 1e-4f)
+        assertEquals(expected.params.pathEnd, actual.params.pathEnd, 1e-4f)
+        assertEquals(expected.params.profileHollow, actual.params.profileHollow, 1e-4f)
+        assertEquals(expected.params.twist, actual.params.twist, 0.01f)
+        assertEquals(expected.textures?.default?.textureId, actual.textures?.default?.textureId)
+        assertEquals(expected.textures?.explicitFaces, actual.textures?.explicitFaces)
+        expected.textures?.explicitFaces?.forEach { faceIdx ->
+            assertEquals(expected.textures.face(faceIdx).textureId, actual.textures?.face(faceIdx)?.textureId)
+        }
+        assertEquals(expected.materialIds, actual.materialIds)
+        assertEquals(expected.light != null, actual.light != null)
+        if (expected.light != null && actual.light != null) {
+            assertEquals(expected.light.radius, actual.light.radius, 0.01f)
+            assertEquals(expected.light.intensity, actual.light.intensity, 0.02f)
+        }
+        assertEquals(expected.flexible != null, actual.flexible != null)
+        if (expected.flexible != null && actual.flexible != null) {
+            assertEquals(expected.flexible.softness, actual.flexible.softness)
+            assertEquals(expected.flexible.gravity, actual.flexible.gravity, 0.05f)
+        }
         assertEquals(expected.physicsData, actual.physicsData)
         assertEquals(expected.sculpt, actual.sculpt)
         assertEquals(expected.particles?.pattern, actual.particles?.pattern)
