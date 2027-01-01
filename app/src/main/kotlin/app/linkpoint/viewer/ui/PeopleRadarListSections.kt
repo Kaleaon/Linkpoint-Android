@@ -587,12 +587,9 @@ internal fun ColumnScope.RadarObjectListSection(
                                                 ) {
                                                     RadarModerationBar(
                                                         headerText = stringResource(R.string.radar_moderation_object_header),
-                                                        permissionHint = if (!canModerateLand) {
-                                                            stringResource(R.string.radar_moderation_no_land_permission)
-                                                        } else {
-                                                            null
-                                                        },
+                                                        permissionHint = if (!canModerateLand) stringResource(R.string.radar_moderation_no_land_permission) else null,
                                                         modifier = Modifier.testTag("radar_object_moderation_bar_${obj.localId}"),
+                                                        embeddedInAccordion = true,
                                                     ) {
                                                         val returnLabel = stringResource(R.string.world_confirm_return_action)
                                                         ThemedChip(

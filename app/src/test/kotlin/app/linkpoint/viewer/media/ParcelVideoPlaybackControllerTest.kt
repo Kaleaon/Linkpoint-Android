@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -61,8 +62,10 @@ class ParcelVideoPlaybackControllerTest {
         var clearIdleBuffersCalls = 0
         var releaseCaptureSurfaceCalls = 0
         var released = false
+        val releaseThread = AtomicReference<Thread?>(null)
         var nextFrame: ObjectMediaPlayback.MediaFrame? = null
-        var onCaptureFrameHook: (() -> ObjectMediaPlayback.MediaFrame?)? = null
+        var nextCaptureOutcome: ParcelVideoCaptureOutcome? = null
+        var onCaptureFrameHook: (() -> ParcelVideoCaptureOutcome)? = null
         var onVideoSizeChanged: ((Int, Int) -> Unit)? = null
         var onPlaybackStateChanged: ((ParcelVideoBackendState) -> Unit)? = null
         var onError: ((String) -> Unit)? = null
@@ -109,7 +112,10 @@ class ParcelVideoPlaybackControllerTest {
             resizedTo = width to height
         }
 
-        override fun captureFrame(): ObjectMediaPlayback.MediaFrame? = onCaptureFrameHook?.invoke() ?: nextFrame
+        override fun captureFrame(): ParcelVideoCaptureOutcome = onCaptureFrameHook?.invoke()
+            ?: nextCaptureOutcome
+            ?: nextFrame?.let { ParcelVideoCaptureOutcome.Frame(it) }
+            ?: ParcelVideoCaptureOutcome.NoFrame
 
         override fun clearIdleBuffers() {
             clearIdleBuffersCalls++
@@ -121,6 +127,7 @@ class ParcelVideoPlaybackControllerTest {
 
         override fun release() {
             released = true
+            releaseThread.set(Thread.currentThread())
         }
     }
 
@@ -519,7 +526,7 @@ class ParcelVideoPlaybackControllerTest {
             val releasedCount = AtomicInteger(0)
             backend.onCaptureFrameHook = {
                 captureThreadName.set(Thread.currentThread().name)
-                testFrame(onRelease = { releasedCount.incrementAndGet() })
+                ParcelVideoCaptureOutcome.Frame(testFrame(onRelease = { releasedCount.incrementAndGet() }))
             }
 
             runBlocking {
@@ -545,12 +552,79 @@ class ParcelVideoPlaybackControllerTest {
             acceptFrames = true
             backend.onCaptureFrameHook = {
                 controller.stop()
-                testFrame(onRelease = { releasedCount.incrementAndGet() })
+                ParcelVideoCaptureOutcome.Frame(testFrame(onRelease = { releasedCount.incrementAndGet() }))
             }
             runBlocking {
                 assertFalse(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
             }
             assertEquals(2, releasedCount.get())
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `pollAndSubmitFrameOffMain releases backend and publishes ERROR on caller thread and ignores stale capture errors`() {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "ParcelVideoErrorWorker").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            val backends = mutableListOf<FakeBackend>()
+            val bridge = ParcelVideoBridgeStore()
+            var nowMs = 1_000L
+            val controller = ParcelVideoPlaybackController(
+                submitFrame = { _, _, _ -> true },
+                requestEviction = {},
+                evaluateMediaDomain = { _, _ -> MediaDomainEvaluation.ALLOWED },
+                backendFactory = { FakeBackend().also { backends += it } },
+                bridgeStore = bridge,
+                autoPlayEnabledProvider = { true },
+                clockMs = { nowMs },
+            )
+
+            controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/movie.mp4"))
+            val first = backends[0]
+            first.onPlaybackStateChanged?.invoke(ParcelVideoBackendState.READY)
+
+            val callerThread = Thread.currentThread()
+            val captureThreadName = AtomicReference<String?>(null)
+            first.onCaptureFrameHook = {
+                captureThreadName.set(Thread.currentThread().name)
+                ParcelVideoCaptureOutcome.Error("VIDEO_FRAME_CAPTURE_FAILED:EGL_SWAP_BUFFERS_FAILED")
+            }
+
+            runBlocking {
+                assertFalse(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
+            }
+
+            assertNotEquals(callerThread.name, captureThreadName.get())
+            assertTrue(
+                "Expected capture on ParcelVideoErrorWorker, got ${captureThreadName.get()}",
+                captureThreadName.get()?.startsWith("ParcelVideoErrorWorker") == true,
+            )
+            assertTrue(first.released)
+            assertSame(callerThread, first.releaseThread.get())
+            assertEquals(ParcelVideoStatus.ERROR, bridge.state.value.status)
+            assertEquals("VIDEO_FRAME_CAPTURE_FAILED:EGL_SWAP_BUFFERS_FAILED", bridge.state.value.errorMessage)
+
+            // If stop() races while captureFrame() is in flight and returns Error, the stale error is ignored.
+            assertTrue(controller.play())
+            val second = backends[1]
+            second.onPlaybackStateChanged?.invoke(ParcelVideoBackendState.READY)
+            nowMs += 100L
+            second.onCaptureFrameHook = {
+                controller.stop()
+                ParcelVideoCaptureOutcome.Error("VIDEO_FRAME_CAPTURE_FAILED:STALE_ERROR")
+            }
+
+            runBlocking {
+                assertFalse(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
+            }
+
+            assertEquals(ParcelVideoStatus.IDLE, bridge.state.value.status)
+            assertEquals(null, bridge.state.value.errorMessage)
         } finally {
             dispatcher.close()
             executor.shutdownNow()

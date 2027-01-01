@@ -148,6 +148,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Tocca per disattivare</string>
     <string name="wear_off_wrist_away_tap_to_enable">Assente se rimosso</string>
     <string name="wear_off_wrist_away_unavailable">Assente auto non disponibile</string>
+    <string name="wear_off_wrist_notification_action_stop">Disattiva</string>
+    <string name="wear_off_wrist_notification_channel_description">Mantiene attivo Assente auto quando togli l\'orologio mentre è connesso al telefono</string>
+    <string name="wear_off_wrist_notification_channel_name">Assente auto</string>
+    <string name="wear_off_wrist_notification_text">Ti imposta come Assente quando togli l\'orologio</string>
+    <string name="wear_off_wrist_notification_title">Assente auto attivo</string>
     <string name="wear_offer_accept_cd">Accetta %1$s da %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Unirsi a %1$s per L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Unirsi al gruppo a pagamento?</string>
