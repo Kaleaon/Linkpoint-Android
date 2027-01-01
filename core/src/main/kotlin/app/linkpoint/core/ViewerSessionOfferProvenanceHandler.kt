@@ -276,6 +276,17 @@ internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionAc
             circuit!!.send(Messages.acceptFriendship(agentId, sessionId, offer.id, cards))
         }
 
+        is PendingOffer.CallingCard -> {
+            val inv = _inventory.value
+            val cards = inv.personalSystemFolderId(2) ?: inv.rootId ?: Messages.NULL_UUID
+            circuit!!.send(Messages.acceptCallingCard(agentId, sessionId, offer.id, cards))
+            if (cards != Messages.NULL_UUID) {
+                scope.launch {
+                    val _ = runCatching { fetchInventoryFolder(cards, force = true) }
+                }
+            }
+        }
+
         is PendingOffer.InventoryOffer -> {
             val expectedObjectId = offer.objectId?.takeIf { it != Messages.NULL_UUID }
             val alreadyInCache = !offer.isTaskOffer && expectedObjectId != null && hasInventoryObjectInCache(expectedObjectId)
@@ -372,6 +383,10 @@ internal fun ViewerSession.declineOfferImpl(offer: PendingOffer) {
 
         is PendingOffer.Friend -> {
             circuit!!.send(Messages.declineFriendship(agentId, sessionId, offer.id))
+        }
+
+        is PendingOffer.CallingCard -> {
+            circuit!!.send(Messages.declineCallingCard(agentId, sessionId, offer.id))
         }
 
         is PendingOffer.InventoryOffer -> {

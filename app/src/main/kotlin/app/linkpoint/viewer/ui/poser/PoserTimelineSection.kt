@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.BvhToAnimEncoder
@@ -29,9 +29,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 
 @Composable
@@ -159,29 +160,24 @@ internal fun PoserTimelineSection(
             )
         }
 
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            keyframes.forEachIndexed { idx, kf ->
-                ThemedChip(
-                    selected = timelineState.selectedKeyframeId == kf.id,
-                    onClick = { host.avatarPoser.selectTimelineKeyframe(kf.id) },
-                    label = {
-                        Text(
-                            stringResource(
-                                R.string.world_poser_timeline_keyframe_chip,
-                                idx + 1,
-                                LocaleFormatters.formatDecimal(kf.timeSec, decimals = 1),
-                            ),
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("poser_timeline_keyframe_$idx"),
+        ThemedSegmentedSelector<String?>(
+            options = keyframes.mapIndexed { idx, kf ->
+                ThemedSegmentedOption(
+                    value = kf.id,
+                    label = stringResource(
+                        R.string.world_poser_timeline_keyframe_chip,
+                        idx + 1,
+                        LocaleFormatters.formatDecimal(kf.timeSec, decimals = 1),
+                    ),
+                    testTag = "poser_timeline_keyframe_$idx",
                 )
-            }
-        }
+            },
+            selectedValue = timelineState.selectedKeyframeId,
+            onSelect = { id -> id?.let { host.avatarPoser.selectTimelineKeyframe(it) } },
+            role = Role.RadioButton,
+            scrollable = true,
+            compact = true,
+        )
 
         if (selectedKf != null) {
             val selectedIndex = keyframes.indexOfFirst { it.id == selectedKf.id }.coerceAtLeast(0)
