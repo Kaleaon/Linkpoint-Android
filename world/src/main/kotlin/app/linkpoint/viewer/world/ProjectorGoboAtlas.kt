@@ -904,12 +904,6 @@ internal val Materials.isPrimLitExtFl3BlendReady: Boolean
 internal val Materials.isPrimLitExtFl3Blend2PassReady: Boolean
     get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS] != null
 
-internal val Materials.isPrimLitRefractFl2Ready: Boolean
-    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2] != null
-
-internal val Materials.isPrimLitRefractThinFl2Ready: Boolean
-    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2] != null
-
 /** Lazily loads the single-pass GPU gobo atlas blit material (`projector_gobo_blit`). */
 internal fun Materials.ensureProjectorGoboBlitMaterial(): Material? = ensureLazyProjectorMaterial(ProjectorGoboAtlas.MATERIAL_PROJECTOR_GOBO_BLIT)
 

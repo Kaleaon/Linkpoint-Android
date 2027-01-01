@@ -1112,8 +1112,8 @@ class OverlayMatrixCompletenessTest {
                 "Screen root composable with inline event detail sheet/dialog; covered via screen matrix.",
             "ChatScreen.kt#ChatScreen" to
                 "Screen root composable with inline chat modal helpers; covered via screen matrix.",
-            "ContactsScreen.kt#AddContactDialog" to
-                "Private inline add-contact dialog helper scoped to ContactsScreen.",
+            "ContactsScreen.kt#ContactEditorSheet" to
+                "Private inline unified add/edit contact bottom sheet helper scoped to ContactsScreen.",
             "ControlsSettingsScreen.kt#ControlsSettingsScreen" to
                 "Screen root composable with inline control-mapping ThemedDialog; covered via screen matrix.",
             "EstateCovenantTab.kt#EstateCovenantTabContent" to
