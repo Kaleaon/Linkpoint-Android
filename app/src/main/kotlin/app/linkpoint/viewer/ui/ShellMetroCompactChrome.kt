@@ -401,8 +401,29 @@ internal fun metroFoldedHeaderOverflowActions(
     val soundLabel = stringResource(ViewerResourceBridge.stringResByName("shell_login_sound"))
     val notificationsLabel = stringResource(ViewerResourceBridge.stringResByName("shell_notification_center_notifications"))
     val accountMenuLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_account_menu"), presenceStatusLabel)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val parcelStatus = state.parcelStatus
+    val onOpenParcelStatus = state.onOpenParcelStatus
 
     return buildList {
+        if (parcelStatus != null && onOpenParcelStatus != null) {
+            val parcelStatusLabel = if (parcelStatus.hideLocation || privacyShield.guestHandoffActive) {
+                hiddenLocationLabel
+            } else {
+                parcelStatus.parcelName?.takeIf { it.isNotBlank() }
+                    ?: parcelStatus.regionName?.takeIf { it.isNotBlank() }
+                    ?: "—"
+            }
+            add(
+                OverflowMenuAction(
+                    label = parcelStatusLabel,
+                    icon = LinkpointIcons.Status.Info,
+                    onClick = onOpenParcelStatus,
+                    testTag = "metro_appbar_action_parcel_status",
+                    playInteractionSound = false,
+                ),
+            )
+        }
         if (budget.foldedPocketMode) {
             add(
                 OverflowMenuAction(

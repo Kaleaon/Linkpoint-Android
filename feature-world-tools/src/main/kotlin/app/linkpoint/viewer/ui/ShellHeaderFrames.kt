@@ -278,9 +278,12 @@ fun ShellCompactHeaderOverflowMenu(
         )
     }
     val unlockGuestModeLabel = viewerStringResource("guest_handoff_topbar_unlock_action", "Unlock Guest Mode")
+    val hiddenLocationLabel = viewerStringResource("shell_root_location_hidden", "Location Hidden")
     val themeAndLayoutLabel = viewerStringResource("shell_root_theme_and_layout", "Theme and layout")
     val myProfileLabel = viewerStringResource("shell_root_my_profile", "My Profile")
     val logOutLabel = viewerStringResource("shell_root_log_out", "Log Out")
+    val parcelStatus = state.parcelStatus
+    val onOpenParcelStatus = state.onOpenParcelStatus
 
     val headerActions = buildList {
         if (guestHandoffActive) {
@@ -290,6 +293,24 @@ fun ShellCompactHeaderOverflowMenu(
                     icon = LinkpointIcons.System.Locked,
                     onClick = onUnlockGuestHandoff,
                     testTag = "topbar_guest_handoff_unlock_menu_item",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        if (parcelStatus != null && onOpenParcelStatus != null) {
+            val parcelStatusLabel = if (parcelStatus.hideLocation || guestHandoffActive) {
+                hiddenLocationLabel
+            } else {
+                parcelStatus.parcelName?.takeIf { it.isNotBlank() }
+                    ?: parcelStatus.regionName?.takeIf { it.isNotBlank() }
+                    ?: "—"
+            }
+            add(
+                OverflowMenuAction(
+                    label = parcelStatusLabel,
+                    icon = LinkpointIcons.Status.Info,
+                    onClick = onOpenParcelStatus,
+                    testTag = "topbar_parcel_status_menu_item",
                     playInteractionSound = false,
                 ),
             )
