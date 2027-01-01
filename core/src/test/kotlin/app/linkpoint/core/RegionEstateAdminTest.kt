@@ -9,7 +9,9 @@ import app.linkpoint.core.model.EstateAccessListFlags
 import app.linkpoint.core.model.EstateOwnerReply
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.SimWideDeletesFlags
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -1106,6 +1108,148 @@ class RegionEstateAdminTest {
             uploadDeferred.await()
             assertArrayEquals(validRaw, assembledUpload.toByteArray())
             assertTrue(uploadProgress.any { it.first == validRaw.size && it.second == validRaw.size })
+
+            session.logout()
+        } finally {
+            eqQueue.close()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun rlvaBlocksEstateObjectReturnAndTerrainUploadWhileAllowingReadOnlyDownloadAndRecovery(): Unit = runBlocking {
+        val sim = FakeSim()
+        val sessionId = UUID.randomUUID()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val eqQueue = ScriptedEventQueue()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://cap.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray(Charsets.UTF_8),
+                )
+
+                "https://cap.test/eq" -> eqQueue.pollResponse()
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val notices = session.notices.recordIn(scope)
+        try {
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = "",
+                    circuitCode = 12347,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    regionX = 256000,
+                    regionY = 256000,
+                    seedCapability = "https://cap.test/seed",
+                    firstName = "Estate",
+                    lastName = "Owner",
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val _ = session.region.awaitState(what = "initial FakeSim RegionHandshake") { it?.name == sim.regionName }
+
+            val controllerId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000041")
+            val targetId = UUID.fromString("eeeeeeee-0000-4000-8000-000000000051")
+            val validRaw = ByteArray(ViewerSession.TERRAIN_RAW_SIZE_BYTES)
+
+            session.setRlvaEnabled(true)
+
+            val lockCases = listOf(
+                "@edit=n" to SessionNoticeReason.RlvaEditRestricted,
+                "@editworld=n" to SessionNoticeReason.RlvaEditRestricted,
+                "@interact=n" to SessionNoticeReason.RlvaInteractRestricted,
+            )
+            for ((command, expectedReason) in lockCases) {
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+                val _ = session.rlva.processCommand(controllerId, "Collar", command)
+
+                sim.packets.clear()
+                val noticesBefore = notices.value.size
+
+                session.returnEstateObjects(targetId, scriptedOnly = true, othersLandOnly = false, allEstateRegions = true)
+                session.returnEstateObjects(targetId, scriptedOnly = false, othersLandOnly = true, allEstateRegions = false)
+                session.sendEstateOwnerMessage("estateobjectreturn", listOf("2", targetId.toString()))
+                session.uploadTerrainRaw(validRaw, "blocked_upload.raw")
+
+                assertTrue(
+                    "Expected zero EstateOwnerMessage or SimWideDeletes packets under $command",
+                    sim.packets.none { it.first == Msg.EstateOwnerMessage || it.first == Msg.SimWideDeletes || it.first == Msg.SendXferPacket },
+                )
+                val _ = notices.awaitState(what = "4 RLVa notices under $command") { it.size >= noticesBefore + 4 }
+                val emittedReasons = notices.value.drop(noticesBefore)
+                    .filterIsInstance<ViewerNotice.Error>()
+                    .mapNotNull { it.typedReason }
+                assertEquals(listOf(expectedReason, expectedReason, expectedReason, expectedReason), emittedReasons)
+            }
+
+            // Read-only downloadTerrainRaw and requestEstateInfo remain allowed under @edit=n.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,edit=n")
+            sim.packets.clear()
+            session.requestEstateInfo()
+            val _ = sim.awaitPacketMatching(what = "getinfo under @edit=n") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "getinfo"
+            }
+
+            val expectedBytes = ByteArray(64) { (it * 3).toByte() }
+            val downloadDeferred = async(dispatcher) {
+                session.downloadTerrainRaw("estate_backup.raw")
+            }
+            val _ = sim.awaitPacketMatching(what = "terrain download filename under @edit=n") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.let {
+                        it.method == "terrain" && it.params == listOf("download filename", "estate_backup.raw")
+                    } == true
+            }
+            val initBody = WireWriter().uuid(sim.agent).str1("sim_backup.raw").str1("estate_backup.raw").toByteArray()
+            session.dispatchMessageForTest(Received(Msg.InitiateDownload, initBody))
+            val (_, reqXferBody) = sim.awaitPacketMatching(what = "RequestXfer for estate backup") { (id, _) -> id == Msg.RequestXfer }
+            val parsedReq = Messages.parse(Msg.RequestXfer, reqXferBody) as Incoming.RequestXfer
+            val sendXferBody = Messages.sendXferPacket(parsedReq.xferId, 0, expectedBytes, isLast = true, totalSizePrefix = expectedBytes.size).body
+            session.dispatchMessageForTest(Received(Msg.SendXferPacket, sendXferBody))
+            assertArrayEquals(expectedBytes, downloadDeferred.await())
+
+            // Clearing RLVa immediately allows both estateobjectreturn and SimWideDeletes without relog.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+            sim.packets.clear()
+            session.returnEstateObjects(targetId, scriptedOnly = true, othersLandOnly = false, allEstateRegions = true)
+            session.returnEstateObjects(targetId, scriptedOnly = false, othersLandOnly = true, allEstateRegions = false)
+
+            val _ = sim.awaitPacketMatching(what = "estateobjectreturn after @clear") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estateobjectreturn"
+            }
+            val _ = sim.awaitPacketMatching(what = "SimWideDeletes after @clear") { (id, _) ->
+                id == Msg.SimWideDeletes
+            }
 
             session.logout()
         } finally {

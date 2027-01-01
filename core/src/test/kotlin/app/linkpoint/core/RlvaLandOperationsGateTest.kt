@@ -282,4 +282,126 @@ class RlvaLandOperationsGateTest {
             }
         }
     }
+
+    @Test
+    fun `region terrain mutations, estate return, and direct estate owner terrain methods block under RLVa locks, emit one notice per action, keep read-only allowed, and recover when RLVa is disabled or cleared`() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-terrain-estate-gate-test"),
+                )
+                session.connect(login)
+                val _ = session.parcel.awaitState(what = "initial parcel") { it != null }
+
+                val controllerId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000019")
+                val targetResidentId = UUID.fromString("dddddddd-0000-4000-8000-000000000021")
+                val texIds = List(4) { UUID.randomUUID() }
+                val starts = floatArrayOf(10f, 12f, 14f, 16f)
+                val ranges = floatArrayOf(40f, 40f, 40f, 40f)
+                val validRaw = ByteArray(ViewerSession.TERRAIN_RAW_SIZE_BYTES)
+
+                session.setRlvaEnabled(true)
+
+                val lockCases = listOf(
+                    "@edit=n" to SessionNoticeReason.RlvaEditRestricted,
+                    "@editworld=n" to SessionNoticeReason.RlvaEditRestricted,
+                    "@interact=n" to SessionNoticeReason.RlvaInteractRestricted,
+                )
+
+                for ((command, expectedReason) in lockCases) {
+                    val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+                    val _ = session.rlva.processCommand(controllerId, "Collar", command)
+
+                    val packetsBefore = grid.packetsReceived.size
+                    val noticesBefore = notices.value.size
+
+                    // LandEstateTerrainHandler methods
+                    session.setTerrainDetailTextures(texIds)
+                    session.setTerrainElevationRanges(starts, ranges)
+                    session.commitTerrainTextures()
+                    session.bakeTerrain()
+                    session.uploadTerrainRaw(validRaw, "blocked.raw")
+                    // Composite call must emit exactly one notice
+                    session.applyRegionTerrainTexturesAndHeights(texIds, starts, ranges)
+
+                    // TerrainHandler methods
+                    session.setRegionTerrainTextures(texIds)
+                    session.setRegionTerrainHeights(starts, ranges)
+                    session.setRegionTerrain(waterHeight = 20f, terrainRaiseLimit = 4f, terrainLowerLimit = -4f)
+                    session.bakeRegionTerrain()
+                    session.commitRegionTerrainTextures()
+                    val rawUploadRes = session.uploadRawTerrain("blocked2.raw", validRaw)
+                    assertTrue("uploadRawTerrain must fail when blocked under $command", rawUploadRes.isFailure)
+
+                    // EstateHandler return methods (estate-wide and sim-wide)
+                    session.returnEstateObjects(targetResidentId, scriptedOnly = false, othersLandOnly = false, allEstateRegions = true)
+                    session.returnEstateObjects(targetResidentId, scriptedOnly = true, othersLandOnly = false, allEstateRegions = false)
+
+                    // Direct sendEstateOwnerMessage calls for all guarded methods
+                    session.sendEstateOwnerMessage("texturedetail", listOf("0 ${texIds[0]}"))
+                    session.sendEstateOwnerMessage("textureheights", listOf("0 10.00 40.00"))
+                    session.sendEstateOwnerMessage("texturecommit")
+                    session.sendEstateOwnerMessage("setregionterrain", listOf("20.00", "4.00", "-4.00", "Y", "N", "0.00", "Y", "N", "0.00"))
+                    session.sendEstateOwnerMessage("terrain", listOf("bake"))
+                    session.sendEstateOwnerMessage("terrain", listOf("upload filename", "direct.raw"))
+                    session.sendEstateOwnerMessage("estateobjectreturn", listOf("2", targetResidentId.toString()))
+
+                    yield()
+                    val forbiddenPackets = grid.packetsReceived.drop(packetsBefore).filter {
+                        it == Msg.EstateOwnerMessage || it == Msg.SimWideDeletes || it == Msg.SendXferPacket
+                    }
+                    assertTrue("Expected zero terrain/estate return packets under $command, got $forbiddenPackets", forbiddenPackets.isEmpty())
+
+                    val emittedReasons = notices.value.drop(noticesBefore)
+                        .filterIsInstance<ViewerNotice.Error>()
+                        .mapNotNull { it.typedReason }
+                    assertEquals("Expected exactly 21 single notices under $command", 21, emittedReasons.size)
+                    assertTrue("All notices under $command must be $expectedReason, got $emittedReasons", emittedReasons.all { it == expectedReason })
+                }
+
+                // Read-only estate commands (getinfo and terrain download) remain unblocked under @edit=n.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,edit=n")
+                val packetsBeforeReadOnly = grid.packetsReceived.size
+                val noticesBeforeReadOnly = notices.value.size
+                session.sendEstateOwnerMessage("getinfo")
+                session.sendEstateOwnerMessage("terrain", listOf("download filename", "readonly.raw"))
+                grid.awaitCondition(what = "read-only EstateOwnerMessage packets under @edit=n") { g ->
+                    g.packetsReceived.drop(packetsBeforeReadOnly).count { it == Msg.EstateOwnerMessage } >= 2
+                }
+                assertEquals(
+                    "Read-only estate commands must not emit RLVa error notices under @edit=n",
+                    noticesBeforeReadOnly,
+                    notices.value.size,
+                )
+
+                // User safety override: disabling RLVa immediately allows terrain & estate return without relog.
+                session.setRlvaEnabled(false)
+                val packetsBeforeDisable = grid.packetsReceived.size
+                session.bakeTerrain()
+                session.returnEstateObjects(targetResidentId, scriptedOnly = false, othersLandOnly = false, allEstateRegions = false)
+                grid.awaitCondition(what = "terrain bake and SimWideDeletes after disabling RLVa") { g ->
+                    val sent = g.packetsReceived.drop(packetsBeforeDisable)
+                    sent.any { it == Msg.EstateOwnerMessage } && sent.any { it == Msg.SimWideDeletes }
+                }
+
+                // Re-enabling RLVa and clearing restrictions via @clear also allows operations immediately.
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+                val packetsBeforeClear = grid.packetsReceived.size
+                session.applyRegionTerrainTexturesAndHeights(texIds, starts, ranges)
+                session.returnEstateObjects(targetResidentId, scriptedOnly = false, othersLandOnly = false, allEstateRegions = true)
+                grid.awaitCondition(what = "applyRegionTerrainTexturesAndHeights and estateobjectreturn after @clear") { g ->
+                    g.packetsReceived.drop(packetsBeforeClear).count { it == Msg.EstateOwnerMessage } >= 4
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

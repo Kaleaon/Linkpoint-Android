@@ -6,6 +6,8 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -527,6 +529,155 @@ class RegionTerrainAdminTest {
             assertEquals(TerrainRawXferFailure.SessionDisconnected, discErr?.failure)
         } finally {
             manager.cancelAll()
+        }
+    }
+
+    @Test
+    fun rlvaBlocksRegionTerrainAndModifyRegionCapWhileKeepingRawDownloadAllowed(): Unit = runBlocking {
+        val sim = FakeSim()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val eqQueue = ScriptedEventQueue()
+        val postedCapBodies = CopyOnWriteArrayList<Pair<String, String>>()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://cap.test/seed" -> {
+                    val xml = Llsd.toXml(
+                        linkedMapOf(
+                            "EventQueueGet" to "https://cap.test/eq",
+                            "ModifyRegion" to "https://cap.test/modify-region",
+                        ),
+                    )
+                    HttpResponse(200, xml.toByteArray(Charsets.UTF_8))
+                }
+
+                "https://cap.test/eq" -> eqQueue.pollResponse()
+
+                else -> {
+                    postedCapBodies += url to String(body, Charsets.UTF_8)
+                    HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray(Charsets.UTF_8))
+                }
+            }
+        }
+        val session = createTestViewerSession(
+            http = fakeHttp,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val notices = session.notices.recordIn(scope)
+        try {
+            val sessionId = UUID.randomUUID()
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = "",
+                    circuitCode = 12346,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    regionX = 256000,
+                    regionY = 256000,
+                    seedCapability = "https://cap.test/seed",
+                    firstName = "Estate",
+                    lastName = "Owner",
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val _ = session.capabilities.awaitState(what = "ModifyRegion cap") { "ModifyRegion" in it }
+            val _ = session.region.awaitState(what = "initial FakeSim RegionHandshake") { it?.name == sim.regionName }
+
+            val controllerId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000031")
+            val texIds = List(4) { UUID.randomUUID() }
+            val starts = floatArrayOf(10f, 12f, 14f, 16f)
+            val ranges = floatArrayOf(40f, 40f, 40f, 40f)
+            val matIds = listOf(UUID.randomUUID(), null, UUID.randomUUID(), UUID.randomUUID())
+            val transforms = List(4) { TextureTransform() }
+            val validRaw = ByteArray(TerrainRawXferManager.RAW_TERRAIN_EXPECTED_BYTES)
+
+            session.setRlvaEnabled(true)
+
+            val lockCases = listOf(
+                "@edit=n" to SessionNoticeReason.RlvaEditRestricted,
+                "@editworld=n" to SessionNoticeReason.RlvaEditRestricted,
+                "@interact=n" to SessionNoticeReason.RlvaInteractRestricted,
+            )
+            for ((command, expectedReason) in lockCases) {
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+                val _ = session.rlva.processCommand(controllerId, "Collar", command)
+
+                sim.packets.clear()
+                postedCapBodies.clear()
+                val noticesBefore = notices.value.size
+
+                assertFalse("ModifyRegion must be blocked under $command", session.setRegionTerrainMaterials(matIds, transforms))
+                session.applyRegionTerrainTexturesAndHeights(texIds, starts, ranges)
+                session.setRegionTerrain(waterHeight = 20f, terrainRaiseLimit = 4f, terrainLowerLimit = -4f)
+                assertTrue("uploadRawTerrain must fail under $command", session.uploadRawTerrain("blocked.raw", validRaw).isFailure)
+
+                assertTrue("Expected zero HTTP ModifyRegion POSTs under $command", postedCapBodies.isEmpty())
+                assertTrue(
+                    "Expected zero EstateOwnerMessage packets under $command",
+                    sim.packets.none { it.first == Msg.EstateOwnerMessage },
+                )
+                val _ = notices.awaitState(what = "4 RLVa notices under $command") { it.size >= noticesBefore + 4 }
+                val emittedReasons = notices.value.drop(noticesBefore)
+                    .filterIsInstance<ViewerNotice.Error>()
+                    .mapNotNull { it.typedReason }
+                assertEquals("Expected 4 single notices under $command", listOf(expectedReason, expectedReason, expectedReason, expectedReason), emittedReasons)
+            }
+
+            // Read-only downloadRawTerrain remains allowed under @edit=n.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@clear,edit=n")
+            sim.packets.clear()
+            val expectedBytes = ByteArray(128) { (it + 1).toByte() }
+            val downloadDeferred = async(dispatcher) {
+                session.downloadRawTerrain("allowed_download.raw")
+            }
+            val _ = sim.awaitPacketMatching(what = "terrain download under @edit=n") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.let {
+                        it.method == "terrain" && it.params == listOf("download filename", "allowed_download.raw")
+                    } == true
+            }
+            val initBody = WireWriter().uuid(sim.agent).str1("/tmp/sim.raw").str1("allowed_download.raw").toByteArray()
+            session.dispatchMessageForTest(Received(Msg.InitiateDownload, initBody))
+            val (_, reqXferBody) = sim.awaitPacketMatching(what = "RequestXfer for RAW download") { (id, _) -> id == Msg.RequestXfer }
+            val parsedReq = Messages.parse(Msg.RequestXfer, reqXferBody) as Incoming.RequestXfer
+            val sendXferBody = Messages.sendXferPacket(parsedReq.xferId, 0, expectedBytes, isLast = true, totalSizePrefix = expectedBytes.size).body
+            session.dispatchMessageForTest(Received(Msg.SendXferPacket, sendXferBody))
+            val downloadResult = downloadDeferred.await()
+            assertTrue("downloadRawTerrain must succeed under @edit=n", downloadResult.isSuccess)
+            assertArrayEquals(expectedBytes, downloadResult.getOrThrow())
+
+            // Disabling RLVa immediately restores ModifyRegion without relog.
+            session.setRlvaEnabled(false)
+            postedCapBodies.clear()
+            assertTrue(session.setRegionTerrainMaterials(matIds, transforms))
+            assertEquals(1, postedCapBodies.size)
+            assertEquals("https://cap.test/modify-region", postedCapBodies[0].first)
+        } finally {
+            eqQueue.close()
+            scope.cancel()
+            dispatcher.close()
+            sim.close()
         }
     }
 }
