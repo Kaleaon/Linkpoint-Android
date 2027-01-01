@@ -2473,6 +2473,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">オフ — 常にネイティブ解像度で描画します</string>
     <string name="settings_graphics_dynamic_res_summary_on">負荷の高いシーンで GPU 描画スケールを自動調整し滑らかな FPS を維持します</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">バッテリーセーバー有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">制約デバイスでは %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES では %1$s エフェクトのローカルライトが %2$d 個に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">フレームガバナーがバランスモードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">フレームガバナーが節約モードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">発熱保護有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
     <string name="settings_graphics_glow_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_glow_summary_constrained">GPU フィルレートを予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_glow_summary_off">オフ — ブルームのポストプロセスを無効にします</string>
@@ -3394,6 +3400,9 @@
     <string name="world_ao_sit_mode_off_summary">家具の座りポーズを上書きせず、着席時は AO を一時停止します</string>
     <string name="world_ao_sit_mode_smart">スマート</string>
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="other">%1$d 個の植生オブジェクトに樹木や草へシミュレーターが適用できないプリム専用プロパティまたはリンクセット親子関係が含まれており、省略されます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 個のプリムにホバーテキストがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>

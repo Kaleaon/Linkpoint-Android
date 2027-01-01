@@ -709,6 +709,63 @@ class ViewerHostAvatarPoserControllerTest {
     }
 
     @Test
+    fun liveAlignmentScopeResetClearsFootAnchorsAndStopsStaleLegIk() {
+        val selfId = UUID.randomUUID()
+        val partnerId = UUID.randomUUID()
+        var currentSelfId: UUID? = selfId
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            selfAvatarIdProvider = { currentSelfId },
+        )
+
+        // Ground both feet on self, then ground a foot on a remote partner.
+        controller.setFootGrounded(IkLimb.LEFT_LEG, true)
+        controller.setFootGrounded(IkLimb.RIGHT_LEG, true)
+        assertEquals(setOf(IkLimb.LEFT_LEG, IkLimb.RIGHT_LEG), controller.groundedFeet.value)
+
+        controller.selectTargetAvatar(partnerId)
+        controller.setFootGrounded(IkLimb.LEFT_LEG, true)
+        assertEquals(setOf(IkLimb.LEFT_LEG), controller.groundedFeet.value)
+
+        // Simulate logout / grid switch where selfAvatarIdProvider may return null during scope reset.
+        currentSelfId = null
+        controller.clearLiveAlignmentScope()
+        assertTrue(
+            "groundedFeet must be empty after clearLiveAlignmentScope",
+            controller.groundedFeet.value.isEmpty(),
+        )
+
+        // Restore self identity (e.g. next session) and verify pelvis edits do not re-trigger stale leg IK.
+        currentSelfId = selfId
+        controller.setAvatarPoseBonePosition("mPelvis", BonePositionOffset(z = -0.045f))
+        controller.commitAvatarPoseEdit()
+        assertTrue(controller.groundedFeet.value.isEmpty())
+        assertFalse("Stale left hip IK must not apply after scope reset", "mHipLeft" in selfState.value.rotations)
+        assertFalse("Stale left knee IK must not apply after scope reset", "mKneeLeft" in selfState.value.rotations)
+        assertFalse("Stale right hip IK must not apply after scope reset", "mHipRight" in selfState.value.rotations)
+        assertFalse("Stale right knee IK must not apply after scope reset", "mKneeRight" in selfState.value.rotations)
+
+        // Re-selecting the previous remote avatar must also have no leaked foot anchors or leg IK.
+        controller.selectTargetAvatar(partnerId)
+        assertTrue(controller.groundedFeet.value.isEmpty())
+        controller.setAvatarPoseBonePosition("mPelvis", BonePositionOffset(z = -0.045f))
+        controller.commitAvatarPoseEdit()
+        val partnerPose = multiState.value.poseFor(partnerId)
+        assertFalse("Stale partner left hip IK must not apply after scope reset", "mHipLeft" in partnerPose.rotations)
+        assertFalse("Stale partner left knee IK must not apply after scope reset", "mKneeLeft" in partnerPose.rotations)
+
+        // Re-grounding a foot after scope reset works cleanly with fresh anchors.
+        controller.selectTargetAvatar(null)
+        controller.setFootGrounded(IkLimb.LEFT_LEG, true)
+        assertEquals(setOf(IkLimb.LEFT_LEG), controller.groundedFeet.value)
+    }
+
+    @Test
     fun flipAndSymmetrizeAndImportPoseRecordSingleUndoableTransitions() {
         val (controller, state) = newController()
         controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = -4f, yawDeg = 12f, rollDeg = 6f))

@@ -173,6 +173,10 @@
     <string name="commerce_grid_search_classified_expires">到期于 %1$s</string>
     <string name="commerce_grid_search_clear_action">清除</string>
     <string name="commerce_grid_search_destination_coords_unavailable">无法获取 %1$s 的目的地坐标</string>
+    <string name="commerce_grid_search_empty_friends">您的列表中还没有好友。</string>
+    <string name="commerce_grid_search_empty_friends_filtered">没有好友符合筛选条件。</string>
+    <string name="commerce_grid_search_empty_nearby">附近未检测到居民。</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">没有附近居民符合筛选条件。</string>
     <string name="commerce_grid_search_event_date_mode_by_date">按日期</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">即将举行</string>
     <string name="commerce_grid_search_event_day_today">今天</string>
@@ -197,6 +201,11 @@
     <string name="commerce_grid_search_min_area">最小面积 (m²)</string>
     <string name="commerce_grid_search_next_page">下一页</string>
     <string name="commerce_grid_search_parcel_details_unavailable">无法获取 %1$s 的地块详情</string>
+    <string name="commerce_grid_search_people_filter_friends">筛选好友</string>
+    <string name="commerce_grid_search_people_filter_nearby">筛选附近居民</string>
+    <string name="commerce_grid_search_people_scope_friends">好友</string>
+    <string name="commerce_grid_search_people_scope_grid">网格</string>
+    <string name="commerce_grid_search_people_scope_nearby">附近</string>
     <string name="commerce_grid_search_previous_page">上一页</string>
     <string name="commerce_grid_search_region_apply">应用</string>
     <string name="commerce_grid_search_region_dialog_subtitle">将地点搜索结果限定在特定模拟器区域</string>
@@ -207,6 +216,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">预定活动 #%1$s</string>
     <string name="commerce_grid_search_sort">排序</string>
+    <string name="commerce_grid_search_sort_chip">排序：%1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">刊登费 L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">成员数 ↓</string>
+    <string name="commerce_grid_search_sort_soonest">最早开始</string>
     <string name="commerce_grid_search_status_offline_hidden">离线 / 隐藏</string>
     <string name="commerce_ledger_projected_balance_on_sale">出售后预计余额</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTF 源文件</string>
@@ -1454,6 +1467,31 @@
     <string name="upload_mic_status_recording">录音中</string>
     <string name="upload_mic_stop">停止</string>
     <string name="upload_mic_stop_play">停止预览</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="other">%1$d 个分段（每段 %2$.1f秒）· 上传总费用 L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Second Life 自动分段</string>
+    <string name="upload_mic_studio_chunk_label">分段 %1$d · %2$.1f秒</string>
+    <string name="upload_mic_studio_copy_lsl">复制 LSL</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f秒 / %2$.0f秒</string>
+    <string name="upload_mic_studio_fade_in">淡入</string>
+    <string name="upload_mic_studio_fade_out">淡出</string>
+    <string name="upload_mic_studio_loop">循环</string>
+    <string name="upload_mic_studio_lsl_done">完成</string>
+    <string name="upload_mic_studio_lsl_preview_title">LSL 顺序播放器</string>
+    <string name="upload_mic_studio_lsl_toggle_label">生成 LSL 顺序播放脚本</string>
+    <string name="upload_mic_studio_normalize">标准化音量</string>
+    <string name="upload_mic_studio_preview_lsl">预览 LSL</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="other">将 %1$d 个分段加入队列</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="other">将 %1$d 个分段 + LSL 加入队列</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">已选 %1$.1f秒</string>
+    <string name="upload_mic_studio_subtitle">44.1 kHz 单声道 PCM · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">结束裁剪手柄</string>
+    <string name="upload_mic_studio_trim_start_a11y">开始裁剪手柄</string>
     <string name="upload_mic_use_clip">使用录音</string>
     <string name="upload_pbr_apply_after_upload">上传后应用到预览面</string>
     <string name="upload_pbr_error_incomplete_texture_set">已确认的纹理集不完整</string>

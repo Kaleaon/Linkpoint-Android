@@ -21,6 +21,7 @@ enum class StudioPlanCompatibilityWarningKind {
     MISSING_MODIFY_MATERIAL_PARAMS_CAPABILITY,
     MISSING_RENDER_MATERIALS_CAPABILITY,
     MISSING_OBJECT_MEDIA_CAPABILITY,
+    FOLIAGE_UNSUPPORTED_PROPERTIES,
 }
 
 /** Deterministic preflight compatibility warning for one non-wire-editable `.pfs` property class. */
@@ -59,9 +60,20 @@ fun evaluateProjectCompatibility(
     val missingPbrCapPrims = ArrayList<String>()
     val missingLegacyMatCapPrims = ArrayList<String>()
     val missingMediaCapPrims = ArrayList<String>()
+    val foliageUnsupportedPrims = ArrayList<String>()
+
+    val linkedParentIds = HashSet<Long>()
+    for (prim in project.prims) {
+        if (prim.parentId != 0L) {
+            val _ = linkedParentIds.add(prim.parentId)
+        }
+    }
 
     for (prim in project.prims) {
         val label = prim.name.ifBlank { "Prim #${prim.localId}" }
+        if (PCode.isFoliage(prim.pcode) && hasUnsupportedFoliageProperties(prim, linkedParentIds)) {
+            val _ = foliageUnsupportedPrims.add(label)
+        }
         if (!prim.text.isNullOrBlank()) {
             val _ = hoverTextPrims.add(label)
         }
@@ -148,8 +160,55 @@ fun evaluateProjectCompatibility(
             affectedPrimNames = missingMediaCapPrims,
         )
     }
+    if (foliageUnsupportedPrims.isNotEmpty()) {
+        warnings += StudioPlanCompatibilityWarning(
+            kind = StudioPlanCompatibilityWarningKind.FOLIAGE_UNSUPPORTED_PROPERTIES,
+            affectedPrimCount = foliageUnsupportedPrims.size,
+            affectedPrimNames = foliageUnsupportedPrims,
+        )
+    }
     return StudioPlanCompatibilitySummary(warnings = warnings)
 }
+
+private fun hasUnsupportedFoliageProperties(
+    prim: LocalScenePrim,
+    linkedParentIds: Set<Long>,
+): Boolean {
+    if (prim.parentId != 0L || prim.localId in linkedParentIds) return true
+    if (prim.params != DEFAULT_FOLIAGE_PRIM_PARAMS) return true
+    if (prim.sculpt != null) return true
+    if (prim.light != null || prim.lightImage != null) return true
+    if (prim.flexible != null) return true
+    if (prim.physicsData != null && prim.physicsData != ObjectPhysicsData.DEFAULT) return true
+    if (prim.reflectionProbe != null) return true
+    if (prim.isAnimesh) return true
+    if ((prim.physicalMaterial and PhysicalMaterial.MASK) != PhysicalMaterial.WOOD) return true
+    if (prim.clickAction != ClickAction.TOUCH) return true
+    if (prim.materialIds.any { it != Llsd.NIL_UUID }) return true
+    if (prim.faceMaterialOverrides.isNotEmpty() || prim.faceLegacyMaterials.isNotEmpty()) return true
+    if (prim.mediaEntries.any { it != null }) return true
+    val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
+    if (flags.usePhysics || flags.isTemporary || flags.isPhantom || flags.castShadows) return true
+    val textures = prim.textures
+    if (textures != null && hasCustomFoliageTextures(textures)) return true
+    return false
+}
+
+private fun hasCustomFoliageTextures(textures: TextureEntry): Boolean {
+    if (textures.explicitFaces.isNotEmpty()) return true
+    val defaultFace = textures.default
+    if (defaultFace.hasTexture) return true
+    if (defaultFace.glow != 0f || defaultFace.fullbright) return true
+    val c = defaultFace.color
+    val isDefaultWhite = c.size >= 4 &&
+        c[0] == 1f &&
+        c[1] == 1f &&
+        c[2] == 1f &&
+        c[3] == 1f
+    return !isDefaultWhite
+}
+
+private val DEFAULT_FOLIAGE_PRIM_PARAMS = PrimParams()
 
 /** Reasons why a `.pfs` studio plan cannot be rezzed in the current parcel right now. */
 sealed interface StudioPlanPreflightBlocker {

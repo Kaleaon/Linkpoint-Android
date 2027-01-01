@@ -2953,6 +2953,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">متوقف — يصيّر دائماً بدقة العرض الأصلية</string>
     <string name="settings_graphics_dynamic_res_summary_on">يضبط مقياس تصيير وحدة الرسوميات تلقائياً في المشاهد الثقيلة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">محدود عند %1$s (%2$d أضواء محلية) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">يحد OpenGL ES تأثيرات %1$s إلى %2$d أضواء محلية. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_glow_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_glow_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء حمل وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_glow_summary_off">متوقف — يعطّل مرحلة معالجة التوهج اللاحقة</string>
@@ -4029,6 +4035,14 @@
     <string name="world_ao_sit_mode_off_summary">لا يتجاوز وضعيات جلوس الأثاث أبداً؛ يوقف AO مؤقتاً عند الجلوس</string>
     <string name="world_ao_sit_mode_smart">ذكي</string>
     <string name="world_ao_sit_mode_smart_summary">يستخدم جلوس AO على المقاعد غير البرمجية؛ يترك التحكم للأثاث البرمجي</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="zero">لا توجد كائنات نباتية (%1$d) تحمل خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
+        <item quantity="one">كائن نباتي واحد (%1$d) يحمل خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
+        <item quantity="two">كائنان نباتيان (%1$d) يحملان خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائنات نباتية تحمل خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائنًا نباتيًا تحمل خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن نباتي يحمل خصائص مخصصة للبريم أو ربط مجموعات لا يمكن للمحاكي تطبيقها على الأشجار أو العشب وسيتم تجاهلها.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول.</item>
         <item quantity="one">كائن واحد (%1$d) يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>

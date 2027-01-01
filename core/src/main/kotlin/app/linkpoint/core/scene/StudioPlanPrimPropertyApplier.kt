@@ -95,6 +95,30 @@ internal class StudioPlanPrimPropertyApplier(
             emptyMap()
         }
 
+        if (PCode.isFoliage(prim.pcode)) {
+            val (wirePosition, wireRotation) = resolveWireTransform(
+                localId = localId,
+                targetWorldPosition = targetPosition,
+                targetWorldRotation = targetRotation,
+                parentWorldTransformOverrides = parentWorldTransformOverrides,
+            )
+            session.editObjectTransform(
+                localId = localId,
+                position = wirePosition,
+                rotationXyz = wireRotation.toPackedXyz(),
+                scale = Vec3(prim.sx, prim.sy, prim.sz),
+            )
+            session.renameObject(
+                localId,
+                prim.name.take(63),
+                prim.inspectInfo?.description?.take(127).orEmpty(),
+            )
+            return PrimPropertyApplyResult(
+                immediatePropertiesApplied = true,
+                hasDeferredMaterials = false,
+            )
+        }
+
         session.updateObjectShape(localId, prim.params)
         val (wirePosition, wireRotation) = resolveWireTransform(
             localId = localId,

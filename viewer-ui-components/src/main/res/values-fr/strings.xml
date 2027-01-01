@@ -2665,6 +2665,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">Désactivé — rendu permanent à la résolution native</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajuste automatiquement l’échelle de rendu GPU dans les scènes chargées pour garder un bon rythme d’images</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Géré par la protection thermique — échelle de rendu 3D réduite pour maintenir une température sûre de l\'appareil</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">Plafonné à %1$s (%2$d lumières locales) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">Plafonné à %1$s (%2$d lumières locales) sur les appareils limités. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limite les effets %1$s à %2$d lumières locales. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Équilibré. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Économie. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">Plafonné à %1$s (%2$d lumières locales) lorsque la protection thermique est active. La préférence enregistrée est conservée.</string>
     <string name="settings_graphics_glow_summary_battery_saver">En pause pendant l’économie d’énergie pour préserver l’autonomie</string>
     <string name="settings_graphics_glow_summary_constrained">Désactivé sur les appareils limités pour garder le taux de remplissage GPU dans le budget</string>
     <string name="settings_graphics_glow_summary_off">Désactivé — désactive la passe de post-traitement bloom</string>
@@ -3648,6 +3654,11 @@
     <string name="world_ao_sit_mode_off_summary">Ne remplace jamais les poses des meubles ; met l\'AO en pause une fois assis</string>
     <string name="world_ao_sit_mode_smart">Intelligent</string>
     <string name="world_ao_sit_mode_smart_summary">Utilise l\'AO sur les sièges non scriptés ; cède aux meubles scriptés</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="one">%1$d objet de feuillage possède des propriétés réservées aux prims ou une liaison de linkset que les simulateurs ne peuvent pas appliquer aux arbres ou à l\'herbe et qui seront omises.</item>
+        <item quantity="many">%1$d objets de feuillage possèdent des propriétés réservées aux prims ou une liaison de linkset que les simulateurs ne peuvent pas appliquer aux arbres ou à l\'herbe et qui seront omises.</item>
+        <item quantity="other">%1$d objets de feuillage possèdent des propriétés réservées aux prims ou une liaison de linkset que les simulateurs ne peuvent pas appliquer aux arbres ou à l\'herbe et qui seront omises.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim possède un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
         <item quantity="many">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>

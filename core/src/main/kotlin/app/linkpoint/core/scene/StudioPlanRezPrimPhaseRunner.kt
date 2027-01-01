@@ -219,9 +219,11 @@ internal class StudioPlanRezPrimPhaseRunner(
                 if (applyResult.mediaUpdateFailed) {
                     val _ = failedMediaPrimIds.add(prim.localId)
                 }
-                val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
-                if (flags.usePhysics || flags.isTemporary) {
-                    deferredFlagFinalizations += existingLocalId to flags
+                if (!PCode.isFoliage(prim.pcode)) {
+                    val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
+                    if (flags.usePhysics || flags.isTemporary) {
+                        deferredFlagFinalizations += existingLocalId to flags
+                    }
                 }
                 trackedLocalIds += existingLocalId
                 liveLocalIdsByProjectPrim[prim.localId] = existingLocalId
@@ -314,11 +316,20 @@ internal class StudioPlanRezPrimPhaseRunner(
                         totalMaterialsCount = materialUploadQueue.size,
                     ),
                 )
-                val preset = inferPrimPreset(prim.params)
-                val rezTarget = primCorrelator.rezPrim(
-                    preset = preset,
-                    addFlags = SimObject.FLAGS_CREATE_SELECTED,
-                ) ?: return StudioPlanRezPrimPhaseResult.EarlyOutcome(
+                val isFoliage = PCode.isFoliage(prim.pcode)
+                val preset = if (isFoliage) null else inferPrimPreset(prim.params)
+                val rezTarget = if (isFoliage) {
+                    primCorrelator.rezFoliage(
+                        pcode = prim.pcode,
+                        speciesId = prim.treeSpecies,
+                        addFlags = SimObject.FLAGS_CREATE_SELECTED,
+                    )
+                } else {
+                    primCorrelator.rezPrim(
+                        preset = preset!!,
+                        addFlags = SimObject.FLAGS_CREATE_SELECTED,
+                    )
+                } ?: return StudioPlanRezPrimPhaseResult.EarlyOutcome(
                     StudioPlanRezOutcome.Failed(
                         rezzedCount = rezzedCount,
                         localIds = trackedLocalIds.toList(),
@@ -326,11 +337,20 @@ internal class StudioPlanRezPrimPhaseRunner(
                     ),
                 )
 
-                val matched = primCorrelator.awaitNextRezzedPrim(
-                    knownLocalIds = knownLocalIds,
-                    rezTarget = rezTarget,
-                    preset = preset,
-                ) ?: return StudioPlanRezPrimPhaseResult.EarlyOutcome(
+                val matched = if (isFoliage) {
+                    primCorrelator.awaitNextRezzedFoliage(
+                        knownLocalIds = knownLocalIds,
+                        rezTarget = rezTarget,
+                        pcode = prim.pcode,
+                        speciesId = prim.treeSpecies,
+                    )
+                } else {
+                    primCorrelator.awaitNextRezzedPrim(
+                        knownLocalIds = knownLocalIds,
+                        rezTarget = rezTarget,
+                        preset = preset!!,
+                    )
+                } ?: return StudioPlanRezPrimPhaseResult.EarlyOutcome(
                     if (session.state.value != ConnectionState.CONNECTED) {
                         StudioPlanRezOutcome.Interrupted(
                             rezzedCount = rezzedCount,
@@ -388,7 +408,8 @@ internal class StudioPlanRezPrimPhaseRunner(
 
                 val liveBeforeApply = session.scene.get(assignedLocalId)
                 val preApplyFullId = liveBeforeApply?.fullId
-                if (preApplyFullId != null &&
+                if (!isFoliage &&
+                    preApplyFullId != null &&
                     session.hasObjectMediaCapability &&
                     prim.mediaEntries.any { it != null }
                 ) {
@@ -425,9 +446,11 @@ internal class StudioPlanRezPrimPhaseRunner(
                 if (applyResult.mediaUpdateFailed) {
                     val _ = failedMediaPrimIds.add(prim.localId)
                 }
-                val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
-                if (flags.usePhysics || flags.isTemporary) {
-                    deferredFlagFinalizations += assignedLocalId to flags
+                if (!isFoliage) {
+                    val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
+                    if (flags.usePhysics || flags.isTemporary) {
+                        deferredFlagFinalizations += assignedLocalId to flags
+                    }
                 }
                 if (matched.needsDeselect) {
                     pendingDeselectLocalIds += assignedLocalId

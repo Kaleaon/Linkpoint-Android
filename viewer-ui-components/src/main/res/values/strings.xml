@@ -2575,6 +2575,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">Off — always renders at native viewport resolution</string>
     <string name="settings_graphics_dynamic_res_summary_on">Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">Capped at %1$s (%2$d local lights) while Battery Saver is active. Saved preference is preserved.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">Capped at %1$s (%2$d local lights) on constrained devices. Saved preference is preserved.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limits %1$s effects to %2$d local lights. Saved preference is preserved.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">Capped at %1$s (%2$d local lights) while the frame governor is in Balanced mode. Saved preference is preserved.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">Capped at %1$s (%2$d local lights) while the frame governor is in Conserve mode. Saved preference is preserved.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">Capped at %1$s (%2$d local lights) while thermal protection is active. Saved preference is preserved.</string>
     <string name="settings_graphics_glow_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_glow_summary_constrained">Disabled on constrained devices to keep GPU fill-rate within budget</string>
     <string name="settings_graphics_glow_summary_off">Off — disables bloom post-processing pass</string>
@@ -3539,6 +3545,10 @@
     <string name="world_ao_sit_mode_off_summary">Never overrides furniture sits; pauses AO when seated</string>
     <string name="world_ao_sit_mode_smart">Smart</string>
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="one">%1$d foliage object has prim-only properties or linkset parenting that simulators cannot apply to trees or grass and will be omitted.</item>
+        <item quantity="other">%1$d foliage objects have prim-only properties or linkset parenting that simulators cannot apply to trees or grass and will be omitted.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>

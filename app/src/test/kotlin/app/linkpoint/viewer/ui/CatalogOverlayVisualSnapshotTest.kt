@@ -181,13 +181,14 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     }
 
     /**
-     * Eight-bucket core form-factor and accessibility tier captured for the remaining
+     * Nine-bucket core form-factor, keyboard, and accessibility tier captured for the remaining
      * [OverlayArchetype.CONTENT_READER_SHEET] concrete overlays in
      * [CORE_CONCRETE_OVERLAY_SURFACE_IDS].
      */
     val CORE_CONCRETE_OVERLAY_BUCKETS: List<String> = listOf(
         BUCKET_PHONE_360DP,
         BUCKET_PHONE_360DP_LIGHT,
+        BUCKET_PHONE_360DP_IME_OPEN,
         BUCKET_TABLET_768DP,
         BUCKET_RTL_360DP,
         BUCKET_FONT_SCALE_1_5X,
@@ -198,7 +199,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     /**
      * Remaining concrete overlays in [OverlayRegistry.CONCRETE_ENTRIES] covered by the
-     * eight-bucket core tier ([CORE_CONCRETE_OVERLAY_BUCKETS]).
+     * nine-bucket core tier ([CORE_CONCRETE_OVERLAY_BUCKETS]).
      */
     val CORE_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
         val primarySet = PRIMARY_SNAPSHOT_SURFACE_IDS.toSet()
@@ -210,7 +211,7 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     /**
      * All snapshotted overlays (primary overlays across 12 buckets + core-tier concrete
-     * overlays across 8 buckets).
+     * overlays across 9 buckets).
      */
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
         PRIMARY_SNAPSHOT_SURFACE_IDS + CORE_CONCRETE_OVERLAY_SURFACE_IDS
@@ -619,6 +620,21 @@ class CatalogOverlayVisualSnapshotTest {
     fun capturePrimaryOverlaysOnPhone360dpImeOpen() {
         runBucketSnapshots(
             entries = primarySnapshotSurfaces(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureCoreConcreteOverlaysOnPhone360dpImeOpen() {
+        runBucketSnapshots(
+            entries = coreConcreteOverlaySurfaces(),
             bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN,
             config = OverlayMatrixConfig(
                 name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN,

@@ -2665,6 +2665,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">Desactivado — siempre renderiza a la resolución nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajusta automáticamente la escala de renderizado de GPU en escenas pesadas para mantener FPS estables</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">Limitado a %1$s (%2$d luces locales) en dispositivos limitados. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limita los efectos %1$s a %2$d luces locales. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</string>
     <string name="settings_graphics_glow_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_glow_summary_constrained">Desactivado en dispositivos limitados para mantener la carga de GPU dentro del presupuesto</string>
     <string name="settings_graphics_glow_summary_off">Desactivado — omite el pase de posprocesado de bloom</string>
@@ -3648,6 +3654,11 @@
     <string name="world_ao_sit_mode_off_summary">Nunca anula poses de muebles; pausa el AO al sentarse</string>
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa el asiento del AO en sillas sin script; cede ante muebles con script</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="one">%1$d objeto de follaje tiene propiedades exclusivas de prims o vinculación de linkset que los simuladores no pueden aplicar a árboles o césped y se omitirán.</item>
+        <item quantity="many">%1$d objetos de follaje tienen propiedades exclusivas de prims o vinculación de linkset que los simuladores no pueden aplicar a árboles o césped y se omitirán.</item>
+        <item quantity="other">%1$d objetos de follaje tienen propiedades exclusivas de prims o vinculación de linkset que los simuladores no pueden aplicar a árboles o césped y se omitirán.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim tiene texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="many">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>

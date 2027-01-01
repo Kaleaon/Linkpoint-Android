@@ -35,6 +35,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.clipChatMessageToEvidenceLocker
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ImMessageBookmark
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -977,16 +978,13 @@ internal fun Messages(
                     lures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
+                    onClipToEvidenceLocker = { clipImMessageToEvidenceLocker(host, it) },
                     keywordMatcher = keywordMatcher,
                     keywordScope = KeywordAlertScope.PRIVATE_IM,
                     keywordHighlightColor = keywordAlertStyle.spanForeground,
                     keywordAlertStyle = keywordAlertStyle,
                     onAcceptLure = { lure ->
-                        val _ = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { imError = it },
-                        ) {
+                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, { imError = it }) {
                             host.session.acceptOffer(lure)
                         }
                     },
@@ -1043,53 +1041,12 @@ internal fun Messages(
                         )
                     },
                     onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
-                    isMessageBookmarked = { msg ->
-                        val bookmarkId = ImMessageBookmark.computeId(
-                            peerId = id,
-                            senderId = msg.senderId,
-                            timestampMs = msg.timestampMs,
-                            bodyText = msg.bodyText,
-                        )
-                        triageState.bookmarks.any { it.id == bookmarkId }
-                    },
+                    isMessageBookmarked = { msg -> isImMessageBookmarked(id, msg, triageState.bookmarks) },
                     onToggleBookmark = { target ->
-                        val slurl = SlurlParser.extractInlineLinks(target.bodyText).firstOrNull()?.rawUri
-                        val resolvedPeerName = openName.ifBlank { peerNameForLedger.ifBlank { imResidentFallback } }
-                        val resolvedSenderName = target.senderName.ifBlank { resolvedPeerName }
-                        val bookmarkId = ImMessageBookmark.computeId(
-                            peerId = id,
-                            senderId = target.senderId,
-                            timestampMs = target.timestampMs,
-                            bodyText = target.bodyText,
-                        )
-                        val _ = host.imInboxTriage.toggleBookmark(
-                            ImMessageBookmark(
-                                id = bookmarkId,
-                                peerId = id,
-                                peerName = resolvedPeerName,
-                                senderId = target.senderId,
-                                senderName = resolvedSenderName,
-                                bodyText = target.bodyText,
-                                timestampMs = target.timestampMs,
-                                savedAtMs = System.currentTimeMillis(),
-                                slurl = slurl,
-                                isOutgoing = target.isOutgoing,
-                            ),
-                        )
+                        toggleImMessageBookmark(host, id, openName, peerNameForLedger, imResidentFallback, target)
                     },
                 )
-                if (peerIsTyping) {
-                    ResponsiveReadingChromeContainer {
-                        Text(
-                            text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
-                                .testTag("im_typing_indicator"),
-                        )
-                    }
-                }
+                if (peerIsTyping) ImPeerTypingIndicator(visibleOpenName = visibleOpenName)
                 ImChatComposerSection(
                     host = host,
                     id = id,
@@ -1704,4 +1661,80 @@ private fun ImChatComposerSection(
             onDismiss = { showTemplateManagerSheet = false },
         )
     }
+}
+
+private fun clipImMessageToEvidenceLocker(
+    host: ViewerHost,
+    target: ChatMessageActionTarget,
+) {
+    val _ = host.clipChatMessageToEvidenceLocker(
+        messageId = target.messageId,
+        senderId = target.senderId,
+        senderName = target.senderName,
+        bodyText = target.bodyText,
+        timestampMs = target.timestampMs,
+        isObject = target.isObject,
+        channelLabel = target.channelLabel ?: "IM",
+    )
+}
+
+@Composable
+private fun ImPeerTypingIndicator(visibleOpenName: String) {
+    ResponsiveReadingChromeContainer {
+        Text(
+            text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(visibleOpenName)),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
+                .testTag("im_typing_indicator"),
+        )
+    }
+}
+
+private fun isImMessageBookmarked(
+    peerId: UUID,
+    msg: TranscriptMessage,
+    bookmarks: List<ImMessageBookmark>,
+): Boolean {
+    val bookmarkId = ImMessageBookmark.computeId(
+        peerId = peerId,
+        senderId = msg.senderId,
+        timestampMs = msg.timestampMs,
+        bodyText = msg.bodyText,
+    )
+    return bookmarks.any { it.id == bookmarkId }
+}
+
+private fun toggleImMessageBookmark(
+    host: ViewerHost,
+    peerId: UUID,
+    openName: String,
+    peerNameForLedger: String,
+    residentFallback: String,
+    target: ChatMessageActionTarget,
+) {
+    val slurl = SlurlParser.extractInlineLinks(target.bodyText).firstOrNull()?.rawUri
+    val resolvedPeerName = openName.ifBlank { peerNameForLedger.ifBlank { residentFallback } }
+    val resolvedSenderName = target.senderName.ifBlank { resolvedPeerName }
+    val bookmarkId = ImMessageBookmark.computeId(
+        peerId = peerId,
+        senderId = target.senderId,
+        timestampMs = target.timestampMs,
+        bodyText = target.bodyText,
+    )
+    val _ = host.imInboxTriage.toggleBookmark(
+        ImMessageBookmark(
+            id = bookmarkId,
+            peerId = peerId,
+            peerName = resolvedPeerName,
+            senderId = target.senderId,
+            senderName = resolvedSenderName,
+            bodyText = target.bodyText,
+            timestampMs = target.timestampMs,
+            savedAtMs = System.currentTimeMillis(),
+            slurl = slurl,
+            isOutgoing = target.isOutgoing,
+        ),
+    )
 }

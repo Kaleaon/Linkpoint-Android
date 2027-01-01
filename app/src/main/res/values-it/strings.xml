@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">Compresso</string>
     <string name="a11y_state_expanded">Espanso</string>
+    <string name="a11y_state_not_selected">Non selezionato</string>
+    <string name="a11y_state_off">Disattivato</string>
+    <string name="a11y_state_on">Attivo</string>
+    <string name="a11y_state_selected">Selezionato</string>
     <string name="action_cancel">Annulla</string>
     <string name="action_close">Chiudi</string>
     <string name="action_retry">Riprova</string>
@@ -728,6 +732,46 @@
     <string name="inventory_folder_meta_folder">Cartella · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">Libreria (sola lettura) · %1$s</string>
     <string name="inventory_folder_meta_system">Cartella di sistema · %1$s</string>
+    <string name="inventory_gift_bundle_add_uuid">Aggiungi UUID</string>
+    <string name="inventory_gift_bundle_attach_notecard">Allega biglietto di auguri</string>
+    <string name="inventory_gift_bundle_exclude_blocked">Escludi bloccati (%1$d)</string>
+    <string name="inventory_gift_bundle_folder_name_default">Pacchetto regalo</string>
+    <string name="inventory_gift_bundle_folder_name_label">Nome cartella regalo</string>
+    <plurals name="inventory_gift_bundle_items_ready">
+        <item quantity="one">%1$d di %2$d elemento pronto</item>
+        <item quantity="many">%1$d di %2$d elementi pronti</item>
+        <item quantity="other">%1$d di %2$d elementi pronti</item>
+    </plurals>
+    <string name="inventory_gift_bundle_keep_local_copy">Mantieni una copia locale della cartella regalo</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_body">Questo pacchetto include oggetti non copiabili che verranno rimossi definitivamente dal tuo inventario quando inviati a %1$s.</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_title">Conferma invio non copiabile</string>
+    <string name="inventory_gift_bundle_nocopy_recipient_limit">Oggetto non copiabile incluso — limite di 1 destinatario.</string>
+    <string name="inventory_gift_bundle_nocopy_too_many_recipients">Rimuovi destinatari extra o deseleziona gli oggetti non copiabili per inviare.</string>
+    <string name="inventory_gift_bundle_notecard_body_placeholder">Scrivi un breve messaggio di auguri…</string>
+    <string name="inventory_gift_bundle_notecard_title_default">Biglietto regalo</string>
+    <string name="inventory_gift_bundle_notecard_title_label">Titolo del biglietto</string>
+    <string name="inventory_gift_bundle_perm_blocked_notransfer">Non trasferibile · Bloccato</string>
+    <string name="inventory_gift_bundle_perm_copy_transfer">Copia · Trasferisci</string>
+    <string name="inventory_gift_bundle_perm_nocopy_badge">Non copiabile · Max 1 destinatario</string>
+    <string name="inventory_gift_bundle_progress_assembling">Preparazione cartella regalo…</string>
+    <string name="inventory_gift_bundle_progress_cleaning">Pulizia cartella temporanea…</string>
+    <string name="inventory_gift_bundle_progress_delivering">Invio a %1$s (%2$d/%3$d)…</string>
+    <string name="inventory_gift_bundle_remove_recipient_cd">Rimuovi %1$s</string>
+    <string name="inventory_gift_bundle_result_cancelled">Invio annullato. La cartella temporanea è stata conservata.</string>
+    <string name="inventory_gift_bundle_result_failed">Invio del pacchetto regalo non riuscito. Nessuna cartella temporanea eliminata.</string>
+    <string name="inventory_gift_bundle_result_partial">Inviato a %1$d di %2$d destinatari. La cartella temporanea è stata conservata per riprovare.</string>
+    <string name="inventory_gift_bundle_section_items">Oggetti e permessi</string>
+    <string name="inventory_gift_bundle_section_package">Pacchetto regalo</string>
+    <string name="inventory_gift_bundle_section_recipients">Destinatari (%1$d)</string>
+    <string name="inventory_gift_bundle_select_recipients">Seleziona destinatari</string>
+    <string name="inventory_gift_bundle_send_to_count">Invia pacchetto a %1$d</string>
+    <plurals name="inventory_gift_bundle_success_summary">
+        <item quantity="one">Inviato \"%1$s\" a %2$d destinatario.</item>
+        <item quantity="many">Inviato \"%1$s\" a %2$d destinatari.</item>
+        <item quantity="other">Inviato \"%1$s\" a %2$d destinatari.</item>
+    </plurals>
+    <string name="inventory_gift_bundle_tab_search_uuid">Cerca / UUID</string>
+    <string name="inventory_gift_bundle_title">Compositore regali</string>
     <string name="inventory_hygiene_menu_item">Igiene inventario…</string>
     <string name="inventory_hygiene_tab_bloat">Peso</string>
     <string name="inventory_hygiene_tab_broken">Interrotti</string>

@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -367,6 +368,108 @@ class RlvaReachQueryTest {
             val seated = session.queryRlvaSitReach(targetId)
             assertFalse(seated.allowed)
             assertTrue(seated.blockedByUnsitRestriction)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sit reach query fails closed on unloaded target, null targetId, and missing avatar position under sittp`() {
+        val (session, scope) = newSessionWithSelfAvatar(Vec3(128f, 128f, 25f))
+        try {
+            val controllerId = UUID(0xBBBB_0006L, 1L)
+            val unloadedTargetId = UUID(0xCCCC_0030L, 1L)
+
+            // Without @sittp active, unloaded targets and null targetId remain allowed.
+            val withoutSittp = session.queryRlvaSitReach(unloadedTargetId)
+            assertTrue("Without @sittp, unloaded target must remain allowed", withoutSittp.allowed)
+            assertFalse(withoutSittp.blockedByMissingPosition)
+            assertTrue("Without @sittp, null targetId must remain allowed", session.queryRlvaSitReach(null).allowed)
+
+            // With @sittp=n active, unloaded target must fail closed with blockedByMissingPosition.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@sittp=n")
+            val missingTarget = session.queryRlvaSitReach(unloadedTargetId)
+            assertFalse("Unloaded target under @sittp must fail closed", missingTarget.allowed)
+            assertTrue(missingTarget.blockedByRlva)
+            assertTrue(missingTarget.blockedByMissingPosition)
+            assertFalse(missingTarget.blockedByDistance)
+            assertFalse(missingTarget.blockedBySitRestriction)
+            assertFalse(missingTarget.blockedByUnsitRestriction)
+            assertEquals(1.5f, missingTarget.maxDistanceMeters ?: -1f, 1e-4f)
+            assertNull(missingTarget.avatarDistanceMeters)
+
+            // Null targetId under @sittp must also fail closed with blockedByMissingPosition.
+            val nullTarget = session.queryRlvaSitReach(null)
+            assertFalse("Null targetId under @sittp must fail closed", nullTarget.allowed)
+            assertTrue(nullTarget.blockedByMissingPosition)
+            assertFalse(nullTarget.blockedByDistance)
+            assertEquals(1.5f, nullTarget.maxDistanceMeters ?: -1f, 1e-4f)
+            assertNull(nullTarget.avatarDistanceMeters)
+
+            // Disabling RLVa bypasses missing-position block immediately.
+            val bypassed = session.queryRlvaSitReach(unloadedTargetId, rlvaEnabled = false)
+            assertTrue(bypassed.allowed)
+            assertFalse(bypassed.blockedByMissingPosition)
+
+            // Precedence: missing position under @sittp takes precedence over seated @unsit=n.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@unsit=n")
+            session.setSeatedForTest(true)
+            val missingWhileSeated = session.queryRlvaSitReach(unloadedTargetId)
+            assertFalse(missingWhileSeated.allowed)
+            assertTrue("Missing position under @sittp must take precedence over seated @unsit=n", missingWhileSeated.blockedByMissingPosition)
+            assertFalse(missingWhileSeated.blockedByUnsitRestriction)
+            assertFalse(missingWhileSeated.blockedBySitRestriction)
+
+            // Precedence: @sit=n takes precedence over missing position under @sittp.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@sit=n")
+            val sitRestricted = session.queryRlvaSitReach(unloadedTargetId)
+            assertFalse(sitRestricted.allowed)
+            assertTrue("@sit=n must take precedence over missing position under @sittp", sitRestricted.blockedBySitRestriction)
+            assertFalse(sitRestricted.blockedByMissingPosition)
+
+            // Side-effect-free queries must never emit ViewerNotice.Error.
+            assertTrue(
+                "Side-effect-free reach queries must not emit error notices",
+                session.notices.replayCache.filterIsInstance<ViewerNotice.Error>().isEmpty(),
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sit reach query fails closed when avatar position is null under sittp`() {
+        val scope = TestScope()
+        val session = createTestViewerSession(
+            http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            session.setRlvaEnabled(true)
+            val chairId = UUID(0xCCCC_0031L, 1L)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 801L,
+                    fullId = chairId,
+                    position = Vec3(129.0f, 128f, 25f),
+                ),
+            )
+
+            // Without @sittp, null avatar position does not block sitting.
+            assertTrue(session.queryRlvaSitReach(chairId).allowed)
+
+            // With @sittp=n and null ownPos (no self avatar in scene and _agentPosition == null), fail closed.
+            val _ = session.rlva.processCommand(UUID(0xBBBB_0007L, 1L), "Collar", "@sittp=n")
+            val missingOwnPos = session.queryRlvaSitReach(chairId)
+            assertFalse("Null avatar position under @sittp must fail closed", missingOwnPos.allowed)
+            assertTrue(missingOwnPos.blockedByRlva)
+            assertTrue(missingOwnPos.blockedByMissingPosition)
+            assertFalse(missingOwnPos.blockedByDistance)
+            assertFalse(missingOwnPos.blockedBySitRestriction)
+            assertFalse(missingOwnPos.blockedByUnsitRestriction)
+            assertEquals(1.5f, missingOwnPos.maxDistanceMeters ?: -1f, 1e-4f)
+            assertNull(missingOwnPos.avatarDistanceMeters)
         } finally {
             scope.cancel()
         }

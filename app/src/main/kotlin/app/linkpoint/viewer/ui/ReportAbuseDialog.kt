@@ -38,6 +38,7 @@ import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -106,13 +107,15 @@ fun ReportAbuseDialog(
     val cs = MaterialTheme.colorScheme
     val hasScreenshotCap = remember(host.session) { host.session.hasAbuseReportScreenshotCapability() }
     val targetKey = remember(target) {
-        "${target.abuserId}|${target.objectId}|${target.regionId}|${target.abuserName}|${target.objectName}"
+        "${target.dossierId}|${target.abuserId}|${target.objectId}|${target.regionId}|${target.abuserName}|${target.objectName}"
     }
+    val isDossierBacked = !target.dossierId.isNullOrBlank()
+    val hasFrozenScreenshot = target.preCapturedScreenshotJ2kBytes?.isNotEmpty() == true
 
-    var selectedCategory by rememberSaveable(targetKey) { mutableStateOf<AbuseReportCategory?>(null) }
+    var selectedCategory by rememberSaveable(targetKey) { mutableStateOf<AbuseReportCategory?>(target.initialCategory) }
     var categoryMenuOpen by remember(targetKey) { mutableStateOf(false) }
-    var summary by rememberSaveable(targetKey) { mutableStateOf("") }
-    var details by rememberSaveable(targetKey) { mutableStateOf("") }
+    var summary by rememberSaveable(targetKey) { mutableStateOf(target.initialSummary) }
+    var details by rememberSaveable(targetKey) { mutableStateOf(target.initialDetails) }
     var attachScreenshot by rememberSaveable(targetKey, hasScreenshotCap) { mutableStateOf(hasScreenshotCap) }
     var isSubmitting by remember(targetKey) { mutableStateOf(false) }
     var submittedResult by remember(targetKey) { mutableStateOf<AbuseReportResult?>(null) }
@@ -120,7 +123,21 @@ fun ReportAbuseDialog(
     val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
 
-    val hasUnsavedDraft = submittedResult == null && (
+    val persistDossierDraft: (AbuseReportCategory?, String, String, Boolean) -> Unit = { cat, sum, det, attach ->
+        val dId = target.dossierId
+        if (!dId.isNullOrBlank()) {
+            val _ = host.incidentEvidenceLockerStore.updateDraft(host.activeEvidenceAccountScope(), dId) { existing ->
+                existing.copy(
+                    categoryId = cat?.id,
+                    summary = sum,
+                    details = det,
+                    attachScreenshot = attach,
+                )
+            }
+        }
+    }
+
+    val hasUnsavedDraft = !isDossierBacked && submittedResult == null && (
         selectedCategory != null ||
             summary.isNotEmpty() ||
             details.isNotEmpty() ||
@@ -221,7 +238,8 @@ fun ReportAbuseDialog(
                             val result = try {
                                 runCatchingCancellable {
                                     val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
-                                        host.captureAbuseReportScreenshotJ2k()
+                                        target.preCapturedScreenshotJ2kBytes?.takeIf { it.isNotEmpty() }
+                                            ?: host.captureAbuseReportScreenshotJ2k()
                                     } else {
                                         null
                                     }
@@ -247,6 +265,13 @@ fun ReportAbuseDialog(
                             }
                             result.onSuccess { res ->
                                 submittedResult = res
+                                target.dossierId?.takeIf { it.isNotBlank() }?.let { dId ->
+                                    val _ = host.incidentEvidenceLockerStore.markSubmitted(
+                                        accountScope = host.activeEvidenceAccountScope(),
+                                        dossierId = dId,
+                                        result = res,
+                                    )
+                                }
                             }.onFailure { err ->
                                 if (err is CancellationException) throw err
                                 errorMessage = err.toUserFacingError(
@@ -380,6 +405,7 @@ fun ReportAbuseDialog(
                                 selectedCategory = cat
                                 categoryMenuOpen = false
                                 errorMessage = null
+                                persistDossierDraft(cat, summary, details, attachScreenshot)
                             },
                             modifier = Modifier.testTag("report_abuse_category_${cat.id}"),
                         )
@@ -390,8 +416,10 @@ fun ReportAbuseDialog(
             ThemedTextField(
                 value = summary,
                 onValueChange = {
-                    summary = it.take(254)
+                    val bounded = it.take(254)
+                    summary = bounded
                     errorMessage = null
+                    persistDossierDraft(selectedCategory, bounded, details, attachScreenshot)
                 },
                 label = { Text(stringResource(R.string.report_abuse_summary_label)) },
                 placeholder = { Text(stringResource(R.string.report_abuse_summary_placeholder)) },
@@ -406,8 +434,10 @@ fun ReportAbuseDialog(
             ThemedTextField(
                 value = details,
                 onValueChange = {
-                    details = it.take(4096)
+                    val bounded = it.take(4096)
+                    details = bounded
                     errorMessage = null
+                    persistDossierDraft(selectedCategory, summary, bounded, attachScreenshot)
                 },
                 label = { Text(stringResource(R.string.report_abuse_details_label)) },
                 placeholder = { Text(stringResource(R.string.report_abuse_details_placeholder)) },
@@ -423,15 +453,18 @@ fun ReportAbuseDialog(
             ThemedSwitchRow(
                 title = stringResource(R.string.report_abuse_screenshot_label),
                 summary = stringResource(
-                    if (hasScreenshotCap) {
-                        R.string.report_abuse_screenshot_hint
-                    } else {
-                        R.string.report_abuse_screenshot_fallback_hint
+                    when {
+                        !hasScreenshotCap -> R.string.report_abuse_screenshot_fallback_hint
+                        hasFrozenScreenshot -> R.string.evidence_locker_frozen_screenshot_hint
+                        else -> R.string.report_abuse_screenshot_hint
                     },
                 ),
                 checked = attachScreenshot && hasScreenshotCap,
                 enabled = hasScreenshotCap && !isSubmitting && submittedResult == null,
-                onCheckedChange = { attachScreenshot = it },
+                onCheckedChange = { checked ->
+                    attachScreenshot = checked
+                    persistDossierDraft(selectedCategory, summary, details, checked)
+                },
                 modifier = Modifier.testTag("report_abuse_screenshot_toggle"),
             )
 

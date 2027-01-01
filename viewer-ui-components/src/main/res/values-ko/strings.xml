@@ -2473,6 +2473,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">꺼짐 — 항상 기본 뷰포트 해상도로 렌더링합니다</string>
     <string name="settings_graphics_dynamic_res_summary_on">무거운 장면에서 GPU 렌더 스케일을 자동 조절해 부드러운 FPS를 유지합니다</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">배터리 절약 모드가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">제약 기기에서는 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES에서는 %1$s 효과의 로컬 조명이 %2$d개로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">프레임 거버너가 균형 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">발열 보호가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
     <string name="settings_graphics_glow_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_glow_summary_constrained">GPU 필레이트를 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
     <string name="settings_graphics_glow_summary_off">꺼짐 — 블룸 후처리 패스를 비활성화합니다</string>
@@ -3394,6 +3400,9 @@
     <string name="world_ao_sit_mode_off_summary">가구 앉기 포즈를 덮어쓰지 않고 착석 시 AO를 일시 중지합니다</string>
     <string name="world_ao_sit_mode_smart">스마트</string>
     <string name="world_ao_sit_mode_smart_summary">스크립트 없는 의자에서는 AO 앉기를 재생하고 스크립트 가구에는 양보합니다</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="other">식생 오브젝트 %1$d개에 시뮬레이터가 나무나 풀에 적용할 수 없는 프림 전용 속성 또는 링크셋 연결이 있어 생략됩니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 호버 텍스트가 있어 생략됩니다.</item>
     </plurals>

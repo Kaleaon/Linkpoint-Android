@@ -840,6 +840,7 @@
     <string name="settings_gamepad_rumble_title">Vibración del mando</string>
     <string name="settings_graphics_adaptive_exposure_title">Exposición adaptable</string>
     <string name="settings_graphics_atmospheric_sky">Iluminación atmosférica / dinámica del cielo</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">Los ajustes de avatar difieren del preajuste %1$s.</string>
     <string name="settings_graphics_avatar_differs_from_tier">Los ajustes de avatar difieren del nivel %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Física del avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulación en tiempo real de rebote y balanceo para prendas de física del avatar (pecho, abdomen, glúteos).</string>
@@ -1533,6 +1534,20 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_help_open_diagnostics">Abrir diagnósticos e informes de errores</string>
     <string name="shell_help_support_links_title">Soporte y enlaces del grid</string>
     <string name="shell_help_system_info_copied">Información del sistema copiada al portapapeles.</string>
+    <string name="shell_join_sheet_close_cd">Cerrar hoja de creación de cuenta</string>
+    <string name="shell_join_sheet_legal_privacy">Privacidad</string>
+    <string name="shell_join_sheet_legal_privacy_cd">Abrir política de privacidad</string>
+    <string name="shell_join_sheet_legal_tc">Condiciones</string>
+    <string name="shell_join_sheet_legal_tc_cd">Abrir términos y condiciones</string>
+    <string name="shell_join_sheet_legal_tos">Términos</string>
+    <string name="shell_join_sheet_legal_tos_cd">Abrir términos de servicio</string>
+    <string name="shell_join_sheet_notice">Al completar el registro se rellena automáticamente el formulario de inicio de sesión sin guardar tu contraseña.</string>
+    <string name="shell_join_sheet_opened_privacy">Política de privacidad abierta en un navegador externo.</string>
+    <string name="shell_join_sheet_opened_tc">Términos y condiciones abiertos en un navegador externo.</string>
+    <string name="shell_join_sheet_opened_tos">Términos de servicio abiertos en un navegador externo.</string>
+    <string name="shell_join_sheet_subtitle">Registro oficial · %1$s</string>
+    <string name="shell_join_sheet_title">Crear cuenta de %1$s</string>
+    <string name="shell_join_sheet_webview_cd">Registro de cuenta de %1$s</string>
     <string name="shell_login_6_digit_code_from_authenticator">Código de 6 dígitos de la aplicación de autenticador</string>
     <string name="shell_login_add_custom_grid">Agregar la rejilla personalizada</string>
     <string name="shell_login_add_custom_tile">+ Personalizado</string>
@@ -1566,6 +1581,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_enter_a_valid_region_name">Introduzca un nombre de región válido, Región/x/y/z, o SLurl</string>
     <string name="shell_login_enter_an_opensim_login_uri">Ingrese un OpenSim login URI. Linkpoint cheques /get_grid_info automáticamente y vuelve al URI login si no está disponible.</string>
     <string name="shell_login_expressive_viewer">VERSIÓN EXPRESIVA</string>
+    <string name="shell_login_forgot_password">¿Olvidaste tu contraseña?</string>
     <string name="shell_login_grid_authentication_terminal">// TERMINAL DE AUTENTICACIÓN DE RED</string>
     <string name="shell_login_grid_label_optional">Grid label (opcional)</string>
     <string name="shell_login_handoff_banner_local">Traspaso listo — al iniciar sesión se pedirá a tu otro dispositivo en esta red Wi-Fi que cierre sesión limpiamente primero.</string>

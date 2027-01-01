@@ -343,20 +343,25 @@ internal fun ViewerSession.queryRlvaSitReachImpl(
     if (maxSit != null) {
         val sceneObj = targetId?.let { scene.findByFullId(it) }
         val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
-        if (targetPos != null && ownPos != null) {
-            val dx = targetPos.x - ownPos.x
-            val dy = targetPos.y - ownPos.y
-            val dz = targetPos.z - ownPos.z
-            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-            avatarDist = dist
-            if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
-                return RlvaSitReach(
-                    allowed = false,
-                    blockedByDistance = true,
-                    maxDistanceMeters = maxSit,
-                    avatarDistanceMeters = dist,
-                )
-            }
+        if (targetPos == null || ownPos == null) {
+            return RlvaSitReach(
+                allowed = false,
+                blockedByMissingPosition = true,
+                maxDistanceMeters = maxSit,
+            )
+        }
+        val dx = targetPos.x - ownPos.x
+        val dy = targetPos.y - ownPos.y
+        val dz = targetPos.z - ownPos.z
+        val dist = sqrt(dx * dx + dy * dy + dz * dz)
+        avatarDist = dist
+        if (dist > maxSit + RLVA_REACH_TOLERANCE_METERS) {
+            return RlvaSitReach(
+                allowed = false,
+                blockedByDistance = true,
+                maxDistanceMeters = maxSit,
+                avatarDistanceMeters = dist,
+            )
         }
     }
     val parented = selfAvatar?.let { it.parentId != 0L } == true
@@ -377,7 +382,7 @@ internal fun ViewerSession.queryRlvaSitReachImpl(
 
 internal fun ViewerSession.emitRlvaSitReachNotice(sitReach: RlvaSitReach) {
     when {
-        sitReach.blockedBySitRestriction -> {
+        sitReach.blockedBySitRestriction || sitReach.blockedByMissingPosition -> {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
         }
 

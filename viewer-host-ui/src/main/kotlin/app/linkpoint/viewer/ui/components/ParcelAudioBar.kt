@@ -676,6 +676,44 @@ fun ParcelAudioBar(
     }
 }
 
+private fun resolveParcelAudioBarFallbackGlossSheenModifier(
+    enabled: Boolean,
+    baseContainerColor: Color,
+    highlightColor: Color,
+    ruleWidth: Dp,
+): Modifier {
+    if (!enabled) return Modifier
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
+    val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+    val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
+    return Modifier.drawWithCache {
+        val sheenHeight = size.height * 0.48f
+        val sheenBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to highlightColor.copy(alpha = upperPeak),
+                0.85f to highlightColor.copy(alpha = upperFloor),
+                1.0f to Color.Transparent,
+            ),
+            startY = 0f,
+            endY = sheenHeight,
+        )
+        val edgePx = ruleWidth.toPx()
+        val edgeColor = highlightColor.copy(alpha = edgeAlpha)
+        onDrawBehind {
+            drawRect(
+                brush = sheenBrush,
+                topLeft = Offset.Zero,
+                size = Size(size.width, sheenHeight),
+            )
+            drawRect(
+                color = edgeColor,
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+    }
+}
+
 /**
  * Stateless presentation composable for [ParcelAudioBar], accepting explicit state and callbacks
  * for deterministic Robolectric Compose UI verification across all stream states and layouts.
@@ -821,6 +859,11 @@ fun ParcelAudioBarContent(
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    val isAeroGlossSurface = !look.retroControlBevel.enabled &&
+        !isSharpBevel &&
+        !isRoundedBevel &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val isAeroGlossHost = isAeroGlossSurface && glassEnabled
     val useAquaPorcelain = !look.retroControlBevel.enabled &&
         !isSharpBevel &&
         !isRoundedBevel &&
@@ -896,44 +939,13 @@ fun ParcelAudioBarContent(
         )
     }
 
-    val isAeroGlossHost = !look.retroControlBevel.enabled &&
-        !isSharpBevel &&
-        !isRoundedBevel &&
-        look.surfaceTreatment == SurfaceTreatment.GLOSS
-    val useFallbackGlossSheen = isAeroGlossHost && !glassEnabled
-    val fallbackGlossSheenModifier = if (useFallbackGlossSheen) {
-        val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
-        val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
-        val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
-        Modifier.drawWithCache {
-            val sheenHeight = size.height * 0.48f
-            val sheenBrush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to aeroGlossColors.highlight.copy(alpha = upperPeak),
-                    0.85f to aeroGlossColors.highlight.copy(alpha = upperFloor),
-                    1.0f to Color.Transparent,
-                ),
-                startY = 0f,
-                endY = sheenHeight,
-            )
-            val edgePx = ruleWidth.toPx()
-            val edgeColor = aeroGlossColors.highlight.copy(alpha = edgeAlpha)
-            onDrawBehind {
-                drawRect(
-                    brush = sheenBrush,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, sheenHeight),
-                )
-                drawRect(
-                    color = edgeColor,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, edgePx),
-                )
-            }
-        }
-    } else {
-        Modifier
-    }
+    val useFallbackGlossSheen = isAeroGlossSurface && !glassEnabled
+    val fallbackGlossSheenModifier = resolveParcelAudioBarFallbackGlossSheenModifier(
+        enabled = useFallbackGlossSheen,
+        baseContainerColor = baseContainerColor,
+        highlightColor = aeroGlossColors.highlight,
+        ruleWidth = ruleWidth,
+    )
 
     val surfaceBorder = resolveParcelAudioBarSurfaceBorder(
         look = look,
@@ -977,7 +989,7 @@ fun ParcelAudioBarContent(
                 refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
             ) {
                 GlossedBackdropScope(
-                    active = isAeroGlossHost,
+                    active = isAeroGlossSurface,
                     containerColor = baseContainerColor,
                     rawContentColor = rawContentColor,
                     containerAlpha = baseContainerColor.alpha,
@@ -1199,26 +1211,13 @@ fun ParcelAudioBarContent(
                         }
 
                         if (showAudioRow && alertText != null) {
-                            val alertContainerColor = if (isErrorAlert) contentCs.errorContainer else contentCs.secondaryContainer
-                            val alertContentColor = if (isErrorAlert) contentCs.onErrorContainer else contentCs.onSecondaryContainer
-                            ThemedSurface(
-                                containerColor = alertContainerColor,
-                                shape = look.badgeShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = horizontalPadding, end = horizontalPadding, bottom = verticalPadding)
-                                    .linkpointPoliteStatus(mergeDescendants = true)
-                                    .testTag("parcel_audio_bar_alert"),
-                            ) {
-                                Text(
-                                    text = alertText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = alertContentColor,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = horizontalPadding + 2.dp, vertical = verticalPadding + 2.dp),
-                                )
-                            }
+                            ParcelAudioBarAlertBanner(
+                                alertText = alertText,
+                                isErrorAlert = isErrorAlert,
+                                shape = look.tileShape,
+                                horizontalPadding = horizontalPadding,
+                                verticalPadding = verticalPadding,
+                            )
                         }
 
                         if (
@@ -1237,6 +1236,37 @@ fun ParcelAudioBarContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ParcelAudioBarAlertBanner(
+    alertText: String,
+    isErrorAlert: Boolean,
+    shape: Shape,
+    horizontalPadding: Dp,
+    verticalPadding: Dp,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val alertContainerColor = if (isErrorAlert) contentCs.errorContainer else contentCs.secondaryContainer
+    val alertContentColor = if (isErrorAlert) contentCs.onErrorContainer else contentCs.onSecondaryContainer
+    ThemedSurface(
+        containerColor = alertContainerColor,
+        shape = shape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = horizontalPadding, end = horizontalPadding, bottom = verticalPadding)
+            .linkpointPoliteStatus(mergeDescendants = true)
+            .testTag("parcel_audio_bar_alert"),
+    ) {
+        Text(
+            text = alertText,
+            style = MaterialTheme.typography.labelSmall,
+            color = alertContentColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = horizontalPadding + 2.dp, vertical = verticalPadding + 2.dp),
+        )
     }
 }
 

@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">折りたたみ</string>
     <string name="a11y_state_expanded">展開中</string>
+    <string name="a11y_state_not_selected">未選択</string>
+    <string name="a11y_state_off">オフ</string>
+    <string name="a11y_state_on">オン</string>
+    <string name="a11y_state_selected">選択中</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_close">閉じる</string>
     <string name="action_retry">再試行</string>
@@ -650,6 +654,42 @@
     <string name="inventory_folder_meta_folder">フォルダ · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">ライブラリ（読み取り専用） · %1$s</string>
     <string name="inventory_folder_meta_system">システムフォルダ · %1$s</string>
+    <string name="inventory_gift_bundle_add_uuid">UUIDを追加</string>
+    <string name="inventory_gift_bundle_attach_notecard">メッセージノートカードを添付</string>
+    <string name="inventory_gift_bundle_exclude_blocked">送信不可を除外 (%1$d)</string>
+    <string name="inventory_gift_bundle_folder_name_default">ギフトバンドル</string>
+    <string name="inventory_gift_bundle_folder_name_label">ギフトフォルダ名</string>
+    <plurals name="inventory_gift_bundle_items_ready">
+        <item quantity="other">%1$d / %2$d 件が送信可能</item>
+    </plurals>
+    <string name="inventory_gift_bundle_keep_local_copy">ギフトフォルダのコピーを手元に残す</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_body">このバンドルにはコピー不可アイテムが含まれており、%1$s に送信するとインベントリから完全に削除されます。</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_title">コピー不可ギフトの送信確認</string>
+    <string name="inventory_gift_bundle_nocopy_recipient_limit">コピー不可アイテムが含まれているため宛先は1名までです。</string>
+    <string name="inventory_gift_bundle_nocopy_too_many_recipients">送信するには宛先を1名にするかコピー不可アイテムの選択を外してください。</string>
+    <string name="inventory_gift_bundle_notecard_body_placeholder">短い挨拶メッセージを入力…</string>
+    <string name="inventory_gift_bundle_notecard_title_default">ギフトメッセージ</string>
+    <string name="inventory_gift_bundle_notecard_title_label">ノートカードのタイトル</string>
+    <string name="inventory_gift_bundle_perm_blocked_notransfer">譲渡不可 · ブロック済み</string>
+    <string name="inventory_gift_bundle_perm_copy_transfer">コピー可 · 譲渡可</string>
+    <string name="inventory_gift_bundle_perm_nocopy_badge">コピー不可 · 宛先1名まで</string>
+    <string name="inventory_gift_bundle_progress_assembling">ギフトフォルダを作成中…</string>
+    <string name="inventory_gift_bundle_progress_cleaning">一時フォルダを削除中…</string>
+    <string name="inventory_gift_bundle_progress_delivering">%1$s へ送信中 (%2$d/%3$d)…</string>
+    <string name="inventory_gift_bundle_remove_recipient_cd">%1$s を削除</string>
+    <string name="inventory_gift_bundle_result_cancelled">送信がキャンセルされました。一時フォルダは保持されています。</string>
+    <string name="inventory_gift_bundle_result_failed">ギフトバンドルの送信に失敗しました。一時フォルダは削除されていません。</string>
+    <string name="inventory_gift_bundle_result_partial">%1$d / %2$d 名に送信しました。再試行できるよう一時フォルダを保持しました。</string>
+    <string name="inventory_gift_bundle_section_items">アイテムと権限</string>
+    <string name="inventory_gift_bundle_section_package">ギフトパッケージ</string>
+    <string name="inventory_gift_bundle_section_recipients">宛先 (%1$d)</string>
+    <string name="inventory_gift_bundle_select_recipients">宛先を選択</string>
+    <string name="inventory_gift_bundle_send_to_count">%1$d 名にバンドルを送信</string>
+    <plurals name="inventory_gift_bundle_success_summary">
+        <item quantity="other">「%1$s」を %2$d 名に送信しました。</item>
+    </plurals>
+    <string name="inventory_gift_bundle_tab_search_uuid">検索 / UUID</string>
+    <string name="inventory_gift_bundle_title">ギフトバンドル作成</string>
     <string name="inventory_hygiene_menu_item">インベントリ整理…</string>
     <string name="inventory_hygiene_tab_bloat">肥大化</string>
     <string name="inventory_hygiene_tab_broken">リンク切れ</string>

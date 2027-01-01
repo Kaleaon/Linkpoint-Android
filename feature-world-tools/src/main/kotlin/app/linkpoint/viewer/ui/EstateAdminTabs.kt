@@ -101,7 +101,7 @@ private enum class EstateResidentPickerMode {
     OBJECT_RETURN,
 }
 
-private data class PendingObjectReturn(
+internal data class PendingObjectReturn(
     val targetId: UUID,
     val label: String,
     val scriptedOnly: Boolean,
@@ -1152,163 +1152,6 @@ private fun EstateResidentPickerDialog(
 }
 
 @Composable
-private fun EstateDebugTabContent(
-    host: ViewerHost,
-    isConnected: Boolean,
-    canManageEstate: Boolean,
-    canEdit: Boolean,
-    simConsoleCapability: app.linkpoint.core.model.RegionDebugConsoleCapability,
-    disconnectedMsg: String,
-    onStatus: (String) -> Unit,
-    disableScripts: Boolean,
-    disableCollisions: Boolean,
-    disablePhysics: Boolean,
-    onDisableScriptsChange: (Boolean) -> Unit,
-    onDisableCollisionsChange: (Boolean) -> Unit,
-    onDisablePhysicsChange: (Boolean) -> Unit,
-    onRequestDebugConfirm: (Triple<Boolean, Boolean, Boolean>) -> Unit,
-    returnTargetInput: String,
-    selectedReturnTarget: Pair<UUID, String>?,
-    nearbyAvatars: List<app.linkpoint.core.model.NearbyAvatar>,
-    knownNames: Map<UUID, String>,
-    returnScriptedOnly: Boolean,
-    returnOthersLandOnly: Boolean,
-    returnAllEstateRegions: Boolean,
-    onReturnTargetInputChange: (String) -> Unit,
-    onChooseResident: () -> Unit,
-    onReturnScriptedOnlyChange: (Boolean) -> Unit,
-    onReturnOthersLandOnlyChange: (Boolean) -> Unit,
-    onReturnAllEstateRegionsChange: (Boolean) -> Unit,
-    onRequestObjectReturnConfirm: (PendingObjectReturn) -> Unit,
-    onOpenRegionDebugConsole: () -> Unit,
-) {
-    val context = LocalContext.current
-    val resolvedReturnTarget = remember(
-        returnTargetInput,
-        selectedReturnTarget,
-        nearbyAvatars,
-        knownNames,
-    ) {
-        resolveResidentTarget(
-            raw = returnTargetInput,
-            selected = selectedReturnTarget,
-            nearbyAvatars = nearbyAvatars,
-            knownNames = knownNames,
-            lookupKnownName = host.session::knownName,
-        )
-    }
-    EstateDebugSwitchesCard(
-        disableScripts = disableScripts,
-        disableCollisions = disableCollisions,
-        disablePhysics = disablePhysics,
-        canEdit = canEdit,
-        onDisableScriptsChange = onDisableScriptsChange,
-        onDisableCollisionsChange = onDisableCollisionsChange,
-        onDisablePhysicsChange = onDisablePhysicsChange,
-        onApply = {
-            if (disableScripts || disablePhysics) {
-                onRequestDebugConfirm(Triple(disableScripts, disableCollisions, disablePhysics))
-            } else if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                    host.session.setRegionDebug(disableScripts, disableCollisions, disablePhysics)
-                }
-            ) {
-                onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_applied_debug_switches))
-            }
-        },
-    )
-    EstateObjectReturnCard(
-        targetInput = returnTargetInput,
-        scriptedOnly = returnScriptedOnly,
-        othersLandOnly = returnOthersLandOnly,
-        allEstateRegions = returnAllEstateRegions,
-        canEdit = canEdit,
-        hasResolvedTarget = resolvedReturnTarget != null,
-        worldInput = host.worldInput,
-        onTargetInputChange = onReturnTargetInputChange,
-        onChooseResident = onChooseResident,
-        onScriptedOnlyChange = onReturnScriptedOnlyChange,
-        onOthersLandOnlyChange = onReturnOthersLandOnlyChange,
-        onAllEstateRegionsChange = onReturnAllEstateRegionsChange,
-        onReturnClick = {
-            val target = resolvedReturnTarget ?: return@EstateObjectReturnCard
-            onRequestObjectReturnConfirm(
-                PendingObjectReturn(
-                    targetId = target.first,
-                    label = target.second,
-                    scriptedOnly = returnScriptedOnly,
-                    othersLandOnly = returnOthersLandOnly,
-                    allEstateRegions = returnAllEstateRegions,
-                ),
-            )
-        },
-    )
-    EstateRegionDebugConsoleCard(
-        isConnected = isConnected,
-        canManageEstate = canManageEstate,
-        simConsoleCapability = simConsoleCapability,
-        onOpenConsole = onOpenRegionDebugConsole,
-    )
-}
-
-@Composable
-private fun EstateRegionDebugConsoleCard(
-    isConnected: Boolean,
-    canManageEstate: Boolean,
-    simConsoleCapability: app.linkpoint.core.model.RegionDebugConsoleCapability,
-    onOpenConsole: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val unavailableReason: String? = when {
-        !isConnected -> stringResource(FeatureWorldToolsR.string.region_debug_console_unavailable_disconnected)
-
-        !canManageEstate -> stringResource(FeatureWorldToolsR.string.region_debug_console_unavailable_permissions)
-
-        simConsoleCapability == app.linkpoint.core.model.RegionDebugConsoleCapability.NONE ->
-            stringResource(FeatureWorldToolsR.string.region_debug_console_unavailable_capability)
-
-        else -> null
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("estate_debug_console_card"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
-        ) {
-            ThemedButton(
-                onClick = onOpenConsole,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("estate_debug_open_console_btn"),
-            ) {
-                Icon(
-                    imageVector = app.linkpoint.viewer.theme.LinkpointIcons.System.DebugConsole,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(stringResource(ViewerResourceBridge.stringResByName("region_debug_console_open_btn", "Region Debug Console")))
-            }
-            if (unavailableReason != null) {
-                Text(
-                    text = unavailableReason,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("estate_debug_console_unavailable_reason"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun EstateObjectReturnConfirmDialog(
     request: PendingObjectReturn,
     onDismiss: () -> Unit,
@@ -1330,7 +1173,7 @@ private fun EstateObjectReturnConfirmDialog(
     )
 }
 
-private fun resolveResidentTarget(
+internal fun resolveResidentTarget(
     raw: String,
     selected: Pair<UUID, String>?,
     nearbyAvatars: List<app.linkpoint.core.model.NearbyAvatar>,

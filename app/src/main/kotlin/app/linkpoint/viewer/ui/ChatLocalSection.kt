@@ -32,6 +32,7 @@ import app.linkpoint.viewer.RlvaNearbyFilter
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.clipChatMessageToEvidenceLocker
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -363,6 +364,17 @@ internal fun LocalChat(
                 },
                 onOpenProfile = { id, name -> host.openProfile(id, name) },
                 onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
+                onClipToEvidenceLocker = { target ->
+                    val _ = host.clipChatMessageToEvidenceLocker(
+                        messageId = target.messageId,
+                        senderId = target.senderId,
+                        senderName = target.senderName,
+                        bodyText = target.bodyText,
+                        timestampMs = target.timestampMs,
+                        isObject = target.isObject,
+                        channelLabel = target.channelLabel,
+                    )
+                },
                 onFocusCamera = { id, name ->
                     handleLookAtResult(
                         focusCameraOnNearbyResident(
