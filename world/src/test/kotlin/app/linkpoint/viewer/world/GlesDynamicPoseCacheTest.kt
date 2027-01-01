@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -2015,6 +2016,36 @@ class GlesDynamicPoseCacheTest {
         )
         assertEquals(36f, conserve.cpuDistanceMeters, 0.001f)
         assertEquals(72f, conserve.gpuDistanceMeters, 0.001f)
+
+        val conserveProtectAvatars = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        assertEquals(48f * 0.85f, conserveProtectAvatars.cpuDistanceMeters, 0.001f)
+        assertEquals(96f * 0.85f, conserveProtectAvatars.gpuDistanceMeters, 0.001f)
+        assertEquals(
+            WorldRenderOptimization.resolveAvatarSkinDistances(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+                drawDistanceMeters = 128f,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            conserveProtectAvatars,
+        )
+
+        val conserveProtectWorld = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = 128f,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        assertEquals(36f, conserveProtectWorld.cpuDistanceMeters, 0.001f)
+        assertEquals(72f, conserveProtectWorld.gpuDistanceMeters, 0.001f)
 
         val batterySaver = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
             deviceTier = DeviceTier.STANDARD,
