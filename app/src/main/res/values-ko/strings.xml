@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">접힘</string>
     <string name="a11y_state_expanded">펼쳐짐</string>
+    <string name="a11y_state_not_selected">선택되지 않음</string>
+    <string name="a11y_state_off">꺼짐</string>
+    <string name="a11y_state_on">켜짐</string>
+    <string name="a11y_state_selected">선택됨</string>
     <string name="action_cancel">취소</string>
     <string name="action_close">닫기</string>
     <string name="action_retry">다시 시도</string>

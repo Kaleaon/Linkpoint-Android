@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">已折叠</string>
     <string name="a11y_state_expanded">已展开</string>
+    <string name="a11y_state_not_selected">未选择</string>
+    <string name="a11y_state_off">关闭</string>
+    <string name="a11y_state_on">开启</string>
+    <string name="a11y_state_selected">已选择</string>
     <string name="action_cancel">取消</string>
     <string name="action_close">关闭</string>
     <string name="action_retry">重试</string>

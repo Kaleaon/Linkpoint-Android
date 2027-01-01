@@ -851,6 +851,7 @@
     <string name="settings_gamepad_rumble_title">Vibração do controle</string>
     <string name="settings_graphics_adaptive_exposure_title">Exposição adaptável</string>
     <string name="settings_graphics_atmospheric_sky">Iluminação atmosférica / dinâmica do céu</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">As configurações de avatar diferem da predefinição %1$s.</string>
     <string name="settings_graphics_avatar_differs_from_tier">As configurações de avatar diferem do nível %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Física do avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulação em tempo real de elasticidade e balanço para vestíveis físicos do avatar (seios, barriga, glúteos).</string>

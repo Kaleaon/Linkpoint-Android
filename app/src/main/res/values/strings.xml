@@ -1,6 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="a11y_state_expanded">Expanded</string>
+    <string name="a11y_state_not_selected">Not selected</string>
+    <string name="a11y_state_off">Off</string>
+    <string name="a11y_state_on">On</string>
+    <string name="a11y_state_selected">Selected</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
     <string name="action_retry">Retry</string>

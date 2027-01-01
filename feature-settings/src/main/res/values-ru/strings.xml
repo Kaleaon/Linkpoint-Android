@@ -851,6 +851,7 @@
     <string name="settings_gamepad_rumble_title">Вибрация геймпада</string>
     <string name="settings_graphics_adaptive_exposure_title">Адаптивная экспозиция</string>
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">Настройки аватаров отличаются от профиля %1$s.</string>
     <string name="settings_graphics_avatar_differs_from_tier">Настройки аватаров отличаются от уровня %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>

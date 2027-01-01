@@ -197,25 +197,13 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.initFallbacks()
             syncAnisotropy(it)
         }
-    splitSpecularGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    splitTransmissionThicknessGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitTransmissionThicknessCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitTransmissionThicknessCacheBytes,
-    )
-    splitClearcoatGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    splitSheenGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    diffuseTransmissionGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+    resizeGlesSplitMaterialGpuCaches(
+        budget = lastResolvedBudget,
+        splitSpecularGpuCache = splitSpecularGpuCache,
+        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+        splitClearcoatGpuCache = splitClearcoatGpuCache,
+        splitSheenGpuCache = splitSheenGpuCache,
+        diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
     )
     val lib = GlesShaderLibrary(
         preferEs3 = es3Pipeline,
@@ -1369,9 +1357,14 @@ internal fun evaluateGlesRefractionMapTransition(
     else -> GlesRefractionMapTransition.ENABLED
 }
 
-internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
-    lastResolvedBudget = budget
-    textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+internal fun resizeGlesSplitMaterialGpuCaches(
+    budget: MemoryBudgetProfile,
+    splitSpecularGpuCache: GlesSplitSpecularCache,
+    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
+    splitClearcoatGpuCache: GlesSplitClearcoatCache,
+    splitSheenGpuCache: GlesSplitSheenCache,
+    diffuseTransmissionGpuCache: GlesDiffuseTransmissionCache,
+) {
     splitSpecularGpuCache.resize(
         newMaxEntries = budget.gpuSplitSpecularCacheEntries,
         newMaxBytes = budget.gpuSplitSpecularCacheBytes,
@@ -1381,16 +1374,29 @@ internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudge
         newMaxBytes = budget.gpuSplitTransmissionThicknessCacheBytes,
     )
     splitClearcoatGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+        newMaxEntries = budget.gpuSplitClearcoatCacheEntries,
+        newMaxBytes = budget.gpuSplitClearcoatCacheBytes,
     )
     splitSheenGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+        newMaxEntries = budget.gpuSplitSheenCacheEntries,
+        newMaxBytes = budget.gpuSplitSheenCacheBytes,
     )
     diffuseTransmissionGpuCache.resize(
         newMaxEntries = budget.gpuSplitSpecularCacheEntries,
         newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+    )
+}
+
+internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
+    lastResolvedBudget = budget
+    textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+    resizeGlesSplitMaterialGpuCaches(
+        budget = budget,
+        splitSpecularGpuCache = splitSpecularGpuCache,
+        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+        splitClearcoatGpuCache = splitClearcoatGpuCache,
+        splitSheenGpuCache = splitSheenGpuCache,
+        diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
     )
     val activeBuffers = collectActiveMeshBuffers()
     resizeAndSweepGpuGeometryCaches(

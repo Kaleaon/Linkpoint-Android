@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">折りたたみ</string>
     <string name="a11y_state_expanded">展開中</string>
+    <string name="a11y_state_not_selected">未選択</string>
+    <string name="a11y_state_off">オフ</string>
+    <string name="a11y_state_on">オン</string>
+    <string name="a11y_state_selected">選択中</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_close">閉じる</string>
     <string name="action_retry">再試行</string>
