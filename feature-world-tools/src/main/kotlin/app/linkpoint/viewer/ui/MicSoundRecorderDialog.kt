@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -514,7 +515,7 @@ fun MicSoundRecorderDialog(
 
     fun requestDismiss() {
         if (isEncodingWav) return
-        if (recordedPcm != null && !isRecording) {
+        if (isRecording || recordedPcm != null) {
             stopPlayback()
             showDiscardConfirm = true
         } else {
@@ -756,17 +757,15 @@ fun MicSoundRecorderDialog(
     ThemedDialog(
         title = stringResource(FeatureWorldToolsR.string.upload_mic_dialog_title),
         onDismissRequest = { requestDismiss() },
+        canDismiss = !isEncodingWav,
+        properties = micRecorderDialogProperties(isEncodingWav = isEncodingWav),
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         dismissButton = {
-            ThemedButton(
-                enabled = !isEncodingWav,
-                onClick = { requestDismiss() },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_cancel_btn"),
-            ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("world_build_studio_close", "Close")))
-            }
+            MicRecorderDismissButton(
+                isEncodingWav = isEncodingWav,
+                onDismiss = { requestDismiss() },
+            )
         },
         confirmButton = {
             val pcm = recordedPcm
@@ -865,6 +864,28 @@ fun MicSoundRecorderDialog(
         },
         onDismissDiscard = { showDiscardConfirm = false },
     )
+}
+
+private fun micRecorderDialogProperties(isEncodingWav: Boolean): DialogProperties = DialogProperties(
+    dismissOnBackPress = !isEncodingWav,
+    dismissOnClickOutside = !isEncodingWav,
+    usePlatformDefaultWidth = false,
+    decorFitsSystemWindows = false,
+)
+
+@Composable
+private fun MicRecorderDismissButton(
+    isEncodingWav: Boolean,
+    onDismiss: () -> Unit,
+) {
+    ThemedButton(
+        enabled = !isEncodingWav,
+        onClick = onDismiss,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_cancel_btn"),
+    ) {
+        Text(stringResource(ViewerResourceBridge.stringResByName("world_build_studio_close", "Close")))
+    }
 }
 
 private suspend fun runMicCapture(

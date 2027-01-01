@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
@@ -741,5 +742,421 @@ class WorldHudPaneFramingLayoutTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun shouldReserveWorldSideToolbarEdgeBandsPersistsInEditModeWhilePreservingAllOtherSuppressions() {
+        assertTrue(
+            "Edge-band reserves must stay active when no suppression is active",
+            shouldReserveWorldSideToolbarEdgeBands(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        // Interactive rail rendering stays hidden in hud2dEditLayoutMode while reserves persist.
+        assertFalse(
+            "Interactive rails must remain hidden during hud2dEditLayoutMode",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = true,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            shouldReserveWorldSideToolbarEdgeBands(
+                zenMode = true,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            shouldReserveWorldSideToolbarEdgeBands(
+                zenMode = false,
+                hasSelectedPick = true,
+                isOneHandedActive = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            shouldReserveWorldSideToolbarEdgeBands(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = true,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            shouldReserveWorldSideToolbarEdgeBands(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                showArPassthroughHud = true,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            shouldReserveWorldSideToolbarEdgeBands(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = true,
+                dockedViewportHostActive = false,
+            ),
+        )
+        assertFalse(
+            shouldReserveWorldSideToolbarEdgeBands(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = false,
+                dockedViewportHostActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun editModeToLiveExitHasZeroHorizontalClusterDriftAcrossViewportsScalesAndFoldables() {
+        val viewports = listOf(
+            360.dp to 800.dp,
+            412.dp to 915.dp,
+            844.dp to 390.dp,
+            1280.dp to 800.dp,
+        )
+        val railConfigs = listOf(
+            Triple("left-only", 3, 0),
+            Triple("right-only", 0, 3),
+            Triple("dual-rail", 3, 3),
+        )
+        val scales = listOf(1.0f, 1.40f)
+
+        for ((vpW, vpH) in viewports) {
+            val postureCases = buildList {
+                add("FLAT" to WorldHudFoldableSafePaneMetrics.unconstrained(vpW, vpH))
+                if (vpW >= 840.dp) {
+                    val halfW = ((vpW - 24.dp) * 0.5f)
+                    add(
+                        "BOOK" to WorldHudFoldableSafePaneMetrics(
+                            topSafePanePx = ModalSafePanePx(
+                                leftPx = 0f,
+                                topPx = 0f,
+                                widthPx = halfW.value,
+                                heightPx = vpH.value,
+                                isConstrained = true,
+                                postureKind = DevicePostureKind.BOOK,
+                            ),
+                            bottomSafePanePx = ModalSafePanePx(
+                                leftPx = (halfW + 24.dp).value,
+                                topPx = 0f,
+                                widthPx = halfW.value,
+                                heightPx = vpH.value,
+                                isConstrained = true,
+                                postureKind = DevicePostureKind.BOOK,
+                            ),
+                            topPaneWidthDp = halfW,
+                            topPaneHeightDp = vpH,
+                            bottomPaneWidthDp = halfW,
+                            bottomPaneHeightDp = vpH,
+                            bottomPaneTopDp = 0.dp,
+                        ),
+                    )
+                }
+                if (vpH >= 780.dp) {
+                    val halfH = ((vpH - 20.dp) * 0.5f)
+                    add(
+                        "TABLETOP" to WorldHudFoldableSafePaneMetrics(
+                            topSafePanePx = ModalSafePanePx(
+                                leftPx = 0f,
+                                topPx = 0f,
+                                widthPx = vpW.value,
+                                heightPx = halfH.value,
+                                isConstrained = true,
+                                postureKind = DevicePostureKind.TABLETOP,
+                            ),
+                            bottomSafePanePx = ModalSafePanePx(
+                                leftPx = 0f,
+                                topPx = (halfH + 20.dp).value,
+                                widthPx = vpW.value,
+                                heightPx = halfH.value,
+                                isConstrained = true,
+                                postureKind = DevicePostureKind.TABLETOP,
+                            ),
+                            topPaneWidthDp = vpW,
+                            topPaneHeightDp = halfH,
+                            bottomPaneWidthDp = vpW,
+                            bottomPaneHeightDp = halfH,
+                            bottomPaneTopDp = halfH + 20.dp,
+                        ),
+                    )
+                }
+            }
+
+            for ((postureLabel, safePanes) in postureCases) {
+                for ((railLabel, leftCount, rightCount) in railConfigs) {
+                    for (scale in scales) {
+                        val settings = HudOverlayLayoutSettings.DEFAULT.copy(sideToolbarScale = scale)
+                        val editReserveVisible = shouldReserveWorldSideToolbarEdgeBands(
+                            zenMode = false,
+                            hasSelectedPick = false,
+                            isOneHandedActive = false,
+                            showArPassthroughHud = false,
+                            anyOverlayOpen = false,
+                            dockedViewportHostActive = false,
+                        )
+                        val liveReserveVisible = shouldShowWorldSideToolbarDockRails(
+                            zenMode = false,
+                            hasSelectedPick = false,
+                            isOneHandedActive = false,
+                            hud2dEditLayoutMode = false,
+                            showArPassthroughHud = false,
+                            anyOverlayOpen = false,
+                            dockedViewportHostActive = false,
+                        )
+                        val editReserves = resolveWorldSideToolbarEdgeBandReserves(
+                            visible = editReserveVisible,
+                            viewportWidthDp = vpW,
+                            viewportHeightDp = vpH,
+                            leftButtonCount = leftCount,
+                            rightButtonCount = rightCount,
+                            leftDisplayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                            rightDisplayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                            sideToolbarScale = scale,
+                            foldableSafePanes = safePanes,
+                        )
+                        val liveReserves = resolveWorldSideToolbarEdgeBandReserves(
+                            visible = liveReserveVisible,
+                            viewportWidthDp = vpW,
+                            viewportHeightDp = vpH,
+                            leftButtonCount = leftCount,
+                            rightButtonCount = rightCount,
+                            leftDisplayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                            rightDisplayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                            sideToolbarScale = scale,
+                            foldableSafePanes = safePanes,
+                        )
+                        assertEquals(
+                            "Left reserve must match between edit and live at ${vpW}x$vpH $postureLabel $railLabel scale=$scale",
+                            liveReserves.leftReservedWidthDp,
+                            editReserves.leftReservedWidthDp,
+                        )
+                        assertEquals(
+                            "Right reserve must match between edit and live at ${vpW}x$vpH $postureLabel $railLabel scale=$scale",
+                            liveReserves.rightReservedWidthDp,
+                            editReserves.rightReservedWidthDp,
+                        )
+
+                        val clusters = listOf(
+                            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                                widthDp = 140f,
+                                heightDp = 48f,
+                                customPosition = Hud2dClusterPosition(0f, 0f),
+                            ),
+                            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                clusterId = Hud2dClusterId.MINIMAP,
+                                widthDp = 96f,
+                                heightDp = 96f,
+                                customPosition = Hud2dClusterPosition(1f, 0f),
+                            ),
+                            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                                widthDp = 96f,
+                                heightDp = 96f,
+                                customPosition = Hud2dClusterPosition(0f, 1f),
+                            ),
+                            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                                widthDp = 84f,
+                                heightDp = 96f,
+                                customPosition = Hud2dClusterPosition(1f, 1f),
+                            ),
+                        )
+
+                        val editSolved = WorldHudSlotLayout.solve2dClusterLayout(
+                            viewportWidthDp = vpW.value,
+                            viewportHeightDp = vpH.value,
+                            clusters = clusters,
+                            layoutSettings = settings,
+                            fixedObstacles = editReserves.activeRailObstacleRects,
+                            sideToolbarStartClearanceDp = editReserves.leftReservedWidthDp.value,
+                            sideToolbarEndClearanceDp = editReserves.rightReservedWidthDp.value,
+                        )
+                        val liveSolved = WorldHudSlotLayout.solve2dClusterLayout(
+                            viewportWidthDp = vpW.value,
+                            viewportHeightDp = vpH.value,
+                            clusters = clusters,
+                            layoutSettings = settings,
+                            fixedObstacles = liveReserves.activeRailObstacleRects,
+                            sideToolbarStartClearanceDp = liveReserves.leftReservedWidthDp.value,
+                            sideToolbarEndClearanceDp = liveReserves.rightReservedWidthDp.value,
+                        )
+
+                        for (spec in clusters) {
+                            val editBounds = editSolved.getValue(spec.clusterId).bounds
+                            val liveBounds = liveSolved.getValue(spec.clusterId).bounds
+                            assertEquals(
+                                "${spec.clusterId} left must shift 0.0dp on edit exit at ${vpW}x$vpH $postureLabel $railLabel scale=$scale",
+                                liveBounds.left,
+                                editBounds.left,
+                                0.001f,
+                            )
+                            assertEquals(
+                                "${spec.clusterId} right must shift 0.0dp on edit exit at ${vpW}x$vpH $postureLabel $railLabel scale=$scale",
+                                liveBounds.right,
+                                editBounds.right,
+                                0.001f,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun dragPreviewAndDirectionalNudgeMatchLiveClusterSolverWithActiveSideToolbarClearances() {
+        val vpW = 412f
+        val vpH = 915f
+        val reserves = resolveWorldSideToolbarEdgeBandReserves(
+            visible = true,
+            viewportWidthDp = vpW.dp,
+            viewportHeightDp = vpH.dp,
+            leftButtonCount = 3,
+            rightButtonCount = 3,
+            leftDisplayMode = HudToolbarDisplayMode.ICONS_ONLY,
+            rightDisplayMode = HudToolbarDisplayMode.ICONS_ONLY,
+            sideToolbarScale = 1.40f,
+        )
+        val startClearance = reserves.leftReservedWidthDp.value
+        val endClearance = reserves.rightReservedWidthDp.value
+        assertTrue(startClearance > 0f)
+        assertTrue(endClearance > 0f)
+
+        val clusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                widthDp = 120f,
+                heightDp = 48f,
+                customPosition = Hud2dClusterPosition(0f, 0f),
+            ),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = Hud2dClusterId.MINIMAP,
+                widthDp = 96f,
+                heightDp = 96f,
+                customPosition = Hud2dClusterPosition(1f, 0.5f),
+            ),
+        )
+
+        // 1. Pure-JVM resolveDragPreview overload with side toolbar clearances
+        val draggedCluster = Hud2dClusterId.MINIMAP
+        val purePreview = WorldHudSlotLayout.resolveDragPreview(
+            clusterId = draggedCluster,
+            candidatePosition = Hud2dClusterPosition(0f, 0.5f),
+            clusterWidthDp = 96f,
+            clusterHeightDp = 96f,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            clusters = clusters,
+            fixedObstacles = reserves.activeRailObstacleRects,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+        )
+        val committedClusters = clusters.map { spec ->
+            if (spec.clusterId == draggedCluster) {
+                spec.copy(customPosition = purePreview.placement.snappedPosition)
+            } else {
+                spec
+            }
+        }
+        val liveAfterCommit = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            clusters = committedClusters,
+            fixedObstacles = reserves.activeRailObstacleRects,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+        ).getValue(draggedCluster)
+        assertEquals(liveAfterCommit.bounds.left, purePreview.placement.bounds.left, 0.01f)
+        assertEquals(liveAfterCommit.bounds.right, purePreview.placement.bounds.right, 0.01f)
+        assertTrue(
+            "Dragged cluster must stay clear of left side toolbar reserve ($startClearance)",
+            purePreview.placement.bounds.left >= startClearance - 0.01f,
+        )
+
+        // 2. Context-based resolveDragPreview and resolveDirectionalNudge with side toolbar clearances
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+        )
+        val initialSolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            clusters = clusters,
+            fixedObstacles = reserves.activeRailObstacleRects,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+        )
+        val previewContext = WorldHudSlotLayout.Hud2dDragPreviewContext(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            safeArea = safeArea,
+            clusters = clusters,
+            resolvedSiblingBounds = initialSolved.mapValues { (_, placement) -> placement.bounds },
+            fixedObstacles = reserves.activeRailObstacleRects,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+        )
+        val contextPreview = WorldHudSlotLayout.resolveDragPreview(
+            clusterId = draggedCluster,
+            candidatePosition = Hud2dClusterPosition(0f, 0.5f),
+            clusterWidthDp = 96f,
+            clusterHeightDp = 96f,
+            context = previewContext,
+        )
+        assertEquals(purePreview.placement.bounds, contextPreview.placement.bounds)
+
+        val nudge = WorldHudSlotLayout.resolveDirectionalNudge(
+            clusterId = draggedCluster,
+            currentSnappedPosition = Hud2dClusterPosition(1f, 0.5f),
+            dxCells = -1,
+            dyCells = 0,
+            clusterWidthDp = 96f,
+            clusterHeightDp = 96f,
+            context = previewContext,
+        )
+        assertTrue("Leftward directional nudge should move within rail-inset safe area", nudge.moved)
+        val liveAfterNudge = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            clusters = clusters.map { spec ->
+                if (spec.clusterId == draggedCluster) spec.copy(customPosition = nudge.position) else spec
+            },
+            fixedObstacles = reserves.activeRailObstacleRects,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+        ).getValue(draggedCluster)
+        assertEquals(liveAfterNudge.bounds.left, nudge.bounds.left, 0.01f)
+        assertEquals(liveAfterNudge.bounds.right, nudge.bounds.right, 0.01f)
+        assertTrue(nudge.bounds.left >= startClearance - 0.01f)
+        assertTrue(nudge.bounds.right <= vpW - endClearance + 0.01f)
     }
 }

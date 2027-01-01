@@ -8,6 +8,9 @@ on:
     # They must not generate a skipped required Verify Gate or cancel code-event CI.
     types: [opened, synchronize, reopened, ready_for_review, closed]
   merge_group:
+  schedule:
+    # Coalesce post-merge main verification every 2 hours (offset from publish.yml at 0 */6 * * *).
+    - cron: '30 */2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -37,15 +40,164 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
+  # Lightweight pre-check for scheduled main runs: skips full verify when HEAD_SHA
+  # already has a completed green ci.yml verify run or when only docs changed since
+  # the last completed green ci.yml verify run on main.
+  scheduled-main-check:
+    name: Check Scheduled Main Verification
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_verify: ${{ steps.check.outputs.should_verify }}
+    steps:
+      - name: Determine whether scheduled main verification is needed
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          write_summary() {
+            local decision="$1"
+            local reason="$2"
+            local ref_run_id="${3:-none}"
+            local ref_sha="${4:-none}"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Scheduled Main CI Check: ${decision}"
+                echo "- **HEAD SHA:** \`${HEAD_SHA}\`"
+                echo "- **Reason:** ${reason}"
+                echo "- **Reference \`ci.yml\` run ID:** \`${ref_run_id}\`"
+                echo "- **Reference commit SHA:** \`${ref_sha}\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+
+          has_green_verify_gate() {
+            local run_id="$1"
+            local jobs_json
+            jobs_json="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100")"
+            printf '%s' "$jobs_json" | jq -e '
+              [.[] | (.jobs // [])[]]
+              | map(select(.name == "verify / Verify Gate"))
+              | last
+              | (. != null and .status == "completed" and .conclusion == "success")
+            ' >/dev/null
+          }
+
+          # 1. Skip if HEAD_SHA already has a completed green ci.yml verify run on main.
+          HEAD_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")"
+          mapfile -t HEAD_CANDIDATE_IDS < <(
+            printf '%s' "$HEAD_RUNS_JSON" | jq -r --arg sha "$HEAD_SHA" --arg current_id "${CURRENT_RUN_ID:-}" '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.id | tostring) != $current_id)
+                  and ((.head_sha // "") == $sha)
+                  and ((.head_branch // "") == "main")
+                  and ((.event // "") != "pull_request")
+                  and ((.status // "") == "completed")
+                  and ((.conclusion // "") == "success")
+                ))
+              | sort_by(.created_at // "", (.id // 0))
+              | reverse
+              | .[:5]
+              | .[].id
+            '
+          )
+          for candidate_id in "${HEAD_CANDIDATE_IDS[@]}"; do
+            [ -n "$candidate_id" ] || continue
+            if has_green_verify_gate "$candidate_id"; then
+              echo "Skipping scheduled main verification: HEAD ${HEAD_SHA} already verified by green ci.yml run ${candidate_id}."
+              write_summary "Skipped (already green)" "HEAD already has a completed green ci.yml run with verify / Verify Gate=success." "$candidate_id" "$HEAD_SHA"
+              echo "should_verify=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+
+          # 2. Skip if only docs/Markdown changed since the last completed green ci.yml verify run on main.
+          RECENT_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100")"
+          mapfile -t RECENT_CANDIDATES < <(
+            printf '%s' "$RECENT_RUNS_JSON" | jq -r --arg sha "$HEAD_SHA" --arg current_id "${CURRENT_RUN_ID:-}" '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.id | tostring) != $current_id)
+                  and ((.head_branch // "") == "main")
+                  and ((.event // "") != "pull_request")
+                  and ((.conclusion // "") == "success")
+                  and ((.head_sha // "") != "")
+                  and ((.head_sha // "") != $sha)
+                ))
+              | sort_by(.created_at // "", (.id // 0))
+              | reverse
+              | .[:10]
+              | .[] | "\(.id) \(.head_sha)"
+            '
+          )
+          LAST_GREEN_RUN_ID=""
+          LAST_GREEN_SHA=""
+          for entry in "${RECENT_CANDIDATES[@]}"; do
+            [ -n "$entry" ] || continue
+            candidate_id="${entry%% *}"
+            candidate_sha="${entry#* }"
+            if has_green_verify_gate "$candidate_id"; then
+              LAST_GREEN_RUN_ID="$candidate_id"
+              LAST_GREEN_SHA="$candidate_sha"
+              break
+            fi
+          done
+
+          if [ -n "$LAST_GREEN_SHA" ]; then
+            COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LAST_GREEN_SHA}...${HEAD_SHA}")"
+            COMPARE_STATUS="$(printf '%s' "$COMPARE_JSON" | jq -r '.status // ""')"
+            if [ "$COMPARE_STATUS" = "identical" ]; then
+              echo "Skipping scheduled main verification: HEAD ${HEAD_SHA} is identical to last green commit ${LAST_GREEN_SHA}."
+              write_summary "Skipped (identical)" "HEAD is identical to last green ci.yml commit." "$LAST_GREEN_RUN_ID" "$LAST_GREEN_SHA"
+              echo "should_verify=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$COMPARE_STATUS" = "ahead" ]; then
+              FILE_COUNT="$(printf '%s' "$COMPARE_JSON" | jq '.files | length')"
+              if [ "$FILE_COUNT" -lt 300 ]; then
+                NON_DOC="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
+                if [ -z "$NON_DOC" ]; then
+                  echo "Skipping scheduled main verification: only docs/Markdown changed since last green commit ${LAST_GREEN_SHA} (run ${LAST_GREEN_RUN_ID})."
+                  write_summary "Skipped (docs-only)" "Only docs/Markdown files changed since last green ci.yml commit." "$LAST_GREEN_RUN_ID" "$LAST_GREEN_SHA"
+                  echo "should_verify=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              fi
+            fi
+            echo "Proceeding with scheduled main verification: non-docs changes detected since ${LAST_GREEN_SHA} (run ${LAST_GREEN_RUN_ID})."
+            write_summary "Proceeding" "Non-docs changes detected since last green ci.yml run." "$LAST_GREEN_RUN_ID" "$LAST_GREEN_SHA"
+          else
+            echo "Proceeding with scheduled main verification: no recent completed green ci.yml verify run found on main."
+            write_summary "Proceeding" "No recent completed green ci.yml verify run found on main." "none" "none"
+          fi
+
+          echo "should_verify=true" >> "$GITHUB_OUTPUT"
+
   verify:
-    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)
+    needs: [scheduled-main-check]
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged) ||
+        github.event_name == 'merge_group' ||
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.scheduled-main-check.result == 'success' && needs.scheduled-main-check.outputs.should_verify == 'true')
+      )
     concurrency:
       group: >-
         ${{
           github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) ||
           format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)
         }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}  # Superseded PR and merge-group runs cancel immediately; main pushes and manual dispatches finish without cancellation.
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}  # Superseded PR and merge-group runs cancel immediately; scheduled main and manual dispatches finish without cancellation.
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: ${{ github.event_name != 'pull_request' }}
