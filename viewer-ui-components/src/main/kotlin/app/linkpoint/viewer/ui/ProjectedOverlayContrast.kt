@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.ParcelBudgetSeverity
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -267,12 +268,15 @@ fun resolveParcelBudgetCardBadgeColors(
         lpColors = lpColors,
     )
     val clampedAlpha = tintAlpha.coerceIn(0f, 1f)
+    val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST ||
+        look.highContrast ||
+        look.hudOverlaySurfaceAlpha >= 1f
     val opaqueCardSurface = ColorContrast.compositeOver(cardSurface, colorScheme.surface)
     val effectiveBadgeBackground = ColorContrast.compositeOver(
         foreground = accent.copy(alpha = clampedAlpha),
         background = opaqueCardSurface,
     )
-    val containerColor = if (look.highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
+    val containerColor = if (forceOpaqueContainer) {
         effectiveBadgeBackground
     } else {
         accent.copy(alpha = clampedAlpha)
