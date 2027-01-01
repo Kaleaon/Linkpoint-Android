@@ -95,7 +95,7 @@ fun PrivacyShieldHeaderPill(
             border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = if (compact) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = if (compact) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
@@ -158,7 +158,7 @@ fun PrivacyShieldScreenshotBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, top = LocalLinkpointDensity.current.rowVerticalPadding, end = 6.dp, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, top = LocalLinkpointDensity.current.rowVerticalPadding, end = LocalLinkpointDensity.current.compactSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -191,7 +191,7 @@ fun PrivacyShieldScreenshotBanner(
             ThemedButton(
                 onClick = onEnablePrivacyShield,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("privacy_shield_screenshot_banner_enable"),
