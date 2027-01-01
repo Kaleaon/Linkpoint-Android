@@ -365,6 +365,8 @@ class ParcelAudioPlayer(
     @Volatile private var lastMediaConfigured = false
 
     @Volatile private var awaitingPostReconnectParcel = false
+
+    @Volatile
     private var suspendedForCacheReset = false
     private var lastCastDispatchedUrl: String? = null
     private var lastCastDispatchedSource: CastMediaSource = CastMediaSource.NONE
@@ -1254,6 +1256,20 @@ class ParcelAudioPlayer(
         onCacheResetReleaseForTesting?.invoke()
     }
 
+    /**
+     * Returns `true` when parcel music or parcel audio media is active (`PLAYING`/`PREPARING`)
+     * or in a recoverable transient error state, the resident wants playback, and local output
+     * is not muted, background-muted, paused, suspended for cache reset, or routed to Cast.
+     */
+    fun hasRecoverableStream(): Boolean {
+        if (suspendedForCacheReset) return false
+        if (userPaused.value) return false
+        if (settings.value.masterMuted) return false
+        if (castCoordinator?.routeState?.value?.isConnected == true) return false
+        if (isBackgroundMuted()) return false
+        return music.isRecoverable || media.isRecoverable
+    }
+
     fun reconnectActiveStreams() {
         suspendedForCacheReset = false
         onCacheResetReconnectForTesting?.invoke()
@@ -1272,8 +1288,8 @@ class ParcelAudioPlayer(
         val cfg = settings.value
         music.setVolume(cfg.effectiveMusicVolume * volumeScale)
         media.setVolume(cfg.effectiveMediaVolume * volumeScale)
-        music.reconnect()
-        media.reconnect()
+        if (music.canReconnect) music.reconnect()
+        if (media.canReconnect) media.reconnect()
     }
 
     private fun handleAudioBecomingNoisy() {
