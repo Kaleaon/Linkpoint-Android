@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,12 +41,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import java.util.Locale
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -100,9 +101,11 @@ fun VehicleCockpitOverlay(
     }
     val itemSpacing = look.densityTokens.compactSpacing.coerceAtLeast(4.dp)
 
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val speedTemplate = stringResource(FeatureWorldToolsR.string.region_border_guard_speed_readout)
     val speedText = telemetry.horizontalSpeedMps
         ?.takeIf { it.isFinite() && it >= 0f }
-        ?.let { String.format(Locale.ROOT, "%.1f m/s", it) }
+        ?.let { LocaleFormatters.formatDecimal(it, decimals = 1, template = speedTemplate, locale = activeLocale) }
         ?: "—"
     val headingText = telemetry.headingDegrees?.let { deg ->
         val cardinal = formatCompassCardinal(deg)
@@ -590,12 +593,13 @@ fun RegionBorderGuardBanner(
         else ->
             stringResource(FeatureWorldToolsR.string.region_border_guard_edge, dirLabel, distanceMeters)
     }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val statusDetail = if (autoSlowTriggered) {
         stringResource(FeatureWorldToolsR.string.region_border_guard_auto_slow_triggered)
     } else {
         stringResource(
             FeatureWorldToolsR.string.region_border_guard_speed_readout,
-            String.format(Locale.ROOT, "%.1f", borderGuard.horizontalSpeedMps.coerceAtLeast(0f)),
+            LocaleFormatters.formatDecimal(borderGuard.horizontalSpeedMps.coerceAtLeast(0f), decimals = 1, locale = activeLocale),
         )
     }
     val bannerCd = "$headline. $statusDetail"

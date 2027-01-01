@@ -4466,35 +4466,11 @@ class UiLocalizationCoverageTest {
         )
     }
 
-    @Test
-    fun viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing() {
-        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
-        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
-        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
-
-        // Strict, minimal allowlist keyed by repo-relative path with explicit rationale per file.
-        // Do NOT add new UI editors here — use LocaleFormatters.formatTrimmedDecimal /
-        // LocaleFormatters.parseDecimalFloat / LocaleFormatters.parseDecimalDouble instead.
-        val allowlistedFiles = mapOf(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatSlashCommands.kt" to
-                "ASCII slash-command, chat coordinate, and calculator parser/formatter",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadLogic.kt" to
-                "ASCII Biovision Hierarchy (.bvh) Frame Time header parser",
-            "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineLinearArrayDialog.kt" to
-                "Tracked legacy metre input parser",
-        )
-        assertNull(
-            "QuickPrefsEditMode.kt must remain migrated to LocaleFormatters and never be allowlisted",
-            allowlistedFiles["app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsEditMode.kt"],
-        )
-        assertNull(
-            "MaterialEditorDialog.kt must remain migrated to LocaleFormatters and never be allowlisted",
-            allowlistedFiles["app/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt"],
-        )
-        allowlistedFiles.forEach { (file, rationale) ->
-            assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
-        }
-
+    private fun scanDecimalFormatAndRawFloatParseViolations(
+        repoRoot: File,
+        scanDirs: List<File>,
+        allowlistedFiles: Map<String, String>,
+    ): Pair<List<String>, Set<String>> {
         val forbiddenPatterns = listOf(
             "locale_root_decimal_format" to Regex("""String\.format\s*\(\s*Locale\.ROOT\s*,\s*"%\."""),
             "raw_float_or_double_parse" to Regex("""\.to(?:Float|Double)OrNull\s*\(\s*\)"""),
@@ -4502,7 +4478,7 @@ class UiLocalizationCoverageTest {
         val violations = mutableListOf<String>()
         val matchedAllowlistedFiles = mutableSetOf<String>()
 
-        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, scanDirs)) {
             if (file.name == "LocaleFormatters.kt") continue
             val codeOnly = readKotlinSourceWithoutComments(file)
             for ((ruleName, regex) in forbiddenPatterns) {
@@ -4523,10 +4499,57 @@ class UiLocalizationCoverageTest {
                 }
             }
         }
+        return violations to matchedAllowlistedFiles
+    }
+
+    @Test
+    fun viewerUiDoesNotIntroduceLocaleRootDecimalFormattingOrRawFloatParsing() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        val viewerDataMainDir = File(repoRoot, "viewer-data/src/main/kotlin")
+        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
+        assertTrue("viewer-data main Kotlin root must exist", viewerDataMainDir.isDirectory)
+
+        // Strict, minimal allowlist keyed by repo-relative path with explicit rationale per file.
+        // Do NOT add new UI editors or user-facing parsers here — use LocaleFormatters.formatTrimmedDecimal /
+        // LocaleFormatters.parseDecimalFloat / LocaleFormatters.parseDecimalDouble instead.
+        val allowlistedFiles = mapOf(
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadLogic.kt" to
+                "ASCII Biovision Hierarchy (.bvh) Frame Time header parser",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/HudOverlayLayoutSettings.kt" to
+                "Persisted SharedPreferences ASCII coordinate serialization",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/SavedAccountProfiles.kt" to
+                "Persisted SharedPreferences ASCII coordinate serialization",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/SpatialPinStore.kt" to
+                "Persisted SharedPreferences ASCII coordinate serialization",
+        )
+        listOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsEditMode.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatSlashCommands.kt",
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatSlashCommands.kt",
+            "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineLinearArrayDialog.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/PrefsDebugSettings.kt",
+        ).forEach { migratedPath ->
+            assertNull(
+                "$migratedPath must remain migrated to LocaleFormatters and never be allowlisted",
+                allowlistedFiles[migratedPath],
+            )
+        }
+        allowlistedFiles.forEach { (file, rationale) ->
+            assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
+        }
+
+        val (violations, matchedAllowlistedFiles) = scanDecimalFormatAndRawFloatParseViolations(
+            repoRoot = repoRoot,
+            scanDirs = uiDirs + viewerDataMainDir,
+            allowlistedFiles = allowlistedFiles,
+        )
 
         assertTrue(
             "Found unallowlisted Locale.ROOT decimal formatting or raw .toFloatOrNull()/.toDoubleOrNull() " +
-                "in viewer/ui across manifest modules. Use LocaleFormatters.formatTrimmedDecimal and " +
+                "in viewer/ui or viewer-data across manifest modules. Use LocaleFormatters.formatTrimmedDecimal and " +
                 "LocaleFormatters.parseDecimalFloat/parseDecimalDouble with the active Compose locale instead. " +
                 "Violations: $violations",
             violations.isEmpty(),
@@ -4537,6 +4560,230 @@ class UiLocalizationCoverageTest {
                 "allowlist once migrated: $staleAllowlistEntries",
             staleAllowlistEntries.isEmpty(),
         )
+    }
+
+    private fun scanUiLocaleGuardrailViolations(
+        repoRoot: File,
+        scanDirs: List<File>,
+        allowlistedLocaleGetDefaultFormatters: Map<String, String>,
+    ): Pair<List<String>, Set<String>> {
+        val stringFormatCallRegex = Regex("""\bString\.format\s*\(([^,\n)]+)""")
+        val localeGetDefaultFormatterRegex = Regex(
+            """(?:String\.format\s*\(\s*(?:java\.util\.)?Locale\.getDefault\s*\(\s*\)|\.withLocale\s*\(\s*(?:java\.util\.)?Locale\.getDefault\s*\(\s*\))""",
+        )
+        val ofLocalizedWithoutWithLocaleRegex = Regex(
+            """DateTimeFormatter\.ofLocalized(?:Date|Time|DateTime)\s*\([^)]*\)(?:\s*\.\s*(?!withLocale\b)[A-Za-z0-9_]+\s*\((?:\([^()]*\)|[^()])*\))*\s*\.\s*format\s*\(""",
+        )
+        val rememberBlockRegex = Regex("""\bremember\s*\(([^)]*)\)\s*\{""")
+        val dateFormatterInRememberRegex = Regex("""\b(?:DateTimeFormatter|[A-Za-z0-9_]*(?:DateFmt|TimeFmt)|SimpleDateFormat)\b""")
+
+        val violations = mutableListOf<String>()
+        val matchedAllowlisted = mutableSetOf<String>()
+
+        fun lineNumberAt(code: String, offset: Int): Int {
+            var lineNumber = 1
+            for (i in 0 until offset) {
+                if (code[i] == '\n') lineNumber++
+            }
+            return lineNumber
+        }
+
+        for ((relative, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, scanDirs)) {
+            if (file.name == "LocaleFormatters.kt") continue
+            val codeOnly = readKotlinSourceWithoutComments(file)
+
+            // 1. Implicit-locale String.format(...)
+            var fmtMatch = stringFormatCallRegex.find(codeOnly)
+            while (fmtMatch != null) {
+                val firstArg = fmtMatch.groupValues[1].trim()
+                val hasExplicitLocale = firstArg.startsWith("Locale") ||
+                    firstArg.startsWith("java.util.Locale") ||
+                    firstArg.contains("locale", ignoreCase = true)
+                if (!hasExplicitLocale) {
+                    val line = lineNumberAt(codeOnly, fmtMatch.range.first)
+                    violations += "$relative:$line [implicit_locale_string_format]: ${fmtMatch.value.trim()}"
+                }
+                fmtMatch = fmtMatch.next()
+            }
+
+            // 2. Locale.getDefault() directly inside UI formatters
+            var defaultMatch = localeGetDefaultFormatterRegex.find(codeOnly)
+            while (defaultMatch != null) {
+                if (allowlistedLocaleGetDefaultFormatters[relative] != null) {
+                    matchedAllowlisted += relative
+                } else {
+                    val line = lineNumberAt(codeOnly, defaultMatch.range.first)
+                    violations += "$relative:$line [locale_get_default_ui_formatter]: ${defaultMatch.value.trim()}"
+                }
+                defaultMatch = defaultMatch.next()
+            }
+
+            // 3. DateTimeFormatter.ofLocalized* chained directly to .format(...) without .withLocale(...)
+            var dtMatch = ofLocalizedWithoutWithLocaleRegex.find(codeOnly)
+            while (dtMatch != null) {
+                val line = lineNumberAt(codeOnly, dtMatch.range.first)
+                violations += "$relative:$line [of_localized_date_time_missing_with_locale]: ${dtMatch.value.trim().replace('\n', ' ')}"
+                dtMatch = dtMatch.next()
+            }
+
+            // 4. Unkeyed remember(...) blocks caching DateTimeFormatter / *DateFmt / *TimeFmt formatting
+            var remMatch = rememberBlockRegex.find(codeOnly)
+            while (remMatch != null) {
+                val keys = remMatch.groupValues[1]
+                val bodyStart = remMatch.range.last + 1
+                var depth = 1
+                var idx = bodyStart
+                while (idx < codeOnly.length && depth > 0) {
+                    when (codeOnly[idx]) {
+                        '{' -> depth++
+                        '}' -> depth--
+                    }
+                    idx++
+                }
+                val body = codeOnly.substring(bodyStart, (idx - 1).coerceAtLeast(bodyStart))
+                if (dateFormatterInRememberRegex.containsMatchIn(body) && !keys.contains("locale", ignoreCase = true)) {
+                    val line = lineNumberAt(codeOnly, remMatch.range.first)
+                    violations += "$relative:$line [unkeyed_remember_date_formatter]: remember(${keys.trim().replace('\n', ' ')})"
+                }
+                remMatch = remMatch.next()
+            }
+        }
+        return violations to matchedAllowlisted
+    }
+
+    @Test
+    fun viewerUiAndDataEnforceLocaleGuardrailsAcrossModules() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        val viewerDataMainDir = File(repoRoot, "viewer-data/src/main/kotlin")
+        assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
+        assertTrue("viewer-data main Kotlin root must exist", viewerDataMainDir.isDirectory)
+
+        val allowlistedLocaleGetDefaultFormatters = mapOf(
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt" to
+                "Legacy chat log timestamp formatter tracked separately from migrated sites",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateCovenantTab.kt" to
+                "Legacy covenant timestamp formatter tracked separately from migrated sites",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to
+                "Legacy covenant timestamp formatter tracked separately from migrated sites",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/data/ViewerDataHostBridge.kt" to
+                "Non-Compose fallback string template formatter in viewer-data bridge",
+        )
+        listOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt",
+            "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioArrayUi.kt",
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt",
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/EventReminderDialog.kt",
+        ).forEach { migratedPath ->
+            assertNull(
+                "$migratedPath must remain migrated and never be allowlisted",
+                allowlistedLocaleGetDefaultFormatters[migratedPath],
+            )
+        }
+        allowlistedLocaleGetDefaultFormatters.forEach { (file, rationale) ->
+            assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
+        }
+
+        val (violations, matchedAllowlisted) = scanUiLocaleGuardrailViolations(
+            repoRoot = repoRoot,
+            scanDirs = uiDirs + viewerDataMainDir,
+            allowlistedLocaleGetDefaultFormatters = allowlistedLocaleGetDefaultFormatters,
+        )
+        assertTrue(
+            "Found locale guardrail violations across :app, :viewer-host-ui, :viewer-data, and :feature-*:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+        val staleEntries = (allowlistedLocaleGetDefaultFormatters.keys - matchedAllowlisted).sorted()
+        assertTrue(
+            "Remove stale entries from viewerUiAndDataEnforceLocaleGuardrailsAcrossModules allowlist: $staleEntries",
+            staleEntries.isEmpty(),
+        )
+    }
+
+    @Test
+    fun staticLocaleGuardrailScannersCatchSyntheticRegressionsAcrossModules() {
+        val tmpRoot = kotlin.io.path.createTempDirectory("linkpoint-l10n-guardrails").toFile()
+        try {
+            val viewerDataDir = File(tmpRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/data").apply { mkdirs() }
+            val viewerHostUiDir = File(tmpRoot, "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
+            val featureDir = File(tmpRoot, "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
+
+            File(viewerDataDir, "SyntheticDebugParser.kt").writeText(
+                """
+                package app.linkpoint.viewer.data
+                fun parseBad(raw: String): Float? = raw.trim().toFloatOrNull()
+                """.trimIndent(),
+            )
+            File(featureDir, "SyntheticSpeedHud.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+                import java.util.Locale
+                fun badSpeed(v: Float): String = String.format(Locale.ROOT, "%.1f m/s", v)
+                fun badStatus(tpl: String, name: String): String = String.format(tpl, name)
+                """.trimIndent(),
+            )
+            File(viewerHostUiDir, "SyntheticLocaleRegressions.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+                import java.time.Instant
+                import java.time.ZoneId
+                import java.time.format.DateTimeFormatter
+                import java.time.format.FormatStyle
+                import java.util.Locale
+                fun badDefaultFmt(v: Float): String = String.format(Locale.getDefault(), "%.1f", v)
+                fun badLocalizedDate(ms: Long): String =
+                    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(ms))
+                fun badRemember(ts: Long, activeLocale: Locale) {
+                    val x = remember(ts) {
+                        Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(cooldownDateFmt.withLocale(activeLocale))
+                    }
+                }
+                """.trimIndent(),
+            )
+
+            val scanDirs = listOf(viewerDataDir, viewerHostUiDir, featureDir)
+            val (numericViolations, _) = scanDecimalFormatAndRawFloatParseViolations(
+                repoRoot = tmpRoot,
+                scanDirs = scanDirs,
+                allowlistedFiles = emptyMap(),
+            )
+            assertTrue(
+                "Expected raw_float_or_double_parse in viewer-data, got: $numericViolations",
+                numericViolations.any { it.contains("viewer-data/") && it.contains("[raw_float_or_double_parse]") },
+            )
+            assertTrue(
+                "Expected locale_root_decimal_format in feature-world-tools, got: $numericViolations",
+                numericViolations.any { it.contains("feature-world-tools/") && it.contains("[locale_root_decimal_format]") },
+            )
+
+            val (uiViolations, _) = scanUiLocaleGuardrailViolations(
+                repoRoot = tmpRoot,
+                scanDirs = scanDirs,
+                allowlistedLocaleGetDefaultFormatters = emptyMap(),
+            )
+            assertTrue(
+                "Expected implicit_locale_string_format in feature-world-tools, got: $uiViolations",
+                uiViolations.any { it.contains("feature-world-tools/") && it.contains("[implicit_locale_string_format]") },
+            )
+            assertTrue(
+                "Expected locale_get_default_ui_formatter in viewer-host-ui, got: $uiViolations",
+                uiViolations.any { it.contains("viewer-host-ui/") && it.contains("[locale_get_default_ui_formatter]") },
+            )
+            assertTrue(
+                "Expected of_localized_date_time_missing_with_locale in viewer-host-ui, got: $uiViolations",
+                uiViolations.any { it.contains("viewer-host-ui/") && it.contains("[of_localized_date_time_missing_with_locale]") },
+            )
+            assertTrue(
+                "Expected unkeyed_remember_date_formatter in viewer-host-ui, got: $uiViolations",
+                uiViolations.any { it.contains("viewer-host-ui/") && it.contains("[unkeyed_remember_date_formatter]") },
+            )
+        } finally {
+            tmpRoot.deleteRecursively()
+        }
     }
 
     private fun readKotlinSourceWithoutComments(file: File): String = stripKotlinCommentsPreservingLines(readUtf8(file))
@@ -4909,27 +5156,43 @@ class UiLocalizationCoverageTest {
         // ISO codes, hex colors, MIME/URL matching, slash-command parsing, and CSV filename timestamps.
         val technicalAllowlist: Map<String, Set<String>> = mapOf(
             "core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt" to setOf("locale_root"),
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt" to setOf("locale_root"),
-            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt" to setOf("locale_root", "date_time_of_pattern"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt" to setOf("locale_root"),
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitColorMatcherUi.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaLogicAndProber.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt" to setOf("locale_root"),
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt" to setOf("locale_root"),
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt" to setOf("locale_root"),
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt" to setOf("locale_root"),
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitColorMatcherUi.kt" to setOf("locale_root"),
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNotificationRulesSheet.kt" to setOf("locale_root"),
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/CombatSettingsDialog.kt" to setOf("locale_root"),
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt" to setOf("locale_root"),
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaLogicAndProber.kt" to setOf("locale_root"),
+            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt" to setOf("locale_root"),
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/MerchantImContextLogic.kt" to setOf("locale_root"),
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
         )
+        listOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PlacesRegionTrackerTabContent.kt",
+        ).forEach { migratedPath ->
+            assertNull(
+                "$migratedPath must remain migrated and never be in technicalAllowlist",
+                technicalAllowlist[migratedPath],
+            )
+        }
 
         val scanFiles = buildList {
             addAll(UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs))
