@@ -871,7 +871,7 @@ class GpuTextures(
                 }
             }
         if (!d.isPreviewMip) {
-            sharedPool?.consumeAfterGpuUpload(id)
+            sharedPool?.consumeAfterGpuUpload(id, d.usage)
         }
         return buildUploadedGpuTexture(
             texture = t,

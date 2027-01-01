@@ -1366,15 +1366,23 @@ fun resolveThemedTelemetryCardChromeSpec(
         !isStargate
     val effectiveHighContrast = highContrast || look.highContrast
     val resolvedBorderWidth = pack.borderWidth.coerceAtLeast(1.dp)
+    val chamferRole = if (useBadgeShape) ChamferSurfaceRole.BADGE else ChamferSurfaceRole.CARD
     val cyberpunkTickCutSize = resolveChamferCutSize(
         layout = pack,
-        role = if (useBadgeShape) ChamferSurfaceRole.BADGE else ChamferSurfaceRole.CARD,
+        role = chamferRole,
     )
     val cyberpunkTickStrokeWidth = look.cornerTickStrokeWidth(
         baseWidth = resolvedBorderWidth,
         highContrast = effectiveHighContrast,
     )
-    val stargateChamferSize = pack.cornerSmall.coerceAtLeast(4.dp)
+    val stargateChamferSize = resolveChamferCutSize(
+        layout = pack,
+        role = chamferRole,
+    )
+    val stargateStrokeWidth = look.cornerTickStrokeWidth(
+        baseWidth = resolvedBorderWidth,
+        highContrast = effectiveHighContrast,
+    )
 
     val pipBoyBorderColor = if (isPipBoy) {
         resolvePipBoyTelemetryCardBorderColor(
@@ -1460,7 +1468,7 @@ fun resolveThemedTelemetryCardChromeSpec(
         cyberpunkTickStrokeWidth = cyberpunkTickStrokeWidth,
         stargateCardColors = stargateCardColors,
         stargateChamferSize = stargateChamferSize,
-        stargateStrokeWidth = resolvedBorderWidth,
+        stargateStrokeWidth = stargateStrokeWidth,
     )
 }
 

@@ -580,7 +580,7 @@ fun ModelDownloadConfirmationDialog(
     }
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes)) },
+        title = stringResource(titleRes),
         text = { Text(body) },
         confirmButton = {
             if (prompt.isLowStorage) {

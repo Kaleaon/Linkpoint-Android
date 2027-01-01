@@ -276,9 +276,27 @@ internal object GlesEnvironmentShaders {
         )
     }
 
-    fun skyCloudsShader(isEs3: Boolean): GlesShaderPair {
-        val d = GlslDialect(isEs3)
-        val cloudLinearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
+    fun skyCloudsShader(
+        isEs3: Boolean,
+        profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
+    ): GlesShaderPair {
+        val d = GlslDialect(isEs3, profile)
+        val useVolumetricCloudBranch = isEs3 && profile != GlesShaderProfile.CONSTRAINED
+        val cloudLinearDecl =
+            when {
+                useVolumetricCloudBranch ->
+                    indentBlock(
+                        """
+                        uniform float uLinearOutput;
+                        uniform float uCloudQuality;
+                        """,
+                        "                ",
+                    )
+
+                isEs3 -> "uniform float uLinearOutput;"
+
+                else -> ""
+            }
         val cloudSampleHelper =
             if (isEs3) {
                 indentBlock(
@@ -315,24 +333,34 @@ internal object GlesEnvironmentShaders {
                 )
             }
         val densityAndShadowBody =
-            if (isEs3) {
+            if (useVolumetricCloudBranch) {
                 indentBlock(
                     """
-                    ${d.highp} vec2 uv2 = uv1 + vec2(-uLightNorm.x, uLightNorm.y) * 0.0125;
-                    ${d.highp} vec2 uv3 = uv1 * 16.0;
-                    ${d.highp} vec2 uv4 = uv2 * 16.0;
-                    vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
-                        * uCloudVariance * (1.0 - uCloudScale * 0.25);
-                    vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)
-                        * uCloudVariance * (1.0 - uCloudScale * 0.25);
-                    uv1 += uCloudPosDensity1.xy + disturbance * 0.2;
-                    uv2 += uCloudPosDensity1.xy;
-                    uv3 += uCloudPosDensity2.xy;
-                    uv4 += uCloudPosDensity2.xy;
-                    float densityVariance = min(1.0, (disturbance.x * 2.0 + disturbance.y * 2.0 + disturbance2.x + disturbance2.y) * 4.0);
-                    float cloudDensity = 2.0 * (uCloudShadow - 0.25);
-                    cloudDensity *= 1.0 - densityVariance * densityVariance;
-                    float alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * uCloudPosDensity2.z;
+                    ${d.highp} vec2 uv2 = uv1;
+                    float cloudDensity;
+                    float alpha1;
+                    if (uCloudQuality > 0.5) {
+                        uv2 = uv1 + vec2(-uLightNorm.x, uLightNorm.y) * 0.0125;
+                        ${d.highp} vec2 uv3 = uv1 * 16.0;
+                        ${d.highp} vec2 uv4 = uv2 * 16.0;
+                        vec2 disturbance = vec2(cloudNoise(uv1 / 8.0).x, cloudNoise((uv3 + uv1) / 16.0).x)
+                            * uCloudVariance * (1.0 - uCloudScale * 0.25);
+                        vec2 disturbance2 = vec2(cloudNoise((uv1 + uv3) / 4.0).x, cloudNoise((uv4 + uv2) / 8.0).x)
+                            * uCloudVariance * (1.0 - uCloudScale * 0.25);
+                        uv1 += uCloudPosDensity1.xy + disturbance * 0.2;
+                        uv2 += uCloudPosDensity1.xy;
+                        uv3 += uCloudPosDensity2.xy;
+                        uv4 += uCloudPosDensity2.xy;
+                        float densityVariance = min(1.0, (disturbance.x * 2.0 + disturbance.y * 2.0 + disturbance2.x + disturbance2.y) * 4.0);
+                        cloudDensity = 2.0 * (uCloudShadow - 0.25);
+                        cloudDensity *= 1.0 - densityVariance * densityVariance;
+                        alpha1 = (cloudNoise(uv1).x - 0.5) + (cloudNoise(uv3).x - 0.5) * uCloudPosDensity2.z;
+                    } else {
+                        uv1 += uCloudPosDensity1.xy;
+                        cloudDensity = 2.0 * (uCloudShadow - 0.25) * (1.0 - clamp(uCloudVariance * 0.15, 0.0, 0.45));
+                        float baseNoise = cloudNoise(uv1).x - 0.5;
+                        alpha1 = baseNoise * (1.0 + clamp(uCloudPosDensity2.z, 0.0, 1.0) * 0.35);
+                    }
                     alpha1 = min(max(alpha1 + cloudDensity, 0.0) * 10.0 * uCloudPosDensity1.z, 1.0);
                     alpha1 = 1.0 - alpha1 * alpha1;
                     alpha1 = 1.0 - alpha1 * alpha1;
@@ -362,32 +390,53 @@ internal object GlesEnvironmentShaders {
                 )
             }
         val selfShadowAndOutputBody =
-            if (isEs3) {
-                indentBlock(
-                    """
-                    float alpha2 = cloudNoise(uv2).x - 0.5;
-                    alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * uCloudPosDensity1.z, 1.0);
-                    alpha2 = 1.0 - alpha2;
-                    alpha2 = 1.0 - alpha2 * alpha2;
-                    vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
-                    color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
-                    if (uLinearOutput < 0.5) {
-                        color = toneMapSky(color);
-                    }
-                    ${d.outAssign} = vec4(color * alpha1, alpha1);
-                    """,
-                    "                    ",
-                )
-            } else {
-                indentBlock(
-                    """
-                    float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
-                    vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
-                    color = toneMapSky(clamp(color, vec3(0.0), vec3(1.0)) * 2.0);
-                    ${d.outAssign} = vec4(color * alpha1, alpha1);
-                    """,
-                    "                    ",
-                )
+            when {
+                useVolumetricCloudBranch ->
+                    indentBlock(
+                        """
+                        float alpha2;
+                        if (uCloudQuality > 0.5) {
+                            alpha2 = cloudNoise(uv2).x - 0.5;
+                            alpha2 = min(max(alpha2 + cloudDensity, 0.0) * 2.5 * uCloudPosDensity1.z, 1.0);
+                            alpha2 = 1.0 - alpha2;
+                            alpha2 = 1.0 - alpha2 * alpha2;
+                        } else {
+                            alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                        }
+                        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                        color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
+                        if (uLinearOutput < 0.5) {
+                            color = toneMapSky(color);
+                        }
+                        ${d.outAssign} = vec4(color * alpha1, alpha1);
+                        """,
+                        "                    ",
+                    )
+
+                isEs3 ->
+                    indentBlock(
+                        """
+                        float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                        color = clamp(color, vec3(0.0), vec3(1.0)) * 2.0;
+                        if (uLinearOutput < 0.5) {
+                            color = toneMapSky(color);
+                        }
+                        ${d.outAssign} = vec4(color * alpha1, alpha1);
+                        """,
+                        "                    ",
+                    )
+
+                else ->
+                    indentBlock(
+                        """
+                        float alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);
+                        vec3 color = cloudColorSun * (1.0 - alpha2) + cloudColorAmbient;
+                        color = toneMapSky(clamp(color, vec3(0.0), vec3(1.0)) * 2.0);
+                        ${d.outAssign} = vec4(color * alpha1, alpha1);
+                        """,
+                        "                    ",
+                    )
             }
         return GlesShaderPair(
             glslVersionLabel = d.label,
