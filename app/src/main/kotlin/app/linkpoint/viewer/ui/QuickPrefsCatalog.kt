@@ -47,7 +47,6 @@ import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -78,6 +77,7 @@ data class QuickPrefsChoiceState(
     val enabled: Boolean = true,
     val summary: String? = null,
     val badgeLabel: String? = null,
+    val isOptionEnabled: ((String) -> Boolean)? = null,
 )
 
 /** Option metadata for a pinned segmented-choice control. */
@@ -194,8 +194,8 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.drawDistanceMeters.collectAsStateWithLifecycle()
-                    val effective = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-                        userDrawDistanceMeters = target,
+                    val effective = controlCap.effectiveDrawDistanceMeters(
+                        rawDrawDistanceMeters = target,
                         drawDistanceScale = budget.drawDistanceScale,
                     )
                     val scaledDown = effective < target - 0.5f
@@ -563,6 +563,32 @@ object QuickPrefsCatalog {
                 rangeFormatter = { _, max, locale ->
                     "Auto–${LocaleFormatters.formatInteger(max.roundToInt(), locale)}"
                 },
+                readPolicyState = { host, rawValue, controlCap, budget, locale ->
+                    val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
+                    val clampedTarget = RenderSettingBounds.clampMaxLocalLights(rawValue.roundToInt())
+                    val lightsState = controlCap.resolveLocalLightsControlState(
+                        effectsBudgetTier = effectsBudgetTier,
+                        userMaxLocalLights = clampedTarget,
+                        localLightScale = budget.localLightScale,
+                    )
+                    val targetLabel = when (clampedTarget) {
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> stringResource(R.string.settings_graphics_max_local_lights_auto)
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> stringResource(R.string.settings_graphics_max_local_lights_off)
+                        else -> LocaleFormatters.formatInteger(clampedTarget, locale)
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = if (lightsState.isCapped) {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                targetLabel,
+                                LocaleFormatters.formatInteger(lightsState.effectiveMaxLocalLights, locale),
+                            )
+                        } else {
+                            null
+                        },
+                        badgeLabel = lightsState.badgeKey?.localizedLabel(),
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -698,8 +724,8 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.lodFactor.collectAsStateWithLifecycle()
-                    val effective = WorldRenderOptimization.resolveEffectiveLodFactor(
-                        userLodFactor = target,
+                    val effective = controlCap.effectiveLodFactor(
+                        rawLodFactor = target,
                         lodScaleMultiplier = budget.lodScaleMultiplier,
                     )
                     val scaledDown = effective < target - 0.01f
@@ -737,8 +763,8 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.maxDrawnObjects.collectAsStateWithLifecycle()
-                    val effective = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
-                        userMaxDrawnObjects = target,
+                    val effective = controlCap.effectiveMaxDrawnObjects(
+                        rawMaxDrawnObjects = target,
                         drawnObjectsScale = budget.drawnObjectsScale,
                     )
                     val scaledDown = effective < target
@@ -967,12 +993,19 @@ object QuickPrefsCatalog {
                     QuickPrefsChoiceOption(EffectsBudgetTier.ULTRA.key, R.string.settings_graphics_effects_budget_ultra),
                 ),
                 readState = { host ->
-                    val tier by host.effectsBudgetTier.collectAsStateWithLifecycle()
-                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    val effectsState = runtimePolicy.effectsBudget
+                    val controlCap = runtimePolicy.capabilities
                     QuickPrefsChoiceState(
-                        selectedId = tier.key,
-                        summary = stringResource(R.string.settings_graphics_effects_budget_summary),
-                        badgeLabel = controlCap.effectsBudgetBadgeKey?.localizedLabel(),
+                        selectedId = effectsState.effectiveTier.key,
+                        summary = effectsBudgetSummaryText(effectsState),
+                        badgeLabel = effectsState.badgeKey?.localizedLabel(),
+                        isOptionEnabled = { key ->
+                            EffectsBudgetTier.entries
+                                .firstOrNull { it.key == key }
+                                ?.let(controlCap::isEffectsBudgetTierEnabled)
+                                ?: true
+                        },
                     )
                 },
                 writeSelectedId = { host, key ->
@@ -1766,7 +1799,7 @@ internal fun PinnedQuickPrefsSection(
                             onSelect = { id -> spec.writeSelectedId(host, id) },
                             compact = true,
                             hideOnLcars = false,
-                            enabledProvider = { state.enabled },
+                            enabledProvider = { entry -> state.isOptionEnabled?.invoke(entry.id) ?: state.enabled },
                             testTagProvider = { entry -> "quick_prefs_pinned_${pinned.prefKey}_${entry.id}" },
                         )
                         state.summary?.let { summaryText ->

@@ -64,11 +64,17 @@ internal fun PressEditorialShell(
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+            val railItemDividerThickness = resolvePressRailItemDividerThickness(
+                dividerThickness = chromeRuleWidth,
+                highContrast = state.look.highContrast,
+            )
             val railBudget = resolvePressRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
                 fontScale = currentEffectiveFontScale(),
+                highContrast = state.look.highContrast,
+                itemCount = state.navLayout.wideItems.size,
             )
             ScrollableShellRail(
                 baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
@@ -164,11 +170,7 @@ internal fun PressEditorialShell(
                             ShellTabBadge(count = badgeCount, destination = dest, active = active)
                         }
                         ThemedHorizontalDivider(
-                            thickness = if (state.look.highContrast) {
-                                chromeRuleWidth
-                            } else {
-                                (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp)
-                            },
+                            thickness = railItemDividerThickness,
                             style = ThemedDividerStyle.SUBTLE,
                         )
                     }

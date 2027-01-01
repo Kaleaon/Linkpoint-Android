@@ -840,6 +840,7 @@
     <string name="settings_gamepad_rumble_title">Gamepad-Rumble</string>
     <string name="settings_graphics_adaptive_exposure_title">Adaptive Belichtung</string>
     <string name="settings_graphics_atmospheric_sky">Atmosphärische / dynamische Himmelsbeleuchtung</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">Avatar-Einstellungen weichen von der Voreinstellung %1$s ab.</string>
     <string name="settings_graphics_avatar_differs_from_tier">Avatar-Einstellungen weichen von der Stufe %1$s ab.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar-Physik</string>
     <string name="settings_graphics_avatar_physics_summary">Echtzeit-Federungs- und Schwingsimulation für Avatar-Physik-Wearables (Brust, Bauch, Gesäß).</string>

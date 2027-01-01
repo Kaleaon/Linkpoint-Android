@@ -368,6 +368,13 @@ internal fun resolveStringResChunk42(name: String): Int = when (name) {
     "privacy_shield_topbar_pill_cd" -> FeatureWorldToolsR.string.privacy_shield_topbar_pill_cd
     "privacy_shield_topbar_recording_action" -> FeatureWorldToolsR.string.privacy_shield_topbar_recording_action
     "privacy_shield_topbar_turn_off_action" -> FeatureWorldToolsR.string.privacy_shield_topbar_turn_off_action
+    "radar_alert_young_avatar_custom_days" -> FeatureSocialR.string.radar_alert_young_avatar_custom_days
+    "radar_alert_young_avatar_days_short" -> FeatureSocialR.string.radar_alert_young_avatar_days_short
+    "radar_alert_young_avatar_decrease_cd" -> FeatureSocialR.string.radar_alert_young_avatar_decrease_cd
+    "radar_alert_young_avatar_desc" -> FeatureSocialR.string.radar_alert_young_avatar_desc
+    "radar_alert_young_avatar_increase_cd" -> FeatureSocialR.string.radar_alert_young_avatar_increase_cd
+    "radar_alert_young_avatar_threshold_label" -> FeatureSocialR.string.radar_alert_young_avatar_threshold_label
+    "radar_alert_young_avatar_title" -> FeatureSocialR.string.radar_alert_young_avatar_title
     "service_action_mute_audio" -> R.string.service_action_mute_audio
     "service_action_unmute_audio" -> R.string.service_action_unmute_audio
     else -> 0
