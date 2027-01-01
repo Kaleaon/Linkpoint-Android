@@ -109,6 +109,9 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val SNAPSHOT_THEMED_DIALOG_LCARS_RTL = "overlay_themed_dialog_lcars_rtl.png"
     const val SNAPSHOT_SHEET_BOTTOM_LCARS = "overlay_themed_sheet_bottom_sheet_lcars.png"
 
+    const val SNAPSHOT_THEMED_DIALOG_PRESS = "overlay_themed_dialog_press.png"
+    const val SNAPSHOT_SHEET_BOTTOM_PRESS = "overlay_themed_sheet_bottom_sheet_press.png"
+
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_DESKTOP_DARK,
         SNAPSHOT_DESKTOP_LIGHT,
@@ -138,6 +141,8 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_THEMED_DIALOG_LCARS,
         SNAPSHOT_THEMED_DIALOG_LCARS_RTL,
         SNAPSHOT_SHEET_BOTTOM_LCARS,
+        SNAPSHOT_THEMED_DIALOG_PRESS,
+        SNAPSHOT_SHEET_BOTTOM_PRESS,
     )
 
     const val CONFIG_DESKTOP_INTERMEDIATE_840DP = "overlay_desktop_workspace_840dp"
@@ -195,6 +200,7 @@ class OverlayAndDesktopVisualSnapshotTest {
     private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
     private val stargateAtlantisPalette: PaletteDef by lazy { Palettes.byKey("stargate_atlantis") }
     private val lcarsTngPalette: PaletteDef by lazy { Palettes.byKey("lcars_tng") }
+    private val pressPaperPalette: PaletteDef by lazy { Palettes.byKey("paper") }
 
     @Before
     fun pinUtcTimeZone() {
@@ -1326,6 +1332,73 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_LCARS,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogPressSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = pressPaperPalette, layout = LayoutPacks.PRESS) {
+                    ThemedDialog(
+                        title = "Edition Settings",
+                        subtitle = "Sandbox Cordova · 128,128",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Publish")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Verify Press serif header typography and editorial footer divider rules in dialog chrome.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_PRESS,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetPressSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "Region Dispatch",
+                subtitle = "Press Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                palette = pressPaperPalette,
+                layout = LayoutPacks.PRESS,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_PRESS,
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             settleTimeMs = 1000L,
