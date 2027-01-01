@@ -348,7 +348,7 @@ internal fun WorldMapSimInfoCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .minimumInteractiveComponentSize()
                                 .themedAudioClickable(drawBorder = false, role = Role.Button) { onSelectMapItem(item) }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -385,7 +385,7 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_teleport_button"),
                 ) {
                     Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_map_landmarks_teleport))
                 }
                 ThemedButton(
@@ -396,7 +396,7 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_beacon_button"),
                 ) {
                     Icon(LinkpointIcons.World.LocationPlace, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         stringResource(
                             if (isBeaconActive) R.string.world_map_sim_clear_beacon else R.string.world_map_sim_set_beacon,
@@ -411,7 +411,7 @@ internal fun WorldMapSimInfoCard(
                         .testTag("sim_info_copy_slurl_button"),
                 ) {
                     Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_map_sim_copy_slurl))
                 }
             }
@@ -436,7 +436,7 @@ private fun SimInfoBadge(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

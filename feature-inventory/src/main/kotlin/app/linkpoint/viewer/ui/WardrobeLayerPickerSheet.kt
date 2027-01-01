@@ -490,7 +490,7 @@ private fun WardrobeCandidateRow(
                         containerColor = contentCs.primaryContainer,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
@@ -519,7 +519,7 @@ private fun WardrobeCandidateRow(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_replace_${candidate.item.id}"),
                     ) {
                         Icon(LinkpointIcons.Action.SwapHorizontal, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             text = stringResource(FeatureInventoryR.string.bom_wardrobe_replace_slot),
                             maxLines = 1,
@@ -532,7 +532,7 @@ private fun WardrobeCandidateRow(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_add_${candidate.item.id}"),
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             text = stringResource(
                                 if (candidate.isAlreadyWorn) FeatureInventoryR.string.bom_wardrobe_layer_worn else FeatureInventoryR.string.bom_layer_add_layer,
@@ -548,7 +548,7 @@ private fun WardrobeCandidateRow(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_wear_${candidate.item.id}"),
                     ) {
                         Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 when {

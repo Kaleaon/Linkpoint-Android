@@ -588,11 +588,13 @@
     <string name="social_group_notice_meta_from">보낸 사람: %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 보낸 사람: %2$s</string>
     <string name="social_group_tab_bans">차단</string>
+    <string name="social_group_tab_experiences">익스피리언스</string>
     <string name="social_group_tab_land_and_money">토지 및 자금</string>
     <string name="social_group_tab_members">멤버</string>
     <string name="social_group_tab_notices">공지</string>
     <string name="social_group_tab_overview">개요</string>
     <string name="social_group_tab_roles">역할</string>
+    <string name="social_group_tab_titles">칭호</string>
     <string name="social_groups_grid_sent_no_groups">그리드에서 아직 그룹 목록을 보내지 않았습니다.</string>
     <string name="social_info_attached_badge">부착됨</string>
     <string name="social_info_by_sender">%1$s에 의하여</string>
