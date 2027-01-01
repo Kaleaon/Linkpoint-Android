@@ -4,7 +4,6 @@
     <string name="alt_monitor_status_online">Online</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Alt Monitor</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Open Alt Monitor</string>
     <string name="camera_permission_recovery_ar_inspector_body">Camera permission is turned off. Open Android Settings to allow camera access so you can place and inspect objects in AR.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Camera access for AR Spatial Inspector</string>

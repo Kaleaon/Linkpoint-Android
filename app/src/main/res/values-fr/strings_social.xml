@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">En ligne</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Moniteur d’alts</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Ouvrir le moniteur d’alts</string>
     <string name="camera_permission_recovery_ar_inspector_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de placer et inspecter des objets en AR.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Accès à la caméra pour l\'inspecteur spatial AR</string>

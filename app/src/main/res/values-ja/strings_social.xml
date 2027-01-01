@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">オンライン</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">アルトモニター</string>
-    <string name="alt_monitor_topbar_badge">アルト · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">アルトモニターを開く</string>
     <string name="camera_permission_recovery_ar_inspector_body">カメラの権限がオフになっています。AR でオブジェクトを配置して確認するには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_ar_inspector_title">AR 空間インスペクター用のカメラアクセス</string>

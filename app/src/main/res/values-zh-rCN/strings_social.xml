@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">在线</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">小号监控</string>
-    <string name="alt_monitor_topbar_badge">小号 · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">打开小号监控</string>
     <string name="camera_permission_recovery_ar_inspector_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而在 AR 中放置并检查对象。</string>
     <string name="camera_permission_recovery_ar_inspector_title">用于 AR 空间检查器的相机权限</string>

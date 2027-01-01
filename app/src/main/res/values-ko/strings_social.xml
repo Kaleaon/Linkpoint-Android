@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">온라인</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">부계정 모니터</string>
-    <string name="alt_monitor_topbar_badge">부계정 · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">부계정 모니터 열기</string>
     <string name="camera_permission_recovery_ar_inspector_body">카메라 권한이 꺼져 있습니다. AR에서 오브젝트를 배치하고 검사하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_ar_inspector_title">AR 공간 검사기용 카메라 접근</string>
