@@ -84,6 +84,23 @@ def _extract_run_blocks(workflow_text: str) -> list[str]:
     return blocks
 
 
+_GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
+
+
+def _extract_gradlew_invocations(workflow_text: str) -> list[str]:
+    invocations: list[str] = []
+    for block in _extract_run_blocks(workflow_text):
+        unfolded = re.sub(r"\\\r?\n", " ", block)
+        for raw_line in unfolded.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if _GRADLEW_CMD_RE.search(stripped):
+                invocations.append(" ".join(stripped.split()))
+    return invocations
+
+
 class SyncDesignReleaseTest(unittest.TestCase):
     def _write_mock_bundle(self, bundle_dir: Path, tag: str = "v1.0.0", commit: str = "a" * 40):
         bundles = {}
@@ -269,13 +286,13 @@ class SyncDesignReleaseTest(unittest.TestCase):
                             manifest_path, tokens_path, latest_tag="", latest_head=bad_head
                         )
 
-    def test_check_drift_fail_on_drift_exits_nonzero_for_all_drift_states(self):
+    def test_check_drift_fail_on_drift_gates_on_published_releases(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest_path = root / "release-manifest.json"
             tokens_path = root / "canonical-tokens.json"
 
-            # 1. behind_main_head (no published release tag yet, newer main HEAD)
+            # 1. no_release_published (no published release tag yet, newer main HEAD) -> exit 0
             tokens_path.write_text(json.dumps({"sourceCommit": "a" * 40}), encoding="utf-8")
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
@@ -293,10 +310,13 @@ class SyncDesignReleaseTest(unittest.TestCase):
                         "--fail-on-drift",
                     ]
                 )
-            self.assertEqual(rc, 1)
-            self.assertIn("`behind_main_head`", stdout.getvalue())
+            self.assertEqual(rc, 0)
+            out = stdout.getvalue()
+            self.assertIn("INFO: `no_release_published`", out)
+            self.assertIn("No `linkpoint-design` release is published yet", out)
+            self.assertNotIn("Sync Design Tokens", out)
 
-            # 2. in_sync with empty latest_tag and matching sourceCommit
+            # 2. no_release_published with empty latest_tag even when sourceCommit matches -> exit 0
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 rc = sync_design_release.main(
@@ -314,9 +334,11 @@ class SyncDesignReleaseTest(unittest.TestCase):
                     ]
                 )
             self.assertEqual(rc, 0)
-            self.assertIn("`in_sync`", stdout.getvalue())
+            out = stdout.getvalue()
+            self.assertIn("INFO: `no_release_published`", out)
+            self.assertNotIn("Sync Design Tokens", out)
 
-            # 3. unpinned (no release-manifest.json, published latest_tag exists)
+            # 3. unpinned (no release-manifest.json, published latest_tag exists) -> exit 1
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 rc = sync_design_release.main(
@@ -334,13 +356,38 @@ class SyncDesignReleaseTest(unittest.TestCase):
                     ]
                 )
             self.assertEqual(rc, 1)
-            self.assertIn("`unpinned`", stdout.getvalue())
+            out = stdout.getvalue()
+            self.assertIn("DRIFT: `unpinned`", out)
+            self.assertIn("`v1.0.0`", out)
+            self.assertIn("Sync Design Tokens", out)
 
-            # 4. stale_release (manifest tag behind latest_tag)
+            # 4. in_sync (manifest tag and commit match latest published release and HEAD) -> exit 0
             manifest_path.write_text(
                 json.dumps({"releaseTag": "v1.0.0", "sourceCommit": "a" * 40}),
                 encoding="utf-8",
             )
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                rc = sync_design_release.main(
+                    [
+                        "check-drift",
+                        "--manifest",
+                        str(manifest_path),
+                        "--canonical-tokens",
+                        str(tokens_path),
+                        "--latest-tag",
+                        "v1.0.0",
+                        "--latest-head",
+                        "a" * 40,
+                        "--fail-on-drift",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            out = stdout.getvalue()
+            self.assertIn("PASS: `in_sync`", out)
+            self.assertNotIn("Sync Design Tokens", out)
+
+            # 5. stale_release (manifest tag behind latest_tag) -> exit 1
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 rc = sync_design_release.main(
@@ -358,9 +405,12 @@ class SyncDesignReleaseTest(unittest.TestCase):
                     ]
                 )
             self.assertEqual(rc, 1)
-            self.assertIn("`stale_release`", stdout.getvalue())
+            out = stdout.getvalue()
+            self.assertIn("DRIFT: `stale_release`", out)
+            self.assertIn("`v1.1.0`", out)
+            self.assertIn("Sync Design Tokens", out)
 
-            # 5. behind_main_head even when pinned releaseTag matches latest_tag
+            # 6. behind_main_head (pinned releaseTag matches latest_tag, newer unreleased main HEAD) -> exit 0
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 rc = sync_design_release.main(
@@ -377,8 +427,67 @@ class SyncDesignReleaseTest(unittest.TestCase):
                         "--fail-on-drift",
                     ]
                 )
-            self.assertEqual(rc, 1)
-            self.assertIn("`behind_main_head`", stdout.getvalue())
+            self.assertEqual(rc, 0)
+            out = stdout.getvalue()
+            self.assertIn("INFO: `behind_main_head`", out)
+            self.assertIn("informational", out.lower())
+            self.assertNotIn("Sync Design Tokens", out)
+
+    def test_design_drift_workflow_exits_zero_when_no_release_is_published(self):
+        workflow = _load_workflow_yaml(DRIFT_WORKFLOW_PATH)
+        steps = workflow["jobs"]["check-drift"]["steps"]
+        check_step = next(
+            step
+            for step in steps
+            if isinstance(step, dict) and "sync_design_release.py check-drift" in str(step.get("run", ""))
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            summary_path = tmp_path / "step-summary.md"
+            stub_gh = tmp_path / "gh"
+            stub_gh.write_text(
+                "#!/usr/bin/env python3\n"
+                "import sys\n"
+                "args = sys.argv[1:]\n"
+                "if 'repos/Kaleaon/linkpoint-design/releases/latest' in args:\n"
+                "    sys.stdout.write('HTTP/2 404\\r\\ncontent-type: application/json\\r\\n\\r\\n{\"message\":\"Not Found\"}\\n')\n"
+                "    sys.exit(1)\n"
+                "if 'repos/Kaleaon/linkpoint-design/commits/main' in args:\n"
+                "    sys.stdout.write('b' * 40 + '\\n')\n"
+                "    sys.exit(0)\n"
+                "sys.stderr.write(f'Unexpected gh invocation: {args}\\n')\n"
+                "sys.exit(2)\n",
+                encoding="utf-8",
+            )
+            stub_gh.chmod(stub_gh.stat().st_mode | stat.S_IXUSR)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{tmp_path}:{env.get('PATH', '')}"
+            env["GH_TOKEN"] = "test-token"
+            env["RUNNER_TEMP"] = str(tmp_path)
+            env["GITHUB_STEP_SUMMARY"] = str(summary_path)
+
+            proc = subprocess.run(
+                ["bash", "-c", check_step["run"]],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"Expected exit 0 when no release is published, got {proc.returncode}:\n"
+                f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
+            )
+            self.assertIn("::notice::No published release found", proc.stdout)
+            self.assertTrue(summary_path.is_file(), "GITHUB_STEP_SUMMARY must be written")
+            summary_text = summary_path.read_text(encoding="utf-8")
+            self.assertIn("INFO: `no_release_published`", summary_text)
+            self.assertIn("No `linkpoint-design` release is published yet", summary_text)
+            self.assertNotIn("Sync Design Tokens", summary_text)
 
     def test_design_workflows_fail_closed_and_obey_security_guardrails(self):
         drift_wf = DRIFT_WORKFLOW_PATH.read_text(encoding="utf-8")
@@ -404,9 +513,28 @@ class SyncDesignReleaseTest(unittest.TestCase):
         self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
         self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
 
-        # Sync design tokens formats with Spotless, mints verified PR token, uses GIT_ASKPASS,
+        # Sync design tokens keeps Spotless enabled on Spotless invocations while opting out on
+        # non-Spotless Gradle invocations, mints verified PR token, uses GIT_ASKPASS,
         # and keeps echo-loop prevention trailers intact.
-        self.assertNotIn("-Plinkpoint.enableSpotless=false", sync_wf)
+        sync_gradlew_invocations = _extract_gradlew_invocations(sync_wf)
+        spotless_invocations = [
+            inv for inv in sync_gradlew_invocations if _SPOTLESS_TASK_RE.search(inv)
+        ]
+        generate_invocations = [
+            inv for inv in sync_gradlew_invocations if ":app:generateDesignTokens" in inv
+        ]
+        self.assertTrue(
+            spotless_invocations,
+            "sync-design-tokens.yml must include Spotless ./gradlew invocations",
+        )
+        self.assertTrue(
+            generate_invocations,
+            "sync-design-tokens.yml must include :app:generateDesignTokens ./gradlew invocation",
+        )
+        for invocation in spotless_invocations:
+            self.assertNotIn("-Plinkpoint.enableSpotless=false", invocation)
+        for invocation in generate_invocations:
+            self.assertIn("-Plinkpoint.enableSpotless=false", invocation)
         self.assertIn(":viewer-theme:spotlessApply", sync_wf)
         self.assertIn(":wear:spotlessApply", sync_wf)
         self.assertIn(":viewer-theme:spotlessCheck", sync_wf)

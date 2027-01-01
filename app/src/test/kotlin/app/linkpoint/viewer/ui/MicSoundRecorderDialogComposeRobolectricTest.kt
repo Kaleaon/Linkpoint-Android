@@ -6,7 +6,10 @@ import android.media.AudioManager
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,6 +25,7 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -514,5 +518,125 @@ class MicSoundRecorderDialogComposeRobolectricTest {
         assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
         assertFalse(coordinator.isMediaFocusHeld)
         assertEquals(mediaRequestsBeforePreview, bridge.mediaRequestCount)
+    }
+
+    @Test
+    fun dismissDuringActiveRecordingPromptsBeforeDiscarding() {
+        val lifecycleOwner = TestLifecycleOwner()
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val fakeRecorder = BlockingFakeRecorder()
+        val fakePlayer = BlockingFakePlayer()
+        val factory = object : MicRecorderAudioFactory {
+            override fun createRecorder(sampleRateHz: Int): MicCaptureAudioHandle = fakeRecorder
+            override fun createPlayer(sampleRateHz: Int): MicPlaybackAudioHandle = fakePlayer
+        }
+        var dismissed = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                MicSoundRecorderDialog(
+                    onRecorded = { _, _ -> },
+                    onDismiss = { dismissed = true },
+                    audioFocusCoordinator = coordinator,
+                    audioFactory = factory,
+                    ioDispatcher = liveIoTestDispatcher(),
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
+        assertTrue(fakeRecorder.firstChunkCaptured.await(5, TimeUnit.SECONDS))
+        composeRule.waitForIdle()
+
+        // Requesting dismiss during an active recording prompts instead of silently discarding.
+        val _ = composeRule.onNodeWithTag("mic_record_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Dismiss during active recording must prompt first", dismissed)
+        val _ = composeRule.onNodeWithTag("mic_record_discard_confirm_btn").assertIsDisplayed()
+
+        // Keeping the recording closes the confirmation prompt and preserves capture.
+        val _ = composeRule.onNodeWithTag("mic_record_discard_keep_btn").performClick()
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+        assertFalse(fakeRecorder.stopped.get())
+
+        // Confirming discard stops recording and dismisses the dialog.
+        val _ = composeRule.onNodeWithTag("mic_record_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("mic_record_discard_confirm_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            fakeRecorder.released.get() && dismissed
+        }
+        assertTrue(fakeRecorder.stopped.get())
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun wavEncodingBlocksDismissalAndHidesCloseSoftKey() {
+        val lifecycleOwner = TestLifecycleOwner()
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val softKeyHost = SoftKeyHost()
+        val fakeRecorder = BlockingFakeRecorder()
+        val fakePlayer = BlockingFakePlayer()
+        val factory = object : MicRecorderAudioFactory {
+            override fun createRecorder(sampleRateHz: Int): MicCaptureAudioHandle = fakeRecorder
+            override fun createPlayer(sampleRateHz: Int): MicPlaybackAudioHandle = fakePlayer
+        }
+        val encodeStarted = CountDownLatch(1)
+        val releaseEncode = CountDownLatch(1)
+        var dismissed = false
+        var recordedBytes: ByteArray? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                MicSoundRecorderDialog(
+                    onRecorded = { bytes, _ -> recordedBytes = bytes },
+                    onDismiss = { dismissed = true },
+                    audioFocusCoordinator = coordinator,
+                    audioFactory = factory,
+                    ioDispatcher = liveIoTestDispatcher(),
+                    wavEncoder = { _ ->
+                        encodeStarted.countDown()
+                        val _ = releaseEncode.await(5, TimeUnit.SECONDS)
+                        byteArrayOf(0x52, 0x49, 0x46, 0x46)
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
+        assertTrue(fakeRecorder.firstChunkCaptured.await(5, TimeUnit.SECONDS))
+        val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            fakeRecorder.released.get() &&
+                composeRule.onAllNodes(hasTestTag("mic_record_use_btn"))
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+        val _ = composeRule.onNodeWithTag("mic_record_cancel_btn").assertIsEnabled()
+
+        val _ = composeRule.onNodeWithTag("mic_record_use_btn").performClick()
+        assertTrue(encodeStarted.await(5, TimeUnit.SECONDS))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            softKeyHost.activeEntry.value?.right == null
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("mic_record_cancel_btn").assertIsNotEnabled()
+        assertNull(
+            "Expected no Close right soft key while WAV encoding is active",
+            softKeyHost.activeEntry.value?.right,
+        )
+        assertFalse("Dialog must not dismiss while WAV encoding is active", dismissed)
+
+        releaseEncode.countDown()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { recordedBytes != null }
+        assertEquals(4, recordedBytes?.size)
     }
 }

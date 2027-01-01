@@ -128,6 +128,8 @@ class WorldRenderer(
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
     val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
     internal val capabilities = WorldRendererCapabilities(context, activeFilamentApi)
+    override val gpuSkinningSupportedState: StateFlow<Boolean?> =
+        MutableStateFlow<Boolean?>(capabilities.gpuSkinningSupported).asStateFlow()
     internal val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
