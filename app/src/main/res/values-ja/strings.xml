@@ -431,6 +431,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">再配達</string>
     <string name="im_merchant_redeliver_cd">%1$sを再配達</string>
+    <string name="im_merchant_send_item_action">商品を送信</string>
+    <string name="im_merchant_send_item_cd">%1$sの商品を送信</string>
     <string name="im_merchant_template_body_hint">返信メッセージ</string>
     <string name="im_merchant_template_delete_cd">テンプレート%1$sを削除</string>
     <string name="im_merchant_template_edit_cd">テンプレート%1$sを編集</string>
@@ -573,6 +575,7 @@
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">着用 / 追加</string>
+    <string name="inventory_calling_card_conference_unavailable">グループチャットを開始できる有効なコーリングカードの連絡先がありません。</string>
     <string name="inventory_clear_filters">フィルターをクリア</string>
     <string name="inventory_clipboard_clear">消去</string>
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
@@ -1485,6 +1488,7 @@
     <string name="system_dialog_anonymous_resident">ある住人</string>
     <string name="system_dialog_block_object">オブジェクトをブロック</string>
     <string name="system_dialog_block_owner">所有者をブロック</string>
+    <string name="system_dialog_category_calling_card_offer">コーリングカードのオファー</string>
     <string name="system_dialog_category_conference_invitation">グループチャット招待</string>
     <string name="system_dialog_category_estate_message">エステートメッセージ</string>
     <string name="system_dialog_category_experience_permission">エクスペリエンス権限</string>
@@ -1505,6 +1509,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">参加費: %1$s（参加時に課金されます）</string>
     <string name="system_dialog_object_fallback">オブジェクト</string>
     <string name="system_dialog_offer_accept">承認</string>
+    <string name="system_dialog_offer_action_calling_card">がコーリングカードをオファーしました</string>
     <string name="system_dialog_offer_action_friend">がフレンド申請を送りました</string>
     <string name="system_dialog_offer_action_lure">がテレポートを招待しました</string>
     <string name="system_dialog_offer_action_tp_request">がテレポートを要求しました</string>

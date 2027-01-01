@@ -469,6 +469,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Reenviar</string>
     <string name="im_merchant_redeliver_cd">Reenviar %1$s</string>
+    <string name="im_merchant_send_item_action">Enviar item</string>
+    <string name="im_merchant_send_item_cd">Enviar item para %1$s</string>
     <string name="im_merchant_template_body_hint">Mensagem de resposta</string>
     <string name="im_merchant_template_delete_cd">Excluir modelo %1$s</string>
     <string name="im_merchant_template_edit_cd">Editar modelo %1$s</string>
@@ -637,6 +639,7 @@
     <string name="inventory_bulk_verb_sharing">Partilhar</string>
     <string name="inventory_bulk_verb_wearing">Vestido</string>
     <string name="inventory_bulk_wear_add">Usar / Adicionar</string>
+    <string name="inventory_calling_card_conference_unavailable">Nenhum contato válido de cartão de visita para iniciar um chat em conferência.</string>
     <string name="inventory_clear_filters">Limpar filtros</string>
     <string name="inventory_clipboard_clear">Limpar</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiado — abra uma pasta e escolha Colar.</string>
@@ -1595,6 +1598,7 @@
     <string name="system_dialog_anonymous_resident">Um residente</string>
     <string name="system_dialog_block_object">Bloquear objeto</string>
     <string name="system_dialog_block_owner">Bloquear proprietário</string>
+    <string name="system_dialog_category_calling_card_offer">OFERTA DE CARTÃO DE VISITA</string>
     <string name="system_dialog_category_conference_invitation">CONVITE DE CONFERÊNCIA</string>
     <string name="system_dialog_category_estate_message">MENSAGEM DA PROPRIEDADE</string>
     <string name="system_dialog_category_experience_permission">PERMISSÃO DE EXPERIÊNCIA</string>
@@ -1615,6 +1619,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">Taxa de inscrição: %1$s (cobrada ao entrar)</string>
     <string name="system_dialog_object_fallback">Objeto</string>
     <string name="system_dialog_offer_accept">Aceitar</string>
+    <string name="system_dialog_offer_action_calling_card">ofereceu um cartão de visita para você</string>
     <string name="system_dialog_offer_action_friend">enviou um pedido de amizade</string>
     <string name="system_dialog_offer_action_lure">ofereceu um teleporte</string>
     <string name="system_dialog_offer_action_tp_request">solicitou um teleporte</string>

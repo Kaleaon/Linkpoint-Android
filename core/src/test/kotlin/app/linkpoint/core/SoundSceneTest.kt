@@ -44,8 +44,9 @@ class SoundSceneTest {
     private class FakeAssets : SoundAssets {
         val ready = HashSet<UUID>()
         val requested = ArrayList<UUID>()
-        override fun request(soundId: UUID) {
+        override fun request(soundId: UUID): Boolean {
             requested += soundId
+            return true
         }
         override fun isReady(soundId: UUID) = soundId in ready
     }

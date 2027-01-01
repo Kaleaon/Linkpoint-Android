@@ -317,14 +317,14 @@
     <string name="material_editor_alpha_mask">マスク</string>
     <string name="material_editor_alpha_opaque">不透明</string>
     <string name="material_editor_discard_confirm">破棄</string>
-    <string name="material_editor_error_capability_unavailable">このリージョンは UpdateMaterialAgentInventory をサポートしていません。</string>
+    <string name="material_editor_error_capability_unavailable">このリージョンは PBR マテリアルの保存に対応していません。</string>
     <string name="material_editor_error_create_timeout">シミュレーターによるマテリアル作成の待機がタイムアウトしました。もう一度お試しください。</string>
     <string name="material_editor_error_create_timeout_named">シミュレーターによるマテリアル「%1$s」の作成待機がタイムアウトしました。もう一度お試しください。</string>
     <string name="material_editor_error_in_trash">編集する前にこのマテリアルをゴミ箱から復元してください。</string>
     <string name="material_editor_error_invalid_asset_id">リージョンが無効なマテリアルアセットIDを返しました。</string>
     <string name="material_editor_error_library_folder_read_only">ライブラリ内にはマテリアルを作成できません。</string>
     <string name="material_editor_error_library_read_only">ライブラリのマテリアルは読み取り専用です。「名前を付けて保存」でインベントリにコピーしてください。</string>
-    <string name="material_editor_error_malformed_response">UpdateMaterialAgentInventory の応答が不正です。</string>
+    <string name="material_editor_error_malformed_response">マテリアルの保存中にリージョンから予期しない応答が返されました。</string>
     <string name="material_editor_error_no_modify">このマテリアルを変更する権限がありません。</string>
     <string name="material_editor_error_no_modify_named">「%1$s」を変更する権限がありません。</string>
     <string name="material_editor_error_not_a_material">このアイテムはPBRマテリアルではありません。</string>
@@ -565,6 +565,11 @@
     <string name="social_contacts_add_name_label">住人名</string>
     <string name="social_contacts_add_note_label">メモ（任意）</string>
     <string name="social_contacts_add_pick_section">フレンドと最近の住人</string>
+    <string name="social_contacts_add_rlva_hidden">RLVaプライバシー制限が有効な間、住人名とディレクトリ検索は非表示になります。</string>
+    <string name="social_contacts_add_search_clear_cd">住人検索をクリア</string>
+    <string name="social_contacts_add_search_empty">一致する住人が見つかりません。必要に応じて下でUUIDを手動入力してください。</string>
+    <string name="social_contacts_add_search_label">住人を検索</string>
+    <string name="social_contacts_add_search_placeholder">住人名を入力…</string>
     <string name="social_contacts_add_uuid_label">住人UUID</string>
     <string name="social_contacts_blocked_empty">ブロックした住人・オブジェクト・グループはありません。</string>
     <string name="social_contacts_blocked_filter_empty">「%1$s」に一致するブロック項目はありません。</string>
@@ -813,6 +818,7 @@
     <string name="social_profile_delete_pick_title">ピックを削除しますか？</string>
     <string name="social_profile_err_fl_photo_uuid">有効な現実の写真UUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_err_sl_portrait_uuid">有効なSLポートレートUUIDを入力するか、空欄にしてください。</string>
+    <string name="social_profile_error_offer_calling_card">コーリングカードをオファーできませんでした</string>
     <string name="social_profile_error_save_notes">メモを保存できませんでした。</string>
     <string name="social_profile_error_save_profile">プロフィールを保存できませんでした。</string>
     <string name="social_profile_error_send_friend_request">フレンド申請を送信できませんでした。</string>
@@ -862,6 +868,7 @@
     <string name="social_profile_no_description">(説明なし)</string>
     <string name="social_profile_notes_private_hint">グリッドに保存される個人メモ (自分のみ閲覧可能)</string>
     <string name="social_profile_notes_unsaved">未保存の変更 · 自分のみ閲覧可能</string>
+    <string name="social_profile_offer_calling_card">コーリングカードをオファー</string>
     <string name="social_profile_pick_detail_failed">%1$s の詳細を読み込めませんでした。</string>
     <string name="social_profile_pick_loading_details">ピックの詳細を読み込み中…</string>
     <string name="social_profile_pick_tap_to_inspect">タップして場所を確認</string>
@@ -883,6 +890,7 @@
         <item quantity="other">共通グループ %1$d 件</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
+    <string name="social_profile_status_calling_card_offered">%1$s にコーリングカードをオファーしました</string>
     <string name="social_profile_status_deleted_classified">クラシファイドを削除しました。</string>
     <string name="social_profile_status_deleted_pick">ピックを削除しました。</string>
     <string name="social_profile_status_saved">プロフィールをグリッドに保存しました。</string>

@@ -97,7 +97,7 @@
         <item quantity="many">Desbloquear %1$d residentes</item>
         <item quantity="other">Desbloquear %1$d residentes</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Esta región no anuncia la capacidad GroupBanList, por lo que los controles de veto de grupo están desactivados aquí.</string>
+    <string name="group_bans_cap_unavailable_body">Esta región no admite listas de bloqueo de grupo, por lo que estos controles están desactivados aquí.</string>
     <string name="group_bans_cap_unavailable_title">Lista de vetos del grupo no disponible</string>
     <string name="group_bans_empty">Actualmente no hay residentes vetados en este grupo.</string>
     <string name="group_bans_loading">Cargando lista de vetos…</string>

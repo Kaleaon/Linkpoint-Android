@@ -1083,7 +1083,7 @@ class TerminalShellAndControlsComposeRobolectricTest {
         val hcLook = LookResolver.resolve(LayoutPacks.TERMINAL, hcCs, hcExtra, highContrast = true)
         val hcThickness = resolveThemedTextFieldOutlineBorderThickness(hcLook)
         assertEquals(2.dp, hcThickness.unfocused)
-        assertEquals(2.dp, hcThickness.focused)
+        assertEquals(2.5.dp, hcThickness.focused)
 
         var highContrast by mutableStateOf(true)
         var stringValue by mutableStateOf("")

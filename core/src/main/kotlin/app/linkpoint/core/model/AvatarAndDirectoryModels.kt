@@ -112,6 +112,18 @@ sealed class PendingOffer {
     ) : PendingOffer()
 
     /**
+     * An incoming calling card offer (`OfferCallingCard`, Low 301) from another resident.
+     */
+    data class CallingCard(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val fromId: UUID,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = fromId
+    }
+
+    /**
      * An incoming inventory offer from another resident (`dialog = 4`, [isTaskOffer] = false)
      * or a scripted in-world object (`dialog = 9`, [isTaskOffer] = true).
      */

@@ -55,8 +55,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSlider
@@ -511,13 +513,11 @@ fun TerrainSculptDockedPanel(
             } else {
                 stringResource(BuildStudioR.string.world_terrain_sculpt_blocked_parcel_detail)
             }
-            Text(
-                text = blockedMsg,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("terrain_sculpt_dock_blocked_banner"),
+            ThemedInlineStatusBanner(
+                message = blockedMsg,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("terrain_sculpt_dock_blocked_banner"),
             )
         }
 

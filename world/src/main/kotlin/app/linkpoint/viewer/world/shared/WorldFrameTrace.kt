@@ -20,6 +20,7 @@ internal object WorldFrameTrace {
     const val SECTION_SWAP: String = "Linkpoint.Swap"
     const val SECTION_GPU_SUBMIT_SWAP: String = "Linkpoint.GpuSubmitSwap"
     const val SECTION_FIRST_3D_FRAME: String = "Linkpoint.First3DFrame"
+    const val SECTION_REGION_FIRST_3D_FRAME: String = "Linkpoint.RegionFirst3DFrame"
 
     inline fun <T> frame(block: () -> T): T = CoreTrace.section(SECTION_FRAME, block)
 
@@ -30,4 +31,6 @@ internal object WorldFrameTrace {
     }
 
     inline fun <T> first3DFrame(block: () -> T): T = CoreTrace.section(SECTION_FIRST_3D_FRAME, block)
+
+    inline fun <T> regionFirst3DFrame(block: () -> T): T = CoreTrace.section(SECTION_REGION_FIRST_3D_FRAME, block)
 }

@@ -97,7 +97,7 @@
         <item quantity="many">Rimuovi ban per %1$d residenti</item>
         <item quantity="other">Rimuovi ban per %1$d residenti</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Questa regione non annuncia la capacità GroupBanList, quindi i controlli ban sono disabilitati qui.</string>
+    <string name="group_bans_cap_unavailable_body">Questa regione non supporta gli elenchi di blocco del gruppo, quindi i relativi controlli sono disattivati qui.</string>
     <string name="group_bans_cap_unavailable_title">Lista ban del gruppo non disponibile</string>
     <string name="group_bans_empty">Nessun residente è attualmente bandito da questo gruppo.</string>
     <string name="group_bans_loading">Caricamento lista ban…</string>

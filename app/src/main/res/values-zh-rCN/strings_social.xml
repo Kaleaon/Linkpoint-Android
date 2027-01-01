@@ -317,14 +317,14 @@
     <string name="material_editor_alpha_mask">遮罩</string>
     <string name="material_editor_alpha_opaque">不透明</string>
     <string name="material_editor_discard_confirm">放弃</string>
-    <string name="material_editor_error_capability_unavailable">此区域未提供 UpdateMaterialAgentInventory 功能。</string>
+    <string name="material_editor_error_capability_unavailable">此区域不支持保存 PBR 材质。</string>
     <string name="material_editor_error_create_timeout">等待模拟器创建材质超时。请重试。</string>
     <string name="material_editor_error_create_timeout_named">等待模拟器创建材质“%1$s”超时。请重试。</string>
     <string name="material_editor_error_in_trash">编辑前请先从回收站还原此材质。</string>
     <string name="material_editor_error_invalid_asset_id">区域返回了无效的材质资产 ID。</string>
     <string name="material_editor_error_library_folder_read_only">无法在库中创建材质。</string>
     <string name="material_editor_error_library_read_only">库中的材质为只读。请使用“另存为”将此材质复制到您的物品栏。</string>
-    <string name="material_editor_error_malformed_response">UpdateMaterialAgentInventory 响应格式错误。</string>
+    <string name="material_editor_error_malformed_response">保存材质时区域返回了意外响应。</string>
     <string name="material_editor_error_no_modify">您没有修改此材质的权限。</string>
     <string name="material_editor_error_no_modify_named">您没有修改“%1$s”的权限。</string>
     <string name="material_editor_error_not_a_material">此项目不是 PBR 材质。</string>
@@ -565,6 +565,11 @@
     <string name="social_contacts_add_name_label">居民名称</string>
     <string name="social_contacts_add_note_label">备注（可选）</string>
     <string name="social_contacts_add_pick_section">好友与最近居民</string>
+    <string name="social_contacts_add_rlva_hidden">RLVa 隐私限制生效时，居民名称和目录搜索将被隐藏。</string>
+    <string name="social_contacts_add_search_clear_cd">清除居民搜索</string>
+    <string name="social_contacts_add_search_empty">未找到匹配的居民。如有需要，请在下方手动输入 UUID。</string>
+    <string name="social_contacts_add_search_label">搜索居民</string>
+    <string name="social_contacts_add_search_placeholder">输入居民名称…</string>
     <string name="social_contacts_add_uuid_label">居民 UUID</string>
     <string name="social_contacts_blocked_empty">没有已屏蔽的居民、物体或群组。</string>
     <string name="social_contacts_blocked_filter_empty">没有与“%1$s”匹配的屏蔽项。</string>
@@ -813,6 +818,7 @@
     <string name="social_profile_delete_pick_title">删除精选？</string>
     <string name="social_profile_err_fl_photo_uuid">请输入有效的现实照片 UUID 或留空。</string>
     <string name="social_profile_err_sl_portrait_uuid">请输入有效的 SL 头像 UUID 或留空。</string>
+    <string name="social_profile_error_offer_calling_card">无法发送名片</string>
     <string name="social_profile_error_save_notes">无法保存备注。</string>
     <string name="social_profile_error_save_profile">无法保存个人资料。</string>
     <string name="social_profile_error_send_friend_request">无法发送好友请求。</string>
@@ -862,6 +868,7 @@
     <string name="social_profile_no_description">（无描述）</string>
     <string name="social_profile_notes_private_hint">保存在网格上的私人备注（仅自己可见）</string>
     <string name="social_profile_notes_unsaved">有未保存的更改 · 仅自己可见</string>
+    <string name="social_profile_offer_calling_card">发送名片</string>
     <string name="social_profile_pick_detail_failed">无法加载 %1$s 的详情。</string>
     <string name="social_profile_pick_loading_details">正在加载精选详情…</string>
     <string name="social_profile_pick_tap_to_inspect">轻触查看位置</string>
@@ -883,6 +890,7 @@
         <item quantity="other">%1$d 个共同群组</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>
+    <string name="social_profile_status_calling_card_offered">已向 %1$s 发送名片</string>
     <string name="social_profile_status_deleted_classified">已删除分类广告。</string>
     <string name="social_profile_status_deleted_pick">已删除精选地点。</string>
     <string name="social_profile_status_saved">个人资料已保存到网格。</string>

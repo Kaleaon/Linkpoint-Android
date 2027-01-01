@@ -103,6 +103,7 @@ fun BuildStudioContentsTab(
     onRequestDeleteItem: (TaskInventoryItem) -> Unit = {},
     onOpenBulkContentPermissions: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
+    onCopyTaskItemToInventory: (suspend (SimObject, TaskInventoryItem) -> TaskItemCopyResult)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -171,6 +172,57 @@ fun BuildStudioContentsTab(
     }
     var showRecompileSheet by remember(selectedObject.localId) {
         mutableStateOf(false)
+    }
+    var activeCopyItemIds by remember(selectedObject.localId, objId) {
+        mutableStateOf(emptySet<UUID>())
+    }
+    var pendingNoCopyToInventoryItem by remember(selectedObject.localId, objId) {
+        mutableStateOf<TaskInventoryItem?>(null)
+    }
+    fun launchTaskItemCopy(item: TaskInventoryItem) {
+        if (host == null) return
+        if (item.itemId in activeCopyItemIds) return
+        if (!backend.canMutate) {
+            onStatus(disconnectedMsg, true)
+            return
+        }
+        activeCopyItemIds = activeCopyItemIds + item.itemId
+        val _ = scope.launch {
+            try {
+                val copyResult = runCatching {
+                    if (onCopyTaskItemToInventory != null) {
+                        onCopyTaskItemToInventory(selectedObject, item)
+                    } else {
+                        host.copyTaskItemToInventory(selectedObject, item)
+                    }
+                }
+                val err = copyResult.exceptionOrNull()
+                if (err is CancellationException) throw err
+                if (err != null) {
+                    onStatus(
+                        if (err is IllegalStateException && !backend.canMutate) {
+                            disconnectedMsg
+                        } else {
+                            err.toUserFacingError(
+                                context = context,
+                                fallbackMessage = resources.getString(BuildStudioR.string.world_build_studio_copy_to_inventory_failed, item.name),
+                                logTag = "BuildStudioContents",
+                            )
+                        },
+                        true,
+                    )
+                } else {
+                    handleTaskItemCopyOutcome(
+                        outcome = copyResult.getOrThrow(),
+                        itemName = item.name,
+                        context = context,
+                        onStatus = onStatus,
+                    )
+                }
+            } finally {
+                activeCopyItemIds = activeCopyItemIds - item.itemId
+            }
+        }
     }
     val runningLabel = stringResource(BuildStudioR.string.world_build_studio_script_status_running)
     val stoppedLabel = stringResource(BuildStudioR.string.world_build_studio_script_status_stopped)
@@ -904,40 +956,20 @@ fun BuildStudioContentsTab(
                                 ) { Text(stringResource(BuildStudioR.string.world_build_studio_read)) }
                             }
                             if (supportsServerInventory && host != null) {
+                                val isCopyingItem = item.itemId in activeCopyItemIds
+                                val isNoCopyItem = (item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L
                                 ThemedIconButton(
-                                    enabled = canMutate,
+                                    enabled = canMutate && !isCopyingItem,
                                     onClick = {
+                                        if (item.itemId in activeCopyItemIds) return@ThemedIconButton
                                         if (!backend.canMutate) {
                                             onStatus(disconnectedMsg, true)
                                             return@ThemedIconButton
                                         }
-                                        val _ = scope.launch {
-                                            val copyResult = runCatching {
-                                                host.copyTaskItemToInventory(selectedObject, item)
-                                            }
-                                            val err = copyResult.exceptionOrNull()
-                                            if (err is CancellationException) throw err
-                                            if (err != null) {
-                                                onStatus(
-                                                    if (err is IllegalStateException && !backend.canMutate) {
-                                                        disconnectedMsg
-                                                    } else {
-                                                        err.toUserFacingError(
-                                                            context = context,
-                                                            fallbackMessage = resources.getString(BuildStudioR.string.world_build_studio_copy_to_inventory_failed, item.name),
-                                                            logTag = "BuildStudioContents",
-                                                        )
-                                                    },
-                                                    true,
-                                                )
-                                            } else {
-                                                handleTaskItemCopyOutcome(
-                                                    outcome = copyResult.getOrThrow(),
-                                                    itemName = item.name,
-                                                    context = context,
-                                                    onStatus = onStatus,
-                                                )
-                                            }
+                                        if (isNoCopyItem) {
+                                            pendingNoCopyToInventoryItem = item
+                                        } else {
+                                            launchTaskItemCopy(item)
                                         }
                                     },
                                     modifier =
@@ -950,7 +982,7 @@ fun BuildStudioContentsTab(
                                     Icon(
                                         LinkpointIcons.Action.Copy,
                                         contentDescription = stringResource(
-                                            if ((item.ownerMask and ObjectPermissionsLogic.PERM_COPY) == 0L) {
+                                            if (isNoCopyItem) {
                                                 ViewerResourceBridge.stringResByName("world_build_move_to_inventory_cd", "Move item to inventory")
                                             } else {
                                                 ViewerResourceBridge.stringResByName("world_build_copy_to_inventory_cd", "Copy item to inventory")
@@ -981,6 +1013,22 @@ fun BuildStudioContentsTab(
                 }
             }
         }
+    }
+
+    val noCopyMoveItem = pendingNoCopyToInventoryItem
+    if (noCopyMoveItem != null && supportsServerInventory && host != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(BuildStudioR.string.world_build_studio_move_no_copy_title),
+            message = stringResource(BuildStudioR.string.world_build_studio_move_to_inventory_no_copy_body, noCopyMoveItem.name),
+            confirmLabel = stringResource(BuildStudioR.string.world_build_studio_move_to_inventory_no_copy_confirm),
+            onConfirm = {
+                pendingNoCopyToInventoryItem = null
+                launchTaskItemCopy(noCopyMoveItem)
+            },
+            onDismiss = { pendingNoCopyToInventoryItem = null },
+            confirmTestTag = "contents_move_to_inventory_no_copy_confirm",
+            dismissTestTag = "contents_move_to_inventory_no_copy_dismiss",
+        )
     }
 
     val pendingFixReport = pendingPermissionFixes

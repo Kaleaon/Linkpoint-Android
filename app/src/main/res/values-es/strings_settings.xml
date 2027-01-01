@@ -83,6 +83,10 @@
     <string name="enum_action_category_interaction">Interacción</string>
     <string name="enum_action_category_interface">Interfaz</string>
     <string name="enum_action_category_movement">Movimiento</string>
+    <string name="enum_action_wheel_mode_hold">Mantener para abrir</string>
+    <string name="enum_action_wheel_mode_hold_summary">Mantén pulsado el botón para abrir, apunta con el stick derecho y suelta para confirmar.</string>
+    <string name="enum_action_wheel_mode_toggle">Pulsar para alternar</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Pulsa una vez para abrir, apunta con el stick derecho o cruceta, pulsa A para confirmar o B para cancelar.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -208,6 +212,7 @@
     <string name="enum_world_action_jump_fly_up">Saltar / Volar arriba</string>
     <string name="enum_world_action_move_backward">Mover atrás</string>
     <string name="enum_world_action_move_forward">Mover adelante</string>
+    <string name="enum_world_action_open_action_wheel">Rueda de acciones</string>
     <string name="enum_world_action_open_quick_menu">Abrir menú rápido</string>
     <string name="enum_world_action_orbit_down">Orbitar cámara abajo</string>
     <string name="enum_world_action_orbit_left">Orbitar cámara izquierda</string>
@@ -264,7 +269,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERROR: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entraste en %1$s —</string>
     <string name="region_debug_console_error_badge">ERROR</string>
-    <string name="region_debug_console_error_capability_unavailable">El simulador no anuncia SimConsoleAsync ni SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Esta región no admite la consola de depuración.</string>
     <string name="region_debug_console_error_http">Error de %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">No conectado a un simulador.</string>
     <string name="region_debug_console_error_permission_denied">Se requieren permisos de administrador de estado o propietario de la región.</string>
@@ -952,6 +957,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior y riel</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Solo barra compacta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivote superior, barra inferior y riel</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivote superior y barra inferior</string>
     <string name="settings_nav_layout_status_more_hub">Centro Más</string>
@@ -961,6 +967,7 @@
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Guardado · compacto y riel</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Guardado · solo barra compacta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Guardado · centro Más</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Guardado · riel ancho</string>
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>

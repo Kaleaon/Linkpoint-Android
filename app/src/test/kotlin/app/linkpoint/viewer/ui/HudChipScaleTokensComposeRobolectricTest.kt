@@ -205,7 +205,11 @@ class HudChipScaleTokensComposeRobolectricTest {
                 }
             }
 
-            val topTags = listOf("world_quick_prefs_chip", "world_tools_menu_chip")
+            val topTags = listOf(
+                DefaultTopEssentialsChip.SOUND.testTag,
+                "world_quick_prefs_chip",
+                "world_tools_menu_chip",
+            )
             val compactPillHeights = topTags.associateWith { tag ->
                 val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
                 visualSurfaceHeightDp(tag)
@@ -213,9 +217,6 @@ class HudChipScaleTokensComposeRobolectricTest {
             val compactFontSizes = topTags.associateWith { tag ->
                 extractFontSizeSp(composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
             }
-            val compactVoiceFont = extractFontSizeSp(
-                composeRule.onNodeWithTag("voice_cockpit_pill", useUnmergedTree = true).fetchSemanticsNode(),
-            )
 
             composeRule.runOnUiThread {
                 host.hudOverlayLayoutSettings.value = originalLayout.copy(topEssentialsScale = 1.40f)
@@ -228,10 +229,6 @@ class HudChipScaleTokensComposeRobolectricTest {
                 assertTrue("$tag visual pill height must grow ($largePillH > ${compactPillHeights.getValue(tag)})", largePillH > compactPillHeights.getValue(tag) + 20f)
                 assertTrue("$tag font size must grow ($largeFont > ${compactFontSizes.getValue(tag)})", largeFont > compactFontSizes.getValue(tag) + 5f)
             }
-            val largeVoiceFont = extractFontSizeSp(
-                composeRule.onNodeWithTag("voice_cockpit_pill", useUnmergedTree = true).fetchSemanticsNode(),
-            )
-            assertTrue("voice_cockpit_pill font size must grow ($largeVoiceFont > $compactVoiceFont)", largeVoiceFont > compactVoiceFont + 5f)
         } finally {
             host.hudOverlayLayoutSettings.value = originalLayout
         }
