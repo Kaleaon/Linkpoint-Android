@@ -4,9 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +49,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -404,8 +403,9 @@ fun FloorplanCanvas(
             )
 
             // Bottom-right zoom & reset controls with 48dp minimum touch targets.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(density.listSpacing),

@@ -12,6 +12,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SpendCategory
 import app.linkpoint.core.net.AutoReconnectController
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.EndpointPolicy
@@ -176,6 +177,7 @@ interface ViewerHostAccountGridDomain {
     fun activeGridAndResident(): Pair<String, String>
     fun activeAccountLabel(): String
     fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig)
+    fun updateLindenTransactionCategory(noticeId: Long, category: SpendCategory?)
     suspend fun clearLindenLedger()
     var lastAccountCleanupJob: Job?
     fun saveAccountProfile(
@@ -1178,6 +1180,10 @@ internal class ViewerHostAccountGridDomainImpl(
 
     override fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) = with(host) {
         updateLindenSpendGuardrailsImpl(config)
+    }
+
+    override fun updateLindenTransactionCategory(noticeId: Long, category: SpendCategory?) = with(host) {
+        updateLindenTransactionCategoryImpl(noticeId, category)
     }
 
     override suspend fun clearLindenLedger() = with(host) {

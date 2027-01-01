@@ -221,6 +221,7 @@ data class ChatMessageActionTarget(
     val isTranslated: Boolean = false,
     val showingOriginal: Boolean = false,
     val timestampMs: Long = 0L,
+    val channelLabel: String? = null,
     val isBookmarked: Boolean = false,
 )
 

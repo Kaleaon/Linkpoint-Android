@@ -369,8 +369,6 @@
     <string name="combat_settings_validation_error">適用する前に、許可された範囲内の有効な数値を入力してください。</string>
     <string name="commerce_area_search_bulk_status_purchased">%1$s を %2$s で購入しました</string>
     <string name="commerce_area_search_buy_price">%1$s で購入</string>
-    <string name="commerce_area_search_confirm_buy_message">「%1$s」(%2$s) を %3$s で購入しますか？</string>
-    <string name="commerce_area_search_confirm_buy_title">%1$s を購入しますか？</string>
     <string name="commerce_area_search_filter_max_price">最高 L$</string>
     <string name="commerce_area_search_filter_min_price">最低 L$</string>
     <string name="commerce_area_search_filter_sale_header">販売</string>
@@ -424,12 +422,15 @@
     <string name="commerce_grid_search_traffic">トラフィック: %1$s</string>
     <string name="commerce_guardrail_ack_label">警告を確認したうえで続行します</string>
     <string name="commerce_guardrail_adjust_button">支出ガードを調整</string>
+    <string name="commerce_guardrail_category_cap_exceeded">この支払いで「%1$s」の支出が %2$s になり、月間カテゴリ上限 %3$s を超えます。</string>
     <string name="commerce_guardrail_daily_cap_exceeded">この支払いで今日の支出が L$ %1$d となり、1日の上限（L$ %2$d）を超えます。</string>
     <string name="commerce_guardrail_duplicate_detected">重複支払いの可能性: %3$s に %2$s へ L$ %1$d を送金済みです。</string>
     <string name="commerce_guardrail_hard_block_hint">この支払いを送るには、取引画面で支出上限を引き上げるか緩和してください。</string>
     <string name="commerce_guardrail_hard_block_title">支出ガードによりブロック</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">この支払いで今月の支出が %1$s になり、月間上限 %2$s を超えます。</string>
     <string name="commerce_guardrail_single_limit_exceeded">この支払い（L$ %1$d）は1回あたりの警告しきい値（L$ %2$d）以上です。</string>
     <string name="commerce_guardrail_warning_title">支出ガード警告</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">この支払いで今週の支出が %1$s になり、週間上限 %2$s を超えます。</string>
     <string name="commerce_inv_dismiss_unpack_cd">展開ステータスを閉じる</string>
     <string name="commerce_inv_grid_sent_no_inventory">グリッドからインベントリが送信されませんでした。</string>
     <string name="commerce_inv_share_tab_friends">フレンド</string>
@@ -1123,6 +1124,35 @@
     <string name="event_reminder_scheduled_approximate_feedback">テレポートリマインダーをおおよその時刻で保存しました。正確な通知を受け取るには、Android設定でアラームとリマインダーを許可してください。</string>
     <string name="event_reminder_scheduled_feedback">テレポートリマインダーを設定しました。</string>
     <string name="event_reminder_synced_with_grid">グリッドと同期済み</string>
+    <string name="evidence_locker_autosaved_note">下書きはローカルに自動保存されます</string>
+    <string name="evidence_locker_back_cd">戻る</string>
+    <string name="evidence_locker_captured_label">撮影時刻</string>
+    <string name="evidence_locker_captured_targets_header">記録された対象 (%1$d)</string>
+    <string name="evidence_locker_clip_action">証拠をクリップ</string>
+    <string name="evidence_locker_clip_to_locker_action">証拠ロッカーにクリップ</string>
+    <string name="evidence_locker_clipped_chat_header">クリップしたチャット (%1$d)</string>
+    <string name="evidence_locker_delete_cd">証拠を削除</string>
+    <string name="evidence_locker_delete_dossier">ファイル削除</string>
+    <string name="evidence_locker_dossier_chip_label">ファイル %1$d</string>
+    <string name="evidence_locker_empty_body">パニックシールドを有効にするか、チャット・レーダーのアバター・Grief Guardのインシデントをクリップして報告前に証拠を安全に保存してください。</string>
+    <string name="evidence_locker_empty_title">保存されたインシデントファイルはありません</string>
+    <string name="evidence_locker_frozen_j2k_badge">凍結J2K</string>
+    <string name="evidence_locker_frozen_screenshot_hint">このファイルに保存された凍結J2Kスクリーンショットを使用します。</string>
+    <string name="evidence_locker_grief_guard_header">Grief Guardインシデント (%1$d)</string>
+    <string name="evidence_locker_new_draft_action">新規インシデント下書き</string>
+    <string name="evidence_locker_no_screenshot_badge">スクリーンショットなし</string>
+    <string name="evidence_locker_open_action">証拠ロッカー</string>
+    <string name="evidence_locker_open_action_count">証拠ロッカー (%1$d)</string>
+    <string name="evidence_locker_source_chat">チャットクリップ</string>
+    <string name="evidence_locker_source_grief_guard">グリーフガード</string>
+    <string name="evidence_locker_source_manual">下書き</string>
+    <string name="evidence_locker_source_panic_shield">パニックシールド</string>
+    <string name="evidence_locker_source_radar">レーダークリップ</string>
+    <string name="evidence_locker_submitted_badge">送信済み</string>
+    <string name="evidence_locker_submitted_capability">凍結スクリーンショット付きで送信 · %1$s UTC</string>
+    <string name="evidence_locker_submitted_udp">送信済み（標準レポート）· %1$s UTC</string>
+    <string name="evidence_locker_subtitle_saved">%1$s から保存 · %2$s UTC</string>
+    <string name="evidence_locker_title">インシデント証拠ロッカー</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">エクスペリエンスの詳細</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
@@ -1712,6 +1742,42 @@
     <string name="inventory_folder_meta_folder">フォルダ · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">ライブラリ（読み取り専用） · %1$s</string>
     <string name="inventory_folder_meta_system">システムフォルダ · %1$s</string>
+    <string name="inventory_gift_bundle_add_uuid">UUIDを追加</string>
+    <string name="inventory_gift_bundle_attach_notecard">メッセージノートカードを添付</string>
+    <string name="inventory_gift_bundle_exclude_blocked">送信不可を除外 (%1$d)</string>
+    <string name="inventory_gift_bundle_folder_name_default">ギフトバンドル</string>
+    <string name="inventory_gift_bundle_folder_name_label">ギフトフォルダ名</string>
+    <plurals name="inventory_gift_bundle_items_ready">
+        <item quantity="other">%1$d / %2$d 件が送信可能</item>
+    </plurals>
+    <string name="inventory_gift_bundle_keep_local_copy">ギフトフォルダのコピーを手元に残す</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_body">このバンドルにはコピー不可アイテムが含まれており、%1$s に送信するとインベントリから完全に削除されます。</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_title">コピー不可ギフトの送信確認</string>
+    <string name="inventory_gift_bundle_nocopy_recipient_limit">コピー不可アイテムが含まれているため宛先は1名までです。</string>
+    <string name="inventory_gift_bundle_nocopy_too_many_recipients">送信するには宛先を1名にするかコピー不可アイテムの選択を外してください。</string>
+    <string name="inventory_gift_bundle_notecard_body_placeholder">短い挨拶メッセージを入力…</string>
+    <string name="inventory_gift_bundle_notecard_title_default">ギフトメッセージ</string>
+    <string name="inventory_gift_bundle_notecard_title_label">ノートカードのタイトル</string>
+    <string name="inventory_gift_bundle_perm_blocked_notransfer">譲渡不可 · ブロック済み</string>
+    <string name="inventory_gift_bundle_perm_copy_transfer">コピー可 · 譲渡可</string>
+    <string name="inventory_gift_bundle_perm_nocopy_badge">コピー不可 · 宛先1名まで</string>
+    <string name="inventory_gift_bundle_progress_assembling">ギフトフォルダを作成中…</string>
+    <string name="inventory_gift_bundle_progress_cleaning">一時フォルダを削除中…</string>
+    <string name="inventory_gift_bundle_progress_delivering">%1$s へ送信中 (%2$d/%3$d)…</string>
+    <string name="inventory_gift_bundle_remove_recipient_cd">%1$s を削除</string>
+    <string name="inventory_gift_bundle_result_cancelled">送信がキャンセルされました。一時フォルダは保持されています。</string>
+    <string name="inventory_gift_bundle_result_failed">ギフトバンドルの送信に失敗しました。一時フォルダは削除されていません。</string>
+    <string name="inventory_gift_bundle_result_partial">%1$d / %2$d 名に送信しました。再試行できるよう一時フォルダを保持しました。</string>
+    <string name="inventory_gift_bundle_section_items">アイテムと権限</string>
+    <string name="inventory_gift_bundle_section_package">ギフトパッケージ</string>
+    <string name="inventory_gift_bundle_section_recipients">宛先 (%1$d)</string>
+    <string name="inventory_gift_bundle_select_recipients">宛先を選択</string>
+    <string name="inventory_gift_bundle_send_to_count">%1$d 名にバンドルを送信</string>
+    <plurals name="inventory_gift_bundle_success_summary">
+        <item quantity="other">「%1$s」を %2$d 名に送信しました。</item>
+    </plurals>
+    <string name="inventory_gift_bundle_tab_search_uuid">検索 / UUID</string>
+    <string name="inventory_gift_bundle_title">ギフトバンドル作成</string>
     <string name="inventory_hygiene_menu_item">インベントリ整理…</string>
     <string name="inventory_hygiene_tab_bloat">肥大化</string>
     <string name="inventory_hygiene_tab_broken">リンク切れ</string>
@@ -2064,6 +2130,8 @@
     <string name="more_developer_settings_label">開発者の設定</string>
     <string name="more_diagnostics_label">診断とバグ報告</string>
     <string name="more_diagnostics_subtitle">接続健康、ログ、レポート</string>
+    <string name="more_evidence_locker_label">証拠ロッカー</string>
+    <string name="more_evidence_locker_subtitle">保存済みのパニック撮影と不正報告の下書き</string>
     <string name="more_experiences_label">エクスペリエンス</string>
     <string name="more_experiences_subtitle">許可済みおよびブロック済みのエクスペリエンスを管理</string>
     <string name="more_gestures_label">ゲスチャーズ</string>
@@ -6057,6 +6125,14 @@
     <string name="transactions_buy_linden">L$を購入</string>
     <string name="transactions_buy_portal_error">グリッドの通貨ポータルを開けませんでした。</string>
     <string name="transactions_buy_portal_launched">%1$s の通貨ポータルを開いています。</string>
+    <string name="transactions_category_events_tips">イベント・チップ</string>
+    <string name="transactions_category_filter_active">カテゴリ：%1$s</string>
+    <string name="transactions_category_filter_clear">解除</string>
+    <string name="transactions_category_gifts_transfers">ギフト・送金</string>
+    <string name="transactions_category_other">その他</string>
+    <string name="transactions_category_rent_land">家賃・土地</string>
+    <string name="transactions_category_shopping_fashion">ショッピング・ファッション</string>
+    <string name="transactions_category_uploads_fees">アップロード・手数料</string>
     <string name="transactions_clear_history">履歴を削除</string>
     <string name="transactions_clear_history_confirm">削除</string>
     <string name="transactions_clear_history_done">ローカルのL$履歴を削除しました。</string>
@@ -6080,6 +6156,7 @@
     <string name="transactions_filtered_count">件数</string>
     <string name="transactions_filtered_label_format">%1$s（絞り込み中）</string>
     <string name="transactions_guardrails_button">支出ガード</string>
+    <string name="transactions_guardrails_category_caps_title">カテゴリ別月間上限（任意、0 = オフ）</string>
     <string name="transactions_guardrails_daily_cap_label">1日の支出上限（L$、0=オフ）</string>
     <string name="transactions_guardrails_duplicate_window_label">重複支払い警告ウィンドウ（秒、0=オフ）</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -6089,26 +6166,39 @@
     <string name="transactions_guardrails_mode_hard">完全ブロック</string>
     <string name="transactions_guardrails_mode_label">制限モード</string>
     <string name="transactions_guardrails_mode_soft">警告のみ</string>
+    <string name="transactions_guardrails_monthly_cap_label">月間支出上限（L$、0 = オフ）</string>
+    <string name="transactions_guardrails_reset_day_label">月間予算リセット日（1〜28）</string>
+    <string name="transactions_guardrails_reset_day_range_error">1〜28 の日付を入力してください。</string>
     <string name="transactions_guardrails_save">保存</string>
     <string name="transactions_guardrails_saved">支出ガード設定を保存しました。</string>
     <string name="transactions_guardrails_single_limit_label">1回あたりの警告しきい値（L$、0=オフ）</string>
     <string name="transactions_guardrails_title">L$支出ガード設定</string>
+    <string name="transactions_guardrails_weekly_cap_label">週間支出上限（L$、0 = オフ）</string>
     <string name="transactions_insights_mode_inflow">収入</string>
     <string name="transactions_insights_mode_net">純収支</string>
     <string name="transactions_insights_mode_outflow">支出</string>
     <string name="transactions_insights_title">分析と支出ガード</string>
+    <string name="transactions_monthly_budget_over">月間上限に到達（+%1$s 超過）</string>
+    <string name="transactions_monthly_budget_progress">今期 %1$s / %2$s</string>
+    <string name="transactions_monthly_budget_resets">%1$s にリセット</string>
+    <string name="transactions_monthly_budget_title">月間 L$ 予算</string>
     <string name="transactions_net_flow">純収支</string>
     <string name="transactions_no_matches">現在のフィルターに一致する取引はありません。</string>
     <string name="transactions_portal_disclosure_available">購入と完全な履歴はグリッドのウェブポータルで開きます。</string>
     <string name="transactions_portal_disclosure_unavailable">このグリッドでは外部通貨ポータルを利用できません。</string>
     <string name="transactions_receipt_amount">金額: %1$s</string>
     <string name="transactions_receipt_balance_after">取引後残高: %1$s</string>
+    <string name="transactions_receipt_category_auto">自動</string>
+    <string name="transactions_receipt_category_override_hint">タップしてカテゴリを変更</string>
+    <string name="transactions_receipt_category_reset">カテゴリを自動（%1$s）に戻しました。</string>
+    <string name="transactions_receipt_category_updated">カテゴリを「%1$s」に更新しました。</string>
     <string name="transactions_receipt_clip_label">L$ 取引領収書</string>
     <string name="transactions_receipt_copied">明細をクリップボードにコピーしました。</string>
     <string name="transactions_receipt_copy">明細をコピー</string>
     <string name="transactions_receipt_counterparty">相手: %1$s</string>
     <string name="transactions_receipt_details">詳細: %1$s</string>
     <string name="transactions_receipt_label_balance_after">取引後残高</string>
+    <string name="transactions_receipt_label_category">カテゴリ</string>
     <string name="transactions_receipt_label_details">詳細</string>
     <string name="transactions_receipt_label_status">ステータス</string>
     <string name="transactions_receipt_label_timestamp">タイムスタンプ</string>
@@ -6116,11 +6206,29 @@
     <string name="transactions_receipt_timestamp">タイムスタンプ: %1$s</string>
     <string name="transactions_receipt_title">取引明細</string>
     <string name="transactions_receipt_transaction_id">取引 ID: %1$s</string>
+    <string name="transactions_runway_burn_detail">平均消費 %1$s/日（30日間）· 枯渇予測 %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">平均消費 %1$s/日（30日間）</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="other">残り約 %1$d 日</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">純増（30日間）</string>
+    <string name="transactions_runway_net_positive_detail">直近30日間の純収支はプラスまたは横ばいです。</string>
+    <string name="transactions_runway_no_burn">30日間の純支出なし</string>
+    <string name="transactions_runway_title">残高ランウェイ</string>
+    <string name="transactions_runway_unavailable">残高を取得できません</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="other">ウィッシュリスト購入予定（-%1$s）でランウェイが %2$d 日短縮</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">残高なし</string>
     <string name="transactions_search_placeholder">住人、カテゴリ、またはIDで検索</string>
     <string name="transactions_select_recipient">送金先の住人を選択</string>
     <string name="transactions_send_linden">L$を送金</string>
     <string name="transactions_session_inflow">セッション収入</string>
     <string name="transactions_session_outflow">セッション支出</string>
+    <string name="transactions_spend_by_category_filtered_hint">絞り込み中：%1$s（もう一度タップで解除）</string>
+    <string name="transactions_spend_by_category_hint">カテゴリをタップして履歴を絞り込み</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s（%2$d%%）</string>
+    <string name="transactions_spend_by_category_title">カテゴリ別支出（30日間）</string>
     <string name="transactions_summary_copied">サマリーをクリップボードにコピーしました</string>
     <string name="transactions_summary_export_30d">30日間: 収入 %1$s | 支出 %2$s | 純収支 %3$s</string>
     <string name="transactions_summary_export_7d">7日間: 収入 %1$s | 支出 %2$s | 純収支 %3$s</string>
@@ -6136,6 +6244,9 @@
     <string name="transactions_web_history">ウェブ履歴</string>
     <string name="transactions_web_history_error">グリッドの取引履歴を開けませんでした。</string>
     <string name="transactions_web_history_launched">%1$s の取引履歴を開いています。</string>
+    <string name="transactions_weekly_budget_over">週間上限に到達（+%1$s 超過）</string>
+    <string name="transactions_weekly_budget_progress">今週 %1$s / %2$s</string>
+    <string name="transactions_weekly_budget_title">週間 L$ 予算</string>
     <string name="transactions_window_30d">30日間</string>
     <string name="transactions_window_7d">7日間</string>
     <string name="transactions_window_all">すべて</string>
@@ -8031,6 +8142,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">カメラパススルーには半透明合成対応のハードウェアFilament描画が必要です。</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">この端末にはカメラパススルー用のカメラがありません。</string>
     <string name="world_phototools_passthrough_unavailable_permission">カメラパススルーにはカメラ権限が必要です。</string>
+    <string name="world_phototools_pause_clouds_summary">構図調整中に雲の流れを一時停止します</string>
+    <string name="world_phototools_pause_clouds_title">雲を一時停止</string>
     <string name="world_phototools_precipitation_intensity">妊娠の強度</string>
     <string name="world_phototools_quality_aa_label">アンチエイリアシング</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
@@ -8055,6 +8168,7 @@
     <string name="world_phototools_section_camera_lens">カメラレンズとリグ</string>
     <string name="world_phototools_section_capture_export">撮影とエクスポート</string>
     <string name="world_phototools_section_eep_sky">EEP スカイとライティング</string>
+    <string name="world_phototools_section_water_preset">水面プリセット</string>
     <string name="world_phototools_shadows">シャドウ</string>
     <string name="world_phototools_sky_aurora">スカイオーロラ</string>
     <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
@@ -8103,6 +8217,13 @@
     <string name="world_phototools_vignette_roundness">丸み</string>
     <string name="world_phototools_vignette_summary">追加パスなしの写真風周辺減光</string>
     <string name="world_phototools_vignette_title">レンズビネット</string>
+    <string name="world_phototools_water_next_cd">次の水面プリセット</string>
+    <string name="world_phototools_water_preset_clear_tropical">クリアトロピカル</string>
+    <string name="world_phototools_water_preset_deep_ocean">ディープオーシャン</string>
+    <string name="world_phototools_water_preset_default">デフォルト</string>
+    <string name="world_phototools_water_preset_glass_calm">鏡面カーム</string>
+    <string name="world_phototools_water_preset_murky">濁り水</string>
+    <string name="world_phototools_water_prev_cd">前の水面プリセット</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
     <string name="world_physics_range_label">物理の表示範囲</string>

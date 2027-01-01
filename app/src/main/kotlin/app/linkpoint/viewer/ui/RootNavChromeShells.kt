@@ -578,24 +578,25 @@ internal fun TerminalWireframeShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
-                    contentModifier = if (compactPolicy.collapseHeaderToSingleLine) {
+                    contentModifier = if (collapseHeader) {
                         Modifier
                     } else {
                         Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp)
                     },
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = terminalChrome.barDividerColor) },
                     ) {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
                                 horizontal = LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                             titleText =
                             if (state.layout.uppercaseHeaders) {
@@ -612,6 +613,7 @@ internal fun TerminalWireframeShell(
                             },
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleColor = cs.primary,
+                            collapseToSingleLine = collapseHeader,
                         )
                     }
                 }

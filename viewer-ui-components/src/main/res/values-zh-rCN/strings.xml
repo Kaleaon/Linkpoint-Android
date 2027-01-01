@@ -3394,6 +3394,9 @@
     <string name="world_ao_sit_mode_off_summary">从不覆盖家具坐姿；坐下时暂停 AO</string>
     <string name="world_ao_sit_mode_smart">智能</string>
     <string name="world_ao_sit_mode_smart_summary">在无脚本座椅上播放 AO 坐姿，在脚本家具上自动让位</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="other">%1$d 个植被对象包含模拟器无法应用于树木或草地的图元专用属性或链接集父子关系，将被忽略。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的悬浮文本，将被忽略。</item>
     </plurals>

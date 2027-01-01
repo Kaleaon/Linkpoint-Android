@@ -369,8 +369,6 @@
     <string name="combat_settings_validation_error">应用前请输入允许范围内的有效数值。</string>
     <string name="commerce_area_search_bulk_status_purchased">已以 %2$s 购买 %1$s</string>
     <string name="commerce_area_search_buy_price">购买 %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">确定以 %3$s 购买“%1$s”(%2$s) 吗？</string>
-    <string name="commerce_area_search_confirm_buy_title">购买 %1$s？</string>
     <string name="commerce_area_search_filter_max_price">最高 L$</string>
     <string name="commerce_area_search_filter_min_price">最低 L$</string>
     <string name="commerce_area_search_filter_sale_header">出售</string>
@@ -424,12 +422,15 @@
     <string name="commerce_grid_search_traffic">流量：%1$s</string>
     <string name="commerce_guardrail_ack_label">我已查看此警告并确认继续</string>
     <string name="commerce_guardrail_adjust_button">调整消费护栏</string>
+    <string name="commerce_guardrail_category_cap_exceeded">此笔付款将使“%1$s”支出达到 %2$s，超出您的每月分类上限 %3$s。</string>
     <string name="commerce_guardrail_daily_cap_exceeded">此笔付款将使今日消费达到 L$ %1$d，超出每日上限 L$ %2$d。</string>
     <string name="commerce_guardrail_duplicate_detected">可能重复付款：您已于 %3$s 向 %2$s 支付过 L$ %1$d。</string>
     <string name="commerce_guardrail_hard_block_hint">请在交易页面提高或放宽消费上限后再发送此付款。</string>
     <string name="commerce_guardrail_hard_block_title">已被消费护栏拦截</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">此笔付款将使本月支出达到 %1$s，超出您的每月上限 %2$s。</string>
     <string name="commerce_guardrail_single_limit_exceeded">此笔付款（L$ %1$d）达到或超出单笔警告阈值 L$ %2$d。</string>
     <string name="commerce_guardrail_warning_title">消费护栏警告</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">此笔付款将使本周支出达到 %1$s，超出您的每周上限 %2$s。</string>
     <string name="commerce_inv_dismiss_unpack_cd">关闭解包状态</string>
     <string name="commerce_inv_grid_sent_no_inventory">网格未发送任何库存。</string>
     <string name="commerce_inv_share_tab_friends">好友</string>
@@ -1123,6 +1124,35 @@
     <string name="event_reminder_scheduled_approximate_feedback">传送提醒已按大致时间保存。请在 Android 设置中允许闹钟和提醒以接收准时通知。</string>
     <string name="event_reminder_scheduled_feedback">已安排传送提醒。</string>
     <string name="event_reminder_synced_with_grid">已与网格同步</string>
+    <string name="evidence_locker_autosaved_note">草稿已自动保存到本地</string>
+    <string name="evidence_locker_back_cd">返回</string>
+    <string name="evidence_locker_captured_label">拍摄时间</string>
+    <string name="evidence_locker_captured_targets_header">已捕获目标 (%1$d)</string>
+    <string name="evidence_locker_clip_action">剪辑证据</string>
+    <string name="evidence_locker_clip_to_locker_action">剪辑到证据保险箱</string>
+    <string name="evidence_locker_clipped_chat_header">已剪辑聊天 (%1$d)</string>
+    <string name="evidence_locker_delete_cd">删除证据</string>
+    <string name="evidence_locker_delete_dossier">删除档案</string>
+    <string name="evidence_locker_dossier_chip_label">档案 %1$d</string>
+    <string name="evidence_locker_empty_body">启用紧急护盾或剪辑聊天消息、雷达化身或 Grief Guard 事件，在举报前安全保存证据。</string>
+    <string name="evidence_locker_empty_title">暂无已保存的事件档案</string>
+    <string name="evidence_locker_frozen_j2k_badge">冻结 J2K</string>
+    <string name="evidence_locker_frozen_screenshot_hint">使用此档案中预先保存的冻结 J2K 截图。</string>
+    <string name="evidence_locker_grief_guard_header">Grief Guard 事件 (%1$d)</string>
+    <string name="evidence_locker_new_draft_action">新建事件草稿</string>
+    <string name="evidence_locker_no_screenshot_badge">无截图</string>
+    <string name="evidence_locker_open_action">证据保险箱</string>
+    <string name="evidence_locker_open_action_count">证据保险箱 (%1$d)</string>
+    <string name="evidence_locker_source_chat">聊天剪辑</string>
+    <string name="evidence_locker_source_grief_guard">防骚扰护盾</string>
+    <string name="evidence_locker_source_manual">草稿</string>
+    <string name="evidence_locker_source_panic_shield">紧急护盾</string>
+    <string name="evidence_locker_source_radar">雷达剪辑</string>
+    <string name="evidence_locker_submitted_badge">已提交</string>
+    <string name="evidence_locker_submitted_capability">已附带冻结截图提交 · %1$s UTC</string>
+    <string name="evidence_locker_submitted_udp">已提交（标准举报）· %1$s UTC</string>
+    <string name="evidence_locker_subtitle_saved">保存自 %1$s · %2$s UTC</string>
+    <string name="evidence_locker_title">事件证据保险箱</string>
     <string name="experiences_detail_slurl_label">SLURL：%1$s</string>
     <string name="experiences_detail_title">体验详情</string>
     <string name="experiences_detail_uuid_label">UUID：%1$s</string>
@@ -1712,6 +1742,42 @@
     <string name="inventory_folder_meta_folder">文件夹 · %1$s</string>
     <string name="inventory_folder_meta_library_readonly">资料库（只读） · %1$s</string>
     <string name="inventory_folder_meta_system">系统文件夹 · %1$s</string>
+    <string name="inventory_gift_bundle_add_uuid">添加 UUID</string>
+    <string name="inventory_gift_bundle_attach_notecard">附加问候记事卡</string>
+    <string name="inventory_gift_bundle_exclude_blocked">排除受限项 (%1$d)</string>
+    <string name="inventory_gift_bundle_folder_name_default">礼物组合包</string>
+    <string name="inventory_gift_bundle_folder_name_label">礼物文件夹名称</string>
+    <plurals name="inventory_gift_bundle_items_ready">
+        <item quantity="other">%1$d / %2$d 项已就绪</item>
+    </plurals>
+    <string name="inventory_gift_bundle_keep_local_copy">保留礼物文件夹的本地副本</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_body">此组合包包含不可复制的物品，发送给 %1$s 后将从您的库存中永久移除。</string>
+    <string name="inventory_gift_bundle_nocopy_confirm_title">确认发送不可复制礼物</string>
+    <string name="inventory_gift_bundle_nocopy_recipient_limit">包含不可复制物品 — 仅限 1 位接收者。</string>
+    <string name="inventory_gift_bundle_nocopy_too_many_recipients">请移除多余接收者或取消勾选不可复制物品后再发送。</string>
+    <string name="inventory_gift_bundle_notecard_body_placeholder">写一段简短的问候语…</string>
+    <string name="inventory_gift_bundle_notecard_title_default">礼物留言</string>
+    <string name="inventory_gift_bundle_notecard_title_label">记事卡标题</string>
+    <string name="inventory_gift_bundle_perm_blocked_notransfer">不可转让 · 已阻止</string>
+    <string name="inventory_gift_bundle_perm_copy_transfer">可复制 · 可转让</string>
+    <string name="inventory_gift_bundle_perm_nocopy_badge">不可复制 · 最多 1 位接收者</string>
+    <string name="inventory_gift_bundle_progress_assembling">正在打包礼物文件夹…</string>
+    <string name="inventory_gift_bundle_progress_cleaning">正在清理临时文件夹…</string>
+    <string name="inventory_gift_bundle_progress_delivering">正在发送给 %1$s (%2$d/%3$d)…</string>
+    <string name="inventory_gift_bundle_remove_recipient_cd">移除 %1$s</string>
+    <string name="inventory_gift_bundle_result_cancelled">已取消发送。临时文件夹已保留。</string>
+    <string name="inventory_gift_bundle_result_failed">礼物组合包发送失败。未删除临时文件夹。</string>
+    <string name="inventory_gift_bundle_result_partial">已发送给 %1$d / %2$d 位接收者。临时文件夹已保留以便重试。</string>
+    <string name="inventory_gift_bundle_section_items">物品与权限</string>
+    <string name="inventory_gift_bundle_section_package">礼物包装</string>
+    <string name="inventory_gift_bundle_section_recipients">接收者 (%1$d)</string>
+    <string name="inventory_gift_bundle_select_recipients">选择接收者</string>
+    <string name="inventory_gift_bundle_send_to_count">发送组合包给 %1$d 位</string>
+    <plurals name="inventory_gift_bundle_success_summary">
+        <item quantity="other">已将“%1$s”发送给 %2$d 位接收者。</item>
+    </plurals>
+    <string name="inventory_gift_bundle_tab_search_uuid">搜索 / UUID</string>
+    <string name="inventory_gift_bundle_title">礼物组合包编辑器</string>
     <string name="inventory_hygiene_menu_item">库存整理…</string>
     <string name="inventory_hygiene_tab_bloat">臃肿</string>
     <string name="inventory_hygiene_tab_broken">失效链接</string>
@@ -2064,6 +2130,8 @@
     <string name="more_developer_settings_label">开发者设置</string>
     <string name="more_diagnostics_label">诊断与错误报告</string>
     <string name="more_diagnostics_subtitle">连接健康、日志和报告</string>
+    <string name="more_evidence_locker_label">证据保险箱</string>
+    <string name="more_evidence_locker_subtitle">已保存的紧急快照和滥用举报草稿</string>
     <string name="more_experiences_label">体验</string>
     <string name="more_experiences_subtitle">管理已允许和已屏蔽的体验</string>
     <string name="more_gestures_label">手势</string>
@@ -6057,6 +6125,14 @@
     <string name="transactions_buy_linden">购买 L$</string>
     <string name="transactions_buy_portal_error">无法打开网格货币门户。</string>
     <string name="transactions_buy_portal_launched">正在打开 %1$s 货币门户。</string>
+    <string name="transactions_category_events_tips">活动与打赏</string>
+    <string name="transactions_category_filter_active">分类：%1$s</string>
+    <string name="transactions_category_filter_clear">清除</string>
+    <string name="transactions_category_gifts_transfers">礼物与转账</string>
+    <string name="transactions_category_other">其他</string>
+    <string name="transactions_category_rent_land">租金与土地</string>
+    <string name="transactions_category_shopping_fashion">购物与时尚</string>
+    <string name="transactions_category_uploads_fees">上传与费用</string>
     <string name="transactions_clear_history">清除记录</string>
     <string name="transactions_clear_history_confirm">清除</string>
     <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
@@ -6080,6 +6156,7 @@
     <string name="transactions_filtered_count">条数</string>
     <string name="transactions_filtered_label_format">%1$s（已筛选）</string>
     <string name="transactions_guardrails_button">消费护栏</string>
+    <string name="transactions_guardrails_category_caps_title">分类每月上限（可选，0 = 关闭）</string>
     <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_duplicate_window_label">重复付款提醒窗口（秒，0 = 关闭）</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -6089,26 +6166,39 @@
     <string name="transactions_guardrails_mode_hard">硬拦截</string>
     <string name="transactions_guardrails_mode_label">限制方式</string>
     <string name="transactions_guardrails_mode_soft">软警告</string>
+    <string name="transactions_guardrails_monthly_cap_label">每月支出上限（L$，0 = 关闭）</string>
+    <string name="transactions_guardrails_reset_day_label">每月预算重置日（1–28）</string>
+    <string name="transactions_guardrails_reset_day_range_error">请输入 1 到 28 之间的日期。</string>
     <string name="transactions_guardrails_save">保存</string>
     <string name="transactions_guardrails_saved">已保存消费护栏设置。</string>
     <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_title">L$ 消费护栏</string>
+    <string name="transactions_guardrails_weekly_cap_label">每周支出上限（L$，0 = 关闭）</string>
     <string name="transactions_insights_mode_inflow">收入</string>
     <string name="transactions_insights_mode_net">净现金流</string>
     <string name="transactions_insights_mode_outflow">支出</string>
     <string name="transactions_insights_title">分析与支出限制</string>
+    <string name="transactions_monthly_budget_over">已达每月上限（超出 +%1$s）</string>
+    <string name="transactions_monthly_budget_progress">本周期 %1$s / %2$s</string>
+    <string name="transactions_monthly_budget_resets">%1$s 重置</string>
+    <string name="transactions_monthly_budget_title">每月 L$ 预算</string>
     <string name="transactions_net_flow">净流量</string>
     <string name="transactions_no_matches">没有符合当前筛选条件的交易。</string>
     <string name="transactions_portal_disclosure_available">购买和完整账单将在网格网页门户中打开。</string>
     <string name="transactions_portal_disclosure_unavailable">此网格不提供网页货币门户。</string>
     <string name="transactions_receipt_amount">金额：%1$s</string>
     <string name="transactions_receipt_balance_after">交易后余额：%1$s</string>
+    <string name="transactions_receipt_category_auto">自动</string>
+    <string name="transactions_receipt_category_override_hint">点击更改分类</string>
+    <string name="transactions_receipt_category_reset">分类已重置为自动（%1$s）。</string>
+    <string name="transactions_receipt_category_updated">分类已更新为“%1$s”。</string>
     <string name="transactions_receipt_clip_label">L$ 交易收据</string>
     <string name="transactions_receipt_copied">收据已复制到剪贴板。</string>
     <string name="transactions_receipt_copy">复制收据</string>
     <string name="transactions_receipt_counterparty">对方：%1$s</string>
     <string name="transactions_receipt_details">详情：%1$s</string>
     <string name="transactions_receipt_label_balance_after">交易后余额</string>
+    <string name="transactions_receipt_label_category">分类</string>
     <string name="transactions_receipt_label_details">明细</string>
     <string name="transactions_receipt_label_status">状态</string>
     <string name="transactions_receipt_label_timestamp">时间戳</string>
@@ -6116,11 +6206,29 @@
     <string name="transactions_receipt_timestamp">时间戳：%1$s</string>
     <string name="transactions_receipt_title">交易收据</string>
     <string name="transactions_receipt_transaction_id">交易 ID：%1$s</string>
+    <string name="transactions_runway_burn_detail">日均消耗 %1$s（30天）· 预计用尽 %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">日均消耗 %1$s（30天）</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="other">预计剩余 %1$d 天</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">净流入（30天）</string>
+    <string name="transactions_runway_net_positive_detail">近 30 天净现金流为正或持平。</string>
+    <string name="transactions_runway_no_burn">近30天无净支出</string>
+    <string name="transactions_runway_title">余额可用天数</string>
+    <string name="transactions_runway_unavailable">余额不可用</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="other">心愿单待购项（-%1$s）将使可用天数减少 %2$d 天</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">余额已用完</string>
     <string name="transactions_search_placeholder">搜索居民、类别或 ID</string>
     <string name="transactions_select_recipient">选择收款居民</string>
     <string name="transactions_send_linden">发送 L$</string>
     <string name="transactions_session_inflow">本次会话收入</string>
     <string name="transactions_session_outflow">本次会话支出</string>
+    <string name="transactions_spend_by_category_filtered_hint">已按 %1$s 筛选（再次点击清除）</string>
+    <string name="transactions_spend_by_category_hint">点击分类以筛选账单</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s（%2$d%%）</string>
+    <string name="transactions_spend_by_category_title">按分类支出（30天）</string>
     <string name="transactions_summary_copied">摘要已复制到剪贴板</string>
     <string name="transactions_summary_export_30d">30日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
     <string name="transactions_summary_export_7d">7日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
@@ -6136,6 +6244,9 @@
     <string name="transactions_web_history">网页记录</string>
     <string name="transactions_web_history_error">无法打开网格交易记录。</string>
     <string name="transactions_web_history_launched">正在打开 %1$s 交易记录。</string>
+    <string name="transactions_weekly_budget_over">已达每周上限（超出 +%1$s）</string>
+    <string name="transactions_weekly_budget_progress">本周 %1$s / %2$s</string>
+    <string name="transactions_weekly_budget_title">每周 L$ 预算</string>
     <string name="transactions_window_30d">30天</string>
     <string name="transactions_window_7d">7天</string>
     <string name="transactions_window_all">全部</string>
@@ -8031,6 +8142,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">相机透视需要支持半透明合成的硬件 Filament 渲染。</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">此设备没有可用于相机透视的摄像头。</string>
     <string name="world_phototools_passthrough_unavailable_permission">使用相机透视需要相机权限。</string>
+    <string name="world_phototools_pause_clouds_summary">构图拍摄时冻结云层飘动</string>
+    <string name="world_phototools_pause_clouds_title">暂停云层</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
@@ -8055,6 +8168,7 @@
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
+    <string name="world_phototools_section_water_preset">水面预设</string>
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
@@ -8103,6 +8217,13 @@
     <string name="world_phototools_vignette_roundness">圆度</string>
     <string name="world_phototools_vignette_summary">零额外渲染通道的摄影边缘压暗</string>
     <string name="world_phototools_vignette_title">镜头暗角</string>
+    <string name="world_phototools_water_next_cd">下一个水面预设</string>
+    <string name="world_phototools_water_preset_clear_tropical">清澈热带</string>
+    <string name="world_phototools_water_preset_deep_ocean">深海</string>
+    <string name="world_phototools_water_preset_default">默认</string>
+    <string name="world_phototools_water_preset_glass_calm">镜面平静</string>
+    <string name="world_phototools_water_preset_murky">浑浊</string>
+    <string name="world_phototools_water_prev_cd">上一个水面预设</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
     <string name="world_physics_range_label">物理范围</string>
