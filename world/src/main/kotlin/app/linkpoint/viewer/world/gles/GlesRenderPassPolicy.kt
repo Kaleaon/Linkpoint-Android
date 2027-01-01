@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.localExposureLuminanceProxy
 import app.linkpoint.core.scene.localLightExposureContribution
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.SsaoQuality
@@ -430,6 +431,39 @@ internal fun resolveGlesQualityPostOptions(
     return GlesQualityPostResolution(
         ssaoQuality = profile.ssaoQuality,
         ssrEnabled = profile.ssrEnabled,
+    )
+}
+
+/**
+ * Pure-Kotlin helper routing OpenGL ES sky cloud shading through
+ * [WorldRenderOptimization.resolveCloudShadingTier] so constrained ES 3.0 GPUs, ES 2.0 contexts,
+ * picture-in-picture viewports, offscreen reflection passes, disabled volumetric clouds, or
+ * throttled/overloaded frames fall back to [CloudShadingTier.LEGACY_SINGLE_TAP].
+ */
+internal fun resolveGlesCloudShadingTier(
+    presetLevel: Int,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    batterySaverEnabled: Boolean = false,
+    thermalThrottling: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    allowOptionalPostFx: Boolean = true,
+    postProcessingSupported: Boolean = true,
+    volumetricCloudsEnabled: Boolean = false,
+    es3Pipeline: Boolean = true,
+    pictureInPictureMode: Boolean = false,
+    isOffscreenReflectionPass: Boolean = false,
+): CloudShadingTier {
+    if (!es3Pipeline || pictureInPictureMode || !allowOptionalPostFx || isOffscreenReflectionPass) {
+        return CloudShadingTier.LEGACY_SINGLE_TAP
+    }
+    return WorldRenderOptimization.resolveCloudShadingTier(
+        presetLevel = presetLevel,
+        deviceTier = deviceTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        postProcessingSupported = postProcessingSupported,
+        volumetricCloudsRequested = volumetricCloudsEnabled,
     )
 }
 
