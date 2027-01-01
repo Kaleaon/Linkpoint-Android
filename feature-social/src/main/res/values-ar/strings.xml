@@ -1155,6 +1155,11 @@
     <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>
     <string name="world_minimap_nearest_avatar_fallback">أقرب أفاتار</string>
     <string name="world_minimap_north_up">الشمال للأعلى</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">إغلاق تفاصيل القطعة</string>
+    <string name="world_minimap_parcel_for_sale_price">للبيع · &#x2066;L$ %1$s&#x2069;</string>
+    <string name="world_minimap_parcel_group_owned">مملوكة لمجموعة</string>
+    <string name="world_minimap_parcel_loading">جارٍ تحميل القطعة…</string>
+    <string name="world_minimap_parcel_unnamed">قطعة أرض</string>
     <string name="world_minimap_recenter">إعادة التوسيط</string>
     <string name="world_minimap_relationship_blocked">محظور</string>
     <string name="world_minimap_relationship_friend">صديق</string>

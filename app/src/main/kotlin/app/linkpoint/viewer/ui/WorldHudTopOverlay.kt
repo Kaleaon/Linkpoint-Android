@@ -872,32 +872,17 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             } else {
                                 isCompactMinimap
                             }
-                            Box {
-                                WorldMinimapHud(
-                                    host = host,
-                                    miniMapState = miniMapState,
-                                    cameraYawFlow = renderer.cameraRig.yawFlow,
-                                    rlvaEnabled = rlvaEnabled,
-                                    showMinimap = !anyBottomSheetExpanded && !dockedTrailingDrawerActive,
-                                    topClearance = minimapTopClearance,
-                                    endPadding = 10.dp + extraHudPadH,
-                                    useExternalPlacement = true,
-                                    compact = effectiveCompactMinimap,
-                                    widthOverride = effectiveMinimapBudget.widthDp,
-                                    canvasSizeOverride = effectiveMinimapBudget.canvasSizeDp,
-                                    collapsedToPill = effectiveMinimapBudget.collapsedToPill,
-                                    maxHeightDp = effectiveMinimapBudget.totalHeightDp,
-                                    showHintLine = effectiveMinimapBudget.showHintLine,
-                                    minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
-                                    onOpenAboutLand = { onOpenMoreDestination("PARCEL") },
-                                    onOpenWorldMap = onOpenWorldMap,
-                                    onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
-                                    onLongPressDropPin = { x, y ->
-                                        val liveZ = host.session.agentPosition.value?.z ?: 25f
-                                        openDropSpatialPinAt(x = x, y = y, z = liveZ)
-                                    },
-                                )
-                            }
+                            WorldHudMinimapClusterBox(
+                                showMinimap = !anyBottomSheetExpanded && !dockedTrailingDrawerActive,
+                                minimapTopClearance = minimapTopClearance,
+                                extraHudPadH = extraHudPadH,
+                                compact = effectiveCompactMinimap,
+                                widthOverride = effectiveMinimapBudget.widthDp,
+                                canvasSizeOverride = effectiveMinimapBudget.canvasSizeDp,
+                                collapsedToPill = effectiveMinimapBudget.collapsedToPill,
+                                maxHeightDp = effectiveMinimapBudget.totalHeightDp,
+                                showHintLine = effectiveMinimapBudget.showHintLine,
+                            )
                         } else {
                             Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MINIMAP)
                         }

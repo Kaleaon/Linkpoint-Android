@@ -1079,6 +1079,11 @@
     <string name="world_minimap_menu_cd">Параметры миникарты</string>
     <string name="world_minimap_nearest_avatar_fallback">ближайший аватар</string>
     <string name="world_minimap_north_up">Север сверху</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">Закрыть сведения об участке</string>
+    <string name="world_minimap_parcel_for_sale_price">Продаётся · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">Во владении группы</string>
+    <string name="world_minimap_parcel_loading">Загрузка участка…</string>
+    <string name="world_minimap_parcel_unnamed">Участок</string>
     <string name="world_minimap_recenter">В центр</string>
     <string name="world_minimap_relationship_blocked">Заблокирован</string>
     <string name="world_minimap_relationship_friend">Друг</string>

@@ -965,6 +965,11 @@
     <string name="world_minimap_menu_cd">미니맵 옵션</string>
     <string name="world_minimap_nearest_avatar_fallback">가장 가까운 아바타</string>
     <string name="world_minimap_north_up">북쪽 고정</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">구획 세부 정보 닫기</string>
+    <string name="world_minimap_parcel_for_sale_price">판매 중 · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">그룹 소유</string>
+    <string name="world_minimap_parcel_loading">구획 불러오는 중…</string>
+    <string name="world_minimap_parcel_unnamed">구획</string>
     <string name="world_minimap_recenter">중앙으로 이동</string>
     <string name="world_minimap_relationship_blocked">차단됨</string>
     <string name="world_minimap_relationship_friend">친구</string>
