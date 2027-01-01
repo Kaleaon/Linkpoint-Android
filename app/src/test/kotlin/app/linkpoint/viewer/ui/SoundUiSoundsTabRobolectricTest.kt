@@ -598,6 +598,10 @@ class SoundUiSoundsTabRobolectricTest {
                 .fetchSemanticsNode()
             assertEquals(Role.Button, moneyHeaderNode.config.getOrNull(SemanticsProperties.Role))
             assertEquals(expandedLabel, moneyHeaderNode.config.getOrNull(SemanticsProperties.StateDescription))
+            assertTrue(
+                "UI sound event card header must expose heading semantics",
+                moneyHeaderNode.config.contains(SemanticsProperties.Heading),
+            )
 
             val moneyMergedDescendantTags = collectDescendantTestTags(moneyHeaderNode)
             assertFalse(
@@ -630,6 +634,10 @@ class SoundUiSoundsTabRobolectricTest {
                 .fetchSemanticsNode()
             assertEquals(Role.Button, imHeaderBefore.config.getOrNull(SemanticsProperties.Role))
             assertEquals(collapsedLabel, imHeaderBefore.config.getOrNull(SemanticsProperties.StateDescription))
+            assertTrue(
+                "UI sound event card header must expose heading semantics",
+                imHeaderBefore.config.contains(SemanticsProperties.Heading),
+            )
 
             val imUnmergedDescendantTags = collectDescendantTestTags(
                 composeRule.onNodeWithTag("sound_ui_event_header_im_received", useUnmergedTree = true)
