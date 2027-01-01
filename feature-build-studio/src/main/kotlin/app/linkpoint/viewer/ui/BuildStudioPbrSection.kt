@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.llsd.Llsd
@@ -54,12 +53,11 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -732,28 +730,22 @@ fun BuildStudioPbrSection(
 
     // Alpha & Rendering
     ThemedSectionTitle(viewerStringResource("world_build_studio_pbr_alpha_rendering", "Alpha & Rendering"))
-    ThemedFlowActionRow(
+    val alphaModes = listOf(
+        AlphaMode.OPAQUE to ViewerResourceBridge.stringResByName("world_build_studio_pbr_alpha_opaque", "Opaque"),
+        AlphaMode.MASK to BuildStudioR.string.world_build_studio_pbr_alpha_mask,
+        AlphaMode.BLEND to BuildStudioR.string.world_build_studio_pbr_alpha_blend,
+    )
+    ThemedSingleSelectChipGroup(
+        options = alphaModes,
+        isSelected = { (mode, _) -> editorState.material.alphaMode == mode },
+        onSelect = { (mode, _) -> commitPbrEdit(MaterialEdit.AlphaMode(mode)) },
+        optionLabel = { (_, labelRes) -> Text(stringResource(labelRes)) },
+        enabled = controlsEnabled,
+        optionModifier = { (mode, _) ->
+            Modifier.testTag("build_pbr_alpha_${mode.name.lowercase()}")
+        },
         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-    ) {
-        val alphaModes =
-            listOf(
-                AlphaMode.OPAQUE to ViewerResourceBridge.stringResByName("world_build_studio_pbr_alpha_opaque", "Opaque"),
-                AlphaMode.MASK to BuildStudioR.string.world_build_studio_pbr_alpha_mask,
-                AlphaMode.BLEND to BuildStudioR.string.world_build_studio_pbr_alpha_blend,
-            )
-        alphaModes.forEach { (mode, labelRes) ->
-            ThemedChip(
-                selected = editorState.material.alphaMode == mode,
-                enabled = controlsEnabled,
-                onClick = { commitPbrEdit(MaterialEdit.AlphaMode(mode)) },
-                label = { Text(stringResource(labelRes)) },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_pbr_alpha_${mode.name.lowercase()}"),
-            )
-        }
-    }
+    )
     ThemedLabeledSlider(
         label = stringResource(BuildStudioR.string.world_build_studio_pbr_alpha_cutoff),
         value = alphaCutoff.coerceIn(0f, 1f),

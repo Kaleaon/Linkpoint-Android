@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.ui.components.HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
@@ -15,6 +16,8 @@ import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColors
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipDualRingSeparatorBorder
+import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
@@ -127,6 +130,40 @@ class LcarsChromeTokensTest {
                 tokens.sliderSegmentHeight <= 14.dp,
             )
             assertTrue("${layout.key} activeTabIndicatorHeight must be > 0", tokens.activeTabIndicatorHeight > 0.dp)
+            assertTrue("${layout.key} desktopBarSweepHeight must be > 0", tokens.desktopBarSweepHeight > 0.dp)
+            assertTrue("${layout.key} desktopCameraHudSweepHeight must be > 0", tokens.desktopCameraHudSweepHeight > 0.dp)
+            assertTrue("${layout.key} desktopTaskbarPillCapHeight must be > 0", tokens.desktopTaskbarPillCapHeight > 0.dp)
+            assertTrue("${layout.key} railMergedBadgeHeight must be > 0", tokens.railMergedBadgeHeight > 0.dp)
+            assertTrue("${layout.key} railMergedBadgeVerticalPadding must be > 0", tokens.railMergedBadgeVerticalPadding > 0.dp)
+            assertTrue("${layout.key} worldBottomBarVerticalPadding must be > 0", tokens.worldBottomBarVerticalPadding > 0.dp)
+            assertTrue("${layout.key} terminatorMaxHeight must be > 0", tokens.terminatorMaxHeight > 0.dp)
+            assertTrue("${layout.key} terminatorVerticalPadding must be > 0", tokens.terminatorVerticalPadding > 0.dp)
+            assertTrue("${layout.key} slimRailMaxWidth must be > 0", tokens.slimRailMaxWidth > 0.dp)
+            assertTrue("${layout.key} worldRailGap must be > 0", tokens.worldRailGap > 0.dp)
+            assertTrue("${layout.key} worldTopBarCompactHeight must be >= 48.dp", tokens.worldTopBarCompactHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+            assertTrue("${layout.key} worldTopBarHeight must be >= 48.dp", tokens.worldTopBarHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+            assertTrue("${layout.key} worldBottomBarHeight must be >= 48.dp", tokens.worldBottomBarHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+            assertTrue("${layout.key} compactNavActiveIndicatorWidth must be > 0", tokens.compactNavActiveIndicatorWidth > 0.dp)
+            assertTrue("${layout.key} compactNavTabIconSize must be > 0", tokens.compactNavTabIconSize > 0.dp)
+            assertTrue("${layout.key} railBaseItemHeight must be >= 48.dp", tokens.railBaseItemHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+            assertTrue("${layout.key} railBaseSubItemHeight must be >= 48.dp", tokens.railBaseSubItemHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+            assertTrue("${layout.key} railSubViewExtraFixedHeight must be > 0", tokens.railSubViewExtraFixedHeight > 0.dp)
+            assertTrue("${layout.key} slimRailItemHorizontalPadding must be > 0", tokens.slimRailItemHorizontalPadding > 0.dp)
+            assertTrue("${layout.key} wideRailItemHorizontalPadding must be > 0", tokens.wideRailItemHorizontalPadding > 0.dp)
+            assertTrue("${layout.key} slimRailIconSize must be > 0", tokens.slimRailIconSize > 0.dp)
+            assertTrue("${layout.key} wideRailIconSize must be > 0", tokens.wideRailIconSize > 0.dp)
+            assertTrue("${layout.key} railItemCompactVerticalPadding must be > 0", tokens.railItemCompactVerticalPadding > 0.dp)
+            assertTrue("${layout.key} railItemMediumVerticalPadding must be > 0", tokens.railItemMediumVerticalPadding > 0.dp)
+            assertTrue("${layout.key} railItemExpandedVerticalPadding must be > 0", tokens.railItemExpandedVerticalPadding > 0.dp)
+            assertTrue("${layout.key} railItemMediumHeightThreshold must be >= 48.dp", tokens.railItemMediumHeightThreshold >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+            assertTrue("${layout.key} railActiveIndicatorSlimWidth must be > 0", tokens.railActiveIndicatorSlimWidth > 0.dp)
+            assertTrue("${layout.key} railActiveIndicatorWideWidth must be > 0", tokens.railActiveIndicatorWideWidth > 0.dp)
+            assertTrue("${layout.key} railActiveIndicatorCompactHeight must be > 0", tokens.railActiveIndicatorCompactHeight > 0.dp)
+            assertTrue("${layout.key} railActiveIndicatorExpandedHeight must be > 0", tokens.railActiveIndicatorExpandedHeight > 0.dp)
+            assertTrue("${layout.key} slimRailSubViewStartIndent must be > 0", tokens.slimRailSubViewStartIndent > 0.dp)
+            assertTrue("${layout.key} subViewBadgeMinSize must be > 0", tokens.subViewBadgeMinSize > 0.dp)
+            assertTrue("${layout.key} subViewBadgeVerticalPadding must be > 0", tokens.subViewBadgeVerticalPadding > 0.dp)
+            assertTrue("${layout.key} dualRingSeparatorWidth must be > 0", tokens.dualRingSeparatorWidth > 0.dp)
             assertTrue(
                 "${layout.key} hudChipInactiveAlpha must be in (0, 1]",
                 tokens.hudChipInactiveAlpha > 0f && tokens.hudChipInactiveAlpha <= 1f,
@@ -267,6 +304,46 @@ class LcarsChromeTokensTest {
         assertMonotonic("hudSurfaceBorderWidth", compact.hudSurfaceBorderWidth, standard.hudSurfaceBorderWidth, comfortable.hudSurfaceBorderWidth)
         assertMonotonic("sliderSegmentGap", compact.sliderSegmentGap, standard.sliderSegmentGap, comfortable.sliderSegmentGap)
         assertMonotonic("sliderSegmentHeight", compact.sliderSegmentHeight, standard.sliderSegmentHeight, comfortable.sliderSegmentHeight)
+        assertMonotonic("desktopBarSweepHeight", compact.desktopBarSweepHeight, standard.desktopBarSweepHeight, comfortable.desktopBarSweepHeight)
+        assertMonotonic("desktopCameraHudSweepHeight", compact.desktopCameraHudSweepHeight, standard.desktopCameraHudSweepHeight, comfortable.desktopCameraHudSweepHeight)
+        assertMonotonic("desktopTaskbarPillCapHeight", compact.desktopTaskbarPillCapHeight, standard.desktopTaskbarPillCapHeight, comfortable.desktopTaskbarPillCapHeight)
+        assertMonotonic("railMergedBadgeHeight", compact.railMergedBadgeHeight, standard.railMergedBadgeHeight, comfortable.railMergedBadgeHeight)
+        assertMonotonic("railMergedBadgeVerticalPadding", compact.railMergedBadgeVerticalPadding, standard.railMergedBadgeVerticalPadding, comfortable.railMergedBadgeVerticalPadding)
+        assertMonotonic("worldBottomBarVerticalPadding", compact.worldBottomBarVerticalPadding, standard.worldBottomBarVerticalPadding, comfortable.worldBottomBarVerticalPadding)
+        assertMonotonic("terminatorMaxHeight", compact.terminatorMaxHeight, standard.terminatorMaxHeight, comfortable.terminatorMaxHeight)
+        assertMonotonic("terminatorVerticalPadding", compact.terminatorVerticalPadding, standard.terminatorVerticalPadding, comfortable.terminatorVerticalPadding)
+        assertMonotonic("worldRailGap", compact.worldRailGap, standard.worldRailGap, comfortable.worldRailGap)
+        assertMonotonic("worldTopBarHeight", compact.worldTopBarHeight, standard.worldTopBarHeight, comfortable.worldTopBarHeight)
+        assertMonotonic("worldBottomBarHeight", compact.worldBottomBarHeight, standard.worldBottomBarHeight, comfortable.worldBottomBarHeight)
+        assertMonotonic("compactNavActiveIndicatorWidth", compact.compactNavActiveIndicatorWidth, standard.compactNavActiveIndicatorWidth, comfortable.compactNavActiveIndicatorWidth)
+        assertMonotonic("compactNavTabIconSize", compact.compactNavTabIconSize, standard.compactNavTabIconSize, comfortable.compactNavTabIconSize)
+        assertMonotonic("railBaseItemHeight", compact.railBaseItemHeight, standard.railBaseItemHeight, comfortable.railBaseItemHeight)
+        assertMonotonic("railSubViewExtraFixedHeight", compact.railSubViewExtraFixedHeight, standard.railSubViewExtraFixedHeight, comfortable.railSubViewExtraFixedHeight)
+        assertMonotonic("slimRailItemHorizontalPadding", compact.slimRailItemHorizontalPadding, standard.slimRailItemHorizontalPadding, comfortable.slimRailItemHorizontalPadding)
+        assertMonotonic("wideRailItemHorizontalPadding", compact.wideRailItemHorizontalPadding, standard.wideRailItemHorizontalPadding, comfortable.wideRailItemHorizontalPadding)
+        assertMonotonic("slimRailIconSize", compact.slimRailIconSize, standard.slimRailIconSize, comfortable.slimRailIconSize)
+        assertMonotonic("wideRailIconSize", compact.wideRailIconSize, standard.wideRailIconSize, comfortable.wideRailIconSize)
+        assertMonotonic("railItemCompactVerticalPadding", compact.railItemCompactVerticalPadding, standard.railItemCompactVerticalPadding, comfortable.railItemCompactVerticalPadding)
+        assertMonotonic("railItemMediumVerticalPadding", compact.railItemMediumVerticalPadding, standard.railItemMediumVerticalPadding, comfortable.railItemMediumVerticalPadding)
+        assertMonotonic("railItemExpandedVerticalPadding", compact.railItemExpandedVerticalPadding, standard.railItemExpandedVerticalPadding, comfortable.railItemExpandedVerticalPadding)
+        assertMonotonic("railItemMediumHeightThreshold", compact.railItemMediumHeightThreshold, standard.railItemMediumHeightThreshold, comfortable.railItemMediumHeightThreshold)
+        assertMonotonic("railActiveIndicatorSlimWidth", compact.railActiveIndicatorSlimWidth, standard.railActiveIndicatorSlimWidth, comfortable.railActiveIndicatorSlimWidth)
+        assertMonotonic("railActiveIndicatorWideWidth", compact.railActiveIndicatorWideWidth, standard.railActiveIndicatorWideWidth, comfortable.railActiveIndicatorWideWidth)
+        assertMonotonic("railActiveIndicatorCompactHeight", compact.railActiveIndicatorCompactHeight, standard.railActiveIndicatorCompactHeight, comfortable.railActiveIndicatorCompactHeight)
+        assertMonotonic("railActiveIndicatorExpandedHeight", compact.railActiveIndicatorExpandedHeight, standard.railActiveIndicatorExpandedHeight, comfortable.railActiveIndicatorExpandedHeight)
+        assertMonotonic("slimRailSubViewStartIndent", compact.slimRailSubViewStartIndent, standard.slimRailSubViewStartIndent, comfortable.slimRailSubViewStartIndent)
+        assertMonotonic("subViewBadgeMinSize", compact.subViewBadgeMinSize, standard.subViewBadgeMinSize, comfortable.subViewBadgeMinSize)
+        assertMonotonic("subViewBadgeVerticalPadding", compact.subViewBadgeVerticalPadding, standard.subViewBadgeVerticalPadding, comfortable.subViewBadgeVerticalPadding)
+        assertMonotonic("dualRingSeparatorWidth", compact.dualRingSeparatorWidth, standard.dualRingSeparatorWidth, comfortable.dualRingSeparatorWidth)
+
+        assertTrue("slimRailMaxWidth must satisfy COMPACT <= STANDARD <= COMFORTABLE", compact.slimRailMaxWidth <= standard.slimRailMaxWidth && standard.slimRailMaxWidth < comfortable.slimRailMaxWidth)
+        assertTrue("worldTopBarCompactHeight must satisfy COMPACT <= STANDARD < COMFORTABLE", compact.worldTopBarCompactHeight <= standard.worldTopBarCompactHeight && standard.worldTopBarCompactHeight < comfortable.worldTopBarCompactHeight)
+        assertTrue("railBaseSubItemHeight must satisfy COMPACT <= STANDARD < COMFORTABLE", compact.railBaseSubItemHeight <= standard.railBaseSubItemHeight && standard.railBaseSubItemHeight < comfortable.railBaseSubItemHeight)
+        assertTrue("worldTopBarCompactHeight must preserve >= 48.dp touch target floor even in COMPACT density", compact.worldTopBarCompactHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+        assertTrue("worldTopBarHeight must preserve >= 48.dp touch target floor even in COMPACT density", compact.worldTopBarHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+        assertTrue("worldBottomBarHeight must preserve >= 48.dp touch target floor even in COMPACT density", compact.worldBottomBarHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+        assertTrue("railBaseItemHeight must preserve >= 48.dp touch target floor even in COMPACT density", compact.railBaseItemHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
+        assertTrue("railBaseSubItemHeight must preserve >= 48.dp touch target floor even in COMPACT density", compact.railBaseSubItemHeight >= ResolvedDensityTokens.MIN_TOUCH_TARGET)
 
         assertTrue(
             "wideHeaderMinHeight must preserve >= 48.dp touch target floor even in COMPACT density",
@@ -826,20 +903,88 @@ class LcarsChromeTokensTest {
                     extra = extra,
                     highContrast = highContrast,
                 )
+                val pttActiveContainer = hudChipSolidBackgroundColor(
+                    isActive = true,
+                    activeBaseBg = pttActiveBg,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                )
                 val pttActiveTextRatio = ColorContrast.contrastRatio(pttActiveFg, pttActiveBg)
                 if (pttActiveTextRatio < textFloor) {
                     failures += "${palette.key}($mode) voice PTT active text ${"%.2f".format(pttActiveTextRatio)}:1 < $textFloor"
                 }
-                val pttActiveBorder = hudChipActiveBorderColor(
+                val pttActiveBorderColors = hudChipBorderColors(
+                    active = true,
                     accent = cs.primary,
                     navChrome = lcarsLayout.navChrome,
                     colorScheme = cs,
                     extra = extra,
                     highContrast = highContrast,
                 )
-                val pttActiveBorderRatio = ColorContrast.contrastRatio(pttActiveBorder, pttActiveBg)
-                if (pttActiveBorderRatio < chromeFloor) {
-                    failures += "${palette.key}($mode) voice PTT active border ${"%.2f".format(pttActiveBorderRatio)}:1 < $chromeFloor"
+                val pttActiveCueColor = hudChipActiveBorderColor(
+                    accent = cs.primary,
+                    navChrome = lcarsLayout.navChrome,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val pttActiveStroke = hudChipBorder(
+                    showStatefulActiveCue = true,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    chipBorderColor = pttActiveBorderColors.borderColor,
+                    activeCueColor = pttActiveCueColor,
+                )
+                val pttActiveSeparatorStroke = hudChipDualRingSeparatorBorder(
+                    enabled = true,
+                    showStatefulActiveCue = true,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    effectiveBorder = pttActiveStroke,
+                    separatorColor = pttActiveBorderColors.separatorColor,
+                )
+                if (pttActiveStroke == null) {
+                    failures += "${palette.key}($mode) voice PTT active border stroke must not be null"
+                } else {
+                    if (pttActiveStroke.width != look.hudChipActiveBorderWidth) {
+                        failures += "${palette.key}($mode) voice PTT active border width ${pttActiveStroke.width} != ${look.hudChipActiveBorderWidth}"
+                    }
+                    val outerColor = (pttActiveStroke.brush as SolidColor).value
+                    val outerVsVoid = ColorContrast.contrastRatio(outerColor, OledVoidTokens.BG)
+                    val outerVsWhite = ColorContrast.contrastRatio(outerColor, Color.White)
+                    if (outerVsVoid < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT active outer border vs OledVoidTokens.BG ${"%.2f".format(outerVsVoid)}:1 < $chromeFloor"
+                    }
+                    if (outerVsWhite < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT active outer border vs white ${"%.2f".format(outerVsWhite)}:1 < $chromeFloor"
+                    }
+                    if (pttActiveBorderColors.separatorColor != null) {
+                        if (pttActiveSeparatorStroke == null) {
+                            failures += "${palette.key}($mode) voice PTT active separator stroke must not be null"
+                        } else {
+                            val expectedSeparatorWidth = pttActiveStroke.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH
+                            if (pttActiveSeparatorStroke.width != expectedSeparatorWidth) {
+                                failures += "${palette.key}($mode) voice PTT active separator width ${pttActiveSeparatorStroke.width} != $expectedSeparatorWidth"
+                            }
+                            val separatorColor = (pttActiveSeparatorStroke.brush as SolidColor).value
+                            val sepVsFill = ColorContrast.contrastRatio(separatorColor, pttActiveContainer)
+                            val outerVsSep = ColorContrast.contrastRatio(outerColor, separatorColor)
+                            if (sepVsFill < chromeFloor) {
+                                failures += "${palette.key}($mode) voice PTT active fill vs separator ${"%.2f".format(sepVsFill)}:1 < $chromeFloor"
+                            }
+                            if (outerVsSep < chromeFloor) {
+                                failures += "${palette.key}($mode) voice PTT active separator vs outer border ${"%.2f".format(outerVsSep)}:1 < $chromeFloor"
+                            }
+                        }
+                    } else {
+                        if (pttActiveSeparatorStroke != null) {
+                            failures += "${palette.key}($mode) voice PTT single-band active pill must not build separator stroke"
+                        }
+                        val outerVsFill = ColorContrast.contrastRatio(outerColor, pttActiveContainer)
+                        if (outerVsFill < chromeFloor) {
+                            failures += "${palette.key}($mode) voice PTT single-band active border vs fill ${"%.2f".format(outerVsFill)}:1 < $chromeFloor"
+                        }
+                    }
                 }
                 val (pttIdleFg, pttIdleBg) = hudChipColors(
                     active = false,
@@ -849,11 +994,17 @@ class LcarsChromeTokensTest {
                     extra = extra,
                     highContrast = highContrast,
                 )
+                val pttIdleContainer = hudChipSolidBackgroundColor(
+                    isActive = false,
+                    activeBaseBg = pttIdleBg,
+                    resolvedLook = look,
+                    colorScheme = cs,
+                )
                 val pttIdleTextRatio = ColorContrast.contrastRatio(pttIdleFg, pttIdleBg)
                 if (pttIdleTextRatio < textFloor) {
                     failures += "${palette.key}($mode) voice PTT idle text ${"%.2f".format(pttIdleTextRatio)}:1 < $textFloor"
                 }
-                val pttIdleBorder = hudChipBorderColor(
+                val pttIdleBorderColors = hudChipBorderColors(
                     active = false,
                     accent = cs.primary,
                     navChrome = lcarsLayout.navChrome,
@@ -861,9 +1012,40 @@ class LcarsChromeTokensTest {
                     extra = extra,
                     highContrast = highContrast,
                 )
-                val pttIdleBorderRatio = ColorContrast.contrastRatio(pttIdleBorder, pttIdleBg)
-                if (pttIdleBorderRatio < chromeFloor) {
-                    failures += "${palette.key}($mode) voice PTT idle border ${"%.2f".format(pttIdleBorderRatio)}:1 < $chromeFloor"
+                val pttIdleStroke = hudChipBorder(
+                    showStatefulActiveCue = false,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    chipBorderColor = pttIdleBorderColors.borderColor,
+                    activeCueColor = pttActiveCueColor,
+                )
+                val pttIdleSeparatorStroke = hudChipDualRingSeparatorBorder(
+                    enabled = true,
+                    showStatefulActiveCue = false,
+                    navChrome = lcarsLayout.navChrome,
+                    resolvedLook = look,
+                    effectiveBorder = pttIdleStroke,
+                    separatorColor = pttIdleBorderColors.separatorColor,
+                )
+                if (pttIdleBorderColors.separatorColor != null || pttIdleSeparatorStroke != null) {
+                    failures += "${palette.key}($mode) voice PTT idle LCARS pill must keep single-ring border"
+                }
+                if (pttIdleStroke == null) {
+                    failures += "${palette.key}($mode) voice PTT idle border stroke must not be null"
+                } else {
+                    val expectedIdleWidth = look.lcars.hudSurfaceBorderWidth.coerceAtLeast(look.controlBorderWidth)
+                    if (pttIdleStroke.width != expectedIdleWidth) {
+                        failures += "${palette.key}($mode) voice PTT idle border width ${pttIdleStroke.width} != $expectedIdleWidth"
+                    }
+                    val pttIdleBorderColor = (pttIdleStroke.brush as SolidColor).value
+                    val pttIdleBorderVsFill = ColorContrast.contrastRatio(pttIdleBorderColor, pttIdleContainer)
+                    val pttIdleBorderVsVoid = ColorContrast.contrastRatio(pttIdleBorderColor, OledVoidTokens.BG)
+                    if (pttIdleBorderVsFill < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT idle border vs fill ${"%.2f".format(pttIdleBorderVsFill)}:1 < $chromeFloor"
+                    }
+                    if (pttIdleBorderVsVoid < chromeFloor) {
+                        failures += "${palette.key}($mode) voice PTT idle border vs OledVoidTokens.BG ${"%.2f".format(pttIdleBorderVsVoid)}:1 < $chromeFloor"
+                    }
                 }
             }
         }
@@ -1252,29 +1434,37 @@ class LcarsChromeTokensTest {
 
     @Test
     fun canonicalLcarsShapeAndFloaterTokensPreserveGeometry() {
-        val lcars = LayoutPacks.LCARS
+        val lcarsStandard = LayoutPacks.LCARS.copy(densityProfile = DensityProfile.STANDARD)
+        val lcarsCompact = LayoutPacks.LCARS
         val defaults = LcarsChromeTokens.Default
 
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 24.dp, bottomEnd = 10.dp),
-            LookResolver.panelShapeFor(lcars),
+            LookResolver.panelShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.panelShape, LookResolver.panelShapeFor(lcars))
+        assertEquals(defaults.panelShape, LookResolver.panelShapeFor(lcarsStandard))
+        assertEquals(LookResolver.lcarsTokensFor(lcarsCompact).panelShape, LookResolver.panelShapeFor(lcarsCompact))
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 10.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
-            LookResolver.sheetTopShapeFor(lcars),
+            LookResolver.sheetTopShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.sheetTopShape, LookResolver.sheetTopShapeFor(lcars))
+        assertEquals(defaults.sheetTopShape, LookResolver.sheetTopShapeFor(lcarsStandard))
+        assertEquals(LookResolver.lcarsTokensFor(lcarsCompact).sheetTopShape, LookResolver.sheetTopShapeFor(lcarsCompact))
         assertEquals(
             RoundedCornerShape(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
-            LookResolver.sheetLeadingEdgeShapeFor(lcars),
+            LookResolver.sheetLeadingEdgeShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(lcars))
+        assertEquals(defaults.sheetLeadingEdgeShape, LookResolver.sheetLeadingEdgeShapeFor(lcarsStandard))
+        assertEquals(
+            LookResolver.lcarsTokensFor(lcarsCompact).sheetLeadingEdgeShape,
+            LookResolver.sheetLeadingEdgeShapeFor(lcarsCompact),
+        )
         assertEquals(
             RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 999.dp, bottomEnd = 999.dp),
-            LookResolver.inputShapeFor(lcars),
+            LookResolver.inputShapeFor(lcarsStandard),
         )
-        assertEquals(defaults.inputShape, LookResolver.inputShapeFor(lcars))
+        assertEquals(defaults.inputShape, LookResolver.inputShapeFor(lcarsStandard))
+        assertEquals(LookResolver.lcarsTokensFor(lcarsCompact).inputShape, LookResolver.inputShapeFor(lcarsCompact))
 
         assertEquals(8.dp, defaults.sweepDeskBottomCornerDelta)
         assertEquals(24.dp, defaults.floaterElbowBadgeMaxCapRadius)

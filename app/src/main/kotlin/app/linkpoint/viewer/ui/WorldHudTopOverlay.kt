@@ -1090,7 +1090,11 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
                                     circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
-                                    circuitPacketLossRatioProvider = { host.session.currentCircuit?.packetLossRatio },
+                                    circuitPacketLossRatioProvider = {
+                                        host.session.currentCircuit?.telemetrySnapshot()
+                                            ?.takeIf { it.hasUdpActivity }
+                                            ?.windowPacketLossRatio
+                                    },
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,

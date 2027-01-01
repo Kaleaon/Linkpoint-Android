@@ -1282,8 +1282,8 @@ fun Modifier.themedBorder(
  * WCAG-verified content color, border, elevation, start accent bar (`CAP` / `FLAT` / accented `SOFT`),
  * top hairline rule (`RULE`), and bottom hairline rule (`QUIET`).
  *
- * When [onClick] is supplied, guarantees >= 48dp touch target height and `Role.Button`
- * TalkBack semantics.
+ * When [onClick] is supplied, guarantees >= 48dp touch target height and TalkBack semantics
+ * using [role] (defaulting to `Role.Button`).
  */
 @Composable
 fun ThemedCard(
@@ -1302,6 +1302,7 @@ fun ThemedCard(
     playInteractionSound: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
+    role: Role = Role.Button,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -1632,7 +1633,7 @@ fun ThemedCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .themedInteractiveState(interactionSource = clickInteractionSource, shape = resolvedShape)
                     .linkpointFocusRingIndicator(clickInteractionSource)
-                    .semantics { role = Role.Button },
+                    .semantics { this.role = role },
                 shape = resolvedShape,
                 color = surfacePolicy.surfaceColor,
                 contentColor = effectiveCardContent,

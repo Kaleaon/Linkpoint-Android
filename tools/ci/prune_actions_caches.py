@@ -28,9 +28,10 @@ Prunes superseded caches so active repository cache usage stays well below the
    - post-anchor orphan entries created more than ``save_window_minutes`` after
      ``latest_canonical_home.created_at`` (respecting an in-flight safety buffer
      so active canonical ``app-checks`` runs are not interrupted);
-   - older-accessed duplicate entries sharing a sub-cache prefix when created
-     outside the canonical save window (retaining the entry with the newest
-     ``last_activity_at``).
+   - older-accessed duplicate entries sharing a sub-cache prefix once outside
+     the in-flight safety buffer (retaining the entry with the newest
+     ``last_activity_at``, and skipping duplicate pruning for a prefix while
+     that newest-activity entry is an in-flight post-anchor sub-cache).
 4. ``opensim-dist-*`` duplicates on ``refs/pull/*/merge``: delete PR-scoped
    copies whenever a ``refs/heads/main`` baseline exists for the same key (and
    keep only the newest ``refs/heads/main`` copy if duplicates exist).
@@ -512,9 +513,10 @@ def select_caches_to_delete(
     #    - prune entries whose last activity is older than the canonical save window;
     #    - prune post-anchor orphan entries created more than save_window_minutes after
     #      latest_canonical_home.created_at (subject to the in-flight safety buffer);
-    #    - prune older-accessed duplicate entries sharing a prefix when created outside
-    #      the canonical save window (keeping the newest last_activity_at entry and
-    #      preserving in-flight entries).
+    #    - prune older-accessed duplicate entries sharing a prefix once outside the
+    #      in-flight safety buffer (keeping the newest last_activity_at entry, preserving
+    #      in-flight entries, and skipping duplicate pruning when the newest-activity
+    #      entry is an in-flight post-anchor sub-cache).
     if latest_canonical_home is not None:
         window_start = latest_canonical_home.created_at - timedelta(minutes=save_window_minutes)
         window_end = latest_canonical_home.created_at + timedelta(minutes=save_window_minutes)
@@ -541,10 +543,14 @@ def select_caches_to_delete(
                 prefix_entries,
                 key=lambda e: (e.last_activity_at, e.created_at, e.cache_id),
             )
+            winner = ordered[-1]
+            if (
+                winner.created_at > latest_canonical_home.created_at
+                and winner.created_at >= in_flight_cutoff
+            ):
+                continue
             for entry in ordered[:-1]:
-                if (
-                    entry.created_at < window_start or entry.created_at > window_end
-                ) and entry.created_at < in_flight_cutoff:
+                if entry.created_at < in_flight_cutoff:
                     mark(entry, "duplicate-setup-gradle-subcache")
 
     # 4. opensim-dist-* duplicates: if a main baseline exists, delete PR merge copies

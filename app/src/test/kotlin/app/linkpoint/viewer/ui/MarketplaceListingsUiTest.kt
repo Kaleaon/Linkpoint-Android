@@ -15,7 +15,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -280,6 +284,24 @@ class MarketplaceListingsUiTest {
         composeRule.onNodeWithText("Cyber Jacket v2.1 (FATPACK)").assertIsDisplayed()
         composeRule.onNodeWithText("Neon Katana (No-Copy)").assertIsDisplayed()
         composeRule.onNodeWithText("Mesh Loft Skybox Draft").assertIsDisplayed()
+
+        // Filter chips form a SelectableGroup with Role.RadioButton; stock sort chip stays outside
+        val _ = composeRule.onNodeWithTag("marketplace_filter_radio_group")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+        val inFilterRadioGroup = hasAnyAncestor(hasTestTag("marketplace_filter_radio_group"))
+        for (filterTag in listOf(
+            "marketplace_filter_all",
+            "marketplace_filter_active",
+            "marketplace_filter_inactive",
+            "marketplace_filter_unassociated",
+        )) {
+            val _ = composeRule.onNodeWithTag(filterTag)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(inFilterRadioGroup)
+        }
+        val _ = composeRule.onNodeWithTag("marketplace_sort_stock")
+            .assert(!inFilterRadioGroup)
+            .assert(!SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
 
         // Filter to Active and verify Web action
         composeRule.onNodeWithTag("marketplace_filter_active").performClick()

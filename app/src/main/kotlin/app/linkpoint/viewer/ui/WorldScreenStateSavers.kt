@@ -6,50 +6,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
-internal fun buildStudioTargetSaver(
-    resolveObject: (Long) -> SimObject?,
-    resolveWorldPosition: (SimObject) -> Vec3 = { it.position },
-): Saver<Pair<PickHit?, BuildStudioTab>?, Any> = Saver(
-    save = { target ->
-        if (target == null) {
-            emptyList<Any>()
-        } else {
-            val (hit, tab) = target
-            if (hit == null) {
-                listOf(false, tab.name)
-            } else {
-                listOf(true, tab.name, hit.obj.localId, hit.faceIndex)
-            }
-        }
-    },
-    restore = { saved ->
-        val list = saved as? List<*> ?: return@Saver null
-        if (list.size < 2) return@Saver null
-        val hasHit = list[0] as? Boolean ?: return@Saver null
-        val tabName = list[1] as? String ?: return@Saver null
-        val tab = runCatching { BuildStudioTab.valueOf(tabName) }.getOrNull() ?: return@Saver null
-        if (!hasHit) {
-            null to tab
-        } else {
-            if (list.size < 4) return@Saver null
-            val localId = (list[2] as? Number)?.toLong() ?: return@Saver null
-            val faceIndex = (list[3] as? Number)?.toInt() ?: -1
-            val obj = resolveObject(localId) ?: return@Saver null
-            val worldPos = resolveWorldPosition(obj)
-            PickHit(
-                obj = obj,
-                distance = 0f,
-                worldPoint = worldPos,
-                localPoint = Vec3.ZERO,
-                faceIndex = faceIndex,
-                uv = Vec3.ZERO,
-                isAvatar = false,
-                fullId = obj.fullId,
-            ) to tab
-        }
-    },
-)
-
 internal fun selectedPickSaver(
     resolveObject: (Long) -> SimObject?,
     resolveWorldPosition: (SimObject) -> Vec3 = { it.position },

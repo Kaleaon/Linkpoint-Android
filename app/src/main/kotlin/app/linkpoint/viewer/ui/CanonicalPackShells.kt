@@ -1203,7 +1203,10 @@ internal fun CyberpunkShell(
                                 subtitleColor = cyberpunkChrome.headerSubtitle,
                             )
                             if (showCompactTopBarTelemetry) {
-                                CyberpunkCompactTopBarTelemetryTicker(state = state)
+                                CyberpunkCompactTopBarTelemetryTicker(
+                                    state = state,
+                                    allowStackedLayout = effectiveFontScale > 1f,
+                                )
                             }
                         }
                     }
@@ -1290,6 +1293,7 @@ internal fun CyberpunkShell(
 @Composable
 private fun CyberpunkCompactTopBarTelemetryTicker(
     state: ShellChromeState,
+    allowStackedLayout: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
@@ -1320,52 +1324,101 @@ private fun CyberpunkCompactTopBarTelemetryTicker(
     val monoStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = state.look.monoFontFamily,
     )
+    val containerModifier = Modifier
+        .fillMaxWidth()
+        .padding(
+            start = density.screenPadding,
+            end = density.screenPadding,
+            bottom = density.microSpacing,
+        )
+        .testTag("shell_cyberpunk_topbar_telemetry")
+        .clearAndSetSemantics { contentDescription = telemetryDescription }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = density.screenPadding,
-                end = density.screenPadding,
-                bottom = density.microSpacing,
+    if (allowStackedLayout) {
+        Column(
+            modifier = containerModifier,
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = display.fpsLabel,
+                    style = monoStyle,
+                    color = fpsColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_fps"),
+                )
+                Text(
+                    text = display.statusLabel,
+                    style = monoStyle,
+                    color = statusColor,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    softWrap = true,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("shell_cyberpunk_topbar_telemetry_status"),
+                )
+            }
+            Text(
+                text = display.regionLabel,
+                style = monoStyle,
+                color = regionColor,
+                textAlign = TextAlign.Start,
+                maxLines = 2,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shell_cyberpunk_topbar_telemetry_region"),
             )
-            .testTag("shell_cyberpunk_topbar_telemetry")
-            .clearAndSetSemantics { contentDescription = telemetryDescription },
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = display.fpsLabel,
-            style = monoStyle,
-            color = fpsColor,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_fps"),
-        )
-        Text(
-            text = display.statusLabel,
-            style = monoStyle,
-            color = statusColor,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_status"),
-        )
-        Text(
-            text = display.regionLabel,
-            style = monoStyle,
-            color = regionColor,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("shell_cyberpunk_topbar_telemetry_region"),
-        )
+        }
+    } else {
+        Row(
+            modifier = containerModifier,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = display.fpsLabel,
+                style = monoStyle,
+                color = fpsColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_fps"),
+            )
+            Text(
+                text = display.statusLabel,
+                style = monoStyle,
+                color = statusColor,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_status"),
+            )
+            Text(
+                text = display.regionLabel,
+                style = monoStyle,
+                color = regionColor,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("shell_cyberpunk_topbar_telemetry_region"),
+            )
+        }
     }
 }
 

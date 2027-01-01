@@ -433,6 +433,7 @@ jobs:
 
       - name: Save Gradle configuration cache (benchmarks)
         if: always() && !cancelled() && github.ref == 'refs/heads/main' && steps.benchmark-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.benchmark-tests.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

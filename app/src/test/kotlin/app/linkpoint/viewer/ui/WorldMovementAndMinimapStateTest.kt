@@ -145,8 +145,8 @@ class WorldMovementAndMinimapStateTest {
 
         // Guardrail: WorldScreen.pulseTurnStep must not call host.session.setMovement with zeroed movement.
         val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
-        val fnStart = worldScreen.indexOf("fun pulseTurnStep(")
-        val fnEnd = worldScreen.indexOf("fun pulseVerticalStep(", fnStart)
+        val fnStart = worldScreen.indexOf("fun WorldScreenState.pulseTurnStep(")
+        val fnEnd = worldScreen.indexOf("fun WorldScreenState.pulseVerticalStep(", fnStart)
         assertTrue(fnStart > 0 && fnEnd > fnStart)
         val pulseTurnBody = worldScreen.substring(fnStart, fnEnd)
         assertTrue("pulseTurnStep must apply decoupled delta via decoupledYawState", "decoupledYawState.applyPulse(" in pulseTurnBody)
