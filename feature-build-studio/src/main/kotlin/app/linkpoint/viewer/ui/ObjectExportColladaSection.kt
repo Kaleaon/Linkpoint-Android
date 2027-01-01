@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -114,8 +115,9 @@ internal fun ObjectExportColladaSummaryCard(
                 )
             }
             Text(
-                text = stringResource(
-                    BuildStudioR.string.world_collada_export_summary_counts,
+                text = pluralStringResource(
+                    BuildStudioR.plurals.world_collada_export_summary_counts,
+                    report.primEntries.size,
                     report.permittedPrims.size,
                     report.primEntries.size,
                     permittedTexturesCount,
@@ -406,15 +408,17 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
         when (outcome) {
             is InWorldColladaExportOutcome.Completed -> {
                 val summaryMessage = if (outcome.isZipPackage) {
-                    stringResource(
-                        BuildStudioR.string.world_collada_export_completed_zip_summary,
+                    pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_completed_zip_summary,
+                        outcome.primCount,
                         outcome.primCount,
                         outcome.triangleCount,
                         outcome.textureCount,
                     )
                 } else {
-                    stringResource(
-                        BuildStudioR.string.world_collada_export_completed_dae_summary,
+                    pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_completed_dae_summary,
+                        outcome.primCount,
                         outcome.primCount,
                         outcome.triangleCount,
                     )
@@ -426,8 +430,9 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
                 )
                 if (outcome.skippedPrimsCount > 0 || outcome.skippedTexturesCount > 0) {
                     ThemedInlineStatusBanner(
-                        message = stringResource(
-                            BuildStudioR.string.world_collada_export_completed_with_skips,
+                        message = pluralStringResource(
+                            BuildStudioR.plurals.world_collada_export_completed_with_skips,
+                            outcome.skippedPrimsCount,
                             outcome.skippedPrimsCount,
                             outcome.skippedTexturesCount,
                         ),
@@ -452,8 +457,9 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
 
             is InWorldColladaExportOutcome.Cancelled -> {
                 ThemedInlineStatusBanner(
-                    message = stringResource(
-                        BuildStudioR.string.world_collada_export_cancelled_summary,
+                    message = pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_cancelled_summary,
+                        outcome.totalTexturesCount,
                         outcome.downloadedTexturesCount,
                         outcome.totalTexturesCount,
                     ),
@@ -464,8 +470,9 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
 
             is InWorldColladaExportOutcome.Interrupted -> {
                 ThemedInlineStatusBanner(
-                    message = stringResource(
-                        BuildStudioR.string.world_collada_export_interrupted_summary,
+                    message = pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_interrupted_summary,
+                        outcome.totalTexturesCount,
                         outcome.downloadedTexturesCount,
                         outcome.totalTexturesCount,
                     ),

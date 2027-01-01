@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.FavoriteWearablesSnapshot
 import app.linkpoint.core.model.InventoryItem
@@ -34,6 +35,8 @@ internal class InventoryActionSheetUiState(
     val mutationGate: InventoryMutationGateState,
     val isOpenSimGrid: Boolean,
     val suitcaseFolderId: UUID?,
+    val marketplaceListingsFolderId: UUID?,
+    val isMarketplaceMerchantEligible: Boolean,
     val wornWearables: Map<WearableType, List<WornWearable>>,
     val wornAttachmentIds: Set<UUID>,
     val activeGestures: List<ActiveGesture>,
@@ -104,6 +107,13 @@ internal fun rememberInventoryActionSheetUiState(
     val suitcaseFolderId = remember(inv, isOpenSimGrid) {
         if (isOpenSimGrid) inv.suitcaseFolderId() else null
     }
+    val marketplaceListingsState by host.session.marketplaceListings.collectAsStateWithLifecycle()
+    val marketplaceListingsFolderId = remember(inv, isOpenSimGrid) {
+        if (!isOpenSimGrid) inv.marketplaceListingsFolderId() else null
+    }
+    val isMarketplaceMerchantEligible = !isOpenSimGrid &&
+        marketplaceListingsFolderId != null &&
+        marketplaceListingsState.merchantStatus != MarketplaceMerchantStatus.NOT_MERCHANT
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
@@ -256,6 +266,8 @@ internal fun rememberInventoryActionSheetUiState(
         mutationGate = mutationGate,
         isOpenSimGrid = isOpenSimGrid,
         suitcaseFolderId = suitcaseFolderId,
+        marketplaceListingsFolderId = marketplaceListingsFolderId,
+        isMarketplaceMerchantEligible = isMarketplaceMerchantEligible,
         wornWearables = wornWearables,
         wornAttachmentIds = wornAttachmentIds,
         activeGestures = activeGestures,

@@ -75,6 +75,7 @@
     <string name="group_action_invite_member">Пригласить участника</string>
     <string name="group_action_new_role">Новая роль</string>
     <string name="group_action_refresh_bans">Обновить</string>
+    <string name="group_action_switch_title">Сменить титул</string>
     <string name="group_action_unban">Разбанить</string>
     <string name="group_active_role_label">Активная роль</string>
     <string name="group_assign_roles_empty">Загрузка ролей группы…</string>
@@ -373,6 +374,32 @@
     <string name="group_sort_alphabetical">По алфавиту</string>
     <string name="group_sort_recent_activity">Недавняя активность</string>
     <string name="group_sort_unread_first">Сначала непрочитанные</string>
+    <string name="group_titles_action_assign_region">Назначить для %1$s</string>
+    <string name="group_titles_action_clear_default">Сбросить по умолчанию</string>
+    <string name="group_titles_action_clear_region">Убрать регион</string>
+    <string name="group_titles_action_set_default">По умолчанию</string>
+    <string name="group_titles_auto_switch_by_region">Автопереключение по региону</string>
+    <string name="group_titles_badge_active">Активен</string>
+    <string name="group_titles_badge_default">По умолчанию</string>
+    <string name="group_titles_empty_filter">Подходящие титулы групп не найдены.</string>
+    <string name="group_titles_empty_none">Титулы ролей групп пока недоступны.</string>
+    <string name="group_titles_filter_active">Активные</string>
+    <string name="group_titles_filter_all">Все</string>
+    <string name="group_titles_filter_assigned">Назначенные</string>
+    <string name="group_titles_filter_assigned_count">Назначенные (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="one">Загрузка титулов ролей для %1$d оставшейся группы…</item>
+        <item quantity="few">Загрузка титулов ролей для %1$d оставшихся групп…</item>
+        <item quantity="many">Загрузка титулов ролей для %1$d оставшихся групп…</item>
+        <item quantity="other">Загрузка титулов ролей для %1$d оставшихся групп…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">Снять активный тег группы</string>
+    <string name="group_titles_no_active_group_title">Нет активной группы</string>
+    <string name="group_titles_region_label">Регион: %1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">Сбросить фильтры</string>
+    <string name="group_titles_search_clear_cd">Очистить поиск титулов</string>
+    <string name="group_titles_search_placeholder">Поиск группы, титула роли или региона…</string>
     <string name="inline_slt_time_chip_cd">%1$s по вашему местному времени: %2$s. Нажмите для экспорта в календарь.</string>
     <string name="inline_slt_time_tomorrow">завтра</string>
     <string name="inline_slt_time_yesterday">вчера</string>
@@ -697,6 +724,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">День реза сегодня</string>
     <string name="social_people_permissions">Права:</string>
+    <string name="social_people_permissions_granted_by_you">Выдано вами</string>
+    <string name="social_people_permissions_granted_to_you">Выдано вам</string>
+    <string name="social_people_permissions_none_granted">Права не предоставлены</string>
+    <string name="social_people_permissions_not_granted_to_you">Не предоставлено вам</string>
+    <string name="social_people_permissions_received_from">Права только для чтения от %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: предоставлено вам</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: не предоставлено вам</string>
     <string name="social_people_radar_legend_you">Вы</string>
     <string name="social_people_this_resident_fallback">этот резидент</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Статусы «Отошёл» и «Занят» запускают анимации присутствия и автоответ не чаще одного раза в 10 минут на жителя.</string>
@@ -894,7 +928,10 @@
     <string name="social_voice_route_speaker">Динамик</string>
     <string name="social_voice_route_usb_headset">USB-гарнитура</string>
     <string name="social_voice_route_wired_headset">Проводная гарнитура</string>
+    <string name="social_voice_speaker_action_add_friend">Добавить в друзья</string>
+    <string name="social_voice_speaker_action_im">Личные</string>
     <string name="social_voice_speaker_audio_level_cd">Уровень звука %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Другие действия для %1$s</string>
     <string name="social_voice_speaker_mute_cd">Заглушить %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Включить звук %1$s</string>
     <string name="social_voice_speaker_volume_label">Громкость %1$s</string>
