@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 
 /**
  * Clamps a [LayoutPack] corner token to `[0.dp, maxCap]` so sharp `0.dp` packs render exact
@@ -52,6 +53,8 @@ data class HudOverlayLayoutPreviewStyle(
     val frameFillColor: Color,
     val safeAreaBorderColor: Color,
     val chamferMode: ChamferMode = ChamferMode.NONE,
+    val safeAreaStrokeWidth: Dp = 1.25.dp,
+    val indicatorStrokeWidth: Dp = 1.dp,
 )
 
 fun resolveHudOverlayLayoutPreviewStyle(
@@ -71,6 +74,14 @@ fun resolveHudOverlayLayoutPreviewStyle(
         bg = frameFillColor,
         minRatio = look.chromeFloor,
     )
+    val safeAreaStrokeWidth = resolveThemedCanvasStrokeWidth(
+        look = look,
+        baseWidth = 1.25.dp,
+    )
+    val indicatorStrokeWidth = resolveThemedCanvasStrokeWidth(
+        look = look,
+        baseWidth = 1.dp,
+    )
     return when (cornerStyle) {
         HudOverlayCornerStyle.CHAMFER -> HudOverlayLayoutPreviewStyle(
             cornerStyle = cornerStyle,
@@ -80,6 +91,8 @@ fun resolveHudOverlayLayoutPreviewStyle(
             frameFillColor = frameFillColor,
             safeAreaBorderColor = safeAreaBorderColor,
             chamferMode = resolveHudOverlayChamferMode(layout, look),
+            safeAreaStrokeWidth = safeAreaStrokeWidth,
+            indicatorStrokeWidth = indicatorStrokeWidth,
         )
 
         HudOverlayCornerStyle.SHARP -> HudOverlayLayoutPreviewStyle(
@@ -89,6 +102,8 @@ fun resolveHudOverlayLayoutPreviewStyle(
             blockCornerDp = 0.dp,
             frameFillColor = frameFillColor,
             safeAreaBorderColor = safeAreaBorderColor,
+            safeAreaStrokeWidth = safeAreaStrokeWidth,
+            indicatorStrokeWidth = indicatorStrokeWidth,
         )
 
         HudOverlayCornerStyle.ROUNDED -> HudOverlayLayoutPreviewStyle(
@@ -98,6 +113,8 @@ fun resolveHudOverlayLayoutPreviewStyle(
             blockCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 3.dp),
             frameFillColor = frameFillColor,
             safeAreaBorderColor = safeAreaBorderColor,
+            safeAreaStrokeWidth = safeAreaStrokeWidth,
+            indicatorStrokeWidth = indicatorStrokeWidth,
         )
     }
 }

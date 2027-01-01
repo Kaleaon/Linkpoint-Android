@@ -389,6 +389,7 @@
     <string name="shell_subview_offline_grid_status">Stato</string>
     <string name="shell_subview_outfits_appearance_short">ASPE</string>
     <string name="shell_subview_parcel_access_short">ACCES</string>
+    <string name="shell_subview_parcel_environment_short">AMB</string>
     <string name="shell_subview_parcel_estate_short">TENU</string>
     <string name="shell_subview_parcel_experiences_short">ESPE</string>
     <string name="shell_subview_parcel_general_short">GENE</string>

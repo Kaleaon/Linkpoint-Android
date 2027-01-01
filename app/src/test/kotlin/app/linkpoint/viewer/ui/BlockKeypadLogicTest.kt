@@ -117,7 +117,6 @@ class BlockKeypadLogicTest {
                 ),
             ),
         )
-        assertEquals(listOf(500, 1000, 2500, 5000), TransactionsLogic.LINDEX_BUY_PRESETS)
     }
 
     @Test

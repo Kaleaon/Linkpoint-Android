@@ -236,6 +236,8 @@ fun BoxScope.WorldMinimapHud(
             }
         },
         onCycleZoom = host::cycleMiniMapZoom,
+        onPinchZoom = host::updateMiniMapPinchZoom,
+        onCommitZoomSpan = host::commitMiniMapSpanMeters,
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },
         onSelectPin = onSelectPin,

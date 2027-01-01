@@ -13,6 +13,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Zoom span in region meters for the floating 3D Mini-Map HUD. */
@@ -23,6 +24,23 @@ enum class MiniMapZoom(val spanMeters: Float, val label: String) {
     ;
 
     fun next(): MiniMapZoom = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        /** Return the closest discrete [MiniMapZoom] preset to [spanMeters]. */
+        fun nearestForSpan(spanMeters: Float): MiniMapZoom {
+            val clamped = MiniMapNavigation.clampSpanMeters(spanMeters)
+            return entries.minBy { abs(it.spanMeters - clamped) }
+        }
+
+        /**
+         * Return the next discrete [MiniMapZoom] preset strictly wider than [spanMeters],
+         * wrapping back to [CLOSE_48M] once at or above [REGION_256M].
+         */
+        fun nextPresetForSpan(spanMeters: Float): MiniMapZoom {
+            val clamped = MiniMapNavigation.clampSpanMeters(spanMeters)
+            return entries.firstOrNull { it.spanMeters > clamped + 0.5f } ?: entries.first()
+        }
+    }
 }
 
 /** Relative altitude indicator matching Firestorm / Lumiya radar pips (`▲`, `●`, `▼`). */
@@ -132,10 +150,18 @@ data class MiniMapSpatialPin(
     val colorArgb: Int = SpatialPinColor.CYAN.argb,
 )
 
+/** Result of a pivot-preserving continuous pinch-zoom step on the Mini-Map canvas. */
+data class MiniMapPinchZoomResult(
+    val spanMeters: Float,
+    val panOffsetX: Float,
+    val panOffsetY: Float,
+)
+
 /** UI state for the floating 3D Mini-Map HUD overlay. */
 data class MiniMapState(
     val visible: Boolean = false,
     val zoom: MiniMapZoom = MiniMapZoom.STANDARD_128M,
+    val spanMeters: Float = zoom.spanMeters,
     val rotateWithCamera: Boolean = true,
     val activeWaypoint: WaypointTarget? = null,
     val regionPins: List<MiniMapSpatialPin> = emptyList(),
@@ -151,6 +177,14 @@ data class MiniMapState(
     val showPropertyLines: Boolean = true,
     val showParcelsForSale: Boolean = false,
 ) {
+    /** Clamped continuous Mini-Map span in region meters (`24f..256f`). */
+    val effectiveSpanMeters: Float
+        get() = MiniMapNavigation.clampSpanMeters(spanMeters)
+
+    /** Rounded live span readout label (for example `"86m"` or `"128m"`). */
+    val spanLabel: String
+        get() = MiniMapNavigation.formatSpanLabel(spanMeters)
+
     /** True when the Mini-Map viewport has been panned away from the user's avatar. */
     val isPanned: Boolean
         get() = abs(panOffsetX) > 0.25f || abs(panOffsetY) > 0.25f
@@ -173,11 +207,24 @@ data class AutopilotStep(
  */
 object MiniMapNavigation {
     const val REGION_SIZE_METERS = 256f
+    const val MIN_SPAN_METERS = 24f
+    const val MAX_SPAN_METERS = 256f
+    const val DEFAULT_SPAN_METERS = 128f
     const val DEFAULT_WHISPER_RANGE_METERS = 10f
     const val DEFAULT_SAY_RANGE_METERS = 20f
     const val DEFAULT_SHOUT_RANGE_METERS = 100f
     const val DEFAULT_MAX_OBJECT_DOTS = 512
     const val DEFAULT_STEP_PAN_FRACTION = 0.25f
+
+    /** Clamp a continuous Mini-Map span to `[MIN_SPAN_METERS, MAX_SPAN_METERS]`, falling back to [DEFAULT_SPAN_METERS]. */
+    fun clampSpanMeters(spanMeters: Float): Float = if (spanMeters.isFinite()) {
+        spanMeters.coerceIn(MIN_SPAN_METERS, MAX_SPAN_METERS)
+    } else {
+        DEFAULT_SPAN_METERS
+    }
+
+    /** Format a Mini-Map span as a compact rounded meter readout (e.g. `"86m"`). */
+    fun formatSpanLabel(spanMeters: Float): String = "${clampSpanMeters(spanMeters).roundToInt()}m"
 
     /**
      * Resolve whisper, chat (say), and shout distances from simulator [GridServerLimits],
@@ -192,17 +239,24 @@ object MiniMapNavigation {
             ?: DEFAULT_SHOUT_RANGE_METERS,
     )
 
+    /** Convert a distance in region [meters] into canvas pixels for [canvasSizePx] and [spanMeters]. */
+    fun metersToPixels(
+        meters: Float,
+        canvasSizePx: Float,
+        spanMeters: Float,
+    ): Float {
+        if (!meters.isFinite() || meters <= 0f || !canvasSizePx.isFinite() || canvasSizePx <= 0f) {
+            return 0f
+        }
+        return (meters / clampSpanMeters(spanMeters)) * canvasSizePx
+    }
+
     /** Convert a distance in region [meters] into canvas pixels for [canvasSizePx] and [zoom]. */
     fun metersToPixels(
         meters: Float,
         canvasSizePx: Float,
         zoom: MiniMapZoom,
-    ): Float {
-        if (!meters.isFinite() || meters <= 0f || !canvasSizePx.isFinite() || canvasSizePx <= 0f) {
-            return 0f
-        }
-        return (meters / zoom.spanMeters) * canvasSizePx
-    }
+    ): Float = metersToPixels(meters = meters, canvasSizePx = canvasSizePx, spanMeters = zoom.spanMeters)
 
     /**
      * Compute the active Mini-Map viewport center in region meters (`0f..256f`) by applying
@@ -222,6 +276,45 @@ object MiniMapNavigation {
     /**
      * Convert a screen drag delta ([dragDeltaPxX], [dragDeltaPxY]) on a canvas of size
      * ([canvasWidthPx], [canvasHeightPx]) into updated region pan offsets relative to [selfPos],
+     * accounting for [spanMeters], [rotateWithCamera], and [cameraYawRad], and clamping the
+     * resulting viewport center to `[0f, REGION_SIZE_METERS]`.
+     */
+    fun applyDragPan(
+        selfPos: Vec3,
+        currentPanOffsetX: Float,
+        currentPanOffsetY: Float,
+        dragDeltaPxX: Float,
+        dragDeltaPxY: Float,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float,
+        spanMeters: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+    ): Pair<Float, Float> {
+        if (
+            !canvasWidthPx.isFinite() || canvasWidthPx <= 0f ||
+            !canvasHeightPx.isFinite() || canvasHeightPx <= 0f ||
+            !dragDeltaPxX.isFinite() || !dragDeltaPxY.isFinite()
+        ) {
+            return currentPanOffsetX to currentPanOffsetY
+        }
+        val clampedSpan = clampSpanMeters(spanMeters)
+        val rx = (-dragDeltaPxX / canvasWidthPx) * clampedSpan
+        val ry = (dragDeltaPxY / canvasHeightPx) * clampedSpan
+        return applyPanDeltaMeters(
+            selfPos = selfPos,
+            currentPanOffsetX = currentPanOffsetX,
+            currentPanOffsetY = currentPanOffsetY,
+            rx = rx,
+            ry = ry,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+        )
+    }
+
+    /**
+     * Convert a screen drag delta ([dragDeltaPxX], [dragDeltaPxY]) on a canvas of size
+     * ([canvasWidthPx], [canvasHeightPx]) into updated region pan offsets relative to [selfPos],
      * accounting for [rotateWithCamera] and [cameraYawRad], and clamping the resulting viewport
      * center to `[0f, REGION_SIZE_METERS]`.
      */
@@ -236,22 +329,111 @@ object MiniMapNavigation {
         zoom: MiniMapZoom,
         rotateWithCamera: Boolean,
         cameraYawRad: Float,
-    ): Pair<Float, Float> {
+    ): Pair<Float, Float> = applyDragPan(
+        selfPos = selfPos,
+        currentPanOffsetX = currentPanOffsetX,
+        currentPanOffsetY = currentPanOffsetY,
+        dragDeltaPxX = dragDeltaPxX,
+        dragDeltaPxY = dragDeltaPxY,
+        canvasWidthPx = canvasWidthPx,
+        canvasHeightPx = canvasHeightPx,
+        spanMeters = zoom.spanMeters,
+        rotateWithCamera = rotateWithCamera,
+        cameraYawRad = cameraYawRad,
+    )
+
+    /**
+     * Scale [currentSpanMeters] by [zoomChange] (`> 1f` zooms in, `< 1f` zooms out) clamped to
+     * `[MIN_SPAN_METERS, MAX_SPAN_METERS]`, and adjust pan offsets so the region coordinate under
+     * the pinch centroid `([centroidPxX], [centroidPxY])` remains stationary while also applying
+     * any simultaneous centroid drag delta `([panDeltaPxX], [panDeltaPxY])`.
+     */
+    fun applyPinchZoom(
+        selfPos: Vec3,
+        currentSpanMeters: Float,
+        currentPanOffsetX: Float,
+        currentPanOffsetY: Float,
+        zoomChange: Float,
+        centroidPxX: Float,
+        centroidPxY: Float,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        panDeltaPxX: Float = 0f,
+        panDeltaPxY: Float = 0f,
+    ): MiniMapPinchZoomResult {
+        val oldSpan = clampSpanMeters(currentSpanMeters)
+        val safePanX = if (currentPanOffsetX.isFinite()) currentPanOffsetX else 0f
+        val safePanY = if (currentPanOffsetY.isFinite()) currentPanOffsetY else 0f
         if (
+            !zoomChange.isFinite() || zoomChange <= 0f ||
+            !centroidPxX.isFinite() || !centroidPxY.isFinite() ||
             !canvasWidthPx.isFinite() || canvasWidthPx <= 0f ||
             !canvasHeightPx.isFinite() || canvasHeightPx <= 0f ||
-            !dragDeltaPxX.isFinite() || !dragDeltaPxY.isFinite()
+            !panDeltaPxX.isFinite() || !panDeltaPxY.isFinite()
         ) {
-            return currentPanOffsetX to currentPanOffsetY
+            return MiniMapPinchZoomResult(
+                spanMeters = oldSpan,
+                panOffsetX = safePanX,
+                panOffsetY = safePanY,
+            )
         }
-        val rx = (-dragDeltaPxX / canvasWidthPx) * zoom.spanMeters
-        val ry = (dragDeltaPxY / canvasHeightPx) * zoom.spanMeters
+        val newSpan = clampSpanMeters(oldSpan / zoomChange)
+        val u = centroidPxX / canvasWidthPx
+        val v = centroidPxY / canvasHeightPx
+        val spanDelta = oldSpan - newSpan
+        val pivotRx = (u - 0.5f) * spanDelta
+        val pivotRy = (0.5f - v) * spanDelta
+        val panRx = (-panDeltaPxX / canvasWidthPx) * newSpan
+        val panRy = (panDeltaPxY / canvasHeightPx) * newSpan
+        val (nextPanX, nextPanY) = applyPanDeltaMeters(
+            selfPos = selfPos,
+            currentPanOffsetX = safePanX,
+            currentPanOffsetY = safePanY,
+            rx = pivotRx + panRx,
+            ry = pivotRy + panRy,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+        )
+        return MiniMapPinchZoomResult(
+            spanMeters = newSpan,
+            panOffsetX = nextPanX,
+            panOffsetY = nextPanY,
+        )
+    }
+
+    /**
+     * Step the Mini-Map viewport center along screen-right ([stepRight]) and screen-up ([stepUp])
+     * unit axes by [stepFraction] of [spanMeters] (default 25%), matching [applyDragPan]'s
+     * camera-yaw rotation and `[0f, REGION_SIZE_METERS]` region bounds clamping.
+     */
+    fun applyStepPan(
+        selfPos: Vec3,
+        currentPanOffsetX: Float,
+        currentPanOffsetY: Float,
+        stepRight: Float,
+        stepUp: Float,
+        spanMeters: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        stepFraction: Float = DEFAULT_STEP_PAN_FRACTION,
+    ): Pair<Float, Float> {
+        val safePanX = if (currentPanOffsetX.isFinite()) currentPanOffsetX else 0f
+        val safePanY = if (currentPanOffsetY.isFinite()) currentPanOffsetY else 0f
+        if (
+            !stepRight.isFinite() || !stepUp.isFinite() ||
+            !stepFraction.isFinite() || stepFraction <= 0f
+        ) {
+            return safePanX to safePanY
+        }
+        val stepMeters = clampSpanMeters(spanMeters) * stepFraction
         return applyPanDeltaMeters(
             selfPos = selfPos,
-            currentPanOffsetX = currentPanOffsetX,
-            currentPanOffsetY = currentPanOffsetY,
-            rx = rx,
-            ry = ry,
+            currentPanOffsetX = safePanX,
+            currentPanOffsetY = safePanY,
+            rx = stepRight * stepMeters,
+            ry = stepUp * stepMeters,
             rotateWithCamera = rotateWithCamera,
             cameraYawRad = cameraYawRad,
         )
@@ -272,26 +454,17 @@ object MiniMapNavigation {
         rotateWithCamera: Boolean,
         cameraYawRad: Float,
         stepFraction: Float = DEFAULT_STEP_PAN_FRACTION,
-    ): Pair<Float, Float> {
-        val safePanX = if (currentPanOffsetX.isFinite()) currentPanOffsetX else 0f
-        val safePanY = if (currentPanOffsetY.isFinite()) currentPanOffsetY else 0f
-        if (
-            !stepRight.isFinite() || !stepUp.isFinite() ||
-            !stepFraction.isFinite() || stepFraction <= 0f
-        ) {
-            return safePanX to safePanY
-        }
-        val stepMeters = zoom.spanMeters * stepFraction
-        return applyPanDeltaMeters(
-            selfPos = selfPos,
-            currentPanOffsetX = safePanX,
-            currentPanOffsetY = safePanY,
-            rx = stepRight * stepMeters,
-            ry = stepUp * stepMeters,
-            rotateWithCamera = rotateWithCamera,
-            cameraYawRad = cameraYawRad,
-        )
-    }
+    ): Pair<Float, Float> = applyStepPan(
+        selfPos = selfPos,
+        currentPanOffsetX = currentPanOffsetX,
+        currentPanOffsetY = currentPanOffsetY,
+        stepRight = stepRight,
+        stepUp = stepUp,
+        spanMeters = zoom.spanMeters,
+        rotateWithCamera = rotateWithCamera,
+        cameraYawRad = cameraYawRad,
+        stepFraction = stepFraction,
+    )
 
     private fun applyPanDeltaMeters(
         selfPos: Vec3,
@@ -502,13 +675,13 @@ object MiniMapNavigation {
         worldY: Float,
         centerX: Float,
         centerY: Float,
-        zoom: MiniMapZoom,
+        spanMeters: Float,
         rotateWithCamera: Boolean,
         cameraYawRad: Float,
     ): Pair<Float, Float> {
         val dx = worldX - centerX
         val dy = worldY - centerY
-        val halfSpan = zoom.spanMeters * 0.5f
+        val halfSpan = clampSpanMeters(spanMeters) * 0.5f
 
         val rx: Float
         val ry: Float
@@ -529,17 +702,39 @@ object MiniMapNavigation {
         return u to v
     }
 
+    /**
+     * Project a region coordinate ([worldX], [worldY]) onto normalized mini-map coordinates
+     * `(u, v)` where `(0.5, 0.5)` is the center (`+u` right / East when North-up, `+v` down / South).
+     */
+    fun projectToNormalized(
+        worldX: Float,
+        worldY: Float,
+        centerX: Float,
+        centerY: Float,
+        zoom: MiniMapZoom,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+    ): Pair<Float, Float> = projectToNormalized(
+        worldX = worldX,
+        worldY = worldY,
+        centerX = centerX,
+        centerY = centerY,
+        spanMeters = zoom.spanMeters,
+        rotateWithCamera = rotateWithCamera,
+        cameraYawRad = cameraYawRad,
+    )
+
     /** Inverse of [projectToNormalized]: converts a tap at `(u, v)` into clamped region `(x, y)`. */
     fun normalizedTapToRegionCoord(
         u: Float,
         v: Float,
         centerX: Float,
         centerY: Float,
-        zoom: MiniMapZoom,
+        spanMeters: Float,
         rotateWithCamera: Boolean,
         cameraYawRad: Float,
     ): Pair<Float, Float> {
-        val halfSpan = zoom.spanMeters * 0.5f
+        val halfSpan = clampSpanMeters(spanMeters) * 0.5f
         val rx = (u - 0.5f) * 2f * halfSpan
         val ry = (0.5f - v) * 2f * halfSpan
 
@@ -559,6 +754,25 @@ object MiniMapNavigation {
         return (centerX + dx).coerceIn(1f, REGION_SIZE_METERS - 1f) to
             (centerY + dy).coerceIn(1f, REGION_SIZE_METERS - 1f)
     }
+
+    /** Inverse of [projectToNormalized]: converts a tap at `(u, v)` into clamped region `(x, y)`. */
+    fun normalizedTapToRegionCoord(
+        u: Float,
+        v: Float,
+        centerX: Float,
+        centerY: Float,
+        zoom: MiniMapZoom,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+    ): Pair<Float, Float> = normalizedTapToRegionCoord(
+        u = u,
+        v = v,
+        centerX = centerX,
+        centerY = centerY,
+        spanMeters = zoom.spanMeters,
+        rotateWithCamera = rotateWithCamera,
+        cameraYawRad = cameraYawRad,
+    )
 
     /**
      * Convert [NearbyAvatar] list to height- and relationship-coded Mini-Map pips (`±2.5m`
@@ -622,6 +836,46 @@ object MiniMapNavigation {
 
     /**
      * Find the closest visible avatar pip within [hitRadiusPx] of a canvas tap ([tapX], [tapY]),
+     * projected with the current center, [spanMeters], and camera rotation.
+     */
+    fun hitTestPip(
+        pips: List<MiniMapAvatarPip>,
+        tapX: Float,
+        tapY: Float,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        centerX: Float,
+        centerY: Float,
+        spanMeters: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        hitRadiusPx: Float,
+    ): MiniMapAvatarPip? {
+        if (canvasWidth <= 0f || canvasHeight <= 0f || hitRadiusPx <= 0f) return null
+        var best: MiniMapAvatarPip? = null
+        var bestDist = hitRadiusPx
+        for (pip in pips) {
+            val (u, v) = projectToNormalized(
+                worldX = pip.x,
+                worldY = pip.y,
+                centerX = centerX,
+                centerY = centerY,
+                spanMeters = spanMeters,
+                rotateWithCamera = rotateWithCamera,
+                cameraYawRad = cameraYawRad,
+            )
+            if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
+            val dist = hypot(u * canvasWidth - tapX, v * canvasHeight - tapY)
+            if (dist <= bestDist) {
+                bestDist = dist
+                best = pip
+            }
+        }
+        return best
+    }
+
+    /**
+     * Find the closest visible avatar pip within [hitRadiusPx] of a canvas tap ([tapX], [tapY]),
      * projected with the current center, zoom, and camera rotation.
      */
     fun hitTestPip(
@@ -636,17 +890,47 @@ object MiniMapNavigation {
         rotateWithCamera: Boolean,
         cameraYawRad: Float,
         hitRadiusPx: Float,
-    ): MiniMapAvatarPip? {
-        if (canvasWidth <= 0f || canvasHeight <= 0f || hitRadiusPx <= 0f) return null
-        var best: MiniMapAvatarPip? = null
+    ): MiniMapAvatarPip? = hitTestPip(
+        pips = pips,
+        tapX = tapX,
+        tapY = tapY,
+        canvasWidth = canvasWidth,
+        canvasHeight = canvasHeight,
+        centerX = centerX,
+        centerY = centerY,
+        spanMeters = zoom.spanMeters,
+        rotateWithCamera = rotateWithCamera,
+        cameraYawRad = cameraYawRad,
+        hitRadiusPx = hitRadiusPx,
+    )
+
+    /**
+     * Find the closest visible persistent [MiniMapSpatialPin] within [hitRadiusPx] of a canvas tap
+     * ([tapX], [tapY]), projected with the current center, [spanMeters], and camera rotation.
+     */
+    fun hitTestPin(
+        pins: List<MiniMapSpatialPin>,
+        tapX: Float,
+        tapY: Float,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        centerX: Float,
+        centerY: Float,
+        spanMeters: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        hitRadiusPx: Float,
+    ): MiniMapSpatialPin? {
+        if (pins.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f || hitRadiusPx <= 0f) return null
+        var best: MiniMapSpatialPin? = null
         var bestDist = hitRadiusPx
-        for (pip in pips) {
+        for (pin in pins) {
             val (u, v) = projectToNormalized(
-                worldX = pip.x,
-                worldY = pip.y,
+                worldX = pin.x,
+                worldY = pin.y,
                 centerX = centerX,
                 centerY = centerY,
-                zoom = zoom,
+                spanMeters = spanMeters,
                 rotateWithCamera = rotateWithCamera,
                 cameraYawRad = cameraYawRad,
             )
@@ -654,7 +938,7 @@ object MiniMapNavigation {
             val dist = hypot(u * canvasWidth - tapX, v * canvasHeight - tapY)
             if (dist <= bestDist) {
                 bestDist = dist
-                best = pip
+                best = pin
             }
         }
         return best
@@ -676,28 +960,53 @@ object MiniMapNavigation {
         rotateWithCamera: Boolean,
         cameraYawRad: Float,
         hitRadiusPx: Float,
-    ): MiniMapSpatialPin? {
-        if (pins.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f || hitRadiusPx <= 0f) return null
-        var best: MiniMapSpatialPin? = null
-        var bestDist = hitRadiusPx
-        for (pin in pins) {
-            val (u, v) = projectToNormalized(
-                worldX = pin.x,
-                worldY = pin.y,
-                centerX = centerX,
-                centerY = centerY,
-                zoom = zoom,
-                rotateWithCamera = rotateWithCamera,
-                cameraYawRad = cameraYawRad,
-            )
-            if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
-            val dist = hypot(u * canvasWidth - tapX, v * canvasHeight - tapY)
-            if (dist <= bestDist) {
-                bestDist = dist
-                best = pin
-            }
+    ): MiniMapSpatialPin? = hitTestPin(
+        pins = pins,
+        tapX = tapX,
+        tapY = tapY,
+        canvasWidth = canvasWidth,
+        canvasHeight = canvasHeight,
+        centerX = centerX,
+        centerY = centerY,
+        spanMeters = zoom.spanMeters,
+        rotateWithCamera = rotateWithCamera,
+        cameraYawRad = cameraYawRad,
+        hitRadiusPx = hitRadiusPx,
+    )
+
+    /**
+     * Compute scale, clockwise rotation (degrees), and center-origin translation fractions so a
+     * full-region (256m×256m) North-up map tile transforms in lockstep with [projectToNormalized].
+     */
+    fun computeBackdropTransform(
+        centerX: Float,
+        centerY: Float,
+        spanMeters: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+    ): MiniMapBackdropTransform {
+        val clampedSpan = clampSpanMeters(spanMeters)
+        val scale = REGION_SIZE_METERS / clampedSpan
+        val rotationDeg = if (rotateWithCamera) {
+            cameraYawRad * (180f / PI.toFloat()) - 90f
+        } else {
+            0f
         }
-        return best
+        val (centerU, centerV) = projectToNormalized(
+            worldX = REGION_SIZE_METERS * 0.5f,
+            worldY = REGION_SIZE_METERS * 0.5f,
+            centerX = centerX,
+            centerY = centerY,
+            spanMeters = clampedSpan,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+        )
+        return MiniMapBackdropTransform(
+            scale = scale,
+            rotationDeg = rotationDeg,
+            translationFractionX = centerU - 0.5f,
+            translationFractionY = centerV - 0.5f,
+        )
     }
 
     /**
@@ -710,29 +1019,13 @@ object MiniMapNavigation {
         zoom: MiniMapZoom,
         rotateWithCamera: Boolean,
         cameraYawRad: Float,
-    ): MiniMapBackdropTransform {
-        val scale = REGION_SIZE_METERS / zoom.spanMeters
-        val rotationDeg = if (rotateWithCamera) {
-            cameraYawRad * (180f / PI.toFloat()) - 90f
-        } else {
-            0f
-        }
-        val (centerU, centerV) = projectToNormalized(
-            worldX = REGION_SIZE_METERS * 0.5f,
-            worldY = REGION_SIZE_METERS * 0.5f,
-            centerX = centerX,
-            centerY = centerY,
-            zoom = zoom,
-            rotateWithCamera = rotateWithCamera,
-            cameraYawRad = cameraYawRad,
-        )
-        return MiniMapBackdropTransform(
-            scale = scale,
-            rotationDeg = rotationDeg,
-            translationFractionX = centerU - 0.5f,
-            translationFractionY = centerV - 0.5f,
-        )
-    }
+    ): MiniMapBackdropTransform = computeBackdropTransform(
+        centerX = centerX,
+        centerY = centerY,
+        spanMeters = zoom.spanMeters,
+        rotateWithCamera = rotateWithCamera,
+        cameraYawRad = cameraYawRad,
+    )
 
     /** Compass bearing (0° = N, 90° = E, 180° = S, 270° = W) for a horizontal delta. */
     fun bearingDegreesFromNorth(dx: Float, dy: Float): Float {

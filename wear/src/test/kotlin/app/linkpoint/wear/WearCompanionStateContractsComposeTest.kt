@@ -1,5 +1,7 @@
 package app.linkpoint.wear
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -51,7 +53,7 @@ class WearCompanionStateContractsComposeTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `offline IM reply and thread screens show offline banner and disable replies while keeping back enabled`() {
+    fun `offline IM reply and thread screens show offline banner and disable replies while allowing system back`() {
         val unreadIms = WearImUnreadSnapshot(
             connected = true,
             threads = listOf(
@@ -65,7 +67,9 @@ class WearCompanionStateContractsComposeTest {
             ),
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot.OFFLINE,
                 unreadIms = unreadIms,
@@ -83,7 +87,7 @@ class WearCompanionStateContractsComposeTest {
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
         composeRule.onNodeWithTag(threadTag).assertIsEnabled().performClick()
 
-        // IM thread shows offline banner and disables dictate + quick replies, while Back stays enabled.
+        // IM thread shows offline banner and disables dictate + quick replies, while system back returns to IM list.
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_THREAD_OFFLINE_BANNER))
         composeRule.onNodeWithTag(WearCompanionTestTags.IM_THREAD_OFFLINE_BANNER).assertIsDisplayed()
@@ -96,13 +100,14 @@ class WearCompanionStateContractsComposeTest {
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(quickReplyTag))
         composeRule.onNodeWithTag(quickReplyTag).assertIsNotEnabled()
 
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertIsEnabled()
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertDoesNotExist()
+        composeRule.runOnIdle { backDispatcher!!.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_OFFLINE_BANNER).assertIsDisplayed()
     }
 
     @Test
-    fun `offline radar screen shows offline banner and keeps back enabled`() {
+    fun `offline radar screen shows offline banner without legacy back chip`() {
         val radar = WearRadarSnapshot(
             connected = false,
             avatars = listOf(WearNearbyAvatar(id = "a1", displayName = "Bob Builder", distanceMeters = 8.0)),
@@ -121,14 +126,11 @@ class WearCompanionStateContractsComposeTest {
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag(WearCompanionTestTags.RADAR_OFFLINE_BANNER))
         composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_OFFLINE_BANNER).assertIsDisplayed()
-
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertIsEnabled()
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertDoesNotExist()
     }
 
     @Test
-    fun `offline routines screen shows offline banner and disables run and stop buttons while keeping back enabled`() {
+    fun `offline routines screen shows offline banner and disables run and stop buttons`() {
         val routines = WearRoutinesSnapshot(
             connected = true,
             routines = listOf(WearQuickRoutineItem(id = "r1", name = "Morning Check", summary = "2 steps")),
@@ -159,14 +161,11 @@ class WearCompanionStateContractsComposeTest {
         val routineTag = "${WearCompanionTestTags.ROUTINE_ITEM_PREFIX}r1"
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(routineTag))
         composeRule.onNodeWithTag(routineTag).assertIsNotEnabled()
-
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertIsEnabled()
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertDoesNotExist()
     }
 
     @Test
-    fun `offline camera screen shows offline banner and disables shutter controls while keeping back enabled`() {
+    fun `offline camera screen shows offline banner and disables shutter controls`() {
         composeRule.setContent {
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot.OFFLINE,
@@ -187,10 +186,7 @@ class WearCompanionStateContractsComposeTest {
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag(WearCompanionTestTags.CAMERA_TIMER_CHIP))
         composeRule.onNodeWithTag(WearCompanionTestTags.CAMERA_TIMER_CHIP).assertIsNotEnabled()
-
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertIsEnabled()
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).assertDoesNotExist()
     }
 
     @Test

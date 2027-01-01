@@ -389,6 +389,7 @@
     <string name="shell_subview_offline_grid_status">Zustand</string>
     <string name="shell_subview_outfits_appearance_short">AUSSEH</string>
     <string name="shell_subview_parcel_access_short">ZUGR</string>
+    <string name="shell_subview_parcel_environment_short">UMG</string>
     <string name="shell_subview_parcel_estate_short">GEB</string>
     <string name="shell_subview_parcel_experiences_short">ERLEB</string>
     <string name="shell_subview_parcel_general_short">ALLG</string>

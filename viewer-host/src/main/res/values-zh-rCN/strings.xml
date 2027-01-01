@@ -389,6 +389,7 @@
     <string name="shell_subview_offline_grid_status">状态</string>
     <string name="shell_subview_outfits_appearance_short">外观</string>
     <string name="shell_subview_parcel_access_short">访问</string>
+    <string name="shell_subview_parcel_environment_short">环境</string>
     <string name="shell_subview_parcel_estate_short">领地</string>
     <string name="shell_subview_parcel_experiences_short">体验</string>
     <string name="shell_subview_parcel_general_short">常规</string>

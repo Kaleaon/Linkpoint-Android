@@ -892,26 +892,62 @@ fun ThemedToolPanel(
                 allowSurfaceTreatment = false,
                 backdropColor = if (porcelainOwnsFill) effectiveContainerColor else null,
             ) {
-                val contentCs = MaterialTheme.colorScheme
-                CompositionLocalProvider(
-                    LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
-                    LocalAeroGlossHost provides ((nestedInAeroGlossHost || decorationKind == ChromeSurfaceDecorationKind.GLOSS) && glassEnabled),
-                ) {
-                    FrostedBackdropScope(
-                        active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
-                        containerTint = contentCs.surfaceContainerHigh,
-                        rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface,
-                        glassAlpha = 0.82f,
-                        refractionStrength = 0.95f,
-                    ) {
-                        PanelSpineContainer(
-                            spine = style.spine,
-                            accentColor = accentColor,
-                            fillHeight = fillHeight,
-                            content = panelColumn,
-                        )
-                    }
-                }
+                ThemedToolPanelBackdropScope(
+                    resolvedLook = resolvedLook,
+                    style = style,
+                    effectiveContainerColor = effectiveContainerColor,
+                    decorationKind = decorationKind,
+                    nestedInAeroGlossHost = nestedInAeroGlossHost,
+                    glassEnabled = glassEnabled,
+                    accentColor = accentColor,
+                    fillHeight = fillHeight,
+                    panelColumn = panelColumn,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemedToolPanelBackdropScope(
+    resolvedLook: ResolvedLook,
+    style: PanelChromeStyle,
+    effectiveContainerColor: Color,
+    decorationKind: ChromeSurfaceDecorationKind,
+    nestedInAeroGlossHost: Boolean,
+    glassEnabled: Boolean,
+    accentColor: Color,
+    fillHeight: Boolean,
+    panelColumn: @Composable (Modifier) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val rawBodyContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface
+    val glossContainerColor = effectiveContainerColor.takeIf {
+        it != Color.Unspecified && it != Color.Transparent
+    } ?: contentCs.surfaceContainerHigh
+    CompositionLocalProvider(
+        LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
+        LocalAeroGlossHost provides ((nestedInAeroGlossHost || decorationKind == ChromeSurfaceDecorationKind.GLOSS) && glassEnabled),
+    ) {
+        FrostedBackdropScope(
+            active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
+            containerTint = contentCs.surfaceContainerHigh,
+            rawContentColor = rawBodyContentColor,
+            glassAlpha = 0.82f,
+            refractionStrength = 0.95f,
+        ) {
+            GlossedBackdropScope(
+                active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                containerColor = glossContainerColor,
+                rawContentColor = rawBodyContentColor,
+                containerAlpha = glossContainerColor.alpha,
+            ) {
+                PanelSpineContainer(
+                    spine = style.spine,
+                    accentColor = accentColor,
+                    fillHeight = fillHeight,
+                    content = panelColumn,
+                )
             }
         }
     }

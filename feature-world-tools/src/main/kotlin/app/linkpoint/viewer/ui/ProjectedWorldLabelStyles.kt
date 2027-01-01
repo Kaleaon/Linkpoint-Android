@@ -497,18 +497,18 @@ fun resolveProjectedBubbleChromeColors(
             minRatio = look.chromeFloor,
         )
 
-        look.highContrast || look.hudOverlaySurfaceAlpha >= 1f -> resolveProjectedOverlayBorderColor(
-            rawBorder = extraColors.trackOutline,
-            fillColor = chatBubbleBaseFill,
-            minRatio = look.chromeFloor,
-        ).copy(alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f)
-
         look.isCommandPromptChrome -> resolveProjectedOverlayBorderColor(
             rawBorder = frameStyle.borderColor.copy(alpha = 1f),
             fillColor = chatBubbleBaseFill,
             minRatio = look.chromeFloor,
             borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f,
         )
+
+        look.highContrast || look.hudOverlaySurfaceAlpha >= 1f -> resolveProjectedOverlayBorderColor(
+            rawBorder = extraColors.trackOutline,
+            fillColor = chatBubbleBaseFill,
+            minRatio = look.chromeFloor,
+        ).copy(alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f)
 
         else -> extraColors.trackOutline.copy(
             alpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f,
@@ -540,6 +540,7 @@ fun resolveProjectedBubbleChromeColors(
         rawBorder = when {
             voiceTokens != null -> look.liquidGlassRimBorder
             voiceAquaEnvelope.isNotEmpty() -> colorScheme.outline
+            look.isCommandPromptChrome -> frameStyle.borderColor.copy(alpha = 1f)
             else -> extraColors.trackOutline
         },
         backgrounds = voiceBorderBackgrounds,

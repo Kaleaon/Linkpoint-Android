@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -1241,6 +1242,23 @@ private fun HudOverlayLayoutPreview(
         )
     }
     val shapePath = remember { Path() }
+    val localDensity = LocalDensity.current
+    val safeAreaStroke = remember(localDensity, previewStyle.safeAreaStrokeWidth) {
+        with(localDensity) {
+            Stroke(
+                width = previewStyle.safeAreaStrokeWidth.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+            )
+        }
+    }
+    val indicatorStroke = remember(localDensity, previewStyle.indicatorStrokeWidth) {
+        with(localDensity) {
+            Stroke(
+                width = previewStyle.indicatorStrokeWidth.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
+            )
+        }
+    }
     val (resolvedViewportWidthDp, resolvedViewportHeightDp) = resolvePreviewViewportDp(
         orientation = previewOrientation,
         viewportWidthDp = viewportWidthDp,
@@ -1289,14 +1307,6 @@ private fun HudOverlayLayoutPreview(
                 canvasHeightPx = size.height,
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
-            )
-            val safeAreaStroke = Stroke(
-                width = 1.25.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-            )
-            val indicatorStroke = Stroke(
-                width = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
             )
 
             // Outer viewport frame
