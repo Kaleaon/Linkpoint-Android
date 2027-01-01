@@ -695,6 +695,8 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SUBVIEW_DESTINATIONS_FEATURED -> R.string.shell_subview_destinations_featured
         ViewerHostStringKey.SHELL_SUBVIEW_DIAGNOSTICS_ADITI -> ViewerHostR.string.shell_subview_diagnostics_aditi
         ViewerHostStringKey.SHELL_SUBVIEW_DIAGNOSTICS_AGNI -> ViewerHostR.string.shell_subview_diagnostics_agni
+        ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_EDITOR -> R.string.shell_subview_gestures_editor
+        ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_LIST -> R.string.shell_subview_gestures_list
         ViewerHostStringKey.SHELL_SUBVIEW_GRID_CONSOLE_ERRORS -> ViewerHostR.string.shell_subview_grid_console_errors
         ViewerHostStringKey.SHELL_SUBVIEW_GROUPS_SHORT -> ViewerHostR.string.shell_subview_groups_short
         ViewerHostStringKey.SHELL_SUBVIEW_INVENTORY_LIBRARY_SHORT -> ViewerHostR.string.shell_subview_inventory_library_short
@@ -1295,6 +1297,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
+        else -> resolveGraphicsPresetStringRes(key)
+    }
+
+    @StringRes
+    private fun resolveGraphicsPresetStringRes(key: ViewerHostStringKey): Int = when (key) {
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW -> R.string.enum_graphics_preset_low
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL -> R.string.enum_graphics_preset_low_short_label
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY -> R.string.enum_graphics_preset_low_summary
@@ -1316,6 +1323,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA -> R.string.enum_graphics_preset_ultra
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_ultra_short_label
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY -> R.string.enum_graphics_preset_ultra_summary
+        else -> error("Unhandled ViewerHostStringKey: $key")
     }
 
     @PluralsRes
