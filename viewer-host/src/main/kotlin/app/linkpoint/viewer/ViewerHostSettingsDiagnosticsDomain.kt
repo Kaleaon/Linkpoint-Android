@@ -282,6 +282,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setBeaconWidthMeters(widthMeters: Float)
     fun clearDiagnosticOverlays()
     fun setReduceMotionEnabled(enabled: Boolean)
+    fun setTelemetryPausedOverride(paused: Boolean?)
     fun setDeveloperModeEnabled(enabled: Boolean)
     fun setKeypadModeOverride(override: KeypadModeOverride)
     fun setPerformanceMonitorEnabled(enabled: Boolean)
@@ -1374,6 +1375,13 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         with(host) {
             prefs.reduceMotionEnabled = enabled
             reduceMotionEnabled.value = enabled
+        }
+    }
+
+    override fun setTelemetryPausedOverride(paused: Boolean?) {
+        with(host) {
+            prefs.telemetryPausedOverride = paused
+            telemetryPausedOverride.value = paused
         }
     }
 

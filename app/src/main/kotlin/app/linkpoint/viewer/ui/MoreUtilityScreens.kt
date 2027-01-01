@@ -196,10 +196,12 @@ internal fun MoreProfileCard(
 
             PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
                 if (hubChrome.useAeroProfileGloss) {
-                    Modifier.frutigerAeroGloss(
-                        cornerRadius = hubChrome.profileGlossCornerRadius,
-                        tint = cs.surfaceContainerHigh,
-                    )
+                    Modifier
+                        .clip(profileShape)
+                        .frutigerAeroGloss(
+                            cornerRadius = hubChrome.profileGlossCornerRadius,
+                            tint = cs.surfaceContainerHigh,
+                        )
                 } else {
                     Modifier
                 }
@@ -342,10 +344,10 @@ internal fun MoreProfileCard(
             tonalElevation = profileElevation,
             shadowElevation = profileElevation,
             interactionSource = interactionSource,
+            frameModifier = profileDecor,
             modifier =
             Modifier
                 .fillMaxWidth()
-                .then(profileDecor)
                 .semantics { role = Role.Button }
                 .testTag("more_item_my_profile"),
         ) {

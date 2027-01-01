@@ -106,7 +106,7 @@ object ObjectDecoder {
             val ps = r.bin1()
             val extra = r.bin1()
             val soundId = r.uuid()
-            val soundOwner = r.uuid()
+            val soundOwner = r.uuid().takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             val soundGain = r.f32()
             val soundFlags = r.u8()
             val soundRadius = r.f32()
@@ -135,6 +135,7 @@ object ObjectDecoder {
                     sculpt = ex.sculpt, hasFlexible = ex.flexible, flexible = ex.flexibleParams,
                     textureAnim = if (taBytes.isNotEmpty()) TextureAnimParams.parse(taBytes) else null,
                     isAnimesh = ex.isAnimesh,
+                    ownerId = soundOwner,
                     mediaVersion = mediaUrl.ifEmpty { null },
                     text = text.ifEmpty { null },
                     textColor = textColor,
@@ -347,7 +348,13 @@ object ObjectDecoder {
     private fun sound(id: UUID, gain: Float, flags: Int, radius: Float, owner: UUID?): ObjectSound? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
         null
     } else {
-        ObjectSound(id, gain.coerceIn(0f, 1f), flags, radius.coerceAtLeast(0f), owner)
+        ObjectSound(
+            id,
+            gain.coerceIn(0f, 1f),
+            flags,
+            radius.coerceAtLeast(0f),
+            owner?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L },
+        )
     }
 
     /**

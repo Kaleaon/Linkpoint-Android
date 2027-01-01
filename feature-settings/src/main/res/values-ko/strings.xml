@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">오늘 업데이트됨</string>
     <string name="avatar_render_settings_updated_yesterday">어제 업데이트됨</string>
     <string name="custom_grid_edit_subtitle">저장된 계정을 잃지 않고 연결 정보를 업데이트하거나 /get_grid_info를 새로 고칩니다.</string>
+    <string name="custom_grid_fetch_info">그리드 정보 가져오기</string>
+    <string name="custom_grid_info_economy_label">경제:</string>
     <string name="custom_grid_info_help_label">도움말:</string>
+    <string name="custom_grid_info_nick_label">별칭:</string>
     <string name="custom_grid_info_password_label">비밀번호:</string>
     <string name="custom_grid_info_register_label">가입:</string>
     <string name="custom_grid_info_splash_label">스플래시:</string>
+    <string name="custom_grid_label_helper">/get_grid_info에서 자동으로 채워지며, 비워 두면 호스트 이름을 사용합니다.</string>
     <string name="custom_grid_nearby_heading">근처 그리드</string>
     <string name="custom_grid_nearby_item_cd">근처 그리드 %1$s(%2$s) 선택</string>
+    <string name="custom_grid_probe_success">/get_grid_info에서 그리드 정보를 확인했습니다.</string>
     <string name="custom_grid_refresh_failed_error">이 그리드의 /get_grid_info에 연결할 수 없습니다.</string>
     <string name="custom_grid_refresh_info">그리드 정보 새로고침</string>
     <string name="custom_grid_refresh_success">그리드 정보를 새로 고쳤습니다.</string>
@@ -100,6 +105,7 @@
     <string name="diagnostics_packet_loss_label">패킷 손실</string>
     <string name="diagnostics_packet_loss_meter_cd">패킷 손실: %1$s, 목표 %2$s%% 이하</string>
     <string name="diagnostics_packet_loss_target">목표: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">텔레메트리 일시 중지</string>
     <string name="diagnostics_physics_fps_label">물리 FPS</string>
     <string name="diagnostics_physics_panel_subtitle">리전 물리, 스크립트 및 용량</string>
     <string name="diagnostics_physics_panel_title">시뮬레이터 및 물리 엔진</string>
@@ -108,6 +114,7 @@
     <string name="diagnostics_prim_meter_cd">리전 프림 사용량: %1$s</string>
     <string name="diagnostics_region_prims_label">리전 프림</string>
     <string name="diagnostics_region_product_label">리전 제품</string>
+    <string name="diagnostics_resume_telemetry">텔레메트리 재개</string>
     <string name="diagnostics_script_frame_time_label">스크립트 프레임 시간</string>
     <string name="diagnostics_sim_fps_meter_cd">시뮬레이터 FPS: %1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">목표: %1$s FPS</string>
@@ -126,6 +133,8 @@
     <string name="diagnostics_telemetry_stale_title">텔레메트리 일시 중지됨</string>
     <string name="diagnostics_telemetry_subtitle_live">실시간 · 업데이트 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">시뮬레이터 텔레메트리 대기 중</string>
+    <string name="diagnostics_telemetry_subtitle_paused">일시 중지됨 · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">일시 중지됨 · 동작 줄이기 활성 · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">오래된 데이터(마지막 측정값) · 업데이트 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">오래된 데이터(마지막 측정값) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">시간 지연율</string>
@@ -1010,6 +1019,7 @@
     <string name="settings_local_region_status_hosting_lan">실행 중 · 이 Wi-Fi 및 로컬 네트워크 방문자 참여 가능</string>
     <string name="settings_local_region_status_idle">Linkpoint 고정 단일 지역 로컬 샌드박스 호스팅</string>
     <string name="settings_local_region_status_starting">단일 지역 시뮬레이터 시작 중</string>
+    <string name="settings_lookat_last_chatter_button">마지막 발화자 보기</string>
     <string name="settings_lovense_connected_no_toys">연결됨 — 페어링된 토이가 보고되지 않음</string>
     <string name="settings_lovense_discover_toys">관련 상품</string>
     <string name="settings_lovense_discovered_toys_header">디스커버리 장난감 (%1$d)</string>
@@ -1140,6 +1150,10 @@
     <string name="settings_panel_category_graphics_controls">그래픽 및 조작</string>
     <string name="settings_panel_category_system_data">시스템 및 데이터</string>
     <string name="settings_panel_state_minimized">접힘</string>
+    <string name="settings_pause_live_telemetry_summary_off">실시간 업데이트 활성 — 켜면 진단 및 셸 텔레메트리 스트립을 일시 중지합니다.</string>
+    <string name="settings_pause_live_telemetry_summary_on">진단 및 셸 스트립과 동기화됩니다.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">동작 줄이기가 활성화되어 일시 중지됨 — 진단 및 셸 스트립과 동기화됩니다.</string>
+    <string name="settings_pause_live_telemetry_title">실시간 텔레메트리 일시 중지</string>
     <string name="settings_privacy_lookat_section_title">LookAt 개인정보 및 십자선</string>
     <string name="settings_privacy_system_search_summary_off">꺼짐. 인덱싱된 모든 랜드마크, 친구, 의상이 Android 시스템 검색에서 삭제됩니다.</string>
     <string name="settings_privacy_system_search_summary_on">저장된 랜드마크, 친구, 의상을 Android 시스템 검색에 인덱싱합니다. 채팅 내용과 자격 증명은 절대 인덱싱되지 않습니다.</string>

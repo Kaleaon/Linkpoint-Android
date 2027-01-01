@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -633,6 +634,100 @@ class StargateViewportOverlayFramingComposeRobolectricTest {
         assertTrue(
             "High Contrast side chevron notch must meet >= 4.5:1 contrast",
             ColorContrast.contrastRatio(sampledHcSide, bg) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+    }
+
+    @Test
+    fun desktopWindowGeometryPopoverPolicyUsesStargateTacticalFrameAndPreservesTonalAndFrostedBorderless() {
+        val palettes = listOf(
+            Palettes.byKey("stargate_atlantis"),
+            Palettes.ALL.first { it.light },
+        )
+
+        for (palette in palettes) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, scheme = cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.STARGATE, cs, lp, highContrast = highContrast)
+
+                assertTrue(
+                    shouldUseStargateViewportOverlayTacticalFrame(
+                        look = look,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        allowTacticalFrame = true,
+                        containerColor = look.panelSurface,
+                    ),
+                )
+                val (_, policy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    shape = look.panelShape,
+                    containerColor = look.panelSurface,
+                    border = resolveFloaterGeometryPopoverBorder(look, glassEnabled = true),
+                    useDefaultBorder = false,
+                )
+                assertNull(
+                    "Stargate DesktopWindowGeometryPopover must suppress flat outer Surface border",
+                    policy.surfaceBorder,
+                )
+            }
+        }
+
+        val materialPalette = Palettes.byKey("material_design")
+        val tonalCs = buildLinkpointColorScheme(materialPalette, LayoutPacks.M3_EXPRESSIVE)
+        val tonalLp = buildLinkpointExtraColors(materialPalette, LayoutPacks.M3_EXPRESSIVE, scheme = tonalCs)
+        val tonalLook = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, tonalCs, tonalLp)
+        val (_, tonalPolicy) = resolveThemedSurfacePolicy(
+            look = tonalLook,
+            colorScheme = tonalCs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            shape = tonalLook.panelShape,
+            containerColor = tonalLook.panelSurface,
+            border = resolveFloaterGeometryPopoverBorder(tonalLook, glassEnabled = false),
+            useDefaultBorder = false,
+        )
+        assertNull(
+            "M3_EXPRESSIVE DesktopWindowGeometryPopover must remain borderless with useDefaultBorder = false",
+            tonalPolicy.surfaceBorder,
+        )
+
+        val frostedCs = buildLinkpointColorScheme(materialPalette, LayoutPacks.LIQUID_GLASS)
+        val frostedLp = buildLinkpointExtraColors(materialPalette, LayoutPacks.LIQUID_GLASS, scheme = frostedCs)
+        val frostedLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, frostedCs, frostedLp)
+        val (_, frostedPolicy) = resolveThemedSurfacePolicy(
+            look = frostedLook,
+            colorScheme = frostedCs,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            shape = frostedLook.panelShape,
+            containerColor = frostedLook.panelSurface,
+            border = resolveFloaterGeometryPopoverBorder(frostedLook, glassEnabled = true),
+            useDefaultBorder = false,
+        )
+        assertNull(
+            "FROSTED DesktopWindowGeometryPopover must remain borderless when glassEnabled = true",
+            frostedPolicy.surfaceBorder,
+        )
+
+        val polishedCs = buildLinkpointColorScheme(materialPalette, LayoutPacks.POLISHED)
+        val polishedLp = buildLinkpointExtraColors(materialPalette, LayoutPacks.POLISHED, scheme = polishedCs)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedCs, polishedLp)
+        val (_, polishedPolicy) = resolveThemedSurfacePolicy(
+            look = polishedLook,
+            colorScheme = polishedCs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            shape = polishedLook.panelShape,
+            containerColor = polishedLook.panelSurface,
+            border = resolveFloaterGeometryPopoverBorder(polishedLook, glassEnabled = false),
+            useDefaultBorder = false,
+        )
+        assertNotNull(
+            "POLISHED DesktopWindowGeometryPopover must preserve its explicit border",
+            polishedPolicy.surfaceBorder,
         )
     }
 }

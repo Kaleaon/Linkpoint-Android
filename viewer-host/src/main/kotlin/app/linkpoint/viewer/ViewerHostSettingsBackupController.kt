@@ -132,6 +132,7 @@ import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.data.showGroupChatInLocalChat
 import app.linkpoint.viewer.data.showImsInLocalChat
+import app.linkpoint.viewer.data.telemetryPausedOverride
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.data.wayfindingHapticsEnabled
@@ -202,6 +203,7 @@ class ViewerHostSettingsBackupController(
         host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
+        host.telemetryPausedOverride.value = prefs.telemetryPausedOverride
         host.reloadVisualComfortFromPrefs()
         host.showFavoritesBar.value = prefs.showFavoritesBar
         host.showFavoritesBarOnChat.value = prefs.showFavoritesBarOnChat

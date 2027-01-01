@@ -77,6 +77,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
         SkinProgressStyle.SEGMENTED_BLOCKS -> SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG
         SkinProgressStyle.SEGMENTED_PILLS -> SEGMENTED_PILLS_LINEAR_PROGRESS_TAG
         SkinProgressStyle.CHAMFERED_HUD -> CHAMFERED_HUD_LINEAR_PROGRESS_TAG
+        SkinProgressStyle.STARGATE_CHEVRONS -> STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG
         SkinProgressStyle.HAIRLINE_RULE -> HAIRLINE_RULE_LINEAR_PROGRESS_TAG
         SkinProgressStyle.SHARP_BLOCK -> SHARP_BLOCK_LINEAR_PROGRESS_TAG
         SkinProgressStyle.GLASS_SPECULAR -> GLASS_SPECULAR_LINEAR_PROGRESS_TAG
@@ -90,6 +91,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
         SkinProgressStyle.SEGMENTED_BLOCKS -> SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.SEGMENTED_PILLS -> SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.CHAMFERED_HUD -> CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG
+        SkinProgressStyle.STARGATE_CHEVRONS -> STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.HAIRLINE_RULE -> HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.SHARP_BLOCK -> SHARP_BLOCK_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.GLASS_SPECULAR -> GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG
@@ -108,7 +110,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
             NavChrome.PIP_BOY to SkinProgressStyle.SEGMENTED_BLOCKS,
             NavChrome.LCARS_SPLIT_FRAME to SkinProgressStyle.SEGMENTED_PILLS,
             NavChrome.CYBERPUNK to SkinProgressStyle.CHAMFERED_HUD,
-            NavChrome.STARGATE_COMMAND to SkinProgressStyle.CHAMFERED_HUD,
+            NavChrome.STARGATE_COMMAND to SkinProgressStyle.STARGATE_CHEVRONS,
             NavChrome.SWISS_GRID to SkinProgressStyle.HAIRLINE_RULE,
             NavChrome.LEFT_RAIL to SkinProgressStyle.HAIRLINE_RULE,
             NavChrome.BOTTOM_EDITORIAL to SkinProgressStyle.HAIRLINE_RULE,
@@ -336,6 +338,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
             LayoutPacks.LIQUID_GLASS,
             LayoutPacks.TERMINAL,
             LayoutPacks.SWISS,
+            LayoutPacks.STARGATE,
             LayoutPacks.COMPACT,
         )
         for (pack in highContrastPacks) {
@@ -725,6 +728,142 @@ class SkinProgressStyleParityComposeRobolectricTest {
     }
 
     @Test
+    fun stargateChevronsProgressRenders7LinearSegmentsAnd7RadialTicksWhileCyberpunkKeepsChamferedHud() {
+        var currentPack by mutableStateOf<LayoutPack>(LayoutPacks.STARGATE)
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var progressValue by mutableFloatStateOf(0.57f)
+        val palette = Palettes.ALL.first()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides reducedMotion,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = currentPack,
+                    highContrastOverride = highContrast,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.fillMaxWidth().testTag("stargate_lin_det"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().testTag("stargate_lin_indet"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.testTag("stargate_circ_det"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.testTag("stargate_circ_indet"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify Stargate Command renders 7-chevron linear and 7-tick circular progress in LTR/RTL/HC/reduced-motion
+        val configs = listOf(
+            Triple(LayoutDirection.Ltr, false, false),
+            Triple(LayoutDirection.Rtl, true, true),
+        )
+        for ((dir, hc, rm) in configs) {
+            composeRule.runOnUiThread {
+                currentPack = LayoutPacks.STARGATE
+                layoutDirection = dir
+                highContrast = hc
+                reducedMotion = rm
+                progressValue = if (hc) 0.72f else 0.57f
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag(STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+                .assertCountEquals(2)
+            composeRule.onAllNodesWithTag(STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true)
+                .assertCountEquals(2)
+            val _ = composeRule.onNodeWithTag("stargate_lin_det").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("stargate_lin_indet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("stargate_circ_det").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("stargate_circ_indet").assertIsDisplayed()
+
+            val expectedProgress = if (hc) 0.72f else 0.57f
+            assertEquals(
+                ProgressBarRangeInfo(current = expectedProgress, range = 0f..1f),
+                composeRule.onNodeWithTag("stargate_lin_det").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo.Indeterminate,
+                composeRule.onNodeWithTag("stargate_lin_indet").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo(current = expectedProgress, range = 0f..1f),
+                composeRule.onNodeWithTag("stargate_circ_det").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo.Indeterminate,
+                composeRule.onNodeWithTag("stargate_circ_indet").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+
+            // Verify linear draws 7 chevron fills (+ 7 borders = 14 paths) and circular draws 7 radial ticks
+            val linearPaths = recordCanvasPathCount(
+                tag = STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG,
+                size = Size(240f, 12f),
+                layoutDirection = dir,
+            )
+            assertEquals(
+                "Stargate linear progress must draw 7 chevron fills + 7 borders (dir=$dir, hc=$hc)",
+                STARGATE_CHEVRON_COUNT * 2,
+                linearPaths,
+            )
+            val circularStrokes = recordCanvasStrokeWidths(
+                tag = STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG,
+                size = Size(40f, 40f),
+            )
+            assertEquals(
+                "Stargate circular progress must draw 7 evenly spaced radial chevron ticks (dir=$dir, hc=$hc)",
+                STARGATE_CHEVRON_COUNT,
+                circularStrokes.lineStrokeWidths.size,
+            )
+            assertTrue(
+                "Stargate 12-o'clock primary chevron tick must be emphasized over secondary ticks",
+                circularStrokes.lineStrokeWidths.first() > circularStrokes.lineStrokeWidths.last(),
+            )
+        }
+
+        // Verify Cyberpunk stays on CHAMFERED_HUD with 10 chamfered blocks and 8 radial ticks
+        composeRule.runOnUiThread {
+            currentPack = LayoutPacks.CYBERPUNK
+            layoutDirection = LayoutDirection.Ltr
+            highContrast = false
+            reducedMotion = false
+            progressValue = 0.5f
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag(CHAMFERED_HUD_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertCountEquals(2)
+        composeRule.onAllNodesWithTag(CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertCountEquals(2)
+        val cyberCircularStrokes = recordCanvasStrokeWidths(
+            tag = CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG,
+            size = Size(40f, 40f),
+        )
+        assertEquals(
+            "Cyberpunk circular progress must retain 8 radial ticks at 45-degree intervals",
+            8,
+            cyberCircularStrokes.lineStrokeWidths.size,
+        )
+    }
+
+    @Test
     fun terminalSegmentedBlocksProgressUsesWireframeBordersAndSeparatesCircularArcs() {
         val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
         val palettes = listOf(
@@ -879,6 +1018,40 @@ class SkinProgressStyleParityComposeRobolectricTest {
         }
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun recordCanvasPathCount(
+        tag: String,
+        size: Size,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ): Int {
+        val node = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchSemanticsNode()
+        val onDraw = node.layoutInfo.getModifierInfo().firstNotNullOfOrNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "DrawBehindElement") return@firstNotNullOfOrNull null
+            val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@firstNotNullOfOrNull null
+            onDrawField.isAccessible = true
+            onDrawField.get(mod) as? (DrawScope.() -> Unit)
+        }
+        val drawBlock = requireNotNull(onDraw) {
+            "Expected DrawBehindElement on tag='$tag'"
+        }
+        var pathCount = 0
+        val delegate = ComposeCanvas(android.graphics.Canvas())
+        val recordingCanvas = object : ComposeCanvas by delegate {
+            override fun drawPath(path: androidx.compose.ui.graphics.Path, paint: Paint) {
+                pathCount += 1
+            }
+        }
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = layoutDirection,
+            canvas = recordingCanvas,
+            size = size,
+            block = drawBlock,
+        )
+        return pathCount
+    }
+
     private data class RecordedCanvasColors(
         val rectStrokeColors: List<Color>,
         val arcColors: List<Color>,
@@ -940,7 +1113,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun recordCanvasStrokeWidths(tag: String, size: Size): RecordedCanvasStrokes {
-        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val node = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchSemanticsNode()
         val onDraw = node.layoutInfo.getModifierInfo().firstNotNullOfOrNull { info ->
             val mod = info.modifier
             if (mod.javaClass.simpleName != "DrawBehindElement") return@firstNotNullOfOrNull null

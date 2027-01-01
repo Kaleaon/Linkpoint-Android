@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -524,6 +525,7 @@ fun ThemedSurface(
     allowNeutralCardFillNormalization: Boolean = true,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    frameModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -548,6 +550,70 @@ fun ThemedSurface(
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         allowTacticalFrame = allowTacticalFrame,
         showTacticalChevronNotches = showTacticalChevronNotches,
+        frameModifier = frameModifier,
+        content = content,
+    )
+}
+
+/**
+ * Toggleable overload of [ThemedSurface] delegating to [ThemedToggleableSurface] so toggle
+ * controls automatically invert retro bevel polarity on press and checked states, suppress
+ * conflicting flat borders under retro bevel chrome, and render one focus ring with >= 48.dp
+ * touch targets.
+ */
+@Composable
+fun ThemedSurface(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
+    contentPadding: PaddingValues? = null,
+    interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
+    applySurfaceTreatment: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
+    allowTacticalFrame: Boolean = true,
+    showTacticalChevronNotches: Boolean = false,
+    semanticRole: Role? = null,
+    onClickLabel: String? = null,
+    content: @Composable () -> Unit,
+) {
+    ThemedToggleableSurface(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        role = role,
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        borderColor = borderColor,
+        useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        playInteractionSound = playInteractionSound,
+        applySurfaceTreatment = applySurfaceTreatment,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        allowTacticalFrame = allowTacticalFrame,
+        showTacticalChevronNotches = showTacticalChevronNotches,
+        semanticRole = semanticRole,
+        onClickLabel = onClickLabel,
         content = content,
     )
 }

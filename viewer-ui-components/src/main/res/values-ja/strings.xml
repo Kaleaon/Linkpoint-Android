@@ -2818,6 +2818,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">シミュレーター警告</string>
     <string name="shell_cyberpunk_telemetry_status_sync">接続中</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">フレームレート: %1$s、状態: %2$s、リージョン: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">一時停止中。フレームレート: %1$s、状態: %2$s、リージョン: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">利用不可</string>
     <string name="shell_desktop_nearby_chat_label">周囲のチャットメッセージ</string>
     <string name="shell_desktop_say_button">発言</string>
@@ -3270,6 +3271,11 @@
     <string name="technical_details_hide">技術詳細を隠す</string>
     <string name="technical_details_missing_capability">不足している機能: %1$s</string>
     <string name="technical_details_show">技術詳細</string>
+    <string name="telemetry_pause_live_cd">ライブテレメトリを一時停止</string>
+    <string name="telemetry_paused_badge">一時停止</string>
+    <string name="telemetry_resume_live_cd">ライブテレメトリを再開</string>
+    <string name="telemetry_state_live">ライブ</string>
+    <string name="telemetry_state_paused">一時停止</string>
     <string name="teleport_keypad_backspace_cd">バックスペース</string>
     <string name="teleport_keypad_bounds_error">座標は%1$d–%2$dの範囲で入力してください</string>
     <string name="teleport_keypad_clear_cd">座標をクリア</string>
@@ -3423,6 +3429,8 @@
     <string name="world_chat_status_landmark_created">ランドマークを作成しました</string>
     <string name="world_chat_status_landmark_created_named">ランドマーク「%1$s」を作成しました</string>
     <string name="world_chat_status_looking_at">%1$s を見ています</string>
+    <string name="world_chat_status_no_recent_chatter">注視できる最近のローカルチャット発言者がいません</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s はもう近くにいません</string>
     <string name="world_chat_status_teleport_altitude">高度 %1$d m へテレポート中</string>
     <string name="world_chat_status_teleport_camera">カメラ (%1$d, %2$d, %3$d) へテレポート中</string>
     <string name="world_chat_status_teleport_camera_redacted">カメラへテレポート中</string>
