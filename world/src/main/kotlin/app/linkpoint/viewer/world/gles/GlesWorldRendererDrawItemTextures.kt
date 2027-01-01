@@ -171,11 +171,10 @@ internal fun GlesWorldRenderer.clearFaceSecondaryAppliedIds(
     d.appliedDiffuseTransmissionColorIds[faceIndex] = null
 }
 
-internal fun GlesWorldRenderer.resolveAndFetchFaceSecondaryTextures(
+private fun GlesWorldRenderer.resolveAndBindFaceSecondaryTextureIds(
     tex: GlesTextureCache,
     d: GlesDrawnObject,
     faceIndex: Int,
-    objectKey: RegionObjectKey,
     pbr: ResolvedPbr?,
     legacyMat: LegacyMaterial?,
     mediaId: UUID?,
@@ -183,51 +182,11 @@ internal fun GlesWorldRenderer.resolveAndFetchFaceSecondaryTextures(
     ownerAppState: AvatarAppearanceState?,
     ownerBomOverride: ((Int) -> UUID?)?,
     budget: AdaptiveFrameGovernor.BudgetSnapshot,
-    secondaryPolicy: SecondaryMaterialMapResolution,
-    shadowOnly: Boolean,
     es3Pipeline: Boolean,
     isJelly: Boolean,
-    rlvaSuppressesSecondary: Boolean,
     allowExtendedPbrMaps: Boolean,
-    targetDim: Int,
-    prioTier: Int,
-    distSq: Float,
-    highPrioTex: Boolean,
     state: GlesFaceTextureScratch,
-): Boolean {
-    state.clearSecondary()
-    if (shadowOnly || !es3Pipeline || isJelly || !secondaryPolicy.allowSecondaryMaps || rlvaSuppressesSecondary) {
-        clearFaceSecondaryAppliedIds(tex, d, faceIndex)
-        return false
-    }
-
-    var anyPendingTextures = false
-
-    fun loadSlotTexture(
-        slotTexId: UUID?,
-        allowCompactRgb565: Boolean = true,
-        slotTargetDim: Int = targetDim,
-        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-        usage: TextureUsage = defaultTextureUsage(colorSpace),
-        slotMediaId: UUID? = null,
-    ): GlesTexture? = resolveGlesFaceSlotTexture(
-        textures = tex,
-        slotTexId = slotTexId,
-        mediaId = slotMediaId,
-        isJelly = isJelly,
-        priorityTier = prioTier,
-        distanceSq = distSq,
-        targetMaxDimension = slotTargetDim,
-        highPriority = highPrioTex,
-        colorSpace = colorSpace,
-        allowCompactRgb565 = allowCompactRgb565,
-        usage = usage,
-        onPendingTexture = {
-            anyPendingTextures = true
-            if (slotTexId != null) pendingTextureIndex.record(slotTexId, objectKey)
-        },
-    )
-
+) {
     val normalId =
         resolveGlesNormalTextureId(
             isEs3 = es3Pipeline,
@@ -416,6 +375,98 @@ internal fun GlesWorldRenderer.resolveAndFetchFaceSecondaryTextures(
     d.appliedAnisotropyIds[faceIndex] = anisotropyId
     d.appliedDiffuseTransmissionIds[faceIndex] = diffuseTransmissionId
     d.appliedDiffuseTransmissionColorIds[faceIndex] = diffuseTransmissionColorId
+}
+
+internal fun GlesWorldRenderer.resolveAndFetchFaceSecondaryTextures(
+    tex: GlesTextureCache,
+    d: GlesDrawnObject,
+    faceIndex: Int,
+    objectKey: RegionObjectKey,
+    pbr: ResolvedPbr?,
+    legacyMat: LegacyMaterial?,
+    mediaId: UUID?,
+    ownerAv: SimObject?,
+    ownerAppState: AvatarAppearanceState?,
+    ownerBomOverride: ((Int) -> UUID?)?,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    secondaryPolicy: SecondaryMaterialMapResolution,
+    shadowOnly: Boolean,
+    es3Pipeline: Boolean,
+    isJelly: Boolean,
+    rlvaSuppressesSecondary: Boolean,
+    allowExtendedPbrMaps: Boolean,
+    targetDim: Int,
+    prioTier: Int,
+    distSq: Float,
+    highPrioTex: Boolean,
+    state: GlesFaceTextureScratch,
+): Boolean {
+    state.clearSecondary()
+    if (shadowOnly || !es3Pipeline || isJelly || !secondaryPolicy.allowSecondaryMaps || rlvaSuppressesSecondary) {
+        clearFaceSecondaryAppliedIds(tex, d, faceIndex)
+        return false
+    }
+
+    var anyPendingTextures = false
+
+    fun loadSlotTexture(
+        slotTexId: UUID?,
+        allowCompactRgb565: Boolean = true,
+        slotTargetDim: Int = targetDim,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
+        slotMediaId: UUID? = null,
+    ): GlesTexture? = resolveGlesFaceSlotTexture(
+        textures = tex,
+        slotTexId = slotTexId,
+        mediaId = slotMediaId,
+        isJelly = isJelly,
+        priorityTier = prioTier,
+        distanceSq = distSq,
+        targetMaxDimension = slotTargetDim,
+        highPriority = highPrioTex,
+        colorSpace = colorSpace,
+        allowCompactRgb565 = allowCompactRgb565,
+        usage = usage,
+        onPendingTexture = {
+            anyPendingTextures = true
+            if (slotTexId != null) pendingTextureIndex.record(slotTexId, objectKey)
+        },
+    )
+
+    resolveAndBindFaceSecondaryTextureIds(
+        tex = tex,
+        d = d,
+        faceIndex = faceIndex,
+        pbr = pbr,
+        legacyMat = legacyMat,
+        mediaId = mediaId,
+        ownerAv = ownerAv,
+        ownerAppState = ownerAppState,
+        ownerBomOverride = ownerBomOverride,
+        budget = budget,
+        es3Pipeline = es3Pipeline,
+        isJelly = isJelly,
+        allowExtendedPbrMaps = allowExtendedPbrMaps,
+        state = state,
+    )
+    val normalId = state.normalId
+    val mrId = state.mrId
+    val emissiveId = state.emissiveId
+    val occlusionId = state.occlusionId
+    val specularId = state.specularId
+    val specularColorId = state.specularColorId
+    val transmissionId = state.transmissionId
+    val thicknessId = state.thicknessId
+    val clearcoatId = state.clearcoatId
+    val clearcoatRoughnessId = state.clearcoatRoughnessId
+    val clearcoatNormalId = state.clearcoatNormalId
+    val sheenColorId = state.sheenColorId
+    val sheenRoughnessId = state.sheenRoughnessId
+    val anisotropyId = state.anisotropyId
+    val diffuseTransmissionId = state.diffuseTransmissionId
+    val diffuseTransmissionColorId = state.diffuseTransmissionColorId
+    val specularMode = state.specularMode
 
     val secTargetDim = secondaryPolicy.targetMaxDimension
     state.normalTex =
