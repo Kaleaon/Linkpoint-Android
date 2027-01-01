@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -505,6 +509,10 @@ fun OfflineLslScriptEditorModal(
                 },
                 readOnly = readOnly,
                 accessibilityLabel = scriptName,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                ),
                 minLines = 8,
                 maxLines = 14,
                 modifier = Modifier
@@ -772,6 +780,17 @@ private fun OfflineScriptSearchBar(
                 singleLine = true,
                 accessibilityLabel = viewerStringResource("world_lsl_script_editor_replace_placeholder", "Replace with…"),
                 placeholder = { Text(viewerStringResource("world_lsl_script_editor_replace_placeholder", "Replace with…")) },
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (matches.isNotEmpty()) {
+                            onReplaceCurrent()
+                        }
+                    },
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("offline_script_editor_replace_input"),

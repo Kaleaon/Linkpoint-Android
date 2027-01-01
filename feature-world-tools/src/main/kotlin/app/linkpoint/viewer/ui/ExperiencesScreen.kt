@@ -46,6 +46,7 @@ import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -205,7 +206,7 @@ fun ExperiencesScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("experiences_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
+        contentPadding = PaddingValues(),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -674,7 +675,7 @@ fun ExperienceDetailSheetContent(
             modifier = Modifier.testTag("experience_detail_uuid"),
         )
 
-        Spacer(Modifier.size(4.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),

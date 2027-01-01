@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
 import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
@@ -211,6 +212,8 @@ fun <T> rebindOrClearDrawItemsTexture(
                     if (matchClearcoat) ClearcoatChannelMask.NONE else item.clearcoatChannelMask,
                     sheenChannelMask =
                     if (matchSheen) SheenChannelMask.NONE else item.sheenChannelMask,
+                    diffuseTransmissionChannelMask =
+                    if (matchSheen) DiffuseTransmissionChannelMask.NONE else item.diffuseTransmissionChannelMask,
                 )
             }
     }
@@ -401,6 +404,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newSheenFlipY = item.sheenTexFlipY
         var newSheenIsSrgb = item.sheenTexIsSrgb
         var newSheenChannelMask = item.sheenChannelMask
+        var newDiffuseTransmissionChannelMask = item.diffuseTransmissionChannelMask
         var newAnisotropyGlId = item.anisotropyTexGlId
         var newHasAnisotropyMap = item.hasAnisotropyMap
         var newAnisotropyFlipY = item.anisotropyTexFlipY
@@ -630,13 +634,21 @@ fun <T> applyUploadedTexturesToDrawItems(
         if (checkSheen) {
             val binding = resolveBinding(sheenId, GlesTextureSlot.SHEEN)
             if (binding != null && binding.glId != 0) {
-                val resolvedMask =
+                val resolvedSheenMask =
                     if (newSheenChannelMask > 0.5f) {
                         newSheenChannelMask
                     } else {
                         item.pendingSheenChannelMask
                     }
-                if (resolvedMask <= 0.5f) {
+                val resolvedDtMask =
+                    if (resolvedSheenMask > 0.5f) {
+                        DiffuseTransmissionChannelMask.NONE
+                    } else if (newDiffuseTransmissionChannelMask > 0.5f) {
+                        newDiffuseTransmissionChannelMask
+                    } else {
+                        item.pendingDiffuseTransmissionChannelMask
+                    }
+                if (resolvedSheenMask <= 0.5f && resolvedDtMask <= 0.5f) {
                     requiresFullRebuild = true
                 } else {
                     if (
@@ -644,14 +656,16 @@ fun <T> applyUploadedTexturesToDrawItems(
                         !newHasSheenMap ||
                         newSheenFlipY != binding.isTopDown ||
                         newSheenIsSrgb != binding.isSrgb ||
-                        newSheenChannelMask != resolvedMask
+                        newSheenChannelMask != resolvedSheenMask ||
+                        newDiffuseTransmissionChannelMask != resolvedDtMask
                     ) {
                         if (!newHasSheenMap) opaqueSortKeyChanged = true
                         newSheenGlId = binding.glId
                         newHasSheenMap = true
                         newSheenFlipY = binding.isTopDown
                         newSheenIsSrgb = binding.isSrgb
-                        newSheenChannelMask = resolvedMask
+                        newSheenChannelMask = resolvedSheenMask
+                        newDiffuseTransmissionChannelMask = resolvedDtMask
                         itemChanged = true
                     }
                     onGlIdBound?.invoke(binding.glId)
@@ -728,6 +742,7 @@ fun <T> applyUploadedTexturesToDrawItems(
                     transmissionThicknessChannelMask = newTransThickChannelMask,
                     clearcoatChannelMask = newClearcoatChannelMask,
                     sheenChannelMask = newSheenChannelMask,
+                    diffuseTransmissionChannelMask = newDiffuseTransmissionChannelMask,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
                 )
         }

@@ -196,7 +196,7 @@ fun WorldCameraControlsSheetContent(
                 onSavedCustomSnapChange(captured)
             },
             variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("world_cam_set_angle"),
@@ -206,7 +206,7 @@ fun WorldCameraControlsSheetContent(
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(stringResource(FeatureWorldToolsR.string.camera_snap_set_angle))
         }
         ThemedButton(
@@ -217,7 +217,7 @@ fun WorldCameraControlsSheetContent(
                 renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
             },
             variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("world_cam_my_angle"),

@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import java.util.Locale
 
 /**
  * Read-only view of a single allowlisted preference key for the Debug Settings screen.
@@ -93,7 +95,20 @@ sealed class DebugSettingResetResult {
 
 /** Strict type-aware parser for Debug Settings text input controls. */
 object DebugSettingValueParser {
-    fun parse(rawText: String, expectedType: PrefValueType): DebugSettingParseResult = when (expectedType) {
+    private val NON_FINITE_FLOAT_LITERALS = setOf(
+        "nan",
+        "+nan",
+        "-nan",
+        "infinity",
+        "+infinity",
+        "-infinity",
+    )
+
+    fun parse(
+        rawText: String,
+        expectedType: PrefValueType,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): DebugSettingParseResult = when (expectedType) {
         PrefValueType.STRING -> DebugSettingParseResult.Success(TypedPrefValue.StringVal(rawText))
 
         PrefValueType.BOOLEAN -> when (rawText.trim().lowercase()) {
@@ -132,19 +147,28 @@ object DebugSettingValueParser {
         }
 
         PrefValueType.FLOAT -> {
-            val parsed = rawText.trim().toFloatOrNull()
-            when {
-                parsed == null -> DebugSettingParseResult.Failure(
-                    error = DebugSettingWriteError.INVALID_NUMBER,
-                    detail = "Enter a valid decimal number",
-                )
-
-                !parsed.isFinite() -> DebugSettingParseResult.Failure(
+            val trimmed = rawText.trim()
+            if (trimmed.lowercase(Locale.ROOT) in NON_FINITE_FLOAT_LITERALS) {
+                DebugSettingParseResult.Failure(
                     error = DebugSettingWriteError.NON_FINITE_FLOAT,
                     detail = "NaN and Infinity values are not allowed",
                 )
+            } else {
+                val parsedDouble = LocaleFormatters.parseDecimalDouble(trimmed, locale)
+                val parsedFloat = parsedDouble?.toFloat()
+                when {
+                    parsedFloat == null -> DebugSettingParseResult.Failure(
+                        error = DebugSettingWriteError.INVALID_NUMBER,
+                        detail = "Enter a valid decimal number",
+                    )
 
-                else -> DebugSettingParseResult.Success(TypedPrefValue.FloatVal(parsed))
+                    !parsedFloat.isFinite() -> DebugSettingParseResult.Failure(
+                        error = DebugSettingWriteError.NON_FINITE_FLOAT,
+                        detail = "NaN and Infinity values are not allowed",
+                    )
+
+                    else -> DebugSettingParseResult.Success(TypedPrefValue.FloatVal(parsedFloat))
+                }
             }
         }
     }

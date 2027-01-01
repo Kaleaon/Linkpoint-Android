@@ -1683,9 +1683,9 @@ fun InventoryPickerBrowserContent(
                                 .fillMaxWidth()
                                 .padding(
                                     start = LocalLinkpointDensity.current.screenPadding,
-                                    end = if (folderAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
-                                    top = 4.dp,
-                                    bottom = 4.dp,
+                                    end = if (folderAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
+                                    top = LocalLinkpointDensity.current.microSpacing,
+                                    bottom = LocalLinkpointDensity.current.microSpacing,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1772,9 +1772,9 @@ fun InventoryPickerBrowserContent(
                                 .fillMaxWidth()
                                 .padding(
                                     start = LocalLinkpointDensity.current.screenPadding,
-                                    end = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
-                                    top = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
-                                    bottom = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                                    end = if (itemAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
+                                    top = if (itemAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding,
+                                    bottom = if (itemAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(
@@ -1796,7 +1796,7 @@ fun InventoryPickerBrowserContent(
                                     .weight(1f)
                                     .then(
                                         if (itemAction != null) {
-                                            Modifier.padding(vertical = 6.dp)
+                                            Modifier.padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                                         } else {
                                             Modifier
                                         },

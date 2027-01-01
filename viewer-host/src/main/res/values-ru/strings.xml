@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">Массив</string>
     <string name="enum_build_studio_tab_create">Создать</string>
     <string name="enum_build_studio_tab_features">Функции</string>
+    <string name="enum_build_studio_tab_particles">Частицы</string>
     <string name="enum_build_studio_tab_shape">Форма</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">Камера SL и Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Левый стик: ход и поворот, D-Pad: орбита камеры, LT/RT: зум, LB: сесть/встать, RB: от 1-го лица, R3: сброс камеры</string>
@@ -367,6 +368,7 @@
     <string name="shell_subview_build_contents_short">СОД</string>
     <string name="shell_subview_build_create_short">НОВ</string>
     <string name="shell_subview_build_features_short">СВОЙ</string>
+    <string name="shell_subview_build_particles_short">ЧСТ</string>
     <string name="shell_subview_build_perms_short">ПРАВ</string>
     <string name="shell_subview_build_shape_short">ФОРМ</string>
     <string name="shell_subview_build_texture_short">ТЕКС</string>

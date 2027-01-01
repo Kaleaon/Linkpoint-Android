@@ -402,6 +402,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             return@LaunchedEffect
         }
         var moveRefreshAccumMs = 0L
+        var vehicleSteeringTrimElapsedMs = 0L
         var lastFwd = 0
         var lastStrafe = 0
         var lastUp = 0
@@ -489,6 +490,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     zoomInput = activeZoomRate,
                 )
                 automaticFlyTracker.reset()
+                vehicleSteeringTrimElapsedMs = 0L
                 if (lastFwd != 0 || lastStrafe != 0 || lastUp != 0 || lastTurn != 0 || lastPrimaryFire || cameraTurnPulseActive) {
                     moveRefreshAccumMs = 0L
                     lastFwd = 0
@@ -530,8 +532,16 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             if (abs(uiPitch) > 0.01f) {
                 renderer.nudgeCameraPitch(uiPitch * 1.4f * dt)
             }
+            val vehicleControlActive = host.session.isSeated.value && currentScriptControls.hasCapturedControls
+            val vehicleCockpitActive = vehicleControlActive && !vehicleCockpitState.preferStandardPad
+            if (vehicleCockpitActive && vehicleCockpitState.steeringTrim != 0) {
+                vehicleSteeringTrimElapsedMs += tickStep.elapsedMs
+            } else {
+                vehicleSteeringTrimElapsedMs = 0L
+            }
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
-            val dpadStrafeActive = resolveDpadStrafeActive(
+            val hwTurnPrecheck = analogTurnDirection(activeHwTurnAxis)
+            val dpadStrafeActive = !vehicleCockpitActive && resolveDpadStrafeActive(
                 theaterCockpitActive = theaterCockpitActive,
                 mode = activeCamMode,
                 preferredHorizontalMode = joystickHorizontalMode,
@@ -544,9 +554,17 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 stepTurn = stepTurn,
                 dpadStrafeActive = dpadStrafeActive,
             )
+            val effectiveVehicleTurn = resolveEffectiveVehicleTurnInput(
+                controlState = vehicleCockpitState,
+                vehicleControlActive = vehicleControlActive,
+                manualTurn = if (hwTurnPrecheck != 0) hwTurnPrecheck else touchHorizontal.turn,
+                elapsedMs = vehicleSteeringTrimElapsedMs,
+            )
+            val touchTurn = if (hwTurnPrecheck != 0) touchHorizontal.turn else effectiveVehicleTurn
             val activeTurnRate = when {
                 abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
                 abs(touchHorizontal.activeTurnRate) > ANALOG_TURN_THRESHOLD -> touchHorizontal.activeTurnRate
+                touchTurn != 0 && touchHorizontal.stepTurn == 0 -> touchTurn.toFloat()
                 else -> 0f
             }
             val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)
@@ -572,14 +590,12 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 backPressed && !fwdPressed -> -1
                 else -> stepFwd
             }
-            val vehicleControlActive = host.session.isSeated.value && currentScriptControls.hasCapturedControls
             val touchFwd = resolveEffectiveVehicleForwardInput(
                 controlState = vehicleCockpitState,
                 vehicleControlActive = vehicleControlActive,
                 manualForward = manualTouchFwd,
             )
             val touchStrafe = touchHorizontal.strafe
-            val touchTurn = touchHorizontal.turn
             val currentFly = host.session.isFlying.value
             val touchUp = when {
                 upPressed && !downPressed -> 1
