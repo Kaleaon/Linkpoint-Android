@@ -1971,31 +1971,3 @@ internal fun GlesWorldRenderer.destroyImpl() {
     GlesGeometryBuilder.releaseScratchBuffers()
     glContext.destroy()
 }
-
-internal fun GlesWorldRenderer.syncSplitMaterialPackGenerations() {
-    val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
-    if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
-        lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-    val currentSplitTransThickReadyGen = splitTransmissionThicknessPackCache.readyGeneration
-    if (currentSplitTransThickReadyGen != lastSplitTransmissionThicknessReadyGeneration) {
-        lastSplitTransmissionThicknessReadyGeneration = currentSplitTransThickReadyGen
-        retainedDrawCache.invalidate()
-    }
-    val currentSplitClearcoatReadyGeneration = splitClearcoatPackCache.readyGeneration
-    if (currentSplitClearcoatReadyGeneration != lastSplitClearcoatReadyGeneration) {
-        lastSplitClearcoatReadyGeneration = currentSplitClearcoatReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-    val currentSplitSheenReadyGeneration = splitSheenPackCache.readyGeneration
-    if (currentSplitSheenReadyGeneration != lastSplitSheenReadyGeneration) {
-        lastSplitSheenReadyGeneration = currentSplitSheenReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-    val currentDiffuseTransmissionReadyGeneration = diffuseTransmissionPackCache.readyGeneration
-    if (currentDiffuseTransmissionReadyGeneration != lastDiffuseTransmissionReadyGeneration) {
-        lastDiffuseTransmissionReadyGeneration = currentDiffuseTransmissionReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-}

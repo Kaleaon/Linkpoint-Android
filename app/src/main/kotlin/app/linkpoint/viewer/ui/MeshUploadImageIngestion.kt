@@ -426,22 +426,11 @@ fun AssetUploadScreen(
                         )
                     }
                     if (isBulkMode) {
-                        val bulkBusy = uiState.uploading ||
-                            bulkController.preparing ||
-                            bulkController.quoteState is BatchUploadQuoteState.Quoting ||
-                            bulkController.quoteState is BatchUploadQuoteState.Uploading
-                        BulkUploadStudioPane(
-                            items = bulkController.queue,
-                            thumbnails = bulkController.thumbnails,
-                            bulkBusy = bulkBusy,
+                        AssetUploadBulkPaneHost(
+                            uiState = uiState,
                             initialFolderId = initialFolderId,
                             currentFolderDisplayName = currentFolderDisplayName,
-                            useCurrentFolder = uiState.useCurrentFolder,
-                            permModify = uiState.permModify,
-                            permCopy = uiState.permCopy,
-                            permTransfer = uiState.permTransfer,
-                            statusNotice = uiState.statusNotice,
-                            receipts = uiState.receipts,
+                            connected = connState == ConnectionState.CONNECTED,
                             onAddPhotos = {
                                 val _ = photoPicker.safeLaunch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) {
                                     uiState.parseError = ctx.getString(R.string.picker_photo_unavailable)
@@ -452,64 +441,11 @@ fun AssetUploadScreen(
                                     uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
                                 }
                             },
-                            onRenameItem = bulkController::renameItem,
-                            onToggleSkipItem = bulkController::toggleSkipItem,
-                            onRemoveItem = bulkController::removeItem,
-                            onClearQueue = uiState::clearBulkQueue,
-                            onUseCurrentFolderChange = {
-                                uiState.useCurrentFolder = it
-                                bulkController.invalidateQuotes()
-                            },
-                            onToggleModify = {
-                                uiState.permModify = !uiState.permModify
-                                uiState.permManuallyEdited = true
-                                bulkController.invalidateQuotes()
-                            },
-                            onToggleCopy = {
-                                uiState.permCopy = !uiState.permCopy
-                                if (!uiState.permCopy && !uiState.permTransfer) uiState.permTransfer = true
-                                uiState.permManuallyEdited = true
-                                bulkController.invalidateQuotes()
-                            },
-                            onToggleTransfer = {
-                                uiState.permTransfer = !uiState.permTransfer
-                                if (!uiState.permCopy && !uiState.permTransfer) uiState.permCopy = true
-                                uiState.permManuallyEdited = true
-                                bulkController.invalidateQuotes()
-                            },
-                            onCopyReceiptUuid = { uuid ->
-                                val cm = ctx.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(
-                                    ClipData.newPlainText(
-                                        ctx.getString(R.string.inventory_properties_asset_uuid),
-                                        uuid.toString(),
-                                    ),
+                            onSaveCompanionLslToInventory = {
+                                uiState.saveCompanionLslScriptToInventory(
+                                    inventory = inventory,
+                                    targetFolderId = targetFolderId,
                                 )
-                                uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
-                            },
-                            companionLslBanner = uiState.pendingSoundLslScript?.let { lslState ->
-                                {
-                                    CompanionSoundLslBanner(
-                                        state = lslState,
-                                        connected = connState == ConnectionState.CONNECTED,
-                                        onCopyScript = { source ->
-                                            val cm = ctx.getSystemService(ClipboardManager::class.java)
-                                            cm?.setPrimaryClip(
-                                                ClipData.newPlainText(lslState.scriptName, source),
-                                            )
-                                            uiState.statusNotice = ctx.getString(
-                                                R.string.upload_sound_studio_lsl_copied_notice,
-                                                lslState.scriptName,
-                                            )
-                                        },
-                                        onSaveToInventory = {
-                                            uiState.saveCompanionLslScriptToInventory(
-                                                inventory = inventory,
-                                                targetFolderId = targetFolderId,
-                                            )
-                                        },
-                                    )
-                                }
                             },
                             modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
@@ -636,6 +572,95 @@ fun AssetUploadScreen(
         memoryTrimEvents = host.creativeToolTrimEvent,
         onDismiss = { uiState.showPbrScannerDialog = false },
         onPbrCaptured = { maps, label -> uiState.ingestSynthesizedPbrMaps(maps = maps, displayName = label) },
+    )
+}
+
+@Composable
+private fun AssetUploadBulkPaneHost(
+    uiState: AssetUploadUiState,
+    initialFolderId: UUID?,
+    currentFolderDisplayName: String?,
+    connected: Boolean,
+    onAddPhotos: () -> Unit,
+    onAddFiles: () -> Unit,
+    onSaveCompanionLslToInventory: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val bulkController = uiState.bulkController
+    val bulkBusy = uiState.uploading ||
+        bulkController.preparing ||
+        bulkController.quoteState is BatchUploadQuoteState.Quoting ||
+        bulkController.quoteState is BatchUploadQuoteState.Uploading
+    BulkUploadStudioPane(
+        items = bulkController.queue,
+        thumbnails = bulkController.thumbnails,
+        bulkBusy = bulkBusy,
+        initialFolderId = initialFolderId,
+        currentFolderDisplayName = currentFolderDisplayName,
+        useCurrentFolder = uiState.useCurrentFolder,
+        permModify = uiState.permModify,
+        permCopy = uiState.permCopy,
+        permTransfer = uiState.permTransfer,
+        statusNotice = uiState.statusNotice,
+        receipts = uiState.receipts,
+        onAddPhotos = onAddPhotos,
+        onAddFiles = onAddFiles,
+        onRenameItem = bulkController::renameItem,
+        onToggleSkipItem = bulkController::toggleSkipItem,
+        onRemoveItem = bulkController::removeItem,
+        onClearQueue = uiState::clearBulkQueue,
+        onUseCurrentFolderChange = {
+            uiState.useCurrentFolder = it
+            bulkController.invalidateQuotes()
+        },
+        onToggleModify = {
+            uiState.permModify = !uiState.permModify
+            uiState.permManuallyEdited = true
+            bulkController.invalidateQuotes()
+        },
+        onToggleCopy = {
+            uiState.permCopy = !uiState.permCopy
+            if (!uiState.permCopy && !uiState.permTransfer) uiState.permTransfer = true
+            uiState.permManuallyEdited = true
+            bulkController.invalidateQuotes()
+        },
+        onToggleTransfer = {
+            uiState.permTransfer = !uiState.permTransfer
+            if (!uiState.permCopy && !uiState.permTransfer) uiState.permCopy = true
+            uiState.permManuallyEdited = true
+            bulkController.invalidateQuotes()
+        },
+        onCopyReceiptUuid = { uuid ->
+            val cm = ctx.getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(
+                ClipData.newPlainText(
+                    ctx.getString(R.string.inventory_properties_asset_uuid),
+                    uuid.toString(),
+                ),
+            )
+            uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+        },
+        companionLslBanner = uiState.pendingSoundLslScript?.let { lslState ->
+            {
+                CompanionSoundLslBanner(
+                    state = lslState,
+                    connected = connected,
+                    onCopyScript = { source ->
+                        val cm = ctx.getSystemService(ClipboardManager::class.java)
+                        cm?.setPrimaryClip(
+                            ClipData.newPlainText(lslState.scriptName, source),
+                        )
+                        uiState.statusNotice = ctx.getString(
+                            R.string.upload_sound_studio_lsl_copied_notice,
+                            lslState.scriptName,
+                        )
+                    },
+                    onSaveToInventory = onSaveCompanionLslToInventory,
+                )
+            }
+        },
+        modifier = modifier,
     )
 }
 

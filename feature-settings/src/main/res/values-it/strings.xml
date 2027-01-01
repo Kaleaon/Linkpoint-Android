@@ -22,7 +22,7 @@
     <string name="custom_grid_fetch_info">Recupera info griglia</string>
     <string name="custom_grid_info_economy_label">Economia:</string>
     <string name="custom_grid_info_help_label">Aiuto:</string>
-    <string name="custom_grid_info_nick_label">Nick:</string>
+    <string name="custom_grid_info_nick_label">Soprannome:</string>
     <string name="custom_grid_info_password_label">Recupero password:</string>
     <string name="custom_grid_info_register_label">Registrazione:</string>
     <string name="custom_grid_info_splash_label">Schermata iniziale:</string>

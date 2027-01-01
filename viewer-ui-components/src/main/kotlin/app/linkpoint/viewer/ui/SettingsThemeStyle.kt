@@ -61,6 +61,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> UiComponentsR.string.settings_settings_theme_style_tagline_console_amber
         PaletteFamily.METAL_JEWEL -> UiComponentsR.string.settings_settings_theme_style_tagline_metal_jewel
         PaletteFamily.DAYLIGHT -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_daylight", "High-legibility paper, aero, civic & glacial light themes")
+        PaletteFamily.MODERN_DARK -> UiComponentsR.string.settings_settings_theme_style_tagline_all
         PaletteFamily.DYNAMIC -> UiComponentsR.string.settings_settings_theme_style_tagline_dynamic
     }
 
@@ -106,6 +107,7 @@ object SettingsThemeStyle {
         PaletteFamily.CONSOLE_AMBER -> colorScheme.primary
         PaletteFamily.METAL_JEWEL -> colorScheme.tertiary
         PaletteFamily.DAYLIGHT -> colorScheme.secondary
+        PaletteFamily.MODERN_DARK -> colorScheme.primary
         PaletteFamily.DYNAMIC -> colorScheme.primary
     }
 
@@ -161,7 +163,7 @@ object SettingsThemeStyle {
             }
         }
 
-        PaletteFamily.DAYLIGHT, PaletteFamily.ALL, PaletteFamily.DYNAMIC -> {
+        PaletteFamily.DAYLIGHT, PaletteFamily.ALL, PaletteFamily.MODERN_DARK, PaletteFamily.DYNAMIC -> {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.secondary
