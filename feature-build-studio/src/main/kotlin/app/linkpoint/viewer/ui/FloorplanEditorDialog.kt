@@ -314,46 +314,10 @@ fun FloorplanEditorDialog(
             }
 
             // Tool selector chips (48dp minimum touch targets).
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
-                    icon = LinkpointIcons.Action.Edit,
-                    selected = activeTool == FloorplanEditorTool.DRAW_WALL,
-                    tag = "floorplan_tool_draw_wall",
-                    onClick = { activeTool = FloorplanEditorTool.DRAW_WALL },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_door", "Doorway"),
-                    icon = LinkpointIcons.Action.AddBox,
-                    selected = activeTool == FloorplanEditorTool.ADD_DOORWAY,
-                    tag = "floorplan_tool_add_doorway",
-                    onClick = { activeTool = FloorplanEditorTool.ADD_DOORWAY },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_window", "Window"),
-                    icon = LinkpointIcons.Layout.Layers,
-                    selected = activeTool == FloorplanEditorTool.ADD_WINDOW,
-                    tag = "floorplan_tool_add_window",
-                    onClick = { activeTool = FloorplanEditorTool.ADD_WINDOW },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_erase", "Erase"),
-                    icon = LinkpointIcons.Action.DeleteOutline,
-                    selected = activeTool == FloorplanEditorTool.ERASE,
-                    tag = "floorplan_tool_erase",
-                    onClick = { activeTool = FloorplanEditorTool.ERASE },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_pan", "Pan"),
-                    icon = LinkpointIcons.Action.MoveObject,
-                    selected = activeTool == FloorplanEditorTool.PAN,
-                    tag = "floorplan_tool_pan",
-                    onClick = { activeTool = FloorplanEditorTool.PAN },
-                )
-            }
+            FloorplanToolSelectorRow(
+                activeTool = activeTool,
+                onSelectTool = { activeTool = it },
+            )
 
             // Undo, Redo, New Chain, Room Preset, Clear.
             FlowRow(
@@ -439,49 +403,10 @@ fun FloorplanEditorDialog(
             )
 
             // Wall height & thickness steppers.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                FloorplanStepperControl(
-                    label = viewerStringResource(
-                        "world_build_floorplan_wall_height",
-                        "Height %1\$sm",
-                        LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
-                    ),
-                    decreaseTag = "floorplan_height_dec",
-                    increaseTag = "floorplan_height_inc",
-                    onDecrease = {
-                        val nextH = (document.defaultWallHeightMeters - 0.2f)
-                            .coerceAtLeast(FloorplanDocument.MIN_WALL_HEIGHT_METERS)
-                        commitDoc(document.copy(defaultWallHeightMeters = nextH))
-                    },
-                    onIncrease = {
-                        val nextH = (document.defaultWallHeightMeters + 0.2f)
-                            .coerceAtMost(FloorplanDocument.MAX_WALL_HEIGHT_METERS)
-                        commitDoc(document.copy(defaultWallHeightMeters = nextH))
-                    },
-                )
-                FloorplanStepperControl(
-                    label = viewerStringResource(
-                        "world_build_floorplan_wall_thickness",
-                        "Thick %1\$sm",
-                        LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
-                    ),
-                    decreaseTag = "floorplan_thickness_dec",
-                    increaseTag = "floorplan_thickness_inc",
-                    onDecrease = {
-                        val nextT = (document.defaultWallThicknessMeters - 0.05f)
-                            .coerceAtLeast(FloorplanDocument.MIN_WALL_THICKNESS_METERS)
-                        commitDoc(document.copy(defaultWallThicknessMeters = nextT))
-                    },
-                    onIncrease = {
-                        val nextT = (document.defaultWallThicknessMeters + 0.05f)
-                            .coerceAtMost(FloorplanDocument.MAX_WALL_THICKNESS_METERS)
-                        commitDoc(document.copy(defaultWallThicknessMeters = nextT))
-                    },
-                )
-            }
+            FloorplanWallDimensionSteppersRow(
+                document = document,
+                onCommitDocument = ::commitDoc,
+            )
 
             // Slab toggles.
             ThemedSwitchRow(
@@ -600,6 +525,105 @@ fun FloorplanEditorDialog(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FloorplanToolSelectorRow(
+    activeTool: FloorplanEditorTool,
+    onSelectTool: (FloorplanEditorTool) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
+            icon = LinkpointIcons.Action.Edit,
+            selected = activeTool == FloorplanEditorTool.DRAW_WALL,
+            tag = "floorplan_tool_draw_wall",
+            onClick = { onSelectTool(FloorplanEditorTool.DRAW_WALL) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_door", "Doorway"),
+            icon = LinkpointIcons.Action.AddBox,
+            selected = activeTool == FloorplanEditorTool.ADD_DOORWAY,
+            tag = "floorplan_tool_add_doorway",
+            onClick = { onSelectTool(FloorplanEditorTool.ADD_DOORWAY) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_window", "Window"),
+            icon = LinkpointIcons.Layout.Layers,
+            selected = activeTool == FloorplanEditorTool.ADD_WINDOW,
+            tag = "floorplan_tool_add_window",
+            onClick = { onSelectTool(FloorplanEditorTool.ADD_WINDOW) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_erase", "Erase"),
+            icon = LinkpointIcons.Action.DeleteOutline,
+            selected = activeTool == FloorplanEditorTool.ERASE,
+            tag = "floorplan_tool_erase",
+            onClick = { onSelectTool(FloorplanEditorTool.ERASE) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_pan", "Pan"),
+            icon = LinkpointIcons.Action.MoveObject,
+            selected = activeTool == FloorplanEditorTool.PAN,
+            tag = "floorplan_tool_pan",
+            onClick = { onSelectTool(FloorplanEditorTool.PAN) },
+        )
+    }
+}
+
+@Composable
+private fun FloorplanWallDimensionSteppersRow(
+    document: FloorplanDocument,
+    onCommitDocument: (FloorplanDocument) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        FloorplanStepperControl(
+            label = viewerStringResource(
+                "world_build_floorplan_wall_height",
+                "Height %1\$sm",
+                LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
+            ),
+            decreaseTag = "floorplan_height_dec",
+            increaseTag = "floorplan_height_inc",
+            onDecrease = {
+                val nextH = (document.defaultWallHeightMeters - 0.2f)
+                    .coerceAtLeast(FloorplanDocument.MIN_WALL_HEIGHT_METERS)
+                onCommitDocument(document.copy(defaultWallHeightMeters = nextH))
+            },
+            onIncrease = {
+                val nextH = (document.defaultWallHeightMeters + 0.2f)
+                    .coerceAtMost(FloorplanDocument.MAX_WALL_HEIGHT_METERS)
+                onCommitDocument(document.copy(defaultWallHeightMeters = nextH))
+            },
+        )
+        FloorplanStepperControl(
+            label = viewerStringResource(
+                "world_build_floorplan_wall_thickness",
+                "Thick %1\$sm",
+                LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
+            ),
+            decreaseTag = "floorplan_thickness_dec",
+            increaseTag = "floorplan_thickness_inc",
+            onDecrease = {
+                val nextT = (document.defaultWallThicknessMeters - 0.05f)
+                    .coerceAtLeast(FloorplanDocument.MIN_WALL_THICKNESS_METERS)
+                onCommitDocument(document.copy(defaultWallThicknessMeters = nextT))
+            },
+            onIncrease = {
+                val nextT = (document.defaultWallThicknessMeters + 0.05f)
+                    .coerceAtMost(FloorplanDocument.MAX_WALL_THICKNESS_METERS)
+                onCommitDocument(document.copy(defaultWallThicknessMeters = nextT))
+            },
+        )
     }
 }
 

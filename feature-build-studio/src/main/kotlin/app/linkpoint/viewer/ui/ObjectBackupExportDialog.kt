@@ -298,36 +298,7 @@ fun ObjectBackupExportDialog(
                             writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
                         } else if (result is OxpExportOutcome.Completed) {
                             outcome = result
-                            val summary = ViewerResourceBridge.getStringByName(
-                                context,
-                                "world_oxp_backup_completed_summary",
-                                "Saved %1\$s, %2\$s, and %3\$s to .oxp archive.",
-                                ViewerResourceBridge.getQuantityStringByName(
-                                    context,
-                                    "world_oxp_fragment_prims",
-                                    "%1\$d prim",
-                                    "%1\$d prims",
-                                    result.writeResult.primCount,
-                                    result.writeResult.primCount,
-                                ),
-                                ViewerResourceBridge.getQuantityStringByName(
-                                    context,
-                                    "world_oxp_fragment_assets",
-                                    "%1\$d asset",
-                                    "%1\$d assets",
-                                    result.writeResult.assetCount,
-                                    result.writeResult.assetCount,
-                                ),
-                                ViewerResourceBridge.getQuantityStringByName(
-                                    context,
-                                    "world_oxp_fragment_contents",
-                                    "%1\$d content item",
-                                    "%1\$d contents",
-                                    result.writeResult.contentItemCount,
-                                    result.writeResult.contentItemCount,
-                                ),
-                            )
-                            onStatus(summary, false)
+                            onStatus(formatOxpBackupCompletedSummary(context, result), false)
                         } else if (result is OxpExportOutcome.Failed && result.cause is IOException) {
                             writeError = result.cause.toUserFacingError(
                                 context = context,
@@ -414,23 +385,7 @@ fun ObjectBackupExportDialog(
                         writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
                     } else if (result is InWorldColladaExportOutcome.Completed) {
                         colladaOutcome = result
-                        val summary = if (result.isZipPackage) {
-                            resources.getQuantityString(
-                                BuildStudioR.plurals.world_collada_export_completed_zip_summary,
-                                result.primCount,
-                                result.primCount,
-                                result.triangleCount,
-                                result.textureCount,
-                            )
-                        } else {
-                            resources.getQuantityString(
-                                BuildStudioR.plurals.world_collada_export_completed_dae_summary,
-                                result.primCount,
-                                result.primCount,
-                                result.triangleCount,
-                            )
-                        }
-                        onStatus(summary, false)
+                        onStatus(formatColladaExportCompletedSummary(resources, result), false)
                     } else if (result is InWorldColladaExportOutcome.Failed && result.cause is IOException) {
                         writeError = result.cause.toUserFacingError(
                             context = context,
@@ -598,69 +553,20 @@ fun ObjectBackupExportDialog(
         scrollableBody = false,
         modifier = Modifier.testTag("oxp_backup_export_dialog"),
         dismissButton = {
-            if (isExporting) {
-                ThemedButton(
-                    onClick = { activeJob?.cancel() },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("oxp_backup_cancel_button"),
-                ) {
-                    Text(stringResource(BuildStudioR.string.world_oxp_backup_cancel_button))
-                }
-            } else {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("oxp_backup_close_button"),
-                ) {
-                    Text(stringResource(BuildStudioR.string.world_oxp_backup_close_button))
-                }
-            }
+            ObjectBackupExportDismissButton(
+                isExporting = isExporting,
+                onCancelExport = { activeJob?.cancel() },
+                onDismiss = onDismiss,
+            )
         },
         confirmButton = if (!isExporting && outcome == null && colladaOutcome == null) {
             {
-                if (selectedTab == ObjectExportTab.BACKUP_OXP) {
-                    ThemedButton(
-                        onClick = launchExport,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        enabled = !isAuditing && auditReport?.canExportAnything == true,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("oxp_backup_export_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.Archive,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
-                        )
-                    }
-                } else {
-                    ThemedButton(
-                        onClick = launchColladaExport,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        enabled = !isAuditing && auditReport?.canExportAnything == true,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_collada_export_button),
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
-                        )
-                    }
-                }
+                ObjectBackupExportConfirmButton(
+                    selectedTab = selectedTab,
+                    enabled = !isAuditing && auditReport?.canExportAnything == true,
+                    onLaunchOxpExport = launchExport,
+                    onLaunchColladaExport = launchColladaExport,
+                )
             }
         } else {
             null
@@ -693,6 +599,136 @@ fun ObjectBackupExportDialog(
             colladaIncludeTextures = colladaIncludeTextures,
             onColladaIncludeTexturesChange = { colladaIncludeTextures = it },
         )
+    }
+}
+
+private fun formatOxpBackupCompletedSummary(
+    context: android.content.Context,
+    result: OxpExportOutcome.Completed,
+): String = ViewerResourceBridge.getStringByName(
+    context,
+    "world_oxp_backup_completed_summary",
+    "Saved %1\$s, %2\$s, and %3\$s to .oxp archive.",
+    ViewerResourceBridge.getQuantityStringByName(
+        context,
+        "world_oxp_fragment_prims",
+        "%1\$d prim",
+        "%1\$d prims",
+        result.writeResult.primCount,
+        result.writeResult.primCount,
+    ),
+    ViewerResourceBridge.getQuantityStringByName(
+        context,
+        "world_oxp_fragment_assets",
+        "%1\$d asset",
+        "%1\$d assets",
+        result.writeResult.assetCount,
+        result.writeResult.assetCount,
+    ),
+    ViewerResourceBridge.getQuantityStringByName(
+        context,
+        "world_oxp_fragment_contents",
+        "%1\$d content item",
+        "%1\$d contents",
+        result.writeResult.contentItemCount,
+        result.writeResult.contentItemCount,
+    ),
+)
+
+private fun formatColladaExportCompletedSummary(
+    resources: android.content.res.Resources,
+    result: InWorldColladaExportOutcome.Completed,
+): String = if (result.isZipPackage) {
+    resources.getQuantityString(
+        BuildStudioR.plurals.world_collada_export_completed_zip_summary,
+        result.primCount,
+        result.primCount,
+        result.triangleCount,
+        result.textureCount,
+    )
+} else {
+    resources.getQuantityString(
+        BuildStudioR.plurals.world_collada_export_completed_dae_summary,
+        result.primCount,
+        result.primCount,
+        result.triangleCount,
+    )
+}
+
+@Composable
+private fun ObjectBackupExportDismissButton(
+    isExporting: Boolean,
+    onCancelExport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (isExporting) {
+        ThemedButton(
+            onClick = onCancelExport,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("oxp_backup_cancel_button"),
+        ) {
+            Text(stringResource(BuildStudioR.string.world_oxp_backup_cancel_button))
+        }
+    } else {
+        ThemedButton(
+            onClick = onDismiss,
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("oxp_backup_close_button"),
+        ) {
+            Text(stringResource(BuildStudioR.string.world_oxp_backup_close_button))
+        }
+    }
+}
+
+@Composable
+private fun ObjectBackupExportConfirmButton(
+    selectedTab: ObjectExportTab,
+    enabled: Boolean,
+    onLaunchOxpExport: () -> Unit,
+    onLaunchColladaExport: () -> Unit,
+) {
+    if (selectedTab == ObjectExportTab.BACKUP_OXP) {
+        ThemedButton(
+            onClick = onLaunchOxpExport,
+            variant = ThemedButtonVariant.PRIMARY,
+            enabled = enabled,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("oxp_backup_export_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Inventory.Archive,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
+    } else {
+        ThemedButton(
+            onClick = onLaunchColladaExport,
+            variant = ThemedButtonVariant.PRIMARY,
+            enabled = enabled,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("collada_export_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Download,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(BuildStudioR.string.world_collada_export_button),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
     }
 }
 
