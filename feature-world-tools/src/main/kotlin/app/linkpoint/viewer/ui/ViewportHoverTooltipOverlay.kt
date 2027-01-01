@@ -311,6 +311,7 @@ fun ViewportHoverTooltipOverlay(
                         isLight = frameStyle.frostedIsLight,
                         glassEnabled = glassEnabled,
                         borderWidthPx = borderWidth,
+                        drawRim = !frameStyle.surfaceCornerFrame.ownsOuterBorder,
                     )
                 } else {
                     drawMacAquaPorcelainCanvasFrame(

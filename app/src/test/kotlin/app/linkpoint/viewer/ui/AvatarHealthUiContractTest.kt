@@ -13,7 +13,7 @@ import java.util.UUID
  */
 class AvatarHealthUiContractTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
+    private fun loadPackage(packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName, symbolName = symbolName)
 
     private fun loadFiles(vararg files: String): String = files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
 
@@ -40,7 +40,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun avatarHealthSheetIncludesAllFiveRecoveryActionsLiveCountsPoliteStatusAndTouchTargets() {
-        val sheet = loadPackage("feature-world-tools", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        val sheet = loadPackage("app.linkpoint.viewer.ui", "AvatarHealthSheet")
         val requiredTags = listOf(
             "avatar_health_sheet",
             "avatar_health_diagnostic_strip",
@@ -75,8 +75,8 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun bothFilamentAndGlesRenderersImplementResetAvatarSkeleton() {
-        val filament = loadPackage("world", "app.linkpoint.viewer.world")
-        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val filament = loadPackage("app.linkpoint.viewer.world")
+        val gles = loadPackage("app.linkpoint.viewer.world.gles")
         assertTrue("Filament WorldRenderer must implement resetAvatarSkeleton", filament.contains("override fun resetAvatarSkeleton("))
         assertTrue("GLES GlesWorldRenderer must implement resetAvatarSkeleton", gles.contains("override fun resetAvatarSkeleton("))
     }
@@ -130,7 +130,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun avatarHealthDetachUsesCanonicalPointNameInsteadOfLocalizedPointLabel() {
-        val sheet = loadPackage("feature-world-tools", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        val sheet = loadPackage("app.linkpoint.viewer.ui", "AvatarHealthSheet")
         assertTrue(
             "AvatarHealthSheet detach handler must resolve canonical point name from entry.attachmentPoint",
             sheet.contains("resolveCanonicalDetachPointName(entry.attachmentPoint)"),

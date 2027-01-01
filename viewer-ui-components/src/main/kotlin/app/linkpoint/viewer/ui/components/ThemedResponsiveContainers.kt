@@ -308,6 +308,8 @@ fun ResponsiveLazyColumn(
 class MovableFocusController(initialKey: Any?) {
     val focusRequester = FocusRequester()
     var hasFocus: Boolean = false
+    var isCurrentlyFocused: Boolean = false
+    var isRestoreDeferred: Boolean = false
     var lastKnownKey: Any? = initialKey
     var restoreFocusPending by mutableStateOf(false)
     var transitionToken by mutableIntStateOf(0)
@@ -321,6 +323,13 @@ class MovableFocusController(initialKey: Any?) {
             }
             lastKnownKey = nextKey
         }
+    }
+
+    fun onDeferRestore(deferRestore: Boolean) {
+        if (deferRestore && !isRestoreDeferred && hasFocus) {
+            val _ = focusRequester.saveFocusedChildSafely()
+        }
+        isRestoreDeferred = deferRestore
     }
 }
 
@@ -341,7 +350,7 @@ fun Modifier.movableFocusPreserving(
     LaunchedEffect(controller.transitionToken, controller.restoreFocusPending, deferRestore) {
         if (controller.restoreFocusPending && !deferRestore) {
             controller.restoreFocusPending = false
-            if (!controller.focusRequester.restoreFocusedChildSafely()) {
+            if (!controller.isCurrentlyFocused && !controller.focusRequester.restoreFocusedChildSafely()) {
                 val _ = controller.focusRequester.requestFocusSafely()
             }
         }
@@ -349,10 +358,14 @@ fun Modifier.movableFocusPreserving(
     return this
         .focusRequester(controller.focusRequester)
         .onFocusChanged { state ->
+            controller.isCurrentlyFocused = state.hasFocus
+            val restoreDeferred = deferRestore || controller.isRestoreDeferred
             if (state.hasFocus) {
                 controller.hasFocus = true
-                val _ = controller.focusRequester.saveFocusedChildSafely()
-            } else if (!controller.restoreFocusPending && !deferRestore) {
+                if (!controller.restoreFocusPending && !restoreDeferred) {
+                    val _ = controller.focusRequester.saveFocusedChildSafely()
+                }
+            } else if (!controller.restoreFocusPending && !restoreDeferred) {
                 controller.hasFocus = false
             }
         }
@@ -437,6 +450,37 @@ fun <T> rememberMovableSlot(
     return remember {
         movableContentOf<T> { param ->
             currentContent.value(param)
+        }
+    }
+}
+
+/**
+ * Parameterized focus-preserving movable slot helper wrapping [content] in [movableContentOf]
+ * backed by [rememberUpdatedState] and [rememberMovableFocusController]. The slot receives its
+ * typed parameter [T] alongside a focus-preserving [Modifier] to attach to the slot's root
+ * container so reparenting across host or posture branches preserves focus and node identity.
+ * Callers must invoke the returned composable at most once per composition frame.
+ */
+@Composable
+fun <T> rememberMovableSlot(
+    transitionKey: Any?,
+    deferRestore: Boolean = false,
+    content: @Composable (T, Modifier) -> Unit,
+): @Composable (T) -> Unit {
+    val focusController = rememberMovableFocusController(transitionKey)
+    focusController?.onDeferRestore(deferRestore)
+    val currentContent = rememberUpdatedState(content)
+    val currentFocusController = rememberUpdatedState(focusController)
+    val currentDeferRestore = rememberUpdatedState(deferRestore)
+    return remember {
+        movableContentOf<T> { param ->
+            currentContent.value(
+                param,
+                Modifier.movableFocusPreserving(
+                    controller = currentFocusController.value,
+                    deferRestore = currentDeferRestore.value,
+                ),
+            )
         }
     }
 }
@@ -571,6 +615,8 @@ fun MovableTwoPaneLayout(
     val currentSecondaryContent = rememberUpdatedState(secondaryContent)
     val primaryFocusController = rememberMovableFocusController(layoutKey)
     val secondaryFocusController = rememberMovableFocusController(secondaryLayoutKey)
+    primaryFocusController?.onDeferRestore(deferPrimaryFocusRestore)
+    secondaryFocusController?.onDeferRestore(deferSecondaryFocusRestore)
     val currentPrimaryFocusController = rememberUpdatedState(primaryFocusController)
     val currentSecondaryFocusController = rememberUpdatedState(secondaryFocusController)
     val currentDeferPrimaryFocusRestore = rememberUpdatedState(deferPrimaryFocusRestore)
@@ -607,8 +653,8 @@ fun MovableTwoPaneLayout(
 @Composable
 fun MovableTwoPaneContainer(
     useTwoPane: Boolean,
+    layoutKey: Any?,
     modifier: Modifier = Modifier,
-    layoutKey: Any? = useTwoPane,
     twoPaneModifier: Modifier = Modifier,
     stackedModifier: Modifier = Modifier,
     primaryTwoPaneModifier: RowScope.() -> Modifier = { Modifier.weight(1f) },
