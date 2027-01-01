@@ -1854,6 +1854,64 @@ class AutomationRuleEngineTest {
                 next = AutomationContextSnapshot(carModeActive = false),
                 expected = AutomationTriggerPayload.CarModeDisconnected("Car Disconnected Rule"),
             ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_bat_below",
+                    name = "Battery Below Rule",
+                    routineId = BuiltInRoutines.LOW_BATTERY_ENDURANCE.id,
+                    triggerType = AutomationTriggerType.BATTERY_BELOW,
+                    matchValue = "20",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(batteryPercent = 45, isCharging = false),
+                next = AutomationContextSnapshot(batteryPercent = 18, isCharging = false),
+                expected = AutomationTriggerPayload.BatteryBelow("Battery Below Rule", 18, 20),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_bat_at_least",
+                    name = "Battery At Least Rule",
+                    routineId = BuiltInRoutines.CHARGER_RESTORE.id,
+                    triggerType = AutomationTriggerType.BATTERY_AT_LEAST,
+                    matchValue = "80",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(batteryPercent = 70, isCharging = true),
+                next = AutomationContextSnapshot(batteryPercent = 82, isCharging = true),
+                expected = AutomationTriggerPayload.BatteryAtLeast("Battery At Least Rule", 82, 80),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_charger_conn",
+                    name = "Charger Connected Rule",
+                    routineId = BuiltInRoutines.CHARGER_RESTORE.id,
+                    triggerType = AutomationTriggerType.CHARGER_CONNECTED,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(isCharging = false),
+                next = AutomationContextSnapshot(isCharging = true),
+                expected = AutomationTriggerPayload.ChargerConnected("Charger Connected Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_charger_disc",
+                    name = "Charger Disconnected Rule",
+                    routineId = BuiltInRoutines.LOW_BATTERY_ENDURANCE.id,
+                    triggerType = AutomationTriggerType.CHARGER_DISCONNECTED,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(isCharging = true),
+                next = AutomationContextSnapshot(isCharging = false),
+                expected = AutomationTriggerPayload.ChargerDisconnected("Charger Disconnected Rule"),
+            ),
         )
 
         val coveredTriggerTypes = HashSet<AutomationTriggerType>()
@@ -1883,6 +1941,163 @@ class AutomationRuleEngineTest {
                 delay(20L)
             }
             assertEquals(AutomationTriggerType.entries.toSet(), coveredTriggerTypes)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `batteryBelow uses 3 percent hysteresis latch and fails closed on null battery`() = runBlocking {
+        val bridge = RecordingBridge()
+        val policy = McpPolicyController()
+        val scope = CoroutineScope(SupervisorJob())
+        val runner = QuickRoutineRunner(policy, bridge)
+        val rule = AutomationRule(
+            id = "r_bat_below_hyst",
+            name = "Low Battery 20",
+            routineId = BuiltInRoutines.LOW_BATTERY_ENDURANCE.id,
+            triggerType = AutomationTriggerType.BATTERY_BELOW,
+            matchValue = "20",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 0L,
+        )
+        var nowMs = 1_000L
+        val fired = CopyOnWriteArrayList<AutomationTriggerPayload>()
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(rule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            clockMs = { nowMs },
+            onBeforeExecute = { _, _, payload -> fired += payload },
+        )
+        try {
+            // Null batteryPercent fails closed and never triggers.
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = null))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = null))
+            assertTrue(fired.isEmpty())
+
+            // Baseline 25%, drop to 20% -> fires once.
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 25))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 20))
+            assertEquals(listOf(AutomationTriggerPayload.BatteryBelow("Low Battery 20", 20, 20)), fired.toList())
+            runner.stop()
+            delay(20L)
+
+            // Oscillating 22% -> 19% stays latched (re-arm requires >= 23%).
+            nowMs += 10_000L
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 22))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 19))
+            assertEquals(1, fired.size)
+
+            // Rising to 23% re-arms latch; dropping back to 20% fires again.
+            nowMs += 10_000L
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 23))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 20))
+            assertEquals(2, fired.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `batteryAtLeast uses 3 percent hysteresis latch and clamps threshold to 5 through 95`() = runBlocking {
+        assertEquals(5, AutomationBatteryThreshold.parseThreshold("1", 20))
+        assertEquals(95, AutomationBatteryThreshold.parseThreshold("99", 80))
+        assertEquals(20, AutomationBatteryThreshold.parseThreshold("invalid", 20))
+
+        val bridge = RecordingBridge()
+        val policy = McpPolicyController()
+        val scope = CoroutineScope(SupervisorJob())
+        val runner = QuickRoutineRunner(policy, bridge)
+        val rule = AutomationRule(
+            id = "r_bat_high_hyst",
+            name = "Charged 80",
+            routineId = BuiltInRoutines.CHARGER_RESTORE.id,
+            triggerType = AutomationTriggerType.BATTERY_AT_LEAST,
+            matchValue = "80",
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 0L,
+        )
+        var nowMs = 1_000L
+        val fired = CopyOnWriteArrayList<AutomationTriggerPayload>()
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(rule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            clockMs = { nowMs },
+            onBeforeExecute = { _, _, payload -> fired += payload },
+        )
+        try {
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 75, isCharging = true))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 80, isCharging = true))
+            assertEquals(listOf(AutomationTriggerPayload.BatteryAtLeast("Charged 80", 80, 80)), fired.toList())
+            runner.stop()
+            delay(20L)
+
+            // Dropping to 78% and returning to 81% does not re-fire (re-arm requires <= 77%).
+            nowMs += 10_000L
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 78, isCharging = true))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 81, isCharging = true))
+            assertEquals(1, fired.size)
+
+            // Dropping to 77% re-arms; reaching 80% fires again.
+            nowMs += 10_000L
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 77, isCharging = true))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 80, isCharging = true))
+            assertEquals(2, fired.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `battery and charging guard conditions gate execution and default starter endurance rules are disabled`() = runBlocking {
+        assertFalse(DefaultAutomationRules.LOW_BATTERY_ENDURANCE.enabled)
+        assertFalse(DefaultAutomationRules.CRITICAL_3D_PAUSE.enabled)
+        assertFalse(DefaultAutomationRules.CHARGER_RESTORE.enabled)
+
+        val bridge = RecordingBridge()
+        val policy = McpPolicyController()
+        val scope = CoroutineScope(SupervisorJob())
+        val runner = QuickRoutineRunner(policy, bridge)
+        val rule = AutomationRule(
+            id = "r_guarded_low_bat",
+            name = "Low Battery On Battery Only",
+            routineId = BuiltInRoutines.LOW_BATTERY_ENDURANCE.id,
+            triggerType = AutomationTriggerType.BATTERY_BELOW,
+            matchValue = "20",
+            conditions = listOf(
+                AutomationCondition(AutomationConditionType.ON_BATTERY),
+            ),
+            enabled = true,
+            debounceMs = 0L,
+            cooldownMs = 0L,
+        )
+        val fired = CopyOnWriteArrayList<AutomationTriggerPayload>()
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(rule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            onBeforeExecute = { _, _, payload -> fired += payload },
+        )
+        try {
+            // While plugged in, dropping from 25% to 18% is blocked by ON_BATTERY guard.
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 25, isCharging = true))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 18, isCharging = true))
+            assertTrue(fired.isEmpty())
+
+            // Re-arm above 23%, then unplug and drop to 18% -> fires.
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 25, isCharging = false))
+            engine.onContextChanged(AutomationContextSnapshot(batteryPercent = 18, isCharging = false))
+            assertEquals(1, fired.size)
         } finally {
             scope.cancel()
         }

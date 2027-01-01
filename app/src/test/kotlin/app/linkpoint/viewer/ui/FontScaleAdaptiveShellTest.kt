@@ -513,11 +513,15 @@ class FontScaleAdaptiveShellTest {
 
         val m3Body = sliceFunction(design, "internal fun M3ExpressiveShell(")
         assertTrue(
-            "M3ExpressiveShell must check rememberShouldScrollCompactNavBar()",
-            "rememberShouldScrollCompactNavBar()" in m3Body,
+            "M3ExpressiveShell must wire overflowFadeColor to surfaceContainerHigh on AdaptiveCompactNavBar",
+            "overflowFadeColor = cs.surfaceContainerHigh" in m3Body,
         )
         assertTrue(
-            "M3ExpressiveShell must preserve NavigationBar at default scale",
+            "M3ExpressiveShell must supply overflowLabelStyle to AdaptiveCompactNavBar",
+            "overflowLabelStyle =" in m3Body,
+        )
+        assertFalse(
+            "M3ExpressiveShell must not fall back to Material 3 NavigationBar",
             "NavigationBar(" in m3Body,
         )
     }

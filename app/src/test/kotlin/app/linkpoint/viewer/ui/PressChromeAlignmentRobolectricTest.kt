@@ -9,7 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -20,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -79,8 +82,11 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -2635,5 +2641,227 @@ class PressChromeAlignmentRobolectricTest {
         } finally {
             host.pendingMoreNavigation.value = null
         }
+    }
+
+    private fun extractNodeBackgroundColors(layoutInfo: LayoutInfo): List<Color> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+        val colorField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+            .firstOrNull()
+        colorField?.let { field ->
+            field.isAccessible = true
+            when (val raw = field.get(modifier)) {
+                is Color -> raw
+                is Long -> Color(raw.toULong())
+                else -> null
+            }
+        }
+    }
+
+    @Test
+    fun pressDialogFooterRendersDoubleEditorialDividerOverTransparentActionRowInStandardAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = highContrast,
+            ) {
+                ThemedDialog(
+                    onDismissRequest = {},
+                    title = "Confirm Action",
+                    confirmButton = {
+                        ThemedButton(onClick = {}) {
+                            Text("Confirm")
+                        }
+                    },
+                    dismissButton = {
+                        ThemedButton(onClick = {}) {
+                            Text("Cancel")
+                        }
+                    },
+                ) {
+                    Text("Press editorial dialog body")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val standardDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press dialog footer divider must render double editorial height >= 3.5.dp, got ${standardDividerBounds.height}",
+            standardDividerBounds.height >= 3.5.dp,
+        )
+        val standardFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val standardFooterBackgrounds = extractNodeBackgroundColors(standardFooterNode.layoutInfo)
+        assertTrue(
+            "Standard Press dialog footer action row must stay transparent, got $standardFooterBackgrounds",
+            standardFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press dialog footer divider (${hcDividerBounds.height}) must be thicker than standard (${standardDividerBounds.height})",
+            hcDividerBounds.height > standardDividerBounds.height,
+        )
+        val hcFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val hcFooterBackgrounds = extractNodeBackgroundColors(hcFooterNode.layoutInfo)
+        assertTrue(
+            "High-contrast Press dialog footer action row must stay transparent, got $hcFooterBackgrounds",
+            hcFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun pressUntitledBottomSheetFooterRendersDoubleEditorialDividerInStandardAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = highContrast,
+            ) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        paneTitleText = "Press Untitled Sheet",
+                        sheetState = sheetState,
+                        playTransitionSound = false,
+                        footer = {
+                            Text("Close")
+                        },
+                    ) {
+                        Text("Untitled sheet body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val standardBounds = composeRule
+            .onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press untitled sheet footer divider must render double editorial height >= 3.5.dp, got ${standardBounds.height}",
+            standardBounds.height >= 3.5.dp,
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcBounds = composeRule
+            .onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press untitled sheet footer divider (${hcBounds.height}) must be thicker than standard (${standardBounds.height})",
+            hcBounds.height > standardBounds.height,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun pressTitledBottomSheetAndToolPanelFootersRenderDoubleEditorialDividerInStandardAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var showSheet by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = highContrast,
+            ) {
+                if (showSheet) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            title = "Press Titled Sheet",
+                            sheetState = sheetState,
+                            playTransitionSound = false,
+                            footer = {
+                                Text("Sheet Footer")
+                            },
+                        ) {
+                            Text("Titled sheet body")
+                        }
+                    }
+                } else {
+                    ThemedToolPanel(
+                        title = "Press Tool Panel",
+                        embeddedInSheet = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        footer = {
+                            Text("Panel Footer")
+                        },
+                    ) {
+                        Text("Tool panel body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val panelStandardBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press tool panel footer divider must render double editorial height >= 3.5.dp, got ${panelStandardBounds.height}",
+            panelStandardBounds.height >= 3.5.dp,
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val panelHcBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press tool panel footer divider (${panelHcBounds.height}) must be thicker than standard (${panelStandardBounds.height})",
+            panelHcBounds.height > panelStandardBounds.height,
+        )
+
+        highContrast = false
+        showSheet = true
+        composeRule.waitForIdle()
+        val sheetStandardBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press titled sheet footer divider must render double editorial height >= 3.5.dp, got ${sheetStandardBounds.height}",
+            sheetStandardBounds.height >= 3.5.dp,
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val sheetHcBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press titled sheet footer divider (${sheetHcBounds.height}) must be thicker than standard (${sheetStandardBounds.height})",
+            sheetHcBounds.height > sheetStandardBounds.height,
+        )
     }
 }
