@@ -461,6 +461,10 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterReflectionPass?.resetAfterContextLoss()
     waterReflectionPass = null
     reflectionCulling.reset()
+    offscreenPassCoordinator.reset()
+    lastMonoRenderWidth = 0
+    lastMonoRenderHeight = 0
+    lastMonoLinearSceneOutput = false
     lastRetainMouselookHeadForReflections = false
     envPasses = null
     textures?.resetAfterContextLoss()
@@ -1868,6 +1872,10 @@ internal fun GlesWorldRenderer.destroyImpl() {
         activeLocalProbeTexId = 0
         activeLocalProbeUniforms = null
         localProbeCrossFade.reset()
+        offscreenPassCoordinator.reset()
+        lastMonoRenderWidth = 0
+        lastMonoRenderHeight = 0
+        lastMonoLinearSceneOutput = false
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         textures?.onAssetTextureUploaded = null

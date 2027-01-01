@@ -1065,6 +1065,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
     post: GlesPostBloomPass?,
     effectiveFilter: RenderDebugFilter,
     studioOverride: Boolean,
+    allowRedraw: Boolean = true,
 ): Boolean {
     val reflPass = waterReflectionPass
     val canRunPlanarReflection =
@@ -1122,6 +1123,14 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
     )
     if (!shouldRedrawWater && reflPass.reuseCachedTarget()) {
         // Cached water reflection FBO texture and reflViewProjMat reused without redrawing.
+        return true
+    }
+    if (!allowRedraw) {
+        // Deferred by OffscreenPassBudgetArbiter: preserve cached reflection target (if any) and
+        // increment framesSinceLastRedraw without binding FBO, drawing, or releasing targets.
+        if (reflPass.hasValidCachedTarget) {
+            val _ = reflPass.reuseCachedTarget()
+        }
         return true
     }
 

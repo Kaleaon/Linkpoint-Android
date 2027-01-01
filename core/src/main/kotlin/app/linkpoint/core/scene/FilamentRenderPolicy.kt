@@ -1548,6 +1548,12 @@ object FilamentRenderPolicy {
     )
 
     /**
+     * Resolve the offscreen cost weight for directional sun shadow maps (1 unit for single-cascade,
+     * 2 units for dual-cascade).
+     */
+    fun resolveSunShadowPassCost(cascadeCount: Int): Int = resolveSunShadowPassCostImpl(cascadeCount)
+
+    /**
      * Resolve the offscreen cost weight for `ProjectorShadowPass`.
      */
     fun resolveProjectorShadowPassCost(activeSlotCount: Int): Int = resolveProjectorShadowPassCostImpl(activeSlotCount)

@@ -882,6 +882,40 @@ class GlesEnvironmentPasses(
         suppressUnderwaterCamFog = suppressUnderwaterCamFog,
     )
 
+    internal fun evaluateSunShadowRedrawEligibility(
+        depthProgram: GlesProgram?,
+        lighting: Lighting,
+        focusPos: Vec3,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        shadowDetail: Int,
+        shadowResolutionScale: Float,
+        batterySaverEnabled: Boolean,
+        renderTerrain: Boolean,
+        sunCascadeReduction: Int = 0,
+        gpuOverloaded: Boolean = false,
+        thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        structuralVersion: Long = 0L,
+        hasDynamicSceneMotion: Boolean = false,
+    ): GlesSunShadowEligibility = evaluateSunShadowRedrawEligibilityImpl(
+        depthProgram = depthProgram,
+        lighting = lighting,
+        focusPos = focusPos,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        shadowDetail = shadowDetail,
+        shadowResolutionScale = shadowResolutionScale,
+        batterySaverEnabled = batterySaverEnabled,
+        renderTerrain = renderTerrain,
+        sunCascadeReduction = sunCascadeReduction,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        structuralVersion = structuralVersion,
+        hasDynamicSceneMotion = hasDynamicSceneMotion,
+    )
+
     fun renderSunShadowMap(
         depthProgram: GlesProgram?,
         riggedDepthProgram: GlesProgram?,
@@ -916,6 +950,7 @@ class GlesEnvironmentPasses(
         textureAnimFrameIndex: Long = 0L,
         textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
         maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
+        allowRedraw: Boolean = true,
     ) = renderSunShadowMapImpl(
         depthProgram = depthProgram,
         riggedDepthProgram = riggedDepthProgram,
@@ -950,6 +985,37 @@ class GlesEnvironmentPasses(
         textureAnimFrameIndex = textureAnimFrameIndex,
         textureAnimStepDivisor = textureAnimStepDivisor,
         maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
+        allowRedraw = allowRedraw,
+    )
+
+    internal fun evaluateProjectorShadowRedrawEligibility(
+        depthProgram: GlesProgram?,
+        primaryProjector: SpotProjector?,
+        secondaryProjector: SpotProjector? = null,
+        shadowDetail: Int,
+        shadowResolutionScale: Float = 1f,
+        batterySaverEnabled: Boolean,
+        renderTerrain: Boolean,
+        allowSpotShadows: Boolean = true,
+        sunCascadeReduction: Int = 0,
+        gpuOverloaded: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        structuralVersion: Long = 0L,
+        hasDynamicSceneMotion: Boolean = false,
+    ): GlesProjectorShadowEligibility = evaluateProjectorShadowRedrawEligibilityImpl(
+        depthProgram = depthProgram,
+        primaryProjector = primaryProjector,
+        secondaryProjector = secondaryProjector,
+        shadowDetail = shadowDetail,
+        shadowResolutionScale = shadowResolutionScale,
+        batterySaverEnabled = batterySaverEnabled,
+        renderTerrain = renderTerrain,
+        allowSpotShadows = allowSpotShadows,
+        sunCascadeReduction = sunCascadeReduction,
+        gpuOverloaded = gpuOverloaded,
+        deviceTier = deviceTier,
+        structuralVersion = structuralVersion,
+        hasDynamicSceneMotion = hasDynamicSceneMotion,
     )
 
     fun renderProjectorShadowMap(
@@ -984,6 +1050,7 @@ class GlesEnvironmentPasses(
         textureAnimFrameIndex: Long = 0L,
         textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
         maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
+        allowRedraw: Boolean = true,
     ) = renderProjectorShadowMapImpl(
         depthProgram = depthProgram,
         riggedDepthProgram = riggedDepthProgram,
@@ -1016,6 +1083,7 @@ class GlesEnvironmentPasses(
         textureAnimFrameIndex = textureAnimFrameIndex,
         textureAnimStepDivisor = textureAnimStepDivisor,
         maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
+        allowRedraw = allowRedraw,
     )
 
     fun updateWaterRipples(
