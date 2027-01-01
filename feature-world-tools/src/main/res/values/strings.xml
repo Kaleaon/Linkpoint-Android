@@ -450,7 +450,7 @@
     <string name="land_watchdog_add_tenant_title">Add Tenant Lease</string>
     <string name="land_watchdog_confirm_subtitle">Track this rent box with 48h, 24h, and 2h offline renewal reminders.</string>
     <string name="land_watchdog_confirm_title">Rent Lease Detected</string>
-    <string name="land_watchdog_delete_confirm_body">Delete "%1$s"? Its 48h, 24h, and 2h offline rent alarms will be canceled.</string>
+    <string name="land_watchdog_delete_confirm_body">Delete \"%1$s\"? Its 48h, 24h, and 2h offline rent alarms will be canceled.</string>
     <string name="land_watchdog_delete_confirm_title">Delete rent lease?</string>
     <string name="land_watchdog_dialog_close">Close</string>
     <string name="land_watchdog_dismiss_cd">Dismiss land quota warning</string>

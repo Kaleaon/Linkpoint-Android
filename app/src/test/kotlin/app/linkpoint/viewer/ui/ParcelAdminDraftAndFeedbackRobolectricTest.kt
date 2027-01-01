@@ -57,6 +57,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +73,13 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
     private val ownerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val otherId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -79,6 +87,8 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
 
     @After
     fun tearDown() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
         composeRule.mainClock.autoAdvance = true
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")

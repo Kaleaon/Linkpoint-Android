@@ -1385,7 +1385,7 @@
         <item quantity="other">\"%1$s\"을(를) 업데이트했습니다 (연결된 항목 %2$d개; %3$s)</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">구획 \"%1$s\"(%2$s) 판매 설정을 업데이트했습니다</string>
-    <string name="core_syschat_updated_pbr_terrain">ModifyRegion 기능을 통해 지역 PBR 지형 재질을 업데이트했습니다</string>
+    <string name="core_syschat_updated_pbr_terrain">지역 PBR 지형 재질을 업데이트했습니다</string>
     <string name="core_syschat_updated_region_combat">DispatchRegionInfo 기능을 통해 지역 전투 설정을 업데이트했습니다</string>
     <string name="core_syschat_updated_resident_profile">주민 프로필을 업데이트했습니다</string>
     <string name="core_syschat_updated_wearable_layer_order">%1$s의 레이어 순서를 업데이트했습니다</string>

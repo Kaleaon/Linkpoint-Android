@@ -464,7 +464,7 @@ fun GroupListCard(
                     variant = ThemedButtonVariant.TONAL,
                 ) {
                     Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("social_info_chat", "Chat")))
                 }
                 ThemedChip(
