@@ -3348,6 +3348,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">تحذير المحاكي</string>
     <string name="shell_cyberpunk_telemetry_status_sync">جارٍ الاتصال</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">معدل الإطارات: %1$s، الحالة: %2$s، المنطقة: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">متوقف مؤقتًا. معدل الإطارات: %1$s، الحالة: %2$s، المنطقة: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">غير متاح</string>
     <string name="shell_desktop_nearby_chat_label">رسالة الدردشة القريبة</string>
     <string name="shell_desktop_say_button">قل</string>
@@ -3900,6 +3901,11 @@
     <string name="technical_details_hide">إخفاء التفاصيل التقنية</string>
     <string name="technical_details_missing_capability">القدرة المفقودة: %1$s</string>
     <string name="technical_details_show">التفاصيل التقنية</string>
+    <string name="telemetry_pause_live_cd">إيقاف القياس عن بُعد المباشر مؤقتًا</string>
+    <string name="telemetry_paused_badge">متوقف</string>
+    <string name="telemetry_resume_live_cd">استئناف القياس عن بُعد المباشر</string>
+    <string name="telemetry_state_live">مباشر</string>
+    <string name="telemetry_state_paused">متوقف مؤقتًا</string>
     <string name="teleport_keypad_backspace_cd">حذف للخلف</string>
     <string name="teleport_keypad_bounds_error">يجب أن يكون الإحداثي بين &#x2066;%1$d–%2$d&#x2069;</string>
     <string name="teleport_keypad_clear_cd">مسح الإحداثي</string>

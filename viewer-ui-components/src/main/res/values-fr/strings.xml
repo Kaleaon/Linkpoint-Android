@@ -3030,6 +3030,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">Avertissement du simulateur</string>
     <string name="shell_cyberpunk_telemetry_status_sync">Connexion en cours</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">Fréquence d\'images : %1$s, État : %2$s, Région : %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">En pause. Fréquence d\'images : %1$s, Statut : %2$s, Région : %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">Indisponible</string>
     <string name="shell_desktop_nearby_chat_label">Message de discussion locale</string>
     <string name="shell_desktop_say_button">DIRE</string>
@@ -3522,6 +3523,11 @@
     <string name="technical_details_hide">Masquer les détails techniques</string>
     <string name="technical_details_missing_capability">Capacité manquante : %1$s</string>
     <string name="technical_details_show">Détails techniques</string>
+    <string name="telemetry_pause_live_cd">Mettre en pause la télémétrie en direct</string>
+    <string name="telemetry_paused_badge">EN PAUSE</string>
+    <string name="telemetry_resume_live_cd">Reprendre la télémétrie en direct</string>
+    <string name="telemetry_state_live">En direct</string>
+    <string name="telemetry_state_paused">En pause</string>
     <string name="teleport_keypad_backspace_cd">Retour arrière</string>
     <string name="teleport_keypad_bounds_error">La coordonnée doit être %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Effacer la coordonnée</string>

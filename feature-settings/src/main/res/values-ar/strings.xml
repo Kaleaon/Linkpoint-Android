@@ -105,6 +105,7 @@
     <string name="diagnostics_packet_loss_label">فقدان الحزم</string>
     <string name="diagnostics_packet_loss_meter_cd">فقدان الحزم: %1$s، الهدف %2$s%% أو أقل</string>
     <string name="diagnostics_packet_loss_target">الهدف: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">إيقاف القياس مؤقتًا</string>
     <string name="diagnostics_physics_fps_label">إطارات الفيزياء</string>
     <string name="diagnostics_physics_panel_subtitle">فيزياء المنطقة والبرامج النصية والسعة</string>
     <string name="diagnostics_physics_panel_title">المحاكي ومحرك الفيزياء</string>
@@ -113,6 +114,7 @@
     <string name="diagnostics_prim_meter_cd">استخدام كائنات المنطقة: %1$s</string>
     <string name="diagnostics_region_prims_label">كائنات المنطقة</string>
     <string name="diagnostics_region_product_label">منتج المنطقة</string>
+    <string name="diagnostics_resume_telemetry">استئناف القياس</string>
     <string name="diagnostics_script_frame_time_label">زمن إطار البرامج النصية</string>
     <string name="diagnostics_sim_fps_meter_cd">إطارات المحاكي: %1$s من %2$s</string>
     <string name="diagnostics_sim_fps_target">الهدف: %1$s إطار/ث</string>
@@ -131,6 +133,8 @@
     <string name="diagnostics_telemetry_stale_title">توقفت القياسات مؤقتًا</string>
     <string name="diagnostics_telemetry_subtitle_live">مباشر · تم التحديث %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">بانتظار قياسات المحاكي</string>
+    <string name="diagnostics_telemetry_subtitle_paused">متوقف مؤقتًا · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">متوقف مؤقتًا · تقليل الحركة نشط · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">قديم (آخر قراءة معروفة) · تم التحديث %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">قديم (آخر قراءة معروفة) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">تمدد الزمن</string>
@@ -1146,6 +1150,10 @@
     <string name="settings_panel_category_graphics_controls">الرسوميات والتحكم</string>
     <string name="settings_panel_category_system_data">النظام والبيانات</string>
     <string name="settings_panel_state_minimized">مصغّر</string>
+    <string name="settings_pause_live_telemetry_summary_off">التحديثات المباشرة نشطة — فعّل لإيقاف شرائط التشخيص والقياس عن بُعد مؤقتًا.</string>
+    <string name="settings_pause_live_telemetry_summary_on">متزامن مع التشخيص وشرائط الواجهة.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">متوقف مؤقتًا أثناء تفعيل تقليل الحركة — متزامن مع التشخيص وشرائط الواجهة.</string>
+    <string name="settings_pause_live_telemetry_title">إيقاف القياس المباشر مؤقتًا</string>
     <string name="settings_privacy_lookat_section_title">خصوصية نقطة النظر والمؤشرات</string>
     <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
     <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>

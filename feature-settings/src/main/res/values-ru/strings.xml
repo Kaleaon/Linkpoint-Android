@@ -105,6 +105,7 @@
     <string name="diagnostics_packet_loss_label">Потеря пакетов</string>
     <string name="diagnostics_packet_loss_meter_cd">Потеря пакетов: %1$s, цель %2$s%% или меньше</string>
     <string name="diagnostics_packet_loss_target">Цель: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">Приостановить телеметрию</string>
     <string name="diagnostics_physics_fps_label">FPS физики</string>
     <string name="diagnostics_physics_panel_subtitle">Физика региона, скрипты и лимит</string>
     <string name="diagnostics_physics_panel_title">Симулятор и физический движок</string>
@@ -113,6 +114,7 @@
     <string name="diagnostics_prim_meter_cd">Использование примов региона: %1$s</string>
     <string name="diagnostics_region_prims_label">Примы региона</string>
     <string name="diagnostics_region_product_label">Тип региона</string>
+    <string name="diagnostics_resume_telemetry">Возобновить телеметрию</string>
     <string name="diagnostics_script_frame_time_label">Время скриптов</string>
     <string name="diagnostics_sim_fps_meter_cd">FPS сима: %1$s из %2$s</string>
     <string name="diagnostics_sim_fps_target">Цель: %1$s FPS</string>
@@ -131,6 +133,8 @@
     <string name="diagnostics_telemetry_stale_title">Телеметрия приостановлена</string>
     <string name="diagnostics_telemetry_subtitle_live">В реальном времени · Обновлено %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">Ожидание телеметрии симулятора</string>
+    <string name="diagnostics_telemetry_subtitle_paused">На паузе · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">На паузе · Уменьшение движения активно · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">Устаревшие (последние известные) · Обновлено %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">Устаревшие (последние известные) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">Замедление времени</string>
@@ -1146,6 +1150,10 @@
     <string name="settings_panel_category_graphics_controls">Графика и управление</string>
     <string name="settings_panel_category_system_data">Система и данные</string>
     <string name="settings_panel_state_minimized">Свёрнуто</string>
+    <string name="settings_pause_live_telemetry_summary_off">Живые обновления активны — включите, чтобы приостановить диагностику и панели телеметрии.</string>
+    <string name="settings_pause_live_telemetry_summary_on">Синхронизировано с диагностикой и панелями оболочки.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">Приостановлено при активном уменьшении движения — синхронизировано с диагностикой и панелями.</string>
+    <string name="settings_pause_live_telemetry_title">Приостановить живую телеметрию</string>
     <string name="settings_privacy_lookat_section_title">Приватность LookAt и прицелы</string>
     <string name="settings_privacy_system_search_summary_off">Выключено. Все проиндексированные закладки, друзья и наряды удаляются из системного поиска Android.</string>
     <string name="settings_privacy_system_search_summary_on">Индексировать сохранённые закладки, друзей и наряды для системного поиска Android. Сообщения чата и учётные данные никогда не индексируются.</string>

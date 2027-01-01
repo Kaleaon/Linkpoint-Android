@@ -2818,6 +2818,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">시뮬레이터 경고</string>
     <string name="shell_cyberpunk_telemetry_status_sync">연결 중</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">프레임 속도: %1$s, 상태: %2$s, 지역: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">일시 중지됨. 프레임 속도: %1$s, 상태: %2$s, 지역: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">사용 불가</string>
     <string name="shell_desktop_nearby_chat_label">근처 채팅 메시지</string>
     <string name="shell_desktop_say_button">말하기</string>
@@ -3270,6 +3271,11 @@
     <string name="technical_details_hide">기술 세부 정보 숨기기</string>
     <string name="technical_details_missing_capability">누락된 기능: %1$s</string>
     <string name="technical_details_show">기술 세부 정보</string>
+    <string name="telemetry_pause_live_cd">실시간 텔레메트리 일시 중지</string>
+    <string name="telemetry_paused_badge">일시 중지</string>
+    <string name="telemetry_resume_live_cd">실시간 텔레메트리 재개</string>
+    <string name="telemetry_state_live">실시간</string>
+    <string name="telemetry_state_paused">일시 중지됨</string>
     <string name="teleport_keypad_backspace_cd">백스페이스</string>
     <string name="teleport_keypad_bounds_error">좌표는 %1$d–%2$d 사이여야 합니다</string>
     <string name="teleport_keypad_clear_cd">좌표 지우기</string>

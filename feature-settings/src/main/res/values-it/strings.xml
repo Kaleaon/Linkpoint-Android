@@ -105,6 +105,7 @@
     <string name="diagnostics_packet_loss_label">Perdita pacchetti</string>
     <string name="diagnostics_packet_loss_meter_cd">Perdita pacchetti: %1$s, obiettivo %2$s%% o meno</string>
     <string name="diagnostics_packet_loss_target">Obiettivo: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">Metti in pausa telemetria</string>
     <string name="diagnostics_physics_fps_label">FPS fisica</string>
     <string name="diagnostics_physics_panel_subtitle">Fisica regione, script e capacità</string>
     <string name="diagnostics_physics_panel_title">Simulatore e motore fisico</string>
@@ -113,6 +114,7 @@
     <string name="diagnostics_prim_meter_cd">Uso prim della regione: %1$s</string>
     <string name="diagnostics_region_prims_label">Prim regione</string>
     <string name="diagnostics_region_product_label">Prodotto regione</string>
+    <string name="diagnostics_resume_telemetry">Riprendi telemetria</string>
     <string name="diagnostics_script_frame_time_label">Tempo script</string>
     <string name="diagnostics_sim_fps_meter_cd">FPS sim: %1$s su %2$s</string>
     <string name="diagnostics_sim_fps_target">Obiettivo: %1$s FPS</string>
@@ -131,6 +133,8 @@
     <string name="diagnostics_telemetry_stale_title">Telemetria in pausa</string>
     <string name="diagnostics_telemetry_subtitle_live">Live · Aggiornato %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">In attesa della telemetria del simulatore</string>
+    <string name="diagnostics_telemetry_subtitle_paused">In pausa · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">In pausa · Riduci movimento attivo · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">Obsoleto (ultimo noto) · Aggiornato %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">Obsoleto (ultimo noto) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">Dilatazione tempo</string>
@@ -1146,6 +1150,10 @@
     <string name="settings_panel_category_graphics_controls">Grafica e controlli</string>
     <string name="settings_panel_category_system_data">Sistema e dati</string>
     <string name="settings_panel_state_minimized">Ridotto</string>
+    <string name="settings_pause_live_telemetry_summary_off">Aggiornamenti live attivi — attiva per mettere in pausa diagnostica e barre di telemetria.</string>
+    <string name="settings_pause_live_telemetry_summary_on">Sincronizzato con diagnostica e barre dell\'interfaccia.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">In pausa mentre Riduci movimento è attivo — sincronizzato con diagnostica e barre.</string>
+    <string name="settings_pause_live_telemetry_title">Metti in pausa la telemetria live</string>
     <string name="settings_privacy_lookat_section_title">Privacy LookAt e reticoli</string>
     <string name="settings_privacy_system_search_summary_off">Disattivato. Tutti i punti di riferimento, amici e outfit indicizzati vengono rimossi dalla ricerca Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indicizza punti di riferimento, amici e outfit salvati per la ricerca Android. Messaggi e credenziali non vengono mai indicizzati.</string>

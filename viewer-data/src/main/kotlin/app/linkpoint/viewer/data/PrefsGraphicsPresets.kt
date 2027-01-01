@@ -621,6 +621,26 @@ var Prefs.reduceMotionEnabled: Boolean
     get() = sp.getBoolean("reduce_motion_enabled", false)
     set(v) = editPrefs { putBoolean("reduce_motion_enabled", v) }
 
+/** Preference key for the optional explicit live-telemetry pause override (`null` = follow reduced motion). */
+const val KEY_TELEMETRY_PAUSED_OVERRIDE: String = "telemetry_paused_override"
+
+/**
+ * Optional explicit user override for pausing live telemetry (`null` = follow reduced motion).
+ */
+var Prefs.telemetryPausedOverride: Boolean?
+    get() = if (sp.contains(KEY_TELEMETRY_PAUSED_OVERRIDE)) {
+        sp.getBoolean(KEY_TELEMETRY_PAUSED_OVERRIDE, false)
+    } else {
+        null
+    }
+    set(v) = editPrefs {
+        if (v == null) {
+            remove(KEY_TELEMETRY_PAUSED_OVERRIDE)
+        } else {
+            putBoolean(KEY_TELEMETRY_PAUSED_OVERRIDE, v)
+        }
+    }
+
 /** Unified 3D visual comfort shield preset (`OFF`, `COMFORT`, `STRICT`). */
 var Prefs.visualComfortMode: app.linkpoint.core.scene.VisualComfortMode
     get() = app.linkpoint.core.scene.VisualComfortMode.fromStorageName(

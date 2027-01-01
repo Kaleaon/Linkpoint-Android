@@ -105,6 +105,7 @@
     <string name="diagnostics_packet_loss_label">丢包率</string>
     <string name="diagnostics_packet_loss_meter_cd">丢包率：%1$s，目标 %2$s%% 或更低</string>
     <string name="diagnostics_packet_loss_target">目标：≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">暂停遥测</string>
     <string name="diagnostics_physics_fps_label">物理 FPS</string>
     <string name="diagnostics_physics_panel_subtitle">区域物理、脚本与容量</string>
     <string name="diagnostics_physics_panel_title">模拟器与物理引擎</string>
@@ -113,6 +114,7 @@
     <string name="diagnostics_prim_meter_cd">区域图元占用：%1$s</string>
     <string name="diagnostics_region_prims_label">区域图元</string>
     <string name="diagnostics_region_product_label">区域类型</string>
+    <string name="diagnostics_resume_telemetry">恢复遥测</string>
     <string name="diagnostics_script_frame_time_label">脚本帧耗时</string>
     <string name="diagnostics_sim_fps_meter_cd">模拟器 FPS：%1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">目标：%1$s FPS</string>
@@ -131,6 +133,8 @@
     <string name="diagnostics_telemetry_stale_title">遥测已暂停</string>
     <string name="diagnostics_telemetry_subtitle_live">实时 · 更新于 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">正在等待模拟器遥测数据</string>
+    <string name="diagnostics_telemetry_subtitle_paused">已暂停 · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">已暂停 · 减弱动态效果已启用 · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">已过时（上次已知） · 更新于 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">已过时（上次已知） · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">时间膨胀</string>
@@ -1146,6 +1150,10 @@
     <string name="settings_panel_category_graphics_controls">图形与控制</string>
     <string name="settings_panel_category_system_data">系统与数据</string>
     <string name="settings_panel_state_minimized">已收起</string>
+    <string name="settings_pause_live_telemetry_summary_off">实时更新已启用 — 开启后将暂停诊断和界面遥测条。</string>
+    <string name="settings_pause_live_telemetry_summary_on">与诊断和界面遥测条同步。</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">启用减弱动态效果时自动暂停 — 与诊断和界面遥测条同步。</string>
+    <string name="settings_pause_live_telemetry_title">暂停实时遥测</string>
     <string name="settings_privacy_lookat_section_title">注视点隐私与准星</string>
     <string name="settings_privacy_system_search_summary_off">已关闭。所有已索引的地标、好友和服装将从 Android 系统搜索中清除。</string>
     <string name="settings_privacy_system_search_summary_on">为已保存的地标、好友和服装建立 Android 系统搜索索引。绝不会索引聊天正文或账号凭据。</string>
