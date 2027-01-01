@@ -545,6 +545,17 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             guardrails_text,
             flags=re.MULTILINE,
         )
+        guardrails_text = re.sub(
+            r'^jvm_args\.append\("--require-run-provenance"\)$',
+            (
+                'if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(\n'
+                '    "tools/ci/benchmark_baseline.json", "jvm"\n'
+                '):\n'
+                '    jvm_args.append("--require-run-provenance")'
+            ),
+            guardrails_text,
+            flags=re.MULTILINE,
+        )
         guardrails_copy.write_text(guardrails_text, encoding="utf-8")
 
     def tearDown(self) -> None:
@@ -1742,11 +1753,13 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             guardrails,
         )
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('\njvm_args.append("--require-run-provenance")\n', guardrails)
         self.assertEqual(
             ratchets,
             [
                 "check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1",
                 "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256",
+                "check_repo_guardrails.sh: unconditional --require-run-provenance for benchmark_baseline.json",
             ],
         )
         self.assertEqual(
@@ -1782,6 +1795,36 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 tampered_path, repo_root=self.root
             )
         self.assertIn("benchmarksSha256", str(ctx.exception))
+
+    def test_jvm_scope_rejects_feature_branch_ref_and_spread_breach(self) -> None:
+        feature_ref_candidate = _build_valid_jvm_benchmark_candidate()
+        feature_ref_candidate["commit"]["ref"] = "stitch/feature-branch"
+        feature_ref_path = self._write_candidate(
+            "jvm-feature-ref",
+            "benchmark_baseline_candidate.json",
+            feature_ref_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                feature_ref_path, repo_root=self.root
+            )
+        self.assertIn("commit.ref", str(ctx.exception))
+
+        noisy_candidate = _build_valid_jvm_benchmark_candidate()
+        noisy_candidate["benchmarks"]["SampleJvmBenchmarkTest::sample_op"]["p95"] = 6.25
+        noisy_candidate["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            noisy_candidate["benchmarks"]
+        )
+        noisy_path = self._write_candidate(
+            "jvm-noisy-spread",
+            "benchmark_baseline_candidate.json",
+            noisy_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                noisy_path, repo_root=self.root
+            )
+        self.assertIn("SampleJvmBenchmarkTest::sample_op", str(ctx.exception))
 
     def test_jvm_scope_promote_atomically_rejects_missing_or_blank_provenance(self) -> None:
         original_jvm = (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8")
@@ -1902,7 +1945,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
 
         self.assertEqual(len(validated), 11)
-        self.assertEqual(len(ratchets), 13)
+        self.assertEqual(len(ratchets), 14)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())

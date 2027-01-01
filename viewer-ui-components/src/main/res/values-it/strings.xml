@@ -1206,6 +1206,9 @@
         <item quantity="other">[Stato avatar] %1$d animazioni interrotte e revocati %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Pass di accesso acquistato per la particella \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">%1$s ha accettato il tuo biglietto da visita.</string>
+    <string name="core_syschat_calling_card_declined">%1$s ha rifiutato il tuo biglietto da visita.</string>
+    <string name="core_syschat_calling_card_offered">Biglietto da visita offerto</string>
     <string name="core_syschat_canceled_parcel_sale">Vendita annullata per la particella \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">Impossibile sincronizzare la cartella Outfit attuale per \"%1$s\".</string>
     <string name="core_syschat_conference_closed">Conferenza \"%1$s\" chiusa</string>

@@ -3,7 +3,9 @@ package app.linkpoint.core
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
+import app.linkpoint.core.env.EnvironmentSettingsParser
 import app.linkpoint.core.env.KnownSkies
+import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -215,5 +217,105 @@ class EepSerializerTest {
         assertTrue(resp.ok)
         assertEquals("PUT", fake.lastMethod)
         assertNotNull(UUID.randomUUID())
+    }
+
+    @Test fun dayCycleToLlsdSerializesAllFiveTracksAndRoundTripsThroughParser() {
+        val groundSky = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 120.0, 25.0, starBrightness = 42.0)
+        val groundSkyMid = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 180.0, 45.0, starBrightness = 84.0)
+        val sky2 = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 140.0, 30.0, starBrightness = 128.0)
+        val sky3 = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 160.0, 35.0, starBrightness = 256.0)
+        val sky4 = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 200.0, 40.0, starBrightness = 384.0)
+        val water0 = Env.normalizeWater(
+            EnvironmentSerializer.waterToLlsd(Env.DEFAULT_WATER) + ("water_fog_density" to 5.5),
+        )
+
+        val llsd = EnvironmentSerializer.dayCycleToLlsd(
+            skyFrames = listOf(0.0 to groundSky, 0.5 to groundSkyMid),
+            waterFrames = listOf(0.0 to water0),
+            name = "Five Track Cycle",
+            skyTrack2Frames = listOf(0.25 to sky2),
+            skyTrack3Frames = listOf(0.5 to sky3),
+            skyTrack4Frames = listOf(0.75 to sky4),
+        )
+        val xml = EnvironmentSerializer.toSettingsAssetXml(llsd)
+        val parsed = EnvironmentSettingsParser.parseXml(xml) as ParsedEnvironmentSettings.DayCycleSettings
+        val tracks = EnvironmentSerializer.extractDayCycleTracks(parsed.dayCycle)
+
+        assertEquals(1, tracks.waterTrack.size)
+        assertEquals(5.5, tracks.waterTrack.first().second.fogDensity, 1e-4)
+        assertEquals(2, tracks.skyTrack1.size)
+        assertEquals(42.0, tracks.skyTrack1[0].second.starBrightness, 1e-4)
+        assertEquals(84.0, tracks.skyTrack1[1].second.starBrightness, 1e-4)
+        assertEquals(1, tracks.skyTrack2.size)
+        assertEquals(0.25, tracks.skyTrack2.first().first, 1e-4)
+        assertEquals(128.0, tracks.skyTrack2.first().second.starBrightness, 1e-4)
+        assertEquals(1, tracks.skyTrack3.size)
+        assertEquals(0.5, tracks.skyTrack3.first().first, 1e-4)
+        assertEquals(256.0, tracks.skyTrack3.first().second.starBrightness, 1e-4)
+        assertEquals(1, tracks.skyTrack4.size)
+        assertEquals(0.75, tracks.skyTrack4.first().first, 1e-4)
+        assertEquals(384.0, tracks.skyTrack4.first().second.starBrightness, 1e-4)
+    }
+
+    @Test fun applyEnvironmentToGridPreservesDayOffsetAndTrackAltitudes() = runBlocking {
+        var putBody: ByteArray? = null
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                putBody = body
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+        val scope = liveIoTestScope()
+        try {
+            val session = ViewerSession(fakeHttp, scope)
+            val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+            val capsField = ViewerSession::class.java.getDeclaredField("_capabilities").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            (capsField.get(session) as MutableStateFlow<Map<String, String>>).value =
+                mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment")
+
+            val customAltitudes = listOf(1200.0, 2200.0, 3200.0)
+            session.applyEnvironmentToGrid(
+                sky = Env.DEFAULT_SKY,
+                water = Env.DEFAULT_WATER,
+                dayLength = 21600.0,
+                dayOffset = 5400.0,
+                trackAltitudes = customAltitudes,
+            )
+
+            val parsedPayload = Llsd.parseXml(String(putBody!!, Charsets.UTF_8)).asLlsdMap()
+            val roundTripped = RegionEnvironment.fromLlsd(parsedPayload)!!
+            assertEquals(21600.0, roundTripped.dayLength, 1e-6)
+            assertEquals(5400.0, roundTripped.dayOffset, 1e-6)
+            assertEquals(customAltitudes, roundTripped.trackAltitudes)
+            assertEquals(5400.0, session.environment.value.dayOffset, 1e-6)
+            assertEquals(customAltitudes, session.environment.value.trackAltitudes)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun setPreviewDayCycleSamplesSelectedAltitudeTrack() {
+        val scope = liveIoTestScope()
+        try {
+            val session = ViewerSession(FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }, scope)
+            val cycle = EnvironmentSerializer.dayCycleToLlsd(
+                skyFrames = listOf(0.0 to EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 180.0, 45.0, starBrightness = 10.0)),
+                waterFrames = listOf(0.0 to Env.DEFAULT_WATER),
+                skyTrack2Frames = listOf(0.0 to EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 180.0, 45.0, starBrightness = 222.0)),
+                skyTrack4Frames = listOf(0.0 to EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 180.0, 45.0, starBrightness = 444.0)),
+            )
+            session.setPreviewDayCycle(cycle, dayLength = 14400.0, scrubFraction = 0.0, previewTrack = 2)
+            assertEquals(222.0, session.environment.value.sample(0.0).sky.starBrightness, 1e-2)
+
+            session.setPreviewDayCycle(cycle, dayLength = 14400.0, scrubFraction = 0.0, previewTrack = 4)
+            assertEquals(444.0, session.environment.value.sample(0.0).sky.starBrightness, 1e-2)
+        } finally {
+            scope.cancel()
+        }
     }
 }

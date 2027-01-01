@@ -8,6 +8,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     cubemapCapture.onLifecycleStoppedOrDestroyed()
     clearFirstFrameCallback()
     firstFrameGate.markDestroyed()
+    regionFirstFrameGate.markDestroyed()
     trimDispatcher.cancel()
     cancelPendingMaterialWarmups()
     val recorder = videoRecorder
