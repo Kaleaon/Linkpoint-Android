@@ -754,11 +754,14 @@ class CatalogScreenMatrixCompletenessTest {
         private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
             "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
             "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
+            "InventoryTexturePreviewDialog.kt" to "InventoryMediaPreviewSheet.kt",
             "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
             "ScriptOutputSheet.kt" to "ScriptDebugConsoleSheet.kt",
             "ObjectInspectSheet.kt" to "ObjectInspectorCards.kt",
+            "ObjectsDetailInspector.kt" to "ObjectInspectorCards.kt",
             "GroupNoticeReaderSheet.kt" to "GroupNoticeCard.kt",
             "ParcelInfoSheet.kt" to "UriParcelInspectorDialog.kt",
+            "ParcelBudgetInspectorSheet.kt" to "UriParcelInspectorDialog.kt",
         )
     }
 }
