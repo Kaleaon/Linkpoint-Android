@@ -197,6 +197,7 @@
     <string name="core_notice_rlva_touch_restricted">このオブジェクトへのタッチは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_viewnote_restricted">ノートカードの閲覧および編集は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_viewscript_restricted">スクリプトの閲覧および編集は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_viewtexture_restricted">テクスチャの閲覧およびエクスポートは RLVa 制限によりブロックされています。</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="other">アウトフィット %1$s を保存できませんでした: %2$d 件すべてのリンクに失敗しました。</item>
     </plurals>

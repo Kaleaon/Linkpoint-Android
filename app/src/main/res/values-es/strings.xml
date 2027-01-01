@@ -215,6 +215,7 @@
     <string name="core_notice_rlva_touch_restricted">Tocar este objeto está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">Ver o editar notas está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_viewscript_restricted">Ver o editar scripts está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_viewtexture_restricted">Ver o exportar texturas está bloqueado por restricciones de RLVa.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">No se pudo guardar el atuendo %1$s: falló el %2$d enlace.</item>
         <item quantity="many">No se pudo guardar el atuendo %1$s: fallaron los %2$d enlaces.</item>

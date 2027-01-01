@@ -215,6 +215,7 @@
     <string name="core_notice_rlva_touch_restricted">Toccare questo oggetto è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">La visualizzazione o la modifica delle note è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_viewscript_restricted">La visualizzazione o la modifica degli script è bloccata dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_viewtexture_restricted">La visualizzazione o l\'esportazione delle texture è bloccata dalle restrizioni RLVa.</string>
     <plurals name="core_notice_save_outfit_all_links_failed">
         <item quantity="one">Impossibile salvare l\'outfit %1$s: tutto il %2$d collegamento non riuscito.</item>
         <item quantity="many">Impossibile salvare l\'outfit %1$s: tutti i %2$d collegamenti non riusciti.</item>
