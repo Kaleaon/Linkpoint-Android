@@ -134,6 +134,49 @@ class VehicleCockpitResolversTest {
     }
 
     @Test
+    fun autoSlowReleasesLatchedReverseThrottleOnBorderWarningAndVoidRisk() {
+        val fastWarning = RegionBorderGuardState(
+            riskLevel = RegionBorderRiskLevel.WARNING,
+            nearestEdgeDistanceMeters = 14f,
+            horizontalSpeedMps = 12.5f,
+            approachingDirection = RegionBorderDirection.SOUTH,
+        )
+        val latchedReverse = applyVehicleThrottleLatchToggle(VehicleCockpitControlState(autoSlowEnabled = true), -1)
+        assertEquals(-1, latchedReverse.latchedThrottle)
+
+        val slowed = applyVehicleAutoSlow(latchedReverse, fastWarning)
+        assertEquals(0, slowed.latchedThrottle)
+        assertTrue(slowed.autoSlowTriggered)
+
+        // Critical void boundary releases latched reverse even below the speed threshold.
+        val slowVoidCritical = RegionBorderGuardState(
+            riskLevel = RegionBorderRiskLevel.CRITICAL,
+            nearestEdgeDistanceMeters = 3f,
+            horizontalSpeedMps = 2.0f,
+            approachingDirection = RegionBorderDirection.WEST,
+            isVoidBoundary = true,
+        )
+        val slowedAtVoid = applyVehicleAutoSlow(latchedReverse, slowVoidCritical)
+        assertEquals(0, slowedAtVoid.latchedThrottle)
+        assertTrue(slowedAtVoid.autoSlowTriggered)
+
+        // When auto-slow is disabled, latched reverse throttle stays engaged.
+        val disabledReverse = applyVehicleThrottleLatchToggle(VehicleCockpitControlState(autoSlowEnabled = false), -1)
+        val unchangedDisabled = applyVehicleAutoSlow(disabledReverse, fastWarning)
+        assertEquals(-1, unchangedDisabled.latchedThrottle)
+        assertFalse(unchangedDisabled.autoSlowTriggered)
+
+        // Unlatched state (e.g. manual reverse hold) is not modified by auto-slow.
+        val unlatched = VehicleCockpitControlState(autoSlowEnabled = true, latchedThrottle = 0)
+        val unchangedUnlatched = applyVehicleAutoSlow(unlatched, fastWarning)
+        assertEquals(unlatched, unchangedUnlatched)
+
+        // Clearing back to safe region clears autoSlowTriggered flag.
+        val cleared = applyVehicleAutoSlow(slowed, RegionBorderGuardState.SAFE)
+        assertFalse(cleared.autoSlowTriggered)
+    }
+
+    @Test
     fun bannerQueuePrioritizesRegionBorderGuardAboveNonSafetyBanners() {
         assertEquals(
             TopCenterBannerKind.REGION_BORDER_GUARD,

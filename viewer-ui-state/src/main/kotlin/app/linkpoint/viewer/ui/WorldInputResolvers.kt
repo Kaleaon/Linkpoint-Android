@@ -387,7 +387,7 @@ fun applyVehicleAutoSlow(
     if (!controlState.autoSlowEnabled) {
         return if (controlState.autoSlowTriggered) controlState.copy(autoSlowTriggered = false) else controlState
     }
-    if (controlState.latchedThrottle > 0 && borderGuard.shouldTriggerAutoSlow(controlState.autoSlowSpeedThresholdMps)) {
+    if (controlState.latchedThrottle != 0 && borderGuard.shouldTriggerAutoSlow(controlState.autoSlowSpeedThresholdMps)) {
         return controlState.copy(
             latchedThrottle = 0,
             autoSlowTriggered = true,
