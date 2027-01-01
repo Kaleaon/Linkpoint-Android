@@ -24,6 +24,10 @@ import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
+import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
+import app.linkpoint.viewer.world.shared.SplitSheenPackCache
+import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import app.linkpoint.viewer.world.trimParcelOverlayResources
 import java.util.Collections
@@ -224,11 +228,12 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         }
     texCache.collectActiveTextureIds = ::collectActiveTextureIds
     texCache.onAssetTextureUploaded = pendingTextureIndex::recordUploadedTexture
-    texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+    texCache.onBeforeDestroyTexture = { textureId, oldGlId, replacementGlId ->
         textureDestroyEpoch++
-        val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
-        val replacementIsSrgb = replacementGlId?.takeIf { it != 0 }?.let { texCache.isSrgbGlId(it) } ?: false
-        val replacementWidth = replacementGlId?.takeIf { it != 0 }?.let { texCache.widthOfGlId(it) }
+        val effectiveReplacementGlId = replacementGlId?.takeIf { it != 0 }
+        val replacementFlipY = effectiveReplacementGlId?.let { texCache.isTopDownGlId(it) } ?: false
+        val replacementIsSrgb = effectiveReplacementGlId?.let { texCache.isSrgbGlId(it) } ?: false
+        val replacementWidth = effectiveReplacementGlId?.let { texCache.widthOfGlId(it) }
         env.onBeforeDestroyTexture(oldGlId, replacementGlId)
         hudPass?.markTexturesDirty()
         val _ =
@@ -267,9 +272,21 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
                     replacementFlipY = replacementFlipY,
                     replacementIsSrgb = replacementIsSrgb,
                 )
-        if ((scrubbedDrawItems || scrubbedObjectItems) && replacementGlId?.takeIf { it != 0 } == null) {
+        if ((scrubbedDrawItems || scrubbedObjectItems) && effectiveReplacementGlId == null) {
             retainedDrawCache.invalidate()
         }
+        val _ = evictGlesSplitMaterialCachesOnTextureDestroy(
+            textureId = textureId,
+            replacementGlId = replacementGlId,
+            splitSpecularGpuCache = splitSpecularGpuCache,
+            splitSpecularPackCache = splitSpecularPackCache,
+            splitClearcoatGpuCache = splitClearcoatGpuCache,
+            splitClearcoatPackCache = splitClearcoatPackCache,
+            splitSheenGpuCache = splitSheenGpuCache,
+            splitSheenPackCache = splitSheenPackCache,
+            splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+            splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+        )
     }
     val onAuxiliaryTextureBeforeDestroy: (Int) -> Unit = { oldGlId ->
         retainedDrawCache.onBeforeDestroyTexture(
@@ -1297,13 +1314,97 @@ internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudge
     ) { it.destroy() }
 }
 
+internal fun evictGlesSplitMaterialCachesBySourceTextureId(
+    sourceId: UUID,
+    splitSpecularGpuCache: GlesSplitSpecularCache,
+    splitSpecularPackCache: SplitSpecularPackCache,
+    splitClearcoatGpuCache: GlesSplitClearcoatCache,
+    splitClearcoatPackCache: SplitClearcoatPackCache,
+    splitSheenGpuCache: GlesSplitSheenCache,
+    splitSheenPackCache: SplitSheenPackCache,
+    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
+    splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
+): Int = splitSpecularGpuCache.evictBySourceTextureId(sourceId) +
+    splitSpecularPackCache.evictBySourceTextureId(sourceId) +
+    splitClearcoatGpuCache.evictBySourceTextureId(sourceId) +
+    splitClearcoatPackCache.evictBySourceTextureId(sourceId) +
+    splitSheenGpuCache.evictBySourceTextureId(sourceId) +
+    splitSheenPackCache.evictBySourceTextureId(sourceId) +
+    splitTransmissionThicknessGpuCache.evictBySourceTextureId(sourceId) +
+    splitTransmissionThicknessPackCache.evictBySourceTextureId(sourceId)
+
+internal fun evictGlesSplitMaterialLocalTextures(
+    splitSpecularGpuCache: GlesSplitSpecularCache,
+    splitSpecularPackCache: SplitSpecularPackCache,
+    splitClearcoatGpuCache: GlesSplitClearcoatCache,
+    splitClearcoatPackCache: SplitClearcoatPackCache,
+    splitSheenGpuCache: GlesSplitSheenCache,
+    splitSheenPackCache: SplitSheenPackCache,
+    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
+    splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
+): Int = splitSpecularGpuCache.evictLocalTextures() +
+    splitSpecularPackCache.evictLocalTextures() +
+    splitClearcoatGpuCache.evictLocalTextures() +
+    splitClearcoatPackCache.evictLocalTextures() +
+    splitSheenGpuCache.evictLocalTextures() +
+    splitSheenPackCache.evictLocalTextures() +
+    splitTransmissionThicknessGpuCache.evictLocalTextures() +
+    splitTransmissionThicknessPackCache.evictLocalTextures()
+
+internal fun evictGlesSplitMaterialCachesOnTextureDestroy(
+    textureId: UUID,
+    replacementGlId: Int?,
+    splitSpecularGpuCache: GlesSplitSpecularCache,
+    splitSpecularPackCache: SplitSpecularPackCache,
+    splitClearcoatGpuCache: GlesSplitClearcoatCache,
+    splitClearcoatPackCache: SplitClearcoatPackCache,
+    splitSheenGpuCache: GlesSplitSheenCache,
+    splitSheenPackCache: SplitSheenPackCache,
+    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
+    splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
+): Int {
+    if (replacementGlId != null && replacementGlId != 0) return 0
+    return evictGlesSplitMaterialCachesBySourceTextureId(
+        sourceId = textureId,
+        splitSpecularGpuCache = splitSpecularGpuCache,
+        splitSpecularPackCache = splitSpecularPackCache,
+        splitClearcoatGpuCache = splitClearcoatGpuCache,
+        splitClearcoatPackCache = splitClearcoatPackCache,
+        splitSheenGpuCache = splitSheenGpuCache,
+        splitSheenPackCache = splitSheenPackCache,
+        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+        splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+    )
+}
+
 internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
     if (pendingLocalTextureEviction.getAndSet(false)) {
         val _ = textures?.evictLocalTextures()
+        val _ = evictGlesSplitMaterialLocalTextures(
+            splitSpecularGpuCache = splitSpecularGpuCache,
+            splitSpecularPackCache = splitSpecularPackCache,
+            splitClearcoatGpuCache = splitClearcoatGpuCache,
+            splitClearcoatPackCache = splitClearcoatPackCache,
+            splitSheenGpuCache = splitSheenGpuCache,
+            splitSheenPackCache = splitSheenPackCache,
+            splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+            splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+        )
     }
     while (true) {
         val id = pendingTextureEvictions.poll() ?: break
         val _ = textures?.evictTexture(id)
+        val _ = evictGlesSplitMaterialCachesBySourceTextureId(
+            sourceId = id,
+            splitSpecularGpuCache = splitSpecularGpuCache,
+            splitSpecularPackCache = splitSpecularPackCache,
+            splitClearcoatGpuCache = splitClearcoatGpuCache,
+            splitClearcoatPackCache = splitClearcoatPackCache,
+            splitSheenGpuCache = splitSheenGpuCache,
+            splitSheenPackCache = splitSheenPackCache,
+            splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+            splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+        )
     }
     val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)
     val evictedMeshIds = if (pendingMeshEvictions.isEmpty()) {
