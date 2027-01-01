@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">アクセントカラー</string>
+    <string name="account_identity_customize_cd">%1$s の識別設定をカスタマイズ</string>
+    <string name="account_identity_distinct_group_summary">このアカウント専用の Android 通知グループを作成する</string>
+    <string name="account_identity_distinct_group_title">個別の通知グループ</string>
+    <string name="account_identity_role_tag_label">ロールタグ</string>
+    <string name="account_identity_role_tag_placeholder">例: メイン、ストア、RP</string>
+    <string name="account_identity_tone_choose">通知音を選択</string>
+    <string name="account_identity_tone_default">システムデフォルト</string>
+    <string name="account_identity_tone_label">通知音</string>
+    <string name="account_identity_tone_picker_title">%1$s の通知音</string>
+    <string name="account_identity_tone_silent">サイレント</string>
     <string name="avatar_render_settings_add_resident">+ 住人を追加</string>
     <string name="avatar_render_settings_add_resident_dialog_title">アバター描画例外を追加</string>
     <string name="avatar_render_settings_clear_all">すべて消去</string>
@@ -844,6 +855,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">アバター設定が %1$s ティアと異なります。</string>
     <string name="settings_graphics_avatar_physics_label">アバター物理</string>
     <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">メモリとフレームレートを保護するため、制限付きデバイスでは無効 (0%) です。</string>
     <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">有効 — 省電力または温度制限時に自動的にスケールダウンされます。</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">読み込み完了時に足元から滑らかに現れる発光3Dリム輪郭</string>
