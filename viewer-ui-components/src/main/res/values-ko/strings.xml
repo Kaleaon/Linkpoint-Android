@@ -3394,6 +3394,9 @@
     <string name="world_ao_sit_mode_off_summary">가구 앉기 포즈를 덮어쓰지 않고 착석 시 AO를 일시 중지합니다</string>
     <string name="world_ao_sit_mode_smart">스마트</string>
     <string name="world_ao_sit_mode_smart_summary">스크립트 없는 의자에서는 AO 앉기를 재생하고 스크립트 가구에는 양보합니다</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="other">식생 오브젝트 %1$d개에 시뮬레이터가 나무나 풀에 적용할 수 없는 프림 전용 속성 또는 링크셋 연결이 있어 생략됩니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 호버 텍스트가 있어 생략됩니다.</item>
     </plurals>

@@ -483,13 +483,15 @@ fun hudChipUsesShaderBackdrop(
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
     highContrast: Boolean = false,
+    inAeroGlossHost: Boolean = false,
 ): Boolean = when {
     LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.FROSTED &&
         !isActive &&
         glassEnabled &&
         !inFrostedBackdropHost -> true
 
-    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.GLOSS -> true
+    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.GLOSS &&
+        !inAeroGlossHost -> true
 
     pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
 
@@ -580,6 +582,7 @@ fun hudChipBackgroundColor(
     inFrostedBackdropHost: Boolean = false,
     highContrast: Boolean = false,
     stateTokens: ThemedControlStateTokens? = null,
+    inAeroGlossHost: Boolean = false,
 ): Color {
     if (
         hudChipUsesShaderBackdrop(
@@ -588,6 +591,7 @@ fun hudChipBackgroundColor(
             glassEnabled = glassEnabled,
             inFrostedBackdropHost = inFrostedBackdropHost,
             highContrast = highContrast,
+            inAeroGlossHost = inAeroGlossHost,
         )
     ) {
         return Color.Transparent

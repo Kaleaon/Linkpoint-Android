@@ -488,6 +488,7 @@
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
     <string name="social_chat_block_resident">ブロック住民</string>
+    <string name="social_chat_clip_evidence">証拠ロッカーにクリップ</string>
     <string name="social_chat_copy_message">コピーメッセージ</string>
     <string name="social_chat_emoji_category_animals">動物</string>
     <string name="social_chat_emoji_category_gestures">ジェスチャー</string>

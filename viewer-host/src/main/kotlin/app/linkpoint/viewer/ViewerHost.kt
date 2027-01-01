@@ -819,7 +819,52 @@ class ViewerHost private constructor(
         val position: Vec3? = null,
         val regionName: String? = null,
         val regionId: UUID? = null,
-    )
+        val dossierId: String? = null,
+        val preCapturedScreenshotJ2kBytes: ByteArray? = null,
+        val initialCategory: app.linkpoint.core.model.AbuseReportCategory? = null,
+        val initialSummary: String = "",
+        val initialDetails: String = "",
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is AbuseReportTarget) return false
+            return abuserId == other.abuserId &&
+                abuserName == other.abuserName &&
+                objectId == other.objectId &&
+                objectName == other.objectName &&
+                position == other.position &&
+                regionName == other.regionName &&
+                regionId == other.regionId &&
+                dossierId == other.dossierId &&
+                (
+                    (preCapturedScreenshotJ2kBytes == null && other.preCapturedScreenshotJ2kBytes == null) ||
+                        (
+                            preCapturedScreenshotJ2kBytes != null &&
+                                other.preCapturedScreenshotJ2kBytes != null &&
+                                preCapturedScreenshotJ2kBytes.contentEquals(other.preCapturedScreenshotJ2kBytes)
+                            )
+                    ) &&
+                initialCategory == other.initialCategory &&
+                initialSummary == other.initialSummary &&
+                initialDetails == other.initialDetails
+        }
+
+        override fun hashCode(): Int {
+            var result = abuserId?.hashCode() ?: 0
+            result = 31 * result + (abuserName?.hashCode() ?: 0)
+            result = 31 * result + (objectId?.hashCode() ?: 0)
+            result = 31 * result + (objectName?.hashCode() ?: 0)
+            result = 31 * result + (position?.hashCode() ?: 0)
+            result = 31 * result + (regionName?.hashCode() ?: 0)
+            result = 31 * result + (regionId?.hashCode() ?: 0)
+            result = 31 * result + (dossierId?.hashCode() ?: 0)
+            result = 31 * result + (preCapturedScreenshotJ2kBytes?.contentHashCode() ?: 0)
+            result = 31 * result + (initialCategory?.hashCode() ?: 0)
+            result = 31 * result + initialSummary.hashCode()
+            result = 31 * result + initialDetails.hashCode()
+            return result
+        }
+    }
 
     data class CapturedWorldSceneBundle(
         val sceneReportMarkdown: String = "",

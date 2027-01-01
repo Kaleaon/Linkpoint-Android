@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -23,19 +22,19 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
- * Compact top-bar indicator and biometric-unlock trigger displayed while Guest Handoff Mode
- * is active across all navigation shells.
+ * Compact top-bar and merged-rail indicator and one-tap resume pill surfaced across all foreground
+ * tabs whenever Pocket 3D-Off mode is active.
  */
 @Composable
-fun GuestHandoffHeaderPill(
+fun PocketModeHeaderPill(
     compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -43,52 +42,47 @@ fun GuestHandoffHeaderPill(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pillShape = look.badgeShape
-    val pillContentDescription = stringResource(R.string.guest_handoff_topbar_pill_cd)
-    val pillStateDescription = stringResource(R.string.guest_handoff_topbar_state_locked)
-    val clickActionLabel = stringResource(R.string.guest_handoff_topbar_unlock_action)
+    val pillCd = viewerStringResource("pocket_mode_topbar_pill_cd", "Pocket 3D-Off mode active")
+    val pillState = viewerStringResource("pocket_mode_topbar_state_active", "3D rendering paused")
+    val clickLabel = viewerStringResource("pocket_mode_resume_action", "Resume 3D rendering")
 
     ThemedSurface(
         onClick = onClick,
         role = ThemedSurfaceRole.BADGE,
         shape = pillShape,
-        containerColor = cs.errorContainer,
-        contentColor = cs.onErrorContainer,
-        border = look.borderStroke(color = cs.error),
+        containerColor = cs.secondaryContainer,
+        contentColor = cs.onSecondaryContainer,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
-                contentDescription = pillContentDescription
-                stateDescription = pillStateDescription
-                onClick(label = clickActionLabel, action = null)
+                contentDescription = pillCd
+                stateDescription = pillState
+                onClick(label = clickLabel, action = null)
             }
-            .testTag("topbar_guest_handoff_pill"),
+            .testTag("topbar_pocket_mode_pill"),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier.padding(
-                    horizontal = if (compact) {
-                        LocalLinkpointDensity.current.textButtonHorizontalPadding
-                    } else {
-                        LocalLinkpointDensity.current.listSpacing
-                    },
-                    vertical = LocalLinkpointDensity.current.microSpacing,
+                    horizontal = if (compact) look.densityTokens.textButtonHorizontalPadding else look.densityTokens.cardPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                 ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = LinkpointIcons.System.Locked,
+                    imageVector = LinkpointIcons.Inventory.Object,
                     contentDescription = null,
-                    tint = cs.onErrorContainer,
-                    modifier = Modifier.size(16.dp),
+                    tint = cs.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp),
                 )
                 if (!compact) {
                     Text(
-                        text = stringResource(R.string.guest_handoff_topbar_pill_label),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = viewerStringResource("pocket_mode_topbar_pill_label", "3D Off"),
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onErrorContainer,
+                        color = cs.onSecondaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -131,11 +133,12 @@ fun VehicleCockpitOverlay(
         borderColor = borderColor,
         contentPadding = PaddingValues(densityTokens.cardPadding),
         modifier = modifier
-            .widthIn(min = 216.dp, max = 304.dp)
+            .widthIn(max = 304.dp)
             .testTag("world_vehicle_cockpit_overlay"),
     ) {
         val surfaceCs = MaterialTheme.colorScheme
         Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
         ) {
             // 1. Compact Telemetry Strip (Speed, Heading, Altitude)

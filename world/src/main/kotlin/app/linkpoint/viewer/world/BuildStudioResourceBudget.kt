@@ -209,7 +209,7 @@ internal fun collectActiveBuildStudioTextureUsages(
     }
 
     for (obj in objects) {
-        if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
+        if (obj.isAvatar || (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode))) continue
         val textures = obj.textures
         if (textures != null) {
             record(textures.default.textureId, TextureUsage.SRGB_COLOR)
@@ -465,7 +465,7 @@ internal fun selectBuildStudioPrimsForUpload(
 
     val renderable = ArrayList<SimObject>(objects.size)
     for (obj in objects) {
-        if (!obj.isAvatar && obj.pcode == PCode.PRIM) {
+        if (!obj.isAvatar && (obj.pcode == PCode.PRIM || PCode.isFoliage(obj.pcode))) {
             val _ = renderable.add(obj)
         }
     }

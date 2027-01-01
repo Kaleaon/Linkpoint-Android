@@ -204,7 +204,15 @@ internal class WorldRendererEnvironmentDelegate(
             latestEnvSample = sample
             val water = session.region.value?.waterHeight ?: 20f
             val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-            environmentRenderer.update(sample, water, camPos, envTimeSeconds, pixelAngle, lighting)
+            environmentRenderer.update(
+                s = sample,
+                waterHeight = water,
+                camera = camPos,
+                timeSeconds = envTimeSeconds,
+                pixelAngle = pixelAngle,
+                lighting = lighting,
+                cloudsPaused = auroraSettings.cloudsPaused,
+            )
             // Interior bounce tint (Afterlight study, core/scene/InteriorLight.kt): advance
             // the bounce smoother BEFORE the IBL update below so its isolated RGB delta can
             // be injected into the L0 SH band for all lit PBR surfaces, terrain, and avatars.

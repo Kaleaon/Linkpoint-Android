@@ -1056,13 +1056,49 @@ class SceneStore(
      * The overlay stays active across incoming server `AvatarAnimation` packets until cleared via
      * [clearLocalPreviewAnimation] or [clear].
      */
-    fun setLocalPreviewAnimation(avatarId: java.util.UUID, animId: java.util.UUID) = setLocalPreviewAnimationHelper(avatarId, animId)
+    fun setLocalPreviewAnimation(
+        avatarId: java.util.UUID,
+        animId: java.util.UUID,
+        paused: Boolean = false,
+        scrubTimeSec: Float? = null,
+        playbackRate: Float = 1.0f,
+        loopOverride: Boolean? = null,
+    ) = setLocalPreviewAnimationHelper(
+        avatarId = avatarId,
+        animId = animId,
+        paused = paused,
+        scrubTimeSec = scrubTimeSec,
+        playbackRate = playbackRate,
+        loopOverride = loopOverride,
+    )
+
+    /**
+     * Update local-only playback transport controls (pause, scrub timestamp, playback speed, loop
+     * override) for the active preview animation on [avatarId] without re-triggering its sequence ID
+     * or emitting any simulator packet. Returns `true` when the state changed.
+     */
+    fun updateLocalPreviewAnimationTransport(
+        avatarId: java.util.UUID,
+        paused: Boolean,
+        scrubTimeSec: Float?,
+        playbackRate: Float = 1.0f,
+        loopOverride: Boolean? = null,
+    ): Boolean = updateLocalPreviewAnimationTransportHelper(
+        avatarId = avatarId,
+        paused = paused,
+        scrubTimeSec = scrubTimeSec,
+        playbackRate = playbackRate,
+        loopOverride = loopOverride,
+    )
 
     /** Clear any active local-only animation preview overlay for [avatarId], restoring server animations. */
     fun clearLocalPreviewAnimation(avatarId: java.util.UUID) = clearLocalPreviewAnimationHelper(avatarId)
 
     /** Active local-only preview animation UUID for [avatarId], or `null` if none is active. */
     fun localPreviewAnimation(avatarId: java.util.UUID): java.util.UUID? = localPreviewAnimations[avatarId]?.animId
+
+    /** Active local-only preview animation state including transport overrides for [avatarId], or `null`. */
+    fun localPreviewAnimationState(avatarId: java.util.UUID): LocalPreviewAnimState? = localPreviewAnimations[avatarId]
 
     /** Per-object animation state received via `ObjectAnimation` (High 30), keyed by object full UUID. */
     data class ObjectAnimationState(
