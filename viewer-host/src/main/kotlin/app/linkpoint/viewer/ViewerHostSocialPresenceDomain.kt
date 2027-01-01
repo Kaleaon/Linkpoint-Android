@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import app.linkpoint.core.QueuedChatMessage
+import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.griefGuard
@@ -47,6 +48,7 @@ import java.util.UUID
 interface ViewerHostSocialPresenceDomain {
     val canShowNearby: StateFlow<Boolean>
     val visibleNearby: StateFlow<List<NearbyAvatar>>
+    val visibleRecentPeople: StateFlow<List<RecentPerson>>
     val groupChatSilence: StateFlow<GroupChatSilenceState>
     val groupNotificationRules: StateFlow<GroupNotificationRulesState>
     fun isGroupMuted(
@@ -323,6 +325,39 @@ internal class ViewerHostSocialPresenceDomainImpl(
             initialValue = RlvaNearbyFilter.filter(
                 nearby = session.nearby.value,
                 canShowNearby = canShowNearby.value,
+            ),
+        )
+    }
+
+    /**
+     * Policy-filtered and redacted recent residents list for UI, search, and hub badge consumers.
+     * Raw [app.linkpoint.core.ViewerSession.recentPeople] stays intact so lifting RLVa restrictions
+     * or disabling Privacy Shield restores full history cleanly.
+     */
+    override val visibleRecentPeople: StateFlow<List<RecentPerson>> by lazy {
+        combine(
+            session.recentPeople,
+            host.rlvaEnabled,
+            session.rlvaRestrictions,
+            host.privacyShieldState,
+        ) { recent, rlvaOn, _, shield ->
+            RlvaPrivacyRedactor.redactRecentPeople(
+                people = recent,
+                policy = RlvaPrivacyRedactor.resolve(rlvaEnabled = rlvaOn, rlva = session.rlva),
+                privacyShieldActive = shield.isActive,
+                selfId = session.selfId,
+            )
+        }.stateIn(
+            scope = rlvaPolicyScope,
+            started = SharingStarted.Eagerly,
+            initialValue = RlvaPrivacyRedactor.redactRecentPeople(
+                people = session.recentPeople.value,
+                policy = RlvaPrivacyRedactor.resolve(
+                    rlvaEnabled = host.rlvaEnabled.value,
+                    rlva = session.rlva,
+                ),
+                privacyShieldActive = host.privacyShieldState.value.isActive,
+                selfId = session.selfId,
             ),
         )
     }

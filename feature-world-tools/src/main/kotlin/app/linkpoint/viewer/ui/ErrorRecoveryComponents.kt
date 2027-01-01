@@ -88,7 +88,7 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
             layout = LinkpointLoadingLayout.Inline,
             size = 16.dp,
             label = statusText,
-            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             labelColor = bannerFg,
             labelStyle = MaterialTheme.typography.bodySmall.copy(
                 color = bannerFg,
@@ -156,7 +156,7 @@ fun ErrorRecoveryModal(
                     text = err.errorCode.formatLocalized(),
                     style = MaterialTheme.typography.bodyMedium.copy(color = contentCs.onSurface),
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.core_recovery_attempts_progress, err.attempts, err.maxRetries),
                     style = MaterialTheme.typography.labelSmall.copy(color = contentCs.onSurfaceVariant),

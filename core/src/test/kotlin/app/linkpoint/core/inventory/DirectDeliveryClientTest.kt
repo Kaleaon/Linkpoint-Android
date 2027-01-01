@@ -822,4 +822,206 @@ class DirectDeliveryClientTest {
         }
         assertTrue(transport.calls.isEmpty())
     }
+
+    @Test
+    fun `DirectDeliveryClient createListing sends POST listings, parses response, and maps HTTP errors`() = runTest {
+        val capUrl = "https://sim.agni.lindenlab.com/cap/direct-delivery"
+        val listingFolderId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val versionFolderId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+
+        val transport = RecordingDirectDeliveryTransport { method, url, body, headers ->
+            assertEquals("POST", method)
+            assertEquals("$capUrl/listings", url)
+            assertEquals("application/json", headers["Content-Type"])
+            assertNotNull(body)
+            assertTrue(body!!.contains("\"listing_folder_id\":\"$listingFolderId\""))
+            assertTrue(body.contains("\"version_folder_id\":\"$versionFolderId\""))
+            assertTrue(body.contains("\"title\":\"Summer Sundress Pack\""))
+            assertTrue(body.contains("\"is_listed\":false"))
+            assertFalse(body.contains("\"id\":"))
+            DirectDeliveryHttpResponse(
+                201,
+                """
+                {
+                  "listing": {
+                    "id": 9104521,
+                    "title": "Summer Sundress Pack",
+                    "is_listed": false,
+                    "edit_url": "https://marketplace.secondlife.com/merchants/store/products/9104521/edit",
+                    "inventory_info": {
+                      "listing_folder_id": "$listingFolderId",
+                      "version_folder_id": "$versionFolderId"
+                    }
+                  }
+                }
+                """.trimIndent(),
+            )
+        }
+
+        val client = DirectDeliveryClient(transport, capUrl)
+        val created = client.createListing(
+            listingFolderId = listingFolderId,
+            versionFolderId = versionFolderId,
+            title = "Summer Sundress Pack",
+        )
+        assertEquals(9104521, created.listingId)
+        assertEquals(listingFolderId, created.listingUuid)
+        assertEquals(versionFolderId, created.versionFolderUuid)
+        assertFalse(created.isListed)
+        assertEquals(MarketplaceListingStatus.INACTIVE, created.status)
+        assertEquals("Summer Sundress Pack", created.title)
+
+        // HTTP 422 error mapping
+        val errorClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(422, """{"error":"Folder already associated"}""")
+            },
+            capUrl,
+        )
+        try {
+            val _ = errorClient.createListing(listingFolderId = listingFolderId)
+            fail("Expected DirectDeliveryHttpException on HTTP 422")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(422, e.statusCode)
+            val err = e.error as DirectDeliveryError.HttpFailure
+            assertEquals(422, err.statusCode)
+            assertEquals("Folder already associated", err.serverDetail)
+        }
+
+        // Missing listing id in 201 response -> InvalidResponse
+        val missingIdClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(201, """{"listing":{"is_listed":false}}""")
+            },
+            capUrl,
+        )
+        try {
+            val _ = missingIdClient.createListing(listingFolderId = listingFolderId)
+            fail("Expected DirectDeliveryHttpException on missing ID")
+        } catch (e: DirectDeliveryHttpException) {
+            assertEquals(DirectDeliveryError.InvalidResponse, e.error)
+        }
+    }
+
+    @Test
+    fun `DirectDeliveryClient deleteListing sends DELETE listing id and maps HTTP errors`() = runTest {
+        val capUrl = "https://sim.agni.lindenlab.com/cap/direct-delivery"
+        val transport = RecordingDirectDeliveryTransport { method, url, body, _ ->
+            assertEquals("DELETE", method)
+            assertEquals("$capUrl/listing/2849103", url)
+            assertNull(body)
+            DirectDeliveryHttpResponse(204, "")
+        }
+
+        val client = DirectDeliveryClient(transport, capUrl)
+        client.deleteListing(2849103)
+        assertEquals(1, transport.calls.size)
+
+        val notFoundClient = DirectDeliveryClient(
+            RecordingDirectDeliveryTransport { _, _, _, _ ->
+                DirectDeliveryHttpResponse(404, """{"message":"Listing not found"}""")
+            },
+            capUrl,
+        )
+        try {
+            notFoundClient.deleteListing(2849103)
+            fail("Expected DirectDeliveryUnavailableException on HTTP 404")
+        } catch (e: DirectDeliveryUnavailableException) {
+            assertEquals(404, e.statusCode)
+            val err = e.error as DirectDeliveryError.HttpFailure
+            assertEquals("Listing not found", err.serverDetail)
+        }
+    }
+
+    @Test
+    fun `DirectDeliverySessionDelegate upserts on create, removes on disassociate without deleting inventory, and validates folders`() = runTest {
+        val rootId = UUID.randomUUID()
+        val mktRootId = UUID.randomUUID()
+        val listingFolderId = UUID.randomUUID()
+        val versionFolderId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(http = FakeHttp(), scope = scope)
+            session._gridCapabilityProfile.value = GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            )
+            session._inventory.value = InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    mktRootId to InventoryFolder(mktRootId, rootId, "Marketplace Listings", ViewerSession.FT_MARKETPLACE_LISTINGS, 1),
+                    listingFolderId to InventoryFolder(listingFolderId, mktRootId, "Summer Sundress Pack", -1, 1),
+                ),
+                loaded = setOf(rootId, mktRootId),
+            )
+            val fetchedFolders = mutableListOf<UUID>()
+            session.directDeliveryFolderFetcherOverride = { folderId, _ ->
+                fetchedFolders += folderId
+                if (folderId == listingFolderId) {
+                    session._inventory.value = session._inventory.value.copy(
+                        folders = session._inventory.value.folders + (
+                            versionFolderId to InventoryFolder(versionFolderId, listingFolderId, "v1.0", ViewerSession.FT_MARKETPLACE_VERSION, 1)
+                            ),
+                        loaded = session._inventory.value.loaded + listingFolderId,
+                    )
+                } else if (folderId == versionFolderId) {
+                    session._inventory.value = session._inventory.value.copy(
+                        items = session._inventory.value.items + (
+                            versionFolderId to listOf(
+                                InventoryItem(
+                                    id = itemId,
+                                    parentId = versionFolderId,
+                                    name = "Sundress Mesh",
+                                    assetType = 6,
+                                    invType = 6,
+                                    description = "",
+                                    assetId = null,
+                                ),
+                            )
+                            ),
+                        loaded = session._inventory.value.loaded + versionFolderId,
+                    )
+                }
+            }
+            val transport = RecordingDirectDeliveryTransport { method, url, _, _ ->
+                when {
+                    method == "POST" && url.endsWith("/listings") -> DirectDeliveryHttpResponse(
+                        201,
+                        """{"listing":{"id":777123,"title":"Summer Sundress Pack","is_listed":false,"inventory_info":{"listing_folder_id":"$listingFolderId","version_folder_id":"$versionFolderId"}}}""",
+                    )
+
+                    method == "DELETE" && url.endsWith("/listing/777123") -> DirectDeliveryHttpResponse(204, "")
+
+                    else -> DirectDeliveryHttpResponse(404, "{}")
+                }
+            }
+            session.directDeliveryTransportOverride = transport
+
+            // 1. Validate recursively fetches unloaded listing & version folders
+            val report = session.validateMarketplaceListingFolder(listingFolderId)
+            assertEquals(listOf(listingFolderId, versionFolderId), fetchedFolders)
+            assertFalse(report.hasErrors)
+            assertTrue(report.canCreateListing)
+            assertEquals(1, report.totalItemCount)
+
+            // 2. Create upserts new inactive listing into session state
+            val created = session.createMarketplaceListing(listingFolderId)
+            assertEquals(777123, created.listingId)
+            assertEquals(1, session.marketplaceListings.value.listings.size)
+            assertEquals(777123, session.marketplaceListings.value.listings.single().listingId)
+            assertEquals(MarketplaceMerchantStatus.MERCHANT, session.marketplaceListings.value.merchantStatus)
+
+            // 3. Disassociate removes SLM listing from state while keeping local inventory untouched
+            session.disassociateMarketplaceListing(777123)
+            assertTrue(session.marketplaceListings.value.listings.isEmpty())
+            assertNotNull(session.inventory.value.folders[listingFolderId])
+            assertNotNull(session.inventory.value.folders[versionFolderId])
+            assertEquals(1, session.inventory.value.items[versionFolderId]?.size)
+        } finally {
+            scope.cancel()
+        }
+    }
 }
