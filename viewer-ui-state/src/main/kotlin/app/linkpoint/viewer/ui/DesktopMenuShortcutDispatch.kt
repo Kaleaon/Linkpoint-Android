@@ -29,6 +29,7 @@ fun dispatchRootPreviewKeyEvent(
     repeatCount: Int = 0,
     hasActiveTopOverlay: Boolean = false,
     onDismissTopOverlay: () -> Boolean = { false },
+    isMetaPressed: Boolean = false,
 ): Boolean {
     val gating = DesktopShortcutGatingState(
         textInputFocused = textInputFocused,
@@ -41,6 +42,7 @@ fun dispatchRootPreviewKeyEvent(
         !isCtrlPressed &&
         !isShiftPressed &&
         !isAltPressed &&
+        !isMetaPressed &&
         !gating.hasBlockingOverlay &&
         hasActiveTopOverlay
     ) {
@@ -61,6 +63,7 @@ fun dispatchRootPreviewKeyEvent(
             gating = gating,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,
             isDesktopModeEnabled = isDesktopModeEnabled,
+            isMetaPressed = isMetaPressed,
         )
     ) {
         ShellPreviewShortcutOutcome.CyclePersistentSidePane -> {

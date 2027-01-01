@@ -28,9 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -78,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -94,6 +97,7 @@ import org.junit.Test
 import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -117,7 +121,9 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpArtDecoDialogOverlayLight",
         "compactPhone360dpArtDecoDropdownMenuOverlayDark",
         "compactPhone360dpArtDecoDropdownMenuOverlayLight",
+        "compactPhone360dpArtDecoHairlineProgressDarkRtl",
         "compactPhone360dpArtDecoLiveDesignPreviewCardDark",
+        "compactPhone360dpArtDecoLiveDesignPreviewCardDarkRtl",
         "compactPhone360dpArtDecoLiveDesignPreviewCardLight",
         "compactPhone360dpArtDecoLoginDark",
         "compactPhone360dpArtDecoLoginLight",
@@ -130,6 +136,7 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpArtDecoRuleControlsDark",
         "compactPhone360dpArtDecoRuleControlsLight",
         "compactPhone360dpArtDecoShellDark",
+        "compactPhone360dpArtDecoShellDarkRtl",
         "compactPhone360dpArtDecoShellHighContrastDark",
         "compactPhone360dpArtDecoShellHighContrastLight",
         "compactPhone360dpArtDecoShellLight",
@@ -144,6 +151,7 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "desktop1440dpArtDecoSteppedFloatersDark",
         "desktop1440dpArtDecoSteppedFloatersLight",
         "tablet1024dpArtDecoWideRailDark",
+        "tablet1024dpArtDecoWideRailDarkRtl",
         "tablet1024dpArtDecoWideRailLight",
     ),
 )
@@ -236,6 +244,7 @@ class ArtDecoVisualSnapshotTest {
     private fun captureRootSnapshot(
         frameCount: Int = 4,
         settleTimeMs: Long = 0L,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = ArtDecoVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
@@ -243,6 +252,7 @@ class ArtDecoVisualSnapshotTest {
             composeRule = composeRule,
             surfaceId = configName,
             configName = configName,
+            layoutDirection = layoutDirection,
         )
     }
 
@@ -368,11 +378,13 @@ class ArtDecoVisualSnapshotTest {
         palette: PaletteDef = decoPalette,
         reduceMotion: Boolean = false,
         highContrast: Boolean = false,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
+            LocalLayoutDirection provides layoutDirection,
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides reduceMotion,
             LocalWorldHudClock provides Clock.fixed(Instant.ofEpochMilli(FIXED_TIMESTAMP_MS), ZoneOffset.UTC),
@@ -395,6 +407,7 @@ class ArtDecoVisualSnapshotTest {
         palette: PaletteDef = decoPalette,
         reduceMotion: Boolean = false,
         highContrast: Boolean = false,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         selected: NavDestination = NavDestination.WORLD,
         title: String = "Ahern",
         subtitle: String = "Ahern · 128,128",
@@ -405,6 +418,7 @@ class ArtDecoVisualSnapshotTest {
             palette = palette,
             reduceMotion = reduceMotion,
             highContrast = highContrast,
+            layoutDirection = layoutDirection,
         ) {
             val state = ShellChromeState(
                 title = title,
@@ -1567,8 +1581,14 @@ class ArtDecoVisualSnapshotTest {
     }
 
     @Composable
-    private fun ArtDecoLiveDesignPreviewCardFixture(palette: PaletteDef) {
-        ArtDecoThemeFixture(palette = palette) {
+    private fun ArtDecoLiveDesignPreviewCardFixture(
+        palette: PaletteDef,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ) {
+        ArtDecoThemeFixture(
+            palette = palette,
+            layoutDirection = layoutDirection,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1597,12 +1617,132 @@ class ArtDecoVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoLiveDesignPreviewCardDarkRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoLiveDesignPreviewCardFixture(
+                palette = decoPalette,
+                layoutDirection = LayoutDirection.Rtl,
+            )
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpArtDecoLiveDesignPreviewCardLight() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ArtDecoLiveDesignPreviewCardFixture(palette = lightCatalogPalette)
         }
         captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoShellDarkRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        val host = seedDeterministicHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoShellFixture(
+                host = host,
+                isWide = false,
+                palette = decoPalette,
+                layoutDirection = LayoutDirection.Rtl,
+                selected = NavDestination.WORLD,
+            ) {
+                ArtDecoSampleContent(
+                    heading = "Art Deco Viewport",
+                    body = "Compact phone shell in RTL with gold metallic deco rules and sharp 0.dp framing.",
+                )
+            }
+        }
+        captureRootSnapshot(layoutDirection = LayoutDirection.Rtl)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpArtDecoWideRailDarkRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w1024dp-h768dp-land")
+        val host = seedDeterministicHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoShellFixture(
+                host = host,
+                isWide = true,
+                palette = decoPalette,
+                layoutDirection = LayoutDirection.Rtl,
+                selected = NavDestination.INVENTORY,
+                title = "Inventory",
+            ) {
+                ArtDecoSampleContent(
+                    heading = "Wide Tablet Rail",
+                    body = "Persistent Art Deco rail mirrored to the leading RTL edge with gilded rules and 0.dp panels.",
+                )
+            }
+        }
+        captureRootSnapshot(layoutDirection = LayoutDirection.Rtl)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoHairlineProgressDarkRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(
+                palette = decoPalette,
+                layoutDirection = LayoutDirection.Rtl,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Art Deco Progress",
+                        subtitle = "RTL Hairline Rule & Leading Spine",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = "Asset Sync · 65%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            ThemedLinearProgressIndicator(
+                                progress = { 0.65f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                text = "Mesh Cache · 30%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ThemedLinearProgressIndicator(
+                                progress = { 0.30f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            layoutDirection = LayoutDirection.Rtl,
+        )
     }
 
     @Composable
