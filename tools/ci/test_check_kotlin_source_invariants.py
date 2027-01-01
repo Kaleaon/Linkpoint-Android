@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import re
 import sys
 import tempfile
@@ -21,6 +23,7 @@ from check_kotlin_source_invariants import (
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
     NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
+    ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH,
     STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
@@ -56,6 +59,7 @@ from check_kotlin_source_invariants import (
     find_robolectric_layout_invariant_native_graphics_violations,
     find_scaffold_insets_violations,
     find_stale_raw_material_icons_allowlist_entries,
+    find_stale_robolectric_native_graphics_allowlist_notices,
     find_themed_bottom_sheet_archetype_violations,
     find_unguarded_compose_focus_requester_violations,
     find_width_in_before_fractional_fill_max_width,
@@ -64,6 +68,8 @@ from check_kotlin_source_invariants import (
     is_package_level_wildcard,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
+    load_robolectric_native_graphics_allowlist,
+    main as check_invariants_main,
     mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
     should_enable_strict_manifest_checks,
@@ -7020,6 +7026,234 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ]
             self.assertEqual(len(matching), 1)
             self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", matching[0])
+
+    def test_robolectric_native_graphics_enforces_compose_bounds_text_layout_and_font_scale(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/NewResponsiveComposeTest.kt"
+        for signal in (
+            "val bounds = composeRule.onNodeWithTag(\"row\").getUnclippedBoundsInRoot()",
+            "composeRule.onNodeWithTag(\"btn\").assertWidthIsAtLeast(48.dp)",
+            "val layouts = mutableListOf<TextLayoutResult>()",
+            "assertFalse(layout.hasVisualOverflow)",
+            "Density(density = baseDensity.density, fontScale = 2.0f)",
+            "RuntimeEnvironment.setFontScale(1.5f)",
+        ):
+            with self.subTest(signal=signal):
+                unlisted = (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import org.junit.runner.RunWith\n"
+                    "import org.robolectric.RobolectricTestRunner\n"
+                    "@RunWith(RobolectricTestRunner::class)\n"
+                    "class NewResponsiveComposeTest {\n"
+                    "    val composeRule = createComposeRule()\n"
+                    f"    fun check() {{ {signal} }}\n"
+                    "}\n"
+                )
+                violations = find_robolectric_layout_invariant_native_graphics_violations(
+                    unlisted, target_path
+                )
+                self.assertEqual(len(violations), 1)
+                self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", violations[0])
+
+        # Method-level-only NATIVE annotation is still rejected without class-level NATIVE.
+        method_only_native = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class MethodOnlyNativeComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    @GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            "    fun check() { composeRule.onNodeWithTag(\"a\").getUnclippedBoundsInRoot() }\n"
+            "}\n"
+        )
+        method_only_violations = find_robolectric_layout_invariant_native_graphics_violations(
+            method_only_native, target_path
+        )
+        self.assertEqual(len(method_only_violations), 1)
+        self.assertIn("class-level @GraphicsMode(GraphicsMode.Mode.NATIVE)", method_only_violations[0])
+
+        # Plain Compose Robolectric test without bounds/TextLayoutResult/fontScale stays allowed.
+        plain_compose = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class PlainClickComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    fun check() { composeRule.onNodeWithTag(\"btn\").performClick() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                plain_compose, target_path
+            ),
+            [],
+        )
+
+    def test_robolectric_native_graphics_allowlist_exempts_missing_and_legacy_overrides(
+        self,
+    ) -> None:
+        allowlisted_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/LegacyBoundsComposeTest.kt"
+        missing_native = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class LegacyBoundsComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    fun check() { composeRule.onNodeWithTag(\"a\").getUnclippedBoundsInRoot() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                missing_native,
+                allowlisted_path,
+                legacy_allowlist={allowlisted_path},
+            ),
+            [],
+        )
+
+        method_legacy = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            "class LegacyOverrideComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    @GraphicsMode(GraphicsMode.Mode.LEGACY)\n"
+            "    fun check() { composeRule.onNodeWithTag(\"a\").getUnclippedBoundsInRoot() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                method_legacy,
+                allowlisted_path,
+                legacy_allowlist={allowlisted_path},
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(
+                find_robolectric_layout_invariant_native_graphics_violations(
+                    method_legacy,
+                    allowlisted_path,
+                    legacy_allowlist=(),
+                )
+            ),
+            1,
+        )
+
+    def test_load_robolectric_native_graphics_allowlist_enforces_paths_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            allowlist_file = Path(tmp) / "allowlist.txt"
+            allowlist_file.write_text(
+                "\n".join(
+                    [
+                        "# comment",
+                        "",
+                        "app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteATest.kt",
+                        "app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteBTest.kt 3",
+                        "app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteATest.kt",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            entries, errors = load_robolectric_native_graphics_allowlist(allowlist_file)
+            self.assertEqual(
+                entries,
+                frozenset({"app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteATest.kt"}),
+            )
+            self.assertEqual(len(errors), 2)
+            self.assertIn("no numeric count ceilings", errors[0])
+            self.assertIn("duplicate allowlist entry", errors[1])
+
+    def test_robolectric_native_graphics_stale_allowlist_entries_are_informational_only(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            migrated_rel = (
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/MigratedNativeComposeTest.kt"
+            )
+            missing_rel = "app/src/test/kotlin/app/linkpoint/viewer/ui/DeletedLegacyTest.kt"
+            active_rel = "app/src/test/kotlin/app/linkpoint/viewer/ui/StillLegacyComposeTest.kt"
+
+            migrated_file = root / migrated_rel
+            migrated_file.parent.mkdir(parents=True, exist_ok=True)
+            migrated_file.write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import org.junit.runner.RunWith",
+                        "import org.robolectric.RobolectricTestRunner",
+                        "import org.robolectric.annotation.GraphicsMode",
+                        "@RunWith(RobolectricTestRunner::class)",
+                        "@GraphicsMode(GraphicsMode.Mode.NATIVE)",
+                        "class MigratedNativeComposeTest {",
+                        "    val composeRule = createComposeRule()",
+                        '    fun check() { composeRule.onNodeWithTag("a").getUnclippedBoundsInRoot() }',
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            active_file = root / active_rel
+            active_file.write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import org.junit.runner.RunWith",
+                        "import org.robolectric.RobolectricTestRunner",
+                        "@RunWith(RobolectricTestRunner::class)",
+                        "class StillLegacyComposeTest {",
+                        "    val composeRule = createComposeRule()",
+                        '    fun check() { composeRule.onNodeWithTag("a").getUnclippedBoundsInRoot() }',
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            allowlist_file = root / ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH
+            allowlist_file.parent.mkdir(parents=True, exist_ok=True)
+            allowlist_file.write_text(
+                "\n".join([active_rel, migrated_rel, missing_rel]) + "\n",
+                encoding="utf-8",
+            )
+
+            notices: list[str] = []
+            violations, _, _ = check_repo(
+                root,
+                raw_material_icons_allowlist={},
+                stale_notices=notices,
+            )
+            self.assertEqual(violations, [])
+            self.assertEqual(len(notices), 2)
+            self.assertTrue(any(missing_rel in n and "no longer exists" in n for n in notices))
+            self.assertTrue(any(migrated_rel in n and "already compliant" in n for n in notices))
+
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = check_invariants_main(["--repo-root", str(root)])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            stdout_text = stdout_buf.getvalue()
+            self.assertIn("[check_kotlin_source_invariants] info:", stdout_text)
+            self.assertIn(migrated_rel, stdout_text)
+            self.assertIn(missing_rel, stdout_text)
+            self.assertNotIn("::notice", stdout_text)
+            self.assertNotIn("::warning", stdout_text)
 
     def test_untyped_core_system_chat_literal_violations(self) -> None:
         from check_kotlin_source_invariants import (
