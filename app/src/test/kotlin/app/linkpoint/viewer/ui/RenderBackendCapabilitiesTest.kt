@@ -727,7 +727,7 @@ class RenderBackendCapabilitiesTest {
         assertEquals(AntiAliasingSummaryKey.GLES, gles2Standard.antiAliasingSummaryKey)
         assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Standard.volumetricCloudsBadgeKey)
 
-        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon and Projectors disabled with CONSTRAINED_TIER.
+        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: preload and Projectors gated; Sun / Moon stays enabled (1 cascade) with CONSTRAINED_TIER badge.
         val gles3Constrained = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -735,14 +735,15 @@ class RenderBackendCapabilitiesTest {
         )
         assertFalse(gles3Constrained.predictivePreloadEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.predictivePreloadBadgeKey)
-        assertFalse(gles3Constrained.sunMoonShadowEnabled)
+        assertTrue(gles3Constrained.sunMoonShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowBadgeKey)
         assertEquals(SunMoonShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowSummaryKey)
         assertFalse(gles3Constrained.projectorsShadowEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowBadgeKey)
         assertEquals(ProjectorsShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.projectorsShadowSummaryKey)
-        assertEquals(0, gles3Constrained.effectiveShadowDetail(2))
-        assertEquals(0, gles3Constrained.effectiveShadowDetail(1))
+        assertEquals(1, gles3Constrained.effectiveShadowDetail(2))
+        assertEquals(1, gles3Constrained.effectiveShadowDetail(1))
+        assertEquals(0, gles3Constrained.effectiveShadowDetail(0))
 
         // OpenGL ES 3.0 CONSTRAINED + Battery Saver: BATTERY_SAVER > CONSTRAINED_TIER on both Sun / Moon and Projectors.
         val gles3BatteryConstrained = resolveGraphicsControlCapabilities(

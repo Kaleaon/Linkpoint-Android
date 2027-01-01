@@ -919,6 +919,13 @@
     <string name="settings_graphics_preset_high_ultra">Élevé-Extrême</string>
     <string name="settings_graphics_preset_low_mid">Bas-Moyen</string>
     <string name="settings_graphics_preset_mid_high">Moyen-Élevé</string>
+    <string name="settings_graphics_preset_scope_all">Tout</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Avatar uniquement</string>
+    <string name="settings_graphics_preset_scope_summary_all">Le curseur et les puces de préréglage appliquent ensemble tous les paramètres du monde, de priorité de charge et d’avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Le curseur et les puces de préréglage mettent à jour uniquement les paramètres d’avatar, sans modifier la qualité du monde ni la priorité de charge.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Le curseur et les puces de préréglage mettent à jour uniquement la qualité du monde et la priorité de charge, tout en conservant vos paramètres d’avatar personnalisés.</string>
+    <string name="settings_graphics_preset_scope_title">Portée des préréglages</string>
+    <string name="settings_graphics_preset_scope_world_only">Monde uniquement</string>
     <string name="settings_graphics_preset_texture_cap_notice">Les textures restent plafonnées à %1$dpx sur cet appareil.</string>
     <string name="settings_graphics_preset_ultra">Extrême</string>
     <string name="settings_graphics_progressive_avatar_summary">Charge votre avatar, les résidents proches et les attachements avant le décor</string>
@@ -985,6 +992,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Niveau de détail de la télémétrie</string>
     <string name="settings_graphics_vram_budget_label">Mémoire texture GPU (Budget VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Plafonne la mémoire texture GPU décodée avec éviction LRU pour une fluidité mobile optimale</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Les paramètres du monde diffèrent du préréglage %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Les paramètres du monde diffèrent du niveau %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Verrouille Linkpoint en Mode invité sans épinglage d’écran Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Active l’épinglage d’écran Android à l’entrée et le désactive après déverrouillage vérifié.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Épingler l’application pendant le Mode invité</string>
@@ -1241,7 +1250,6 @@
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
     <string name="settings_search_keywords_display_accessibility">affichage accessibilité densité compact grand texte fenêtres flottantes bureau réduire animations taille police</string>
     <string name="settings_search_keywords_display_name">nom affiché nom utilisateur ancien avatar format</string>
-    <string name="settings_search_keywords_firebase_account">firebase compte email google connexion cloud profil firestore</string>
     <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire avatar complexité imposteur préréglage thermique complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">interface superposition disposition échelle marge zone sûre</string>
     <string name="settings_search_keywords_keyword_alerts">mots-clés alertes discussion surbrillance mention tonalité veille</string>
