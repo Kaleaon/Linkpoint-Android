@@ -355,6 +355,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_SHOW_LIGHT_RADIUS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_SHOW_HIDDEN_SELECTION, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_EDIT_AXIS_AT_ROOT, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_OBJECTS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_UPLOADS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_DEFAULT_CREATION_PERMS_SCRIPTS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
@@ -869,6 +870,7 @@ fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     ),
     showLightRadius = sp.getBoolean(Prefs.KEY_BUILD_SHOW_LIGHT_RADIUS, false),
     showHiddenSelection = sp.getBoolean(Prefs.KEY_BUILD_SHOW_HIDDEN_SELECTION, false),
+    editAxisAtRoot = sp.getBoolean(Prefs.KEY_BUILD_EDIT_AXIS_AT_ROOT, false),
 ).sanitized()
 
 fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
@@ -888,6 +890,7 @@ fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
         putFloat(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, clean.maxSelectDistanceMeters)
         putBoolean(Prefs.KEY_BUILD_SHOW_LIGHT_RADIUS, clean.showLightRadius)
         putBoolean(Prefs.KEY_BUILD_SHOW_HIDDEN_SELECTION, clean.showHiddenSelection)
+        putBoolean(Prefs.KEY_BUILD_EDIT_AXIS_AT_ROOT, clean.editAxisAtRoot)
     }
 }
 

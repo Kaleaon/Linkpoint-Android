@@ -452,6 +452,8 @@
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_discard_body">У вас есть несохранённые изменения объекта. Отменить их и закрыть студию?</string>
     <string name="world_build_studio_display_overlays_section_title">Наложения отображения</string>
+    <string name="world_build_studio_edit_axis_at_root_label">Ось редактирования у корня</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">Закрепить гизмо перемещения и вращения на корневом приме</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_environment">Окружение</string>
     <string name="world_build_studio_eyedropper_apply_color">Применить цвет</string>

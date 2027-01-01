@@ -449,6 +449,8 @@
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_discard_body">You have unsaved object changes. Discard them and close the studio?</string>
     <string name="world_build_studio_display_overlays_section_title">Display Overlays</string>
+    <string name="world_build_studio_edit_axis_at_root_label">Edit axis at root</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">Anchor move and rotate gizmos on the root prim</string>
     <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_environment">Environment</string>
     <string name="world_build_studio_eyedropper_apply_color">Apply Color</string>

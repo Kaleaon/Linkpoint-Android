@@ -446,6 +446,8 @@
     <string name="world_build_studio_delink">Trennen</string>
     <string name="world_build_studio_discard_body">Du hast ungespeicherte Objektänderungen. Verwerfen und das Studio schließen?</string>
     <string name="world_build_studio_display_overlays_section_title">Anzeige-Overlays</string>
+    <string name="world_build_studio_edit_axis_at_root_label">Achse am Wurzelprim bearbeiten</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">Verschiebe- und Dreh-Gizmos am Wurzelprim verankern</string>
     <string name="world_build_studio_edit_linked">Verknüpfte Teile bearbeiten</string>
     <string name="world_build_studio_environment">Umgebung</string>
     <string name="world_build_studio_eyedropper_apply_color">Farbe anwenden</string>

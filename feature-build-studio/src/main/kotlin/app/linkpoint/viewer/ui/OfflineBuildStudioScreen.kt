@@ -484,6 +484,7 @@ fun OfflineBuildStudioScreen(
             showLightRadius = state.gridSettings.showLightRadius,
             showHiddenSelection = state.gridSettings.showHiddenSelection,
             referenceObjectLocalId = resolvedReferenceLocalId,
+            editAxisAtRoot = state.gridSettings.editAxisAtRoot,
         )
     }
 

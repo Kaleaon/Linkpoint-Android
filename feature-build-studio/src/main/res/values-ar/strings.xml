@@ -458,6 +458,8 @@
     <string name="world_build_studio_delink">فك الربط</string>
     <string name="world_build_studio_discard_body">لديك تغييرات غير محفوظة على الكائن. هل تريد تجاهلها وإغلاق الاستوديو؟</string>
     <string name="world_build_studio_display_overlays_section_title">تراكبات العرض</string>
+    <string name="world_build_studio_edit_axis_at_root_label">تحرير المحور عند الجذر</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">تثبيت أدوات التحريك والتدوير على العنصر الجذري</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_environment">البيئة</string>
     <string name="world_build_studio_eyedropper_apply_color">تطبيق اللون</string>
