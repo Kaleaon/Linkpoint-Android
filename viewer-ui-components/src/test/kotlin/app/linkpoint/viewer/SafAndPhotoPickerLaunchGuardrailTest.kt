@@ -109,8 +109,12 @@ class SafAndPhotoPickerLaunchGuardrailTest {
             fun SampleHost(host: ViewerHost, selectedId: Long) {
                 var showLogs by remember { mutableStateOf(false) }
                 var localMeshTarget by remember(selectedId) { mutableStateOf<Long?>(null) }
+                var showFloorplan by remember { mutableStateOf(false) }
+                var showEep by remember { mutableStateOf(false) }
                 var saveableLogs by rememberSaveable { mutableStateOf(false) }
                 var saveableMeshTarget by rememberSaveable(selectedId) { mutableStateOf<Long?>(null) }
+                var saveableFloorplan by rememberSaveable { mutableStateOf(false) }
+                var saveableEep by rememberSaveable { mutableStateOf(false) }
 
                 if (showLogs) {
                     ChatLogHistorySheet(host = host, onDismiss = { showLogs = false })
@@ -118,18 +122,33 @@ class SafAndPhotoPickerLaunchGuardrailTest {
                 localMeshTarget?.let { targetId ->
                     LocalMeshManagerSheet(host = host, initialTargetLocalId = targetId, onDismiss = { localMeshTarget = null })
                 }
+                if (showFloorplan) {
+                    FloorplanEditorDialog(mode = FloorplanEditorMode.LIVE, gridSettings = grid, onDismiss = { showFloorplan = false })
+                }
+                if (showEep) {
+                    EepEditorDialog(host = host, onDismiss = { showEep = false })
+                }
                 if (saveableLogs) {
                     ChatLogHistorySheet(host = host, onDismiss = { saveableLogs = false })
                 }
                 saveableMeshTarget?.let { targetId ->
                     LocalMeshManagerSheet(host = host, initialTargetLocalId = targetId, onDismiss = { saveableMeshTarget = null })
                 }
+                if (saveableFloorplan) {
+                    FloorplanEditorDialog(mode = FloorplanEditorMode.LIVE, gridSettings = grid, onDismiss = { saveableFloorplan = false })
+                }
+                if (saveableEep) {
+                    EepEditorDialog(host = host, onDismiss = { saveableEep = false })
+                }
             }
             """.trimIndent()
 
         val violations = SafAndPhotoPickerLaunchScanner.scanModalHostStateSource("SampleHost.kt", sample)
-        assertEquals(2, violations.size)
-        assertEquals(listOf("showLogs", "localMeshTarget"), violations.map { it.stateName })
-        assertEquals(listOf("ChatLogHistorySheet", "LocalMeshManagerSheet"), violations.map { it.modalName })
+        assertEquals(4, violations.size)
+        assertEquals(listOf("showLogs", "localMeshTarget", "showFloorplan", "showEep"), violations.map { it.stateName })
+        assertEquals(
+            listOf("ChatLogHistorySheet", "LocalMeshManagerSheet", "FloorplanEditorDialog", "EepEditorDialog"),
+            violations.map { it.modalName },
+        )
     }
 }

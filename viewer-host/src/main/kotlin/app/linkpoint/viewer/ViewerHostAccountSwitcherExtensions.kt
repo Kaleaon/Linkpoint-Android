@@ -26,6 +26,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.accountNotificationChannelRevisions
@@ -85,24 +86,30 @@ internal fun ViewerHost.saveAccountProfileImpl(
     return profile
 }
 
-internal fun ViewerHost.syncAccountNotificationGroupsImpl() {
-    val specs = savedAccounts.value.map { profile ->
-        val scope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
-        val badge = profile.sanitizedRoleBadge()
-        val displayName = if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
-        val storedRevisions = prefs.accountNotificationChannelRevisions(scope)
-        val channelRevisions = BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS.associateWith { ch ->
-            storedRevisions[ch.channelId] ?: 1
-        }
-        AccountNotificationGroupSpec(
-            accountScope = scope,
-            displayName = displayName,
-            toneUri = profile.notificationToneUri,
-            useDistinctGroup = profile.useDistinctNotificationGroup,
-            channelRevisions = channelRevisions,
-        )
+internal fun buildAccountNotificationGroupSpecs(
+    prefs: Prefs,
+    profiles: List<SavedAccountProfile> = prefs.loadSavedAccounts(),
+): List<AccountNotificationGroupSpec> = profiles.map { profile ->
+    val scope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+    val badge = profile.sanitizedRoleBadge()
+    val displayName = if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+    val storedRevisions = prefs.accountNotificationChannelRevisions(scope)
+    val channelRevisions = BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS.associateWith { ch ->
+        storedRevisions[ch.channelId] ?: 1
     }
-    backgroundNotifications.syncAccountNotificationGroups(specs)
+    AccountNotificationGroupSpec(
+        accountScope = scope,
+        displayName = displayName,
+        toneUri = profile.notificationToneUri,
+        useDistinctGroup = profile.useDistinctNotificationGroup,
+        channelRevisions = channelRevisions,
+    )
+}
+
+internal fun ViewerHost.syncAccountNotificationGroupsImpl() {
+    backgroundNotifications.syncAccountNotificationGroups(
+        buildAccountNotificationGroupSpecs(prefs, savedAccounts.value),
+    )
 }
 
 internal fun ViewerHost.updateSavedAccountIdentityImpl(
