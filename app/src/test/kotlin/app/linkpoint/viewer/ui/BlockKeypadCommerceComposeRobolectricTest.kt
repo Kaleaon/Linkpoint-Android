@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Intent
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled

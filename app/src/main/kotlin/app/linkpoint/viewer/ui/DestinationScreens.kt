@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
@@ -555,10 +556,6 @@ fun TransactionsScreen(
     val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
-    val customGrids by host.customGrids.collectAsStateWithLifecycle()
-    val activeGrid = remember(host.prefs.gridKey, customGrids) {
-        Grid.byKey(host.prefs.gridKey, customGrids)
-    }
     val portalUrls = remember(activeGrid) {
         TransactionsLogic.resolvePortalUrls(activeGrid)
     }
@@ -761,12 +758,12 @@ fun TransactionsScreen(
                             }
                         },
                         onSendLinden = { showRecipientPicker = true },
-                        onBuyLinden = when {
-                            activeGrid.helperUri.isNotBlank() -> ({ showBuyLindenSheet = true })
-                            portalUrls.buyCurrencyUrl != null -> ({
-                                launchPortalUrl(portalUrls.buyCurrencyUrl, buyPortalLaunchedText, buyPortalErrorText)
-                            })
-                            else -> null
+                        onBuyLinden = if (activeGrid.helperUri.isNotBlank()) {
+                            { showBuyLindenSheet = true }
+                        } else {
+                            portalUrls.buyCurrencyUrl?.let { url ->
+                                { launchPortalUrl(url, buyPortalLaunchedText, buyPortalErrorText) }
+                            }
                         },
                         onWebHistory = portalUrls.transactionHistoryUrl?.let { url ->
                             { launchPortalUrl(url, webHistoryLaunchedText, webHistoryErrorText) }
