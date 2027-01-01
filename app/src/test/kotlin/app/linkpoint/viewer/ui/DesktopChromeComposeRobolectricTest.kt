@@ -604,6 +604,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun win95ClassicShell_preservesLegacyChromeWhenDesktopModeDisabled() {
         composeRule.setContent {
             LinkpointTheme(
@@ -1164,6 +1165,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun winampClassicShell_routesDesktopModeThroughWinampChassisWithBeveledMenuAndTaskbar() {
         testHost().networkMonitor.setOnlineStatus(true)
         val toggledFloaters = mutableListOf<String>()
@@ -2312,6 +2314,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopMenuBars_expandFluidlyAt15xAnd20xFontScalesAcrossDefaultWinampAndWin95() {
         var fontScale by mutableFloatStateOf(1.0f)
         var activeChrome by mutableStateOf(NavChrome.BOTTOM_DOCK)
@@ -2518,6 +2521,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun floaterWindowFrame_expandsActiveAndShadedTitlebarsAtHighFontScalesWith48dpCaptionButtons() {
         var fontScale by mutableFloatStateOf(1.0f)
         var shaded by mutableStateOf(false)
@@ -2910,6 +2914,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun winampClassicShell_desktopMenuBarExpandsAtLargeFontScale() {
         var fontScale by mutableFloatStateOf(1.0f)
 
@@ -2959,6 +2964,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun frutigerAeroDesktopShell_rendersStartOrbAndGlossWithCleanOpaqueFallback() {
         var glassEnabled by mutableStateOf(true)
         var selectedDestinations = mutableListOf<NavDestination>()
@@ -3186,6 +3192,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun brutalistDesktopChrome_resolvesPanelBorderOneDpActiveControlsAndSquareFocusIndicator() {
         val palette = Palettes.byKey("ink")
 
@@ -3460,6 +3467,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun brutalistDesktopChrome_enforcesSharpZeroRadiusZeroTrackingZeroShadowAcrossAllPaletteCornerStyles() {
         val palettesByStyle = listOf(
             DesktopCornerStyle.SHARP,
@@ -3582,6 +3590,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopWorkspaceShell_bindsTaskbarCamHudToViewerHostWithSingleToggle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -5664,6 +5673,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
@@ -7569,6 +7579,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun polishedAndPspXmbDesktopShellsAvoidFloatingFrostedCapsuleChromeAndPreserveAdaptationShapes() {
         val cases = listOf(
             Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
@@ -7687,6 +7698,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun pspXmbDesktopShellExposesSilkWaveBackdropAndFallsBackToSolidFillInHighContrast() {
         var highContrast by mutableStateOf(false)
         var capturedView: View? = null
@@ -7768,6 +7780,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun orbitalHudDesktopShellRetainsFloatingFrostedCapsuleOverlayAndInsets() {
         var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = 0.dp
@@ -7981,6 +7994,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun frostedCapsuleDesktopBars_clearSemicircularEndcapsAcrossDensitiesAndBalanceTaskbarAt1024Dp() {
         val floaters = defaultDesktopFloaters().map { floater ->
             if (floater.id == "inventory") {
@@ -8097,6 +8111,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun frostedCapsuleDesktopBars_keepScrolledMenuAndDockViewportsInsideEndcapClearance() {
         composeRule.setContent {
             CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
@@ -8152,6 +8167,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun nonCapsuleDesktopBars_preserveBaseHorizontalPadding() {
         composeRule.setContent {
             LinkpointTheme(
@@ -9695,22 +9711,24 @@ class DesktopChromeComposeRobolectricTest {
             backgroundElement,
         )
         val colorField = backgroundElement!!.javaClass.declaredFields.firstOrNull { it.name == "color" }
-        if (colorField != null) {
-            colorField.isAccessible = true
-            val rawColor = colorField.get(backgroundElement)
-            val resolvedColor = when (rawColor) {
-                is Color -> rawColor
-                is Long -> Color(rawColor.toULong())
-                else -> null
-            }
-            assertNotNull("$testTag BackgroundElement must expose a Color value", resolvedColor)
-            assertEquals(
-                "$testTag BackgroundElement must be opaque under LayoutPacks.RETRO_OS",
-                1f,
-                resolvedColor!!.alpha,
-                0.001f,
-            )
+        assertNotNull(
+            "$testTag BackgroundElement must expose color",
+            colorField,
+        )
+        colorField!!.isAccessible = true
+        val rawColor = colorField.get(backgroundElement)
+        val resolvedColor = when (rawColor) {
+            is Color -> rawColor
+            is Long -> Color(rawColor.toULong())
+            else -> null
         }
+        assertNotNull("$testTag BackgroundElement must expose a Color value", resolvedColor)
+        assertEquals(
+            "$testTag BackgroundElement must be opaque under LayoutPacks.RETRO_OS",
+            1f,
+            resolvedColor!!.alpha,
+            0.001f,
+        )
         val bevels = modifiers.filterIsInstance<Bevel3DFrameElement>()
         assertEquals(
             "$testTag must install exactly one Bevel3DFrameElement under LayoutPacks.RETRO_OS",
