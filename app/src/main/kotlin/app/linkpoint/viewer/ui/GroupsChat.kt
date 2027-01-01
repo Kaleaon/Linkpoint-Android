@@ -34,6 +34,8 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.clipChatMessageToEvidenceLocker
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -621,6 +624,8 @@ private fun GroupActiveSessionPane(
         ) {
             val shellHeaderController = LocalShellSubscreenHeaderController.current
             val inSplitCockpitPane = LocalInSplitCockpitPane.current
+            val embeddedInFloater = LocalEmbeddedInFloater.current
+            val canReportMainShellWidthPolicy = consumeHostTargets && !inSplitCockpitPane && !embeddedInFloater
             val hostHeaderInShell = shellHeaderController != null && !inSplitCockpitPane
             val isGroupSessionActive = gid in activeSessions
             GroupSessionHeader(
@@ -730,6 +735,21 @@ private fun GroupActiveSessionPane(
                     splitSelection = splitSelection,
                     inSplitCockpitPane = inSplitCockpitPane,
                 )
+                if (canReportMainShellWidthPolicy) {
+                    DisposableEffect(host, isWide) {
+                        if (isWide) {
+                            host.subViews.setActiveWidthPolicy(
+                                ScreenSubViewRegistry.SCREEN_CHAT,
+                                SubViewBarWidthPolicy.FULL_WORKSPACE,
+                            )
+                        } else {
+                            host.subViews.clearActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT)
+                        }
+                        onDispose {
+                            host.subViews.clearActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT)
+                        }
+                    }
+                }
                 val groupChatDisplay = rememberChatDisplayPrefs(host)
                 val groupFriendIds = rememberFriendIds(host)
                 val transcriptPane: @Composable (Modifier) -> Unit = { mod ->

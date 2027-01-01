@@ -67,6 +67,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -1324,6 +1325,12 @@ internal fun rememberSubViewBarBookMaxWidthDp(
     )
 }
 
+internal fun SubViewBarWidthPolicy.toPanelContentWidthPolicy(): PanelContentWidthPolicy = when (this) {
+    SubViewBarWidthPolicy.READING -> PanelContentWidthPolicy.READING
+    SubViewBarWidthPolicy.WIDE_GRID -> PanelContentWidthPolicy.WIDE_GRID
+    SubViewBarWidthPolicy.FULL_WORKSPACE -> PanelContentWidthPolicy.FULL_WORKSPACE
+}
+
 /**
  * Resolves the [PanelContentWidthPolicy] for shell-hosted [SubViewBarHost] chrome so reading-mode
  * screens align their tab strip to `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`),
@@ -1488,17 +1495,24 @@ internal fun SubViewBarHost(
     } else {
         false
     }
-    val widthPolicy = resolveSubViewBarWidthPolicy(
-        screenKey = screenKey,
-        activeSubView = resolved.selectedId,
-        isInventoryGridMode = isInventoryGridMode,
-        hasInventoryContent = hasInventoryContent,
-        isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
-        hasSearchDestinationsUrl = hasSearchDestinationsUrl,
-        isOutfitsGridMode = isOutfitsGridMode,
-        isRadarTwoPaneActive = isRadarTwoPaneActive,
-        isFriendsTwoPaneActive = isFriendsTwoPaneActive,
-    )
+    val reportedWidthPolicyFlow = remember(host.subViews, screenKey) {
+        host.subViews.activeWidthPolicyFlow(screenKey)
+    }
+    val reportedWidthPolicy = reportedWidthPolicyFlow.collectAsStateWithLifecycle(
+        initialValue = host.subViews.activeWidthPolicy(screenKey),
+    ).value
+    val widthPolicy = reportedWidthPolicy?.toPanelContentWidthPolicy()
+        ?: resolveSubViewBarWidthPolicy(
+            screenKey = screenKey,
+            activeSubView = resolved.selectedId,
+            isInventoryGridMode = isInventoryGridMode,
+            hasInventoryContent = hasInventoryContent,
+            isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
+            hasSearchDestinationsUrl = hasSearchDestinationsUrl,
+            isOutfitsGridMode = isOutfitsGridMode,
+            isRadarTwoPaneActive = isRadarTwoPaneActive,
+            isFriendsTwoPaneActive = isFriendsTwoPaneActive,
+        )
     val readingMeasureMaxWidthDp = resolvePanelReadingMeasure(
         lookMeasure = LocalLinkpointLook.current.measure,
         widthPolicy = widthPolicy,
