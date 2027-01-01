@@ -163,7 +163,7 @@ class TerrainMaterialOwnershipTest {
             createTexture = { _, _ -> FakeTexture("pbr-linear-${nextTexIndex++}") },
             createSrgbTexture = { _, _ -> FakeTexture("pbr-srgb-${nextTexIndex++}") },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
             generateMipmaps = {},
             destroyTexture = { tex ->
                 immediatePbrDestroyCalls++
@@ -326,7 +326,7 @@ class TerrainMaterialOwnershipTest {
             createTexture = { _, _ -> FakeTexture("pbr-detail") },
             createSrgbTexture = { _, _ -> FakeTexture("pbr-detail") },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
             generateMipmaps = {},
             destroyTexture = { tex -> val _ = destroyQueue.destroyImmediately(tex) },
         )
@@ -396,7 +396,7 @@ class TerrainMaterialOwnershipTest {
             createTexture = { _, _ -> FakeTexture("neighbor-pbr-detail") },
             createSrgbTexture = { _, _ -> FakeTexture("neighbor-pbr-detail") },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            uploadSlice = { _, _, _, _, _, _, _, cb -> cb.run() },
             generateMipmaps = {},
             destroyTexture = { tex -> val _ = destroyQueue.destroyImmediately(tex) },
         )

@@ -32,8 +32,12 @@ import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
 import app.linkpoint.wear.ui.WearMainActivity
+import app.linkpoint.wear.ui.WearSnapshotFreshness
+import app.linkpoint.wear.ui.WearSnapshotFreshnessTier
 import app.linkpoint.wear.ui.WearSpacingTokens
 import app.linkpoint.wear.ui.WearStatusPalette
+import app.linkpoint.wear.ui.evaluateWearSnapshotFreshness
+import app.linkpoint.wear.ui.formatWearSnapshotFreshnessCue
 import app.linkpoint.wear.ui.isolateWearDynamicName
 import app.linkpoint.wear.ui.wearProtoLayoutColorScheme
 import com.google.common.util.concurrent.ListenableFuture
@@ -42,7 +46,11 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-internal const val TILE_RESOURCES_VERSION = "1"
+internal const val TILE_RESOURCES_VERSION = "2"
+internal const val TILE_ICON_VOICE_ID = "ic_wear_tile_action_voice"
+internal const val TILE_ICON_AWAY_ID = "ic_wear_tile_action_away"
+internal const val TILE_ICON_CAMERA_ID = "ic_wear_tile_action_camera"
+internal const val TILE_ICON_SYNC_ID = "ic_wear_tile_action_sync"
 internal const val ACTION_TOGGLE_VOICE_MUTE = "linkpoint_tile_toggle_voice_mute"
 internal const val ACTION_TOGGLE_AWAY = "linkpoint_tile_toggle_away"
 internal const val ACTION_REQUEST_SYNC = "linkpoint_tile_request_sync"
@@ -66,15 +74,21 @@ internal data class WearTileUiModel(
     @param:StringRes val feedbackMessageRes: Int? = null,
     val feedbackIsError: Boolean = false,
     val paletteKey: String = "",
+    val freshness: WearSnapshotFreshness = WearSnapshotFreshness(
+        tier = WearSnapshotFreshnessTier.EMPTY,
+        ageMs = 0L,
+    ),
 )
 
 internal fun mapWearTileModel(
     snapshot: WearPresenceSnapshot,
     commandResult: WearCommandResult? = null,
     pendingOffersCount: Int = 0,
+    nowMs: Long = System.currentTimeMillis(),
 ): WearTileUiModel {
     val norm = snapshot.normalized()
     val palette = WearStatusPalette.resolve(norm.paletteKey)
+    val freshness = evaluateWearSnapshotFreshness(updatedAtMs = norm.updatedAtMs, nowMs = nowMs)
     val (feedbackMessageRes, feedbackIsError) = when (commandResult) {
         null -> null to false
         WearCommandResult.Sent -> R.string.wear_command_sent to false
@@ -99,6 +113,7 @@ internal fun mapWearTileModel(
             feedbackMessageRes = feedbackMessageRes,
             feedbackIsError = feedbackIsError,
             paletteKey = norm.paletteKey,
+            freshness = freshness,
         )
     }
     val statusRes = when (norm.presenceStatus) {
@@ -128,6 +143,7 @@ internal fun mapWearTileModel(
         feedbackMessageRes = feedbackMessageRes,
         feedbackIsError = feedbackIsError,
         paletteKey = norm.paletteKey,
+        freshness = freshness,
     )
 }
 
@@ -145,12 +161,15 @@ internal fun buildLinkpointTileLayout(
     deviceParameters: DeviceParametersBuilders.DeviceParameters,
 ): LayoutElementBuilders.LayoutElement {
     val palette = WearStatusPalette.resolve(model.paletteKey)
+    val isEmptyState = !model.connected && model.freshness.tier == WearSnapshotFreshnessTier.EMPTY
     val statusText = context.getString(model.statusLabelRes)
-    val regionTitle = if (model.connected) {
-        model.regionName?.let { isolateWearDynamicName(it) }
+    val regionTitle = when {
+        model.connected -> model.regionName?.let { isolateWearDynamicName(it) }
             ?: context.getString(R.string.wear_region_unknown)
-    } else {
-        context.getString(R.string.wear_presence_offline)
+
+        isEmptyState -> context.getString(R.string.wear_tile_empty_headline)
+
+        else -> context.getString(R.string.wear_presence_offline)
     }
 
     val statusColor = model.statusColorArgb
@@ -163,7 +182,7 @@ internal fun buildLinkpointTileLayout(
         metricsColor = if (model.feedbackIsError) {
             palette.errorArgb
         } else {
-            palette.onlineArgb
+            palette.positiveArgb
         }
     } else if (model.connected) {
         val friends = context.resources.getQuantityString(
@@ -191,6 +210,9 @@ internal fun buildLinkpointTileLayout(
             )
         }
         metricsLine = parts.joinToString(" · ")
+        metricsColor = palette.textSecondaryArgb
+    } else if (isEmptyState) {
+        metricsLine = context.getString(R.string.wear_tile_empty_body)
         metricsColor = palette.textSecondaryArgb
     } else {
         metricsLine = context.getString(R.string.wear_status_disconnected_hint)
@@ -253,6 +275,60 @@ internal fun buildLinkpointTileLayout(
                 ),
             )
 
+        val freshnessCue = formatWearSnapshotFreshnessCue(context, model.freshness)
+        if (freshnessCue != null) {
+            val freshnessElement: LayoutElementBuilders.LayoutElement =
+                if (model.freshness.tier == WearSnapshotFreshnessTier.STALE) {
+                    LayoutElementBuilders.Box.Builder()
+                        .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                        .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                        .setModifiers(
+                            ModifiersBuilders.Modifiers.Builder()
+                                .setBackground(
+                                    ModifiersBuilders.Background.Builder()
+                                        .setColor(ColorBuilders.argb(palette.dangerArgb))
+                                        .setCorner(
+                                            ModifiersBuilders.Corner.Builder()
+                                                .setRadius(WearSpacingTokens.TilePillCornerRadius)
+                                                .build(),
+                                        )
+                                        .build(),
+                                )
+                                .setPadding(
+                                    ModifiersBuilders.Padding.Builder()
+                                        .setStart(WearSpacingTokens.TilePillHorizontalPadding)
+                                        .setEnd(WearSpacingTokens.TilePillHorizontalPadding)
+                                        .setTop(WearSpacingTokens.TilePillVerticalPadding)
+                                        .setBottom(WearSpacingTokens.TilePillVerticalPadding)
+                                        .build(),
+                                )
+                                .build(),
+                        )
+                        .addContent(
+                            text(
+                                text = LayoutString(freshnessCue),
+                                typography = Typography.LABEL_SMALL,
+                                color = LayoutColor(palette.onDangerArgb),
+                                maxLines = 1,
+                            ),
+                        )
+                        .build()
+                } else {
+                    val freshnessColor = if (model.freshness.tier == WearSnapshotFreshnessTier.AGING) {
+                        palette.awayArgb
+                    } else {
+                        palette.positiveArgb
+                    }
+                    text(
+                        text = LayoutString(freshnessCue),
+                        typography = Typography.LABEL_SMALL,
+                        color = LayoutColor(freshnessColor),
+                        maxLines = 1,
+                    )
+                }
+            val _ = bodyColumn.addContent(freshnessElement)
+        }
+
         if (model.connected) {
             val voiceElement: LayoutElementBuilders.LayoutElement = if (model.voiceActive) {
                 val voiceBg = if (model.voiceMuted) {
@@ -271,6 +347,12 @@ internal fun buildLinkpointTileLayout(
                     .build()
                 compactButton(
                     onClick = voiceClickable,
+                    iconContent = {
+                        tileActionIcon(
+                            resourceId = TILE_ICON_VOICE_ID,
+                            tintColorArgb = voiceFg,
+                        )
+                    },
                     labelContent = {
                         text(
                             text = LayoutString(context.getString(model.voiceActionLabelRes)),
@@ -279,6 +361,7 @@ internal fun buildLinkpointTileLayout(
                     },
                     colors = ButtonColors(
                         containerColor = LayoutColor(voiceBg),
+                        iconColor = LayoutColor(voiceFg),
                         labelColor = LayoutColor(voiceFg),
                     ),
                 )
@@ -310,12 +393,28 @@ internal fun buildLinkpointTileLayout(
                             .build(),
                     )
                     .addContent(
-                        text(
-                            text = LayoutString(context.getString(model.voiceActionLabelRes)),
-                            typography = Typography.LABEL_SMALL,
-                            color = LayoutColor(palette.textSecondaryArgb),
-                            maxLines = 1,
-                        ),
+                        LayoutElementBuilders.Row.Builder()
+                            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                            .addContent(
+                                tileActionIcon(
+                                    resourceId = TILE_ICON_VOICE_ID,
+                                    tintColorArgb = palette.textSecondaryArgb,
+                                ),
+                            )
+                            .addContent(
+                                LayoutElementBuilders.Spacer.Builder()
+                                    .setWidth(WearSpacingTokens.TileActionIconGap)
+                                    .build(),
+                            )
+                            .addContent(
+                                text(
+                                    text = LayoutString(context.getString(model.voiceActionLabelRes)),
+                                    typography = Typography.LABEL_SMALL,
+                                    color = LayoutColor(palette.textSecondaryArgb),
+                                    maxLines = 1,
+                                ),
+                            )
+                            .build(),
                     )
                     .build()
             }
@@ -347,6 +446,12 @@ internal fun buildLinkpointTileLayout(
                 .addContent(
                     compactButton(
                         onClick = awayClickable,
+                        iconContent = {
+                            tileActionIcon(
+                                resourceId = TILE_ICON_AWAY_ID,
+                                tintColorArgb = awayFg,
+                            )
+                        },
                         labelContent = {
                             text(
                                 text = LayoutString(context.getString(model.awayActionLabelRes)),
@@ -355,6 +460,7 @@ internal fun buildLinkpointTileLayout(
                         },
                         colors = ButtonColors(
                             containerColor = LayoutColor(awayBg),
+                            iconColor = LayoutColor(awayFg),
                             labelColor = LayoutColor(awayFg),
                         ),
                     ),
@@ -373,26 +479,59 @@ internal fun buildLinkpointTileLayout(
         primaryLayout(
             mainSlot = { bodyColumn.build() },
             bottomSlot = {
-                val (bottomClickableId, bottomLabelRes) = if (model.connected) {
-                    ACTION_CAPTURE_SNAPSHOT to R.string.wear_action_shutter
-                } else {
-                    ACTION_REQUEST_SYNC to R.string.wear_action_sync
+                val (bottomClickable, bottomLabelRes, bottomIconId) = when {
+                    model.connected -> Triple(
+                        ModifiersBuilders.Clickable.Builder()
+                            .setId(ACTION_CAPTURE_SNAPSHOT)
+                            .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                            .build(),
+                        R.string.wear_action_shutter,
+                        TILE_ICON_CAMERA_ID,
+                    )
+
+                    isEmptyState -> Triple(
+                        openCompanionClickable,
+                        R.string.wear_tile_action_open_companion,
+                        TILE_ICON_SYNC_ID,
+                    )
+
+                    else -> Triple(
+                        ModifiersBuilders.Clickable.Builder()
+                            .setId(ACTION_REQUEST_SYNC)
+                            .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                            .build(),
+                        R.string.wear_action_sync,
+                        TILE_ICON_SYNC_ID,
+                    )
                 }
-                val bottomClickable = ModifiersBuilders.Clickable.Builder()
-                    .setId(bottomClickableId)
-                    .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                    .build()
                 textEdgeButton(
                     onClick = bottomClickable,
                     colors = ButtonColors(
                         containerColor = LayoutColor(palette.chipSurfaceArgb),
+                        iconColor = LayoutColor(palette.textPrimaryArgb),
                         labelColor = LayoutColor(palette.textPrimaryArgb),
                     ),
                 ) {
-                    text(
-                        text = LayoutString(context.getString(bottomLabelRes)),
-                        maxLines = 1,
-                    )
+                    LayoutElementBuilders.Row.Builder()
+                        .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                        .addContent(
+                            tileActionIcon(
+                                resourceId = bottomIconId,
+                                tintColorArgb = palette.textPrimaryArgb,
+                            ),
+                        )
+                        .addContent(
+                            LayoutElementBuilders.Spacer.Builder()
+                                .setWidth(WearSpacingTokens.TileActionIconGap)
+                                .build(),
+                        )
+                        .addContent(
+                            text(
+                                text = LayoutString(context.getString(bottomLabelRes)),
+                                maxLines = 1,
+                            ),
+                        )
+                        .build()
                 }
             },
         )
@@ -443,6 +582,65 @@ private fun buildLinkpointTile(
         .build()
 }
 
+@Suppress("DEPRECATION")
+private fun tileActionIcon(
+    resourceId: String,
+    @ColorInt tintColorArgb: Int,
+): LayoutElementBuilders.Image = LayoutElementBuilders.Image.Builder()
+    .setResourceId(resourceId)
+    .setWidth(WearSpacingTokens.TileActionIconSize)
+    .setHeight(WearSpacingTokens.TileActionIconSize)
+    .setColorFilter(
+        LayoutElementBuilders.ColorFilter.Builder()
+            .setTint(ColorBuilders.argb(tintColorArgb))
+            .build(),
+    )
+    .build()
+
+internal fun buildLinkpointTileResources(): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder()
+    .setVersion(TILE_RESOURCES_VERSION)
+    .addIdToImageMapping(
+        TILE_ICON_VOICE_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_voice)
+                    .build(),
+            )
+            .build(),
+    )
+    .addIdToImageMapping(
+        TILE_ICON_AWAY_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_away)
+                    .build(),
+            )
+            .build(),
+    )
+    .addIdToImageMapping(
+        TILE_ICON_CAMERA_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_camera)
+                    .build(),
+            )
+            .build(),
+    )
+    .addIdToImageMapping(
+        TILE_ICON_SYNC_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_sync)
+                    .build(),
+            )
+            .build(),
+    )
+    .build()
+
 /**
  * Wear OS Tile showing Second Life connection status, current region, online friends count,
  * unread IM count, and one-tap buttons for Voice Mute and Away toggle.
@@ -459,9 +657,7 @@ class LinkpointTileService : TileService() {
     override fun onTileResourcesRequest(
         requestParams: RequestBuilders.ResourcesRequest,
     ): ListenableFuture<ResourceBuilders.Resources> = ImmediateListenableFuture(
-        ResourceBuilders.Resources.Builder()
-            .setVersion(TILE_RESOURCES_VERSION)
-            .build(),
+        buildLinkpointTileResources(),
     )
 }
 

@@ -313,11 +313,13 @@ fun DesktopWindowGeometryPopover(
             glassEnabled = glassEnabled,
         )
         ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = look.panelShape,
             containerColor = look.panelSurface,
             border = resolveFloaterGeometryPopoverBorder(look, glassEnabled = glassEnabled),
+            useDefaultBorder = false,
             shadowElevation = popoverShadowElevation,
+            showTacticalChevronNotches = true,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)

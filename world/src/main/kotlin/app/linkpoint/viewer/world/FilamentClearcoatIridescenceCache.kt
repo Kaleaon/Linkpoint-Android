@@ -6,6 +6,7 @@ import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
 import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackKey
 import app.linkpoint.viewer.world.shared.PackedClearcoatIridescenceResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
@@ -110,14 +111,16 @@ internal class FilamentClearcoatIridescenceCache(
             stagingPool: NativeBufferPool?,
             packed: PackedClearcoatIridescenceResult,
         ): Entry<Texture>? {
-            val isRgba8 = packed.data.pixelFormat == TexturePixelFormat.RGBA8
+            val expectedUncompressedFormat = if (packed.data.pixelFormat == TexturePixelFormat.RGBA8) {
+                TexturePixelFormat.RGBA8
+            } else {
+                TexturePixelFormat.RG8
+            }
             val uploaded = uploadPackedFilamentTexture(
                 engine = engine,
                 data = packed.data,
-                expectedPixelFormat = if (isRgba8) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8,
-                internalFormat = if (isRgba8) Texture.InternalFormat.RGBA8 else Texture.InternalFormat.RG8,
-                uploadFormat = if (isRgba8) Texture.Format.RGBA else Texture.Format.RG,
-                bytesPerPixel = if (isRgba8) 4 else 2,
+                expectedUncompressedFormat = expectedUncompressedFormat,
+                colorSpace = TextureColorSpace.LINEAR,
                 stagingPool = stagingPool,
             ) ?: return null
             return Entry(

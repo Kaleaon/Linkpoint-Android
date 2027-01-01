@@ -42,8 +42,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,10 +73,13 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.TelemetryPauseController
+import app.linkpoint.viewer.ui.components.TelemetryPausedBadge
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -91,9 +99,11 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.labelRes
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
 
@@ -547,12 +557,26 @@ fun DiagnosticsAndBugReportsContent(
     val connState by session.state.collectAsStateWithLifecycle()
     val region by session.region.collectAsStateWithLifecycle()
     val caps by session.capabilities.collectAsStateWithLifecycle()
-    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val telemetryPause = LocalTelemetryPauseController.current
+    val telemetryPaused = telemetryPause.isPaused
+    var lastSimTelemetry by remember(session) { mutableStateOf(session.simTelemetry.value) }
+    val activeSimTelemetryFlow = remember(session, telemetryPaused) {
+        if (telemetryPaused) emptyFlow() else session.simTelemetry
+    }
+    val liveSimTelemetry by activeSimTelemetryFlow.collectAsStateWithLifecycle(initialValue = lastSimTelemetry)
+    if (!telemetryPaused) {
+        lastSimTelemetry = liveSimTelemetry
+    }
+    val simTelemetry = if (telemetryPaused) lastSimTelemetry else liveSimTelemetry
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
-    // C.17: age must advance even when no new sample arrives, so live flips to stale.
-    var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         host.bugReporter.ensureReportsHydratedAsync()
+    }
+    // C.17: age must advance even when no new sample arrives, so live flips to stale.
+    // WCAG 2.2 SC 2.2.2: halt the 1-second ticker while telemetry updates are paused.
+    var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(telemetryPaused) {
+        if (telemetryPaused) return@LaunchedEffect
         while (true) {
             telemetryNowMs = System.currentTimeMillis()
             kotlinx.coroutines.delay(1_000L)
@@ -607,6 +631,8 @@ fun DiagnosticsAndBugReportsContent(
     }
 
     val activeSnapshot = pickedSnapshot ?: if (includeSnapshotAttachment) cachedViewportSnap else null
+    val circuitPingRttMs = remember(session, telemetryNowMs) { session.currentCircuit?.lastPingRttMs }
+    val circuitPacketLossRatio = remember(session, telemetryNowMs) { session.currentCircuit?.packetLossRatio }
     val networkTelemetry = remember(session, telemetryNowMs) { session.networkTelemetrySnapshot() }
     val assetTelemetry = remember(host, telemetryNowMs) { host.assetPipelineTelemetrySnapshot() }
 
@@ -683,6 +709,8 @@ fun DiagnosticsAndBugReportsContent(
     DiagnosticsAndBugReportsListHost(
         sectionState = sectionState,
         simTelemetry = simTelemetry,
+        circuitPingRttMs = circuitPingRttMs,
+        circuitPacketLossRatio = circuitPacketLossRatio,
         networkTelemetry = networkTelemetry,
         assetTelemetry = assetTelemetry,
         telemetryNowMs = telemetryNowMs,
@@ -1173,11 +1201,13 @@ fun LiveSimulatorTelemetryPanel(
     nowMs: Long,
     onCopySnapshot: (String) -> Unit,
     modifier: Modifier = Modifier,
+    telemetryPauseController: TelemetryPauseController = LocalTelemetryPauseController.current,
 ) {
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
+    val isPaused = telemetryPauseController.isPaused
     val fpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1, locale = activeLocale) } ?: "—"
     val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2, locale = activeLocale) } ?: "—"
     val liveRtt = simTelemetry.pingRttMs ?: circuitPingRttMs?.takeIf { it >= 0L }
@@ -1185,9 +1215,9 @@ fun LiveSimulatorTelemetryPanel(
     val liveLoss = resolveLivePacketLoss(simTelemetry, circuitPacketLossRatio)
     val lossText = formatPacketLoss(liveLoss, locale = activeLocale)
     // C.17: absent/stale figures never default healthy and never take ok colour;
-    // threshold colouring is suspended unless the sample is live.
+    // threshold colouring is suspended unless the sample is live (and not paused).
     val freshness = simTelemetry.freshness(nowMs)
-    val isLive = freshness == SimStatsFreshness.LIVE
+    val isLive = !isPaused && freshness == SimStatsFreshness.LIVE
     val fpsHealthy = isLive && (simTelemetry.simFps?.let { it >= 35f } ?: false)
     val dilationHealthy = isLive && (simTelemetry.timeDilation?.let { it >= 0.85f } ?: false)
     val pingHealthy = isLive && (liveRtt?.let { it <= 250L } ?: false)
@@ -1197,37 +1227,60 @@ fun LiveSimulatorTelemetryPanel(
         ?: stringResource(FeatureSettingsR.string.diagnostics_telemetry_region_unknown)
     val ageMs = simTelemetry.ageMs(nowMs)
     val ageLabel = localizedTelemetryAgeLabel(ageMs)
-    val freshnessSubtitle = when (freshness) {
-        SimStatsFreshness.LIVE -> stringResource(
-            FeatureSettingsR.string.diagnostics_telemetry_subtitle_live,
-            ageLabel,
-            regionLabel,
-        )
-
-        SimStatsFreshness.STALE -> if (ageMs != null && simTelemetry.updatedAtMs > 0L) {
+    val freshnessSubtitle = if (isPaused) {
+        if (telemetryPauseController.isPausedByReducedMotionDefault) {
             stringResource(
-                FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale,
-                LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs, locale = activeLocale),
+                FeatureSettingsR.string.diagnostics_telemetry_subtitle_paused_reduced_motion,
                 regionLabel,
             )
         } else {
             stringResource(
-                FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale_unknown_age,
-                ageLabel,
+                FeatureSettingsR.string.diagnostics_telemetry_subtitle_paused,
                 regionLabel,
             )
         }
+    } else {
+        when (freshness) {
+            SimStatsFreshness.LIVE -> stringResource(
+                FeatureSettingsR.string.diagnostics_telemetry_subtitle_live,
+                ageLabel,
+                regionLabel,
+            )
 
-        SimStatsFreshness.NO_SAMPLE -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_subtitle_no_sample)
+            SimStatsFreshness.STALE -> if (ageMs != null && simTelemetry.updatedAtMs > 0L) {
+                stringResource(
+                    FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale,
+                    LocaleFormatters.formatLocalizedTime(simTelemetry.updatedAtMs, locale = activeLocale),
+                    regionLabel,
+                )
+            } else {
+                stringResource(
+                    FeatureSettingsR.string.diagnostics_telemetry_subtitle_stale_unknown_age,
+                    ageLabel,
+                    regionLabel,
+                )
+            }
+
+            SimStatsFreshness.NO_SAMPLE -> stringResource(FeatureSettingsR.string.diagnostics_telemetry_subtitle_no_sample)
+        }
     }
 
     ThemedToolPanel(
         title = stringResource(FeatureSettingsR.string.diagnostics_live_telemetry_title),
         subtitle = freshnessSubtitle,
         accentColor = cs.primary,
+        headerActions = if (isPaused) {
+            {
+                TelemetryPausedBadge(
+                    modifier = Modifier.testTag("diagnostics_telemetry_paused_badge"),
+                )
+            }
+        } else {
+            null
+        },
         modifier = modifier.testTag("diagnostics_live_telemetry_panel"),
     ) {
-        if (freshness == SimStatsFreshness.STALE) {
+        if (!isPaused && freshness == SimStatsFreshness.STALE) {
             LinkpointStateBlock(
                 kind = StateBlockKind.STALE,
                 title = stringResource(FeatureSettingsR.string.diagnostics_telemetry_stale_title),
@@ -1239,6 +1292,66 @@ fun LiveSimulatorTelemetryPanel(
                 scrollable = false,
                 modifier = Modifier.testTag("diagnostics_telemetry_stale_state"),
             )
+        }
+        val pauseToggleStateDesc = stringResource(
+            if (isPaused) {
+                UiComponentsR.string.telemetry_state_paused
+            } else {
+                UiComponentsR.string.telemetry_state_live
+            },
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.compactSpacing,
+        ) {
+            ThemedButton(
+                onClick = { telemetryPauseController.toggle() },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("diagnostics_telemetry_pause_toggle")
+                    .semantics {
+                        role = Role.Button
+                        toggleableState = ToggleableState(isPaused)
+                        stateDescription = pauseToggleStateDesc
+                    },
+                variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(
+                    imageVector = if (isPaused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
+                    contentDescription = null,
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(
+                    stringResource(
+                        if (isPaused) {
+                            FeatureSettingsR.string.diagnostics_resume_telemetry
+                        } else {
+                            FeatureSettingsR.string.diagnostics_pause_telemetry
+                        },
+                    ),
+                )
+            }
+            ThemedButton(
+                onClick = {
+                    val snapshotNowMs = if (isPaused) nowMs else System.currentTimeMillis()
+                    val snapshot = simTelemetry.copy(
+                        pingRttMs = liveRtt,
+                        packetLossRatio = liveLoss ?: simTelemetry.packetLossRatio,
+                    ).formatSnapshotWithFreshness(regionName, snapshotNowMs)
+                    onCopySnapshot(snapshot)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("diagnostics_copy_telemetry_btn"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Copy,
+                    contentDescription = null,
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(stringResource(FeatureSettingsR.string.diagnostics_copy_telemetry))
+            }
         }
         val simFps = simTelemetry.simFps
         val timeDilation = simTelemetry.timeDilation
@@ -1361,27 +1474,6 @@ fun LiveSimulatorTelemetryPanel(
                 meterTestTag = "diagnostics_metric_loss_meter",
                 modifier = Modifier.weight(1f).testTag("diagnostics_metric_loss"),
             )
-        }
-        ThemedButton(
-            onClick = {
-                val snapshot = simTelemetry.copy(
-                    pingRttMs = liveRtt,
-                    packetLossRatio = liveLoss ?: simTelemetry.packetLossRatio,
-                ).formatSnapshotWithFreshness(regionName, System.currentTimeMillis())
-                onCopySnapshot(snapshot)
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("diagnostics_copy_telemetry_btn"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Copy,
-                contentDescription = null,
-            )
-            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            Text(stringResource(FeatureSettingsR.string.diagnostics_copy_telemetry))
         }
     }
 }

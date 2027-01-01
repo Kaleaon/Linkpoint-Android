@@ -122,6 +122,7 @@ fun ColumnScope.LoginGridSelectorField(
                     color = cs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 ThemedIconButton(
                     onClick = onRefreshGridHealth,

@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.FovZoomPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.HudPick
@@ -36,6 +37,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CrowdBudgetResolution
 import app.linkpoint.viewer.world.shared.CubemapCullingParams
@@ -233,6 +235,10 @@ class BaseWorldRenderEngineTest {
         override var lodFactor: Float = 1f
         override var dynamicResolutionEnabled: Boolean = false
         override var batterySaverEnabled: Boolean = false
+        override var ignoreFovZoomForLods: Boolean = false
+        var testBudgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL
+        var testBatterySaverActive: Boolean = false
+        var testThermalThrottlingActive: Boolean = false
         override var pictureInPictureMode: Boolean = false
         override var vsyncMode: VSyncMode = VSyncMode.ADAPTIVE
         override var frameRateCap: FrameRateCap = FrameRateCap.FPS_60
@@ -282,6 +288,12 @@ class BaseWorldRenderEngineTest {
             recordHookCall()
             return effectiveWorldLodFactor(lodFactor, lodScaleMultiplier)
         }
+
+        override fun currentBudgetTier(): AdaptiveFrameGovernor.BudgetTier = testBudgetTier
+
+        override fun isEffectiveBatterySaverActive(): Boolean = testBatterySaverActive
+
+        override fun isEffectiveThermalThrottlingActive(): Boolean = testThermalThrottlingActive
 
         override fun resolveEffectiveStereoPreviewActive(): Boolean {
             recordHookCall()
@@ -903,6 +915,47 @@ class BaseWorldRenderEngineTest {
             engine.destroy()
             engine.updateDeviceTier(DeviceTier.CONSTRAINED)
             assertNull(engine.pendingDeviceTier.consume())
+        }
+    }
+
+    @Test
+    fun resolveFovZoomPolicyRespectsTierBudgetPowerThermalAndIgnorePrefWithoutMutatingPref() {
+        withEngine { engine, _ ->
+            engine.ignoreFovZoomForLods = false
+            engine.deviceTier = DeviceTier.STANDARD
+            engine.testBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL
+            engine.testBatterySaverActive = false
+            engine.testThermalThrottlingActive = false
+            assertEquals(FovZoomPolicy.UNRESTRICTED, engine.resolveFovZoomPolicy())
+
+            engine.testBudgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED
+            assertEquals(FovZoomPolicy.BALANCED, engine.resolveFovZoomPolicy())
+
+            engine.deviceTier = DeviceTier.CONSTRAINED
+            engine.testBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL
+            assertEquals(FovZoomPolicy.CONSTRAINED, engine.resolveFovZoomPolicy())
+            engine.testBudgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED
+            assertEquals(FovZoomPolicy.CONSTRAINED, engine.resolveFovZoomPolicy())
+
+            engine.testBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE
+            assertEquals(FovZoomPolicy.HARD_LOAD_SHEDDING, engine.resolveFovZoomPolicy())
+            assertFalse(engine.ignoreFovZoomForLods)
+
+            engine.deviceTier = DeviceTier.HIGH_END
+            engine.testBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL
+            engine.testBatterySaverActive = true
+            assertEquals(FovZoomPolicy.HARD_LOAD_SHEDDING, engine.resolveFovZoomPolicy())
+            assertFalse(engine.ignoreFovZoomForLods)
+
+            engine.testBatterySaverActive = false
+            engine.testThermalThrottlingActive = true
+            assertEquals(FovZoomPolicy.HARD_LOAD_SHEDDING, engine.resolveFovZoomPolicy())
+            assertFalse(engine.ignoreFovZoomForLods)
+
+            engine.testThermalThrottlingActive = false
+            engine.ignoreFovZoomForLods = true
+            assertEquals(FovZoomPolicy.HARD_LOAD_SHEDDING, engine.resolveFovZoomPolicy())
+            assertEquals(CameraRig.DEFAULT_FOV_DEGREES, engine.effectiveLodFovDegrees(), 0f)
         }
     }
 }

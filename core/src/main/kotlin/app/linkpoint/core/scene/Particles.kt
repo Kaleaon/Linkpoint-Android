@@ -1217,7 +1217,7 @@ class ParticleEmitter(
             dirY = dirY + qw * ty + (qz * tx - qx * tz)
             dirZ = dirZ + qw * tz + (qx * ty - qy * tx)
         }
-        val radius = params.burstRadius
+        val radius = if (params.followSrc) 0f else params.burstRadius
         val slot = liveCount++
         px[slot] = origin.x + dirX * radius
         py[slot] = origin.y + dirY * radius

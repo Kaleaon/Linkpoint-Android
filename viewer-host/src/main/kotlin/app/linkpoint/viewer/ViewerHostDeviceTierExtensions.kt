@@ -479,13 +479,16 @@ internal fun ViewerHost.applyRuntimeMaxTextureDimensionImpl(dimension: Int) {
     }
 }
 
-internal fun ViewerHost.applyMaxTextureDimensionImpl(dimension: Int) {
-    val ceiling = minOf(
+val ViewerHost.maxAllowedTextureDimension: Int
+    get() = minOf(
         TextureFetcher.MAX_SUPPORTED_DIMENSION,
         textureMemoryTier.maxAllowedDimension,
         textures.tierMaxDimension,
         textures.hardwareMaxDimension,
     )
+
+internal fun ViewerHost.applyMaxTextureDimensionImpl(dimension: Int) {
+    val ceiling = maxAllowedTextureDimension
     maxTextureDimension.value = dimension.coerceIn(
         TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(ceiling),
         ceiling,

@@ -66,6 +66,7 @@ class LocaleBackupRulesTest {
         val expectedIncludes = setOf(
             "sharedpref" to "locale_prefs.xml",
             "file" to "auto_backup_settings.json",
+            "file" to "auto_backup_resident_stores.zip",
         )
         val blocks = listOf("cloud-backup", "device-transfer")
         for (blockName in blocks) {
@@ -82,7 +83,7 @@ class LocaleBackupRulesTest {
             }
 
             val includes = directChildElements(block, "include")
-            assertEquals("Expected exactly two <include> entries in <$blockName>", 2, includes.size)
+            assertEquals("Expected exactly three <include> entries in <$blockName>", 3, includes.size)
             val actualIncludes = includes.map { it.getAttribute("domain") to it.getAttribute("path") }.toSet()
             assertEquals(expectedIncludes, actualIncludes)
 
@@ -130,9 +131,10 @@ class LocaleBackupRulesTest {
         val expectedIncludes = setOf(
             "sharedpref" to "locale_prefs.xml",
             "file" to "auto_backup_settings.json",
+            "file" to "auto_backup_resident_stores.zip",
         )
         val includes = directChildElements(root, "include")
-        assertEquals("Expected exactly two <include> entries in full_backup_content.xml", 2, includes.size)
+        assertEquals("Expected exactly three <include> entries in full_backup_content.xml", 3, includes.size)
         val actualIncludes = includes.map { it.getAttribute("domain") to it.getAttribute("path") }.toSet()
         assertEquals(expectedIncludes, actualIncludes)
 
