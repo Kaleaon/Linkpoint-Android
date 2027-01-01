@@ -150,7 +150,7 @@ fun GraphicsSettingsPanel(
             )
         }
     }
-    val savedPresetAvatarDiffers = remember(activeSavedPreset, snapshot, presetApplyScope) {
+    val savedPresetAvatarDiffers = remember(snapshot, activeSavedPreset, presetApplyScope) {
         presetApplyScope == GraphicsPresetApplyScope.WORLD_ONLY &&
             activeSavedPreset != null &&
             !activeSavedPreset.snapshot.approxEqualsAvatar(snapshot)

@@ -89,7 +89,7 @@ internal fun GraphicsSavedPresetsSection(
     savedPresets: List<SavedGraphicsPreset>,
     activeSavedPreset: SavedGraphicsPreset?,
     presetApplyScope: GraphicsPresetApplyScope,
-    savedPresetAvatarDiffers: Boolean = false,
+    savedPresetAvatarDiffers: Boolean,
     panelAccent: Color,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -173,6 +173,7 @@ internal fun GraphicsSavedPresetsSection(
                 }
             }
         }
+
         if (savedPresetAvatarDiffers && activeSavedPreset != null) {
             Text(
                 text = stringResource(
