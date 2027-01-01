@@ -2620,7 +2620,7 @@
     <string name="settings_graphics_aa_summary">Smussa i bordi seghettati usando FXAA, TAA temporale o MSAA 4x su Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA in pausa mentre Risparmio energetico è attivo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x sono disattivati sui dispositivi limitati; Nessuno e FXAA restano disponibili</string>
-    <string name="settings_graphics_aa_summary_gles">Le modalità anti-aliasing richiedono il motore Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES supporta FXAA e 4x MSAA (ES 2.0 supporta 4x MSAA); TAA richiede Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per proteggere la batteria</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Disattivato sui dispositivi limitati mentre gli effetti di post-elaborazione opzionali sono bloccati</string>
@@ -2644,8 +2644,8 @@
     <string name="settings_graphics_backend_gpu_skinning_active_gles">Avatar con rig e Animesh calcolati su GPU tramite vertex shader OpenGL ES 3.0+</string>
     <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Non disponibile su questo driver grafico o renderer software — fallback su skinning vertici CPU</string>
     <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Lo skinning GPU hardware richiede OpenGL ES 3.0+ (skinning CPU attivo su OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 attivo · Risoluzione dinamica, proiettori spot, Sky IBL e post-FX richiedono ES 3.0+; l\'anti-aliasing richiede Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES attivo · L\'anti-aliasing richiede Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 attivo · Risoluzione dinamica, proiettori spot, Sky IBL, FXAA e post-FX richiedono ES 3.0+; 4x MSAA resta disponibile</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES attivo · FXAA e 4x MSAA disponibili; TAA richiede Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direzionale + ombre di contatto + proiettori spot</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Ombre direzionali PCF a mappa singola e proiettori spot su OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU rilevata: %1$s · Attivo: %2$s · %3$s</string>

@@ -218,6 +218,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     batterySaverEnabled: Boolean = false,
     governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     maxSkinDistanceMeters: Float = SharedAvatarPoseCoordinator.DEFAULT_MAX_SKIN_DISTANCE_METERS,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
     nameLookup: ((SimObject) -> String?)? = null,
     effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
     exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
@@ -453,6 +454,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                 camDistSq = initialCamDistSq,
                 hasCamera = cameraPos != null,
                 deviceTier = deviceTier,
+                degradationPriority = degradationPriority,
             )
         } else {
             0f
@@ -821,6 +823,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                 camDistSq = camDistSq,
                 hasCamera = cameraPos != null,
                 deviceTier = deviceTier,
+                degradationPriority = degradationPriority,
             )
         }
         val physicsProfile = existing.shapeMorph.physicsProfile

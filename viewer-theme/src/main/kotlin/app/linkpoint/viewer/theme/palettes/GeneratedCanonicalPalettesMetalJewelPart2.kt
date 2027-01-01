@@ -130,12 +130,16 @@ internal fun paletteRose(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF7A4C58,
             onSecondaryContainer = 0xFFFFF4F0,
+            onTertiary = 0xFF2E121E,
             tertiaryContainer = 0xFF7A485C,
             onTertiaryContainer = 0xFFFFF4F0,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF613A4A,
             outline = 0xFFD4B4B8,
+            inverseSurface = 0xFFFFF4F0,
+            inverseOnSurface = 0xFF3B1E2A,
+            inversePrimary = 0xFF8A544A,
         ),
     )
 
@@ -257,12 +261,16 @@ internal fun paletteRoyalb(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF220D40,
             onSecondaryContainer = 0xFFF0E6FF,
+            onTertiary = 0xFF171717,
             tertiaryContainer = 0xFF775D48,
             onTertiaryContainer = 0xFFF0E6D9,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF3D1F5C,
             outline = 0xFF8C6F99,
+            inverseSurface = 0xFFF0E6FF,
+            inverseOnSurface = 0xFF1A0A30,
+            inversePrimary = 0xFF8A5F28,
         ),
     )
 
@@ -384,12 +392,16 @@ internal fun paletteRoyals(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF211A40,
             onSecondaryContainer = 0xFFF0EBFF,
+            onTertiary = 0xFF1A1535,
             tertiaryContainer = 0xFF847AA0,
             onTertiaryContainer = 0xFF140052,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF3D2F5C,
             outline = 0xFF8A7DA0,
+            inverseSurface = 0xFFF0EBFF,
+            inverseOnSurface = 0xFF1A1535,
+            inversePrimary = 0xFF7A7A7A,
         ),
     )
 
@@ -511,12 +523,16 @@ internal fun paletteSlatec(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF163040,
             onSecondaryContainer = 0xFFE6F7FF,
+            onTertiary = 0xFF071E26,
             tertiaryContainer = 0xFF1B3B4D,
             onTertiaryContainer = 0xFFE6F7FF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1D3A4E,
             outline = 0xFF7E9FB3,
+            inverseSurface = 0xFFE6F7FF,
+            inverseOnSurface = 0xFF0C1821,
+            inversePrimary = 0xFF006D87,
         ),
     )
 
@@ -638,12 +654,16 @@ internal fun paletteSlateg(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF273232,
             onSecondaryContainer = 0xFFEBF4F4,
+            onTertiary = 0xFF121E1B,
             tertiaryContainer = 0xFF324440,
             onTertiaryContainer = 0xFFEBF4F4,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF414F4E,
             outline = 0xFF94ABA8,
+            inverseSurface = 0xFFEBF4F4,
+            inverseOnSurface = 0xFF1C2424,
+            inversePrimary = 0xFF4A6160,
         ),
     )
 
@@ -765,12 +785,16 @@ internal fun paletteCobalt(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF081591,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF030712,
             tertiaryContainer = 0xFFBC0B29,
             onTertiaryContainer = 0xFFFFFFFF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1F2937,
             outline = 0xFF6C87AC,
+            inverseSurface = 0xFFF9FAFB,
+            inverseOnSurface = 0xFF030712,
+            inversePrimary = 0xFF0369A1,
         ),
     )
 
@@ -892,12 +916,16 @@ internal fun paletteGold(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF081591,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF0A0D14,
             tertiaryContainer = 0xFF0787C0,
             onTertiaryContainer = 0xFF0A0D14,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1F293D,
             outline = 0xFF6A83B4,
+            inverseSurface = 0xFFF3F4F6,
+            inverseOnSurface = 0xFF0A0D14,
+            inversePrimary = 0xFF856D34,
         ),
     )
 
@@ -1019,11 +1047,15 @@ internal fun paletteCelestial(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF393A5D,
             onSecondaryContainer = 0xFFEAF3FF,
+            onTertiary = 0xFF08111E,
             tertiaryContainer = 0xFF284D52,
             onTertiaryContainer = 0xFFEAF3FF,
             errorContainer = 0xFF592B32,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1F3048,
             outline = 0xFF7C8CA5,
+            inverseSurface = 0xFFEEF5FF,
+            inverseOnSurface = 0xFF08111E,
+            inversePrimary = 0xFF1E4F7D,
         ),
     )

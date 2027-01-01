@@ -317,6 +317,7 @@ fun ResidentIdentityLinksAndNotesSection(
     residentDisplayName: String,
     onOpenAltProfile: (UUID, String) -> Unit,
     modifier: Modifier = Modifier,
+    showTopDivider: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -433,7 +434,9 @@ fun ResidentIdentityLinksAndNotesSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
-        ThemedHorizontalDivider()
+        if (showTopDivider) {
+            ThemedHorizontalDivider()
+        }
         ThemedSectionTitle(title = stringResource(UiComponentsR.string.social_identity_linked_alts_section))
         if (resolved.linkedAlts.isEmpty()) {
             Text(

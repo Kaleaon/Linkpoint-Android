@@ -2716,7 +2716,7 @@
     <string name="settings_graphics_aa_summary">Сглаживает неровные края с помощью FXAA, временного TAA или 4x MSAA в Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA и MSAA приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_aa_summary_constrained">TAA и 4x MSAA отключены на ограниченных устройствах; Без сглаживания и FXAA остаются доступны</string>
-    <string name="settings_graphics_aa_summary_gles">Режимы сглаживания требуют движок Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES поддерживает FXAA и 4x MSAA (ES 2.0 поддерживает 4x MSAA); для TAA требуется Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA и MSAA приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Приостановлено при активном энергосбережении для экономии заряда батареи</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Отключено на устройствах с ограниченными ресурсами, пока дополнительная постобработка заблокирована</string>
@@ -2740,8 +2740,8 @@
     <string name="settings_graphics_backend_gpu_skinning_active_gles">Аватары с ригом и Animesh обрабатываются на GPU вершинными шейдерами OpenGL ES 3.0+</string>
     <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Недоступно на этом графическом драйвере или программном рендерере — используется резервный скиннинг CPU</string>
     <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Аппаратный скиннинг GPU требует OpenGL ES 3.0+ (на OpenGL ES 2.0 используется CPU)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">Активен OpenGL ES 2.0 · Динамическое разрешение, прожекторы, Sky IBL и постэффекты требуют ES 3.0+; сглаживание требует Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">Активен OpenGL ES · Сглаживание требует Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">Активен OpenGL ES 2.0 · Динамическое разрешение, прожекторы, Sky IBL, FXAA и постэффекты требуют ES 3.0+; 4x MSAA остается доступным</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">Активен OpenGL ES · Доступны FXAA и 4x MSAA; для TAA требуется Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Направленный CSM + контактные тени + точечные проекторы</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Однокарточные PCF-тени от Солнца/Луны и прожекторов в OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Обнаружен GPU: %1$s · Активно: %2$s · %3$s</string>
