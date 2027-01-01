@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,12 +38,24 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+
+internal const val MERCHANT_REPLY_TEMPLATE_MAX_INLINE_ACTIONS: Int = 1
+internal const val MERCHANT_REPLY_TEMPLATE_ROW_ACTION_TRIGGER: String = "overflowMenu"
+internal val MERCHANT_REPLY_TEMPLATE_OVERFLOW_ACTIONS: List<String> = listOf(
+    "moveUp",
+    "moveDown",
+    "edit",
+    "delete",
+)
+internal const val MERCHANT_REPLY_TEMPLATE_MIN_TOUCH_TARGET_DP: Int = 48
 
 /**
  * Compact strip rendered above the IM composer when toggled open, exposing saved merchant reply
@@ -355,67 +368,119 @@ internal fun MerchantReplyTemplateManagerSheet(
                                     }
                                 },
                                 actions = {
-                                    ThemedIconButton(
-                                        enabled = index > 0,
-                                        onClick = { onMoveTemplate(template.id, -1) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_merchant_template_move_up_${template.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Nav.ArrowUpward,
-                                            contentDescription = stringResource(
-                                                R.string.im_merchant_template_move_up_cd,
-                                                template.label,
-                                            ),
-                                        )
-                                    }
-                                    ThemedIconButton(
-                                        enabled = index < templates.lastIndex,
-                                        onClick = { onMoveTemplate(template.id, 1) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_merchant_template_move_down_${template.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Nav.ArrowDownward,
-                                            contentDescription = stringResource(
-                                                R.string.im_merchant_template_move_down_cd,
-                                                template.label,
-                                            ),
-                                        )
-                                    }
-                                    ThemedIconButton(
-                                        onClick = {
-                                            editingId = template.id
-                                            labelInput = template.label
-                                            bodyInput = template.body
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_merchant_template_edit_${template.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Edit,
-                                            contentDescription = stringResource(
-                                                R.string.im_merchant_template_edit_cd,
-                                                template.label,
-                                            ),
-                                        )
-                                    }
-                                    ThemedIconButton(
-                                        onClick = { pendingDeleteTemplate = template },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_merchant_template_delete_${template.id}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.DeleteOutline,
-                                            contentDescription = stringResource(
-                                                R.string.im_merchant_template_delete_cd,
-                                                template.label,
-                                            ),
-                                        )
+                                    var rowMenuExpanded by remember(template.id) { mutableStateOf(false) }
+                                    Box {
+                                        ThemedIconButton(
+                                            onClick = { rowMenuExpanded = true },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("im_merchant_template_more_${template.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                                contentDescription = "${stringResource(R.string.world_area_search_action_more)}: ${template.label}",
+                                            )
+                                        }
+                                        ThemedDropdownMenu(
+                                            expanded = rowMenuExpanded,
+                                            onDismissRequest = { rowMenuExpanded = false },
+                                            modifier = Modifier.testTag("im_merchant_template_menu_${template.id}"),
+                                        ) {
+                                            ThemedDropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = stringResource(R.string.hop_itinerary_action_move_up),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = LinkpointIcons.Nav.ArrowUpward,
+                                                        contentDescription = null,
+                                                    )
+                                                },
+                                                enabled = index > 0,
+                                                onClick = {
+                                                    rowMenuExpanded = false
+                                                    onMoveTemplate(template.id, -1)
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("im_merchant_template_move_up_${template.id}"),
+                                            )
+                                            ThemedDropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = stringResource(R.string.hop_itinerary_action_move_down),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = LinkpointIcons.Nav.ArrowDownward,
+                                                        contentDescription = null,
+                                                    )
+                                                },
+                                                enabled = index < templates.lastIndex,
+                                                onClick = {
+                                                    rowMenuExpanded = false
+                                                    onMoveTemplate(template.id, 1)
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("im_merchant_template_move_down_${template.id}"),
+                                            )
+                                            ThemedDropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = stringResource(R.string.social_info_edit),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = LinkpointIcons.Action.Edit,
+                                                        contentDescription = null,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    rowMenuExpanded = false
+                                                    editingId = template.id
+                                                    labelInput = template.label
+                                                    bodyInput = template.body
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("im_merchant_template_edit_${template.id}"),
+                                            )
+                                            ThemedDropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = stringResource(R.string.im_merchant_template_delete_confirm_action),
+                                                        color = cs.error,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = LinkpointIcons.Action.DeleteOutline,
+                                                        contentDescription = null,
+                                                        tint = cs.error,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    rowMenuExpanded = false
+                                                    pendingDeleteTemplate = template
+                                                },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("im_merchant_template_delete_${template.id}"),
+                                            )
+                                        }
                                     }
                                 },
                             )
