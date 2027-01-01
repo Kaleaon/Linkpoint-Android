@@ -153,6 +153,7 @@
     <string name="enum_palette_family_daylight">日光</string>
     <string name="enum_palette_family_dynamic">动态</string>
     <string name="enum_palette_family_metal_jewel">金属与宝石</string>
+    <string name="enum_palette_family_modern_dark">现代深色</string>
     <string name="enum_palette_family_terminal_neon">终端与霓虹</string>
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
     <string name="enum_parcel_admin_tab_environment">环境</string>
@@ -1201,6 +1202,7 @@
         <item quantity="other">%1$d 个预设</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">高可读性的纸张、Aero、市政与冰川浅色主题</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">现代深色玻璃、Metro 与表现力主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D 对象与环境音效</string>
     <string name="settings_sound_parcel_media">地块媒体音频与视频</string>

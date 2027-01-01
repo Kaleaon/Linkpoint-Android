@@ -167,6 +167,7 @@
     <string name="enum_palette_family_daylight">Luz de día</string>
     <string name="enum_palette_family_dynamic">Dinámico</string>
     <string name="enum_palette_family_metal_jewel">Metal y joya</string>
+    <string name="enum_palette_family_modern_dark">Oscuro moderno</string>
     <string name="enum_palette_family_terminal_neon">Terminal y neón</string>
     <string name="enum_parcel_admin_tab_access">Acceso y devolución</string>
     <string name="enum_parcel_admin_tab_environment">Entorno</string>
@@ -1319,6 +1320,7 @@
         <item quantity="other">%1$d ajustes</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Temas claros muy legibles: papel, aero, cívico y glacial</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Temas oscuros modernos: cristal, Metro y expresivos</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">Sonidos de objetos 3D y ambiente</string>
     <string name="settings_sound_parcel_media">Audio y vídeo multimedia de parcela</string>

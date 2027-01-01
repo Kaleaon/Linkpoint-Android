@@ -188,6 +188,7 @@
     <string name="enum_palette_family_daylight">ضوء النهار</string>
     <string name="enum_palette_family_dynamic">ديناميكي</string>
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
+    <string name="enum_palette_family_modern_dark">داكن عصري</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
     <string name="enum_parcel_admin_tab_environment">البيئة</string>
@@ -1496,6 +1497,7 @@
         <item quantity="other">%1$d إعدادًا مسبقًا</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">سمات داكنة عصرية بأسلوب الزجاج وMetro والتصميم التعبيري</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_parcel_media">صوت وفيديو وسائط القطعة</string>

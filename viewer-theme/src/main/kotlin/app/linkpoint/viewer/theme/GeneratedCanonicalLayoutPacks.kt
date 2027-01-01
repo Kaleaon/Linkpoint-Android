@@ -122,7 +122,7 @@ object CanonicalLayoutPacks {
         cornerProfile = CornerProfile.SHARP,
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.STANDARD,
-        shadowPolicy = ShadowPolicy.NONE,
+        shadowPolicy = ShadowPolicy.ELEVATED,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.CRT,

@@ -72,6 +72,7 @@ val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
     PaletteFamily.CONSOLE_AMBER,
     PaletteFamily.METAL_JEWEL,
+    PaletteFamily.MODERN_DARK,
     PaletteFamily.DAYLIGHT,
 )
 

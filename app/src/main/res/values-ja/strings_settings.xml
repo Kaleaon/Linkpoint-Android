@@ -153,6 +153,7 @@
     <string name="enum_palette_family_daylight">昼光</string>
     <string name="enum_palette_family_dynamic">ダイナミック</string>
     <string name="enum_palette_family_metal_jewel">メタル＆ジュエル</string>
+    <string name="enum_palette_family_modern_dark">モダンダーク</string>
     <string name="enum_palette_family_terminal_neon">ターミナル＆ネオン</string>
     <string name="enum_parcel_admin_tab_access">アクセスと返却</string>
     <string name="enum_parcel_admin_tab_environment">環境</string>
@@ -1201,6 +1202,7 @@
         <item quantity="other">プリセット %1$d 件</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">読みやすいペーパー、エアロ、シビック、グレイシャルのライトテーマ</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">モダンなダークガラス、Metro、エクスプレッシブテーマ</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>
     <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>
     <string name="settings_sound_parcel_media">区画メディアの音声と動画</string>

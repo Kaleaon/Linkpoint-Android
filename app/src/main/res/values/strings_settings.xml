@@ -159,6 +159,7 @@
     <string name="enum_palette_family_daylight">Daylight</string>
     <string name="enum_palette_family_dynamic">Dynamic</string>
     <string name="enum_palette_family_metal_jewel">Metal &amp; Jewel</string>
+    <string name="enum_palette_family_modern_dark">Modern Dark</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Access &amp; Return</string>
     <string name="enum_parcel_admin_tab_environment">Environment</string>
@@ -1265,6 +1266,7 @@
         <item quantity="other">%1$d presets</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">High-legibility paper, aero, civic &amp; glacial light themes</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Modern dark glass, metro &amp; expressive themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_parcel_media">Parcel media audio &amp; video</string>

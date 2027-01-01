@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/icon-registry-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "554059f35c7d2d7c6bcced5abe3563bcbdf1d016",
-  "contentHash": "sha256:f3ebb56a78463c066f60cac5a12e5c7a55b05661480f5043230a3e9bb907802c",
-  "sourceContentHash": "sha256:f3ebb56a78463c066f60cac5a12e5c7a55b05661480f5043230a3e9bb907802c",
+  "sourceCommit": "a4c52e58fdee7d650b8b6f96152f35bca7ba19cb",
+  "contentHash": "sha256:066c247b27f9c67ccd220a2923c03f0a3c842c874d353f8768bce8e200c26abd",
+  "sourceContentHash": "sha256:066c247b27f9c67ccd220a2923c03f0a3c842c874d353f8768bce8e200c26abd",
   "metadata": {
     "id": "linkpoint-icon-registry",
     "name": "Linkpoint Canonical Semantic Icon Registry",
@@ -8589,6 +8589,110 @@
         "minIosVersion": "13.0",
         "renderingMode": "monochrome",
         "mirrorsInRtl": false
+      }
+    },
+    {
+      "key": "status.success_circle",
+      "lucide": "check-circle",
+      "lucideComponent": "CheckCircle",
+      "semanticRole": "status",
+      "usage": "direct",
+      "description": "Success or completed confirmation circle indicator",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "CheckCircle",
+        "autoMirrored": false
+      },
+      "androidDrawable": null,
+      "appleSfSymbol": {
+        "name": "checkmark.circle.fill",
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      }
+    },
+    {
+      "key": "comms.quick_reply",
+      "lucide": "corner-up-left",
+      "lucideComponent": "CornerUpLeft",
+      "semanticRole": "communication",
+      "usage": "direct",
+      "description": "Quick reply or return to parent thread action",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "Reply",
+        "autoMirrored": true
+      },
+      "androidDrawable": null,
+      "appleSfSymbol": {
+        "name": "arrowshape.turn.up.left.fill",
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
+      }
+    },
+    {
+      "key": "inventory.leaf_dot",
+      "lucide": "dot",
+      "lucideComponent": "Dot",
+      "semanticRole": "inventory",
+      "usage": "data",
+      "description": "Leaf item bullet indicator in inventory tree",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": false
+      },
+      "androidMaterial": {
+        "family": "Filled",
+        "name": "FiberManualRecord",
+        "autoMirrored": false
+      },
+      "androidDrawable": null,
+      "appleSfSymbol": {
+        "name": "circle.fill",
+        "requiresExplicitRtlFlip": false,
+        "minIosVersion": "13.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": false
+      }
+    },
+    {
+      "key": "media.volume_low",
+      "lucide": "volume-1",
+      "lucideComponent": "Volume1",
+      "semanticRole": "media",
+      "usage": "direct",
+      "description": "Audio output active at low volume",
+      "strokeGuidance": {
+        "defaultStrokeWidth": 2,
+        "opticalSizeDp": 24,
+        "mirrorInRtl": true
+      },
+      "androidMaterial": {
+        "family": "AutoMirrored.Filled",
+        "name": "VolumeDown",
+        "autoMirrored": true
+      },
+      "androidDrawable": null,
+      "appleSfSymbol": {
+        "name": "speaker.wave.1.fill",
+        "requiresExplicitRtlFlip": true,
+        "minIosVersion": "14.0",
+        "renderingMode": "monochrome",
+        "mirrorsInRtl": true
       }
     }
   ],
