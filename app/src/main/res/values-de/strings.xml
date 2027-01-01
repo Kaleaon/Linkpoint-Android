@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">Eingeklappt</string>
     <string name="a11y_state_expanded">Ausgeklappt</string>
+    <string name="a11y_state_not_selected">Nicht ausgewählt</string>
+    <string name="a11y_state_off">Aus</string>
+    <string name="a11y_state_on">Ein</string>
+    <string name="a11y_state_selected">Ausgewählt</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_close">Schließen</string>
     <string name="action_retry">Erneut versuchen</string>

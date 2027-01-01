@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">Contraído</string>
     <string name="a11y_state_expanded">Expandido</string>
+    <string name="a11y_state_not_selected">No seleccionado</string>
+    <string name="a11y_state_off">Desactivado</string>
+    <string name="a11y_state_on">Activado</string>
+    <string name="a11y_state_selected">Seleccionado</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_close">Cerrar</string>
     <string name="action_retry">Reintentar</string>

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -30,6 +31,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -428,7 +431,14 @@ fun modalChromeTokens(
     } else {
         headerBgRef
     }
+    val headerGradientEnd = style.headerGradientEnd?.takeIf { headerBackground != Color.Transparent }
     val headerForeground = when {
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.titleColor,
+            backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+            minRatio = textFloor,
+        )
+
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
             backgrounds = frostedHeaderEnvelope,
@@ -484,6 +494,13 @@ fun modalChromeTokens(
                 minRatio = textFloor,
             )
 
+        headerGradientEnd != null && style.subtitlePlacement != PanelSubtitlePlacement.BELOW_HEADER ->
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+                minRatio = textFloor,
+            )
+
         else -> ColorContrast.ensureMinContrast(
             fg = style.subtitleColor,
             bg = subtitleBgRef,
@@ -529,6 +546,12 @@ fun modalChromeTokens(
         headerBackground != Color.Transparent && headerBackground != headerSubtitleBgRef -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
             backgrounds = listOf(headerBackground, headerSubtitleBgRef),
+            minRatio = textFloor,
+        )
+
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(headerSubtitleBgRef, headerGradientEnd).distinct(),
             minRatio = textFloor,
         )
 
@@ -675,6 +698,7 @@ fun modalChromeTokens(
     return ModalChromeTokens(
         panelStyle = style.copy(
             headerBackground = headerBackground,
+            headerGradientEnd = headerGradientEnd,
             titleColor = headerForeground,
             subtitleColor = subtitleColor,
             headerSubtitleColor = headerSubtitleColor,
@@ -1767,7 +1791,7 @@ fun ThemedDialog(
                         fallback = LocalTonalContainerTier.current,
                     )
                     Surface(
-                        modifier = decoratedModifier,
+                        modifier = decoratedModifier.applyDialogOverlayEntryMotion(rememberThemedDialogOverlayEntryMotion()),
                         shape = resolvedShape,
                         color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
                         contentColor = resolvedContentColor,
@@ -1807,6 +1831,46 @@ fun ThemedDialog(
             }
         }
     }
+}
+
+private data class DialogOverlayEntryMotion(
+    val alpha: Float,
+    val scale: Float,
+)
+
+private fun Modifier.applyDialogOverlayEntryMotion(motion: DialogOverlayEntryMotion): Modifier = graphicsLayer {
+    alpha = motion.alpha
+    scaleX = motion.scale
+    scaleY = motion.scale
+}
+
+@Composable
+private fun rememberThemedDialogOverlayEntryMotion(): DialogOverlayEntryMotion {
+    val motion = rememberEffectiveLinkpointMotion()
+    val overlayEntryProgress = remember {
+        Animatable(if (motion.isMotionCollapsed) 1f else 0f)
+    }
+    LaunchedEffect(motion.isMotionCollapsed) {
+        if (motion.isMotionCollapsed) {
+            overlayEntryProgress.snapTo(1f)
+        } else {
+            val _ = overlayEntryProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = motion.overlaySpec(),
+            )
+        }
+    }
+    val effectiveEntryProgress = if (motion.isMotionCollapsed) 1f else overlayEntryProgress.value
+    val entryStartScale = if (motion.isExpressiveActive) 0.94f else 0.97f
+    val entryScale = if (motion.isMotionCollapsed) {
+        1f
+    } else {
+        entryStartScale + (1f - entryStartScale) * effectiveEntryProgress
+    }
+    return DialogOverlayEntryMotion(
+        alpha = effectiveEntryProgress.coerceIn(0f, 1f),
+        scale = entryScale,
+    )
 }
 
 /**

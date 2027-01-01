@@ -96,8 +96,8 @@ import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 
 /**
- * 32dp desktop menu bar featuring the 6 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
- * `Build`, `Help`), dynamic 20-floater `View` checkmarks, full WAI-ARIA keyboard traversal,
+ * 32dp desktop menu bar featuring the 7 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
+ * `Avatar`, `Build`, `Help`), dynamic 20-floater `View` checkmarks, full WAI-ARIA keyboard traversal,
  * and a trailing telemetry strip (L$ balance, region + maturity, FPS, clock, and theme trigger).
  */
 @Composable
@@ -406,7 +406,7 @@ internal fun findHoveredMenuHeaderIndex(
 }.takeIf { it >= 0 }
 
 /**
- * Reusable interactive 6-menu button strip (`File`, `Edit`, `View`, `World`, `Build`, `Help`)
+ * Reusable interactive 7-menu button strip (`File`, `Edit`, `View`, `World`, `Avatar`, `Build`, `Help`)
  * with 216dp minimum dropdown width, 32dp minimum item height, and WAI-ARIA keyboard navigation.
  * Used by [DesktopMenuBar].
  */
