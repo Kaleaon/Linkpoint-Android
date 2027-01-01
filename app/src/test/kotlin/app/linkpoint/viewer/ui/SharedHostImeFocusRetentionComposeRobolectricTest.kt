@@ -84,7 +84,11 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         }
     }
 
-    private fun dispatchImeInsets(view: View, imeBottomPx: Int) {
+    private fun dispatchImeInsets(
+        view: View,
+        imeBottomPx: Int,
+        imeVisible: Boolean = imeBottomPx > 0,
+    ) {
         composeRule.runOnUiThread {
             val imeInsets = if (imeBottomPx > 0) {
                 Insets.of(0, 0, 0, imeBottomPx)
@@ -93,6 +97,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
             }
             val insets = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.ime(), imeInsets)
+                .setVisible(WindowInsetsCompat.Type.ime(), imeVisible)
                 .build()
             val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
         }
@@ -352,6 +357,262 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = input.assertIsFocused()
         assertEquals("ThemedBottomSheet must not dispose content on IME close", 0, disposeCount)
+        assertEquals(1, mountCount)
+    }
+
+    @Test
+    fun nonShellSoftKeyBarHostRetainsTextFieldFocusAndZeroDisposalsAcrossFloatingImeCycle() {
+        assertTrue(activeKeypadMode.isKeypadActive)
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+        var mountCount = 0
+        var disposeCount = 0
+
+        composeRule.setContent {
+            KeypadHostTestShell(softKeyHost = softKeyHost) {
+                NonShellSoftKeyBarHost {
+                    hostView = LocalView.current
+                    var text by remember { mutableStateOf("") }
+                    DisposableEffect(Unit) {
+                        mountCount++
+                        onDispose { disposeCount++ }
+                    }
+                    ThemedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("non_shell_host_floating_input"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(hostView) { "Expected NonShellSoftKeyBarHost view to be attached" }
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
+
+        val input = composeRule.onNodeWithTag("non_shell_host_floating_input")
+        val _ = input.requestFocus()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard opens: Insets.NONE with imeVisible = true
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = true)
+        composeRule.onNodeWithTag("soft_key_bar").assertDoesNotExist()
+        val _ = input.assertIsFocused()
+        assertEquals("NonShellSoftKeyBarHost must not dispose content on floating IME open", 0, disposeCount)
+        assertEquals(1, mountCount)
+
+        input.performTextInput("HelloFloatingNonShell")
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("HelloFloatingNonShell", substring = true)
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard hides: Insets.NONE with imeVisible = false
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = false)
+        val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
+        val _ = input.assertIsFocused()
+        assertEquals("NonShellSoftKeyBarHost must not dispose content on floating IME close", 0, disposeCount)
+        assertEquals(1, mountCount)
+    }
+
+    @Test
+    fun accessibleModalOverlayHostRetainsTextFieldFocusAndZeroDisposalsAcrossFloatingImeCycle() {
+        val softKeyHost = SoftKeyHost()
+        var overlayView: View? = null
+        var mountCount = 0
+        var disposeCount = 0
+
+        composeRule.setContent {
+            KeypadHostTestShell(softKeyHost = softKeyHost) {
+                AccessibleModalOverlayHost(
+                    paneTitle = "Overlay Floating IME Focus Test",
+                    onDismiss = {},
+                ) { headerFocusRequester, _ ->
+                    overlayView = LocalView.current
+                    var text by remember { mutableStateOf("") }
+                    DisposableEffect(Unit) {
+                        mountCount++
+                        onDispose { disposeCount++ }
+                    }
+                    Text(
+                        text = "Overlay Header",
+                        modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
+                    )
+                    ThemedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("accessible_overlay_floating_input"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(overlayView) { "Expected AccessibleModalOverlayHost view to be attached" }
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+
+        val input = composeRule.onNodeWithTag("accessible_overlay_floating_input")
+        val _ = input.requestFocus()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard opens: Insets.NONE with imeVisible = true
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = true)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val _ = input.assertIsFocused()
+        assertEquals("AccessibleModalOverlayHost must not dispose content on floating IME open", 0, disposeCount)
+        assertEquals(1, mountCount)
+
+        input.performTextInput("HelloFloatingOverlay")
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("HelloFloatingOverlay", substring = true)
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard hides: Insets.NONE with imeVisible = false
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = false)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = input.assertIsFocused()
+        assertEquals("AccessibleModalOverlayHost must not dispose content on floating IME close", 0, disposeCount)
+        assertEquals(1, mountCount)
+    }
+
+    @Test
+    fun themedDialogRetainsTextFieldFocusAndZeroDisposalsAcrossFloatingImeCycle() {
+        val softKeyHost = SoftKeyHost()
+        var dialogView: View? = null
+        var mountCount = 0
+        var disposeCount = 0
+
+        composeRule.setContent {
+            KeypadHostTestShell(softKeyHost = softKeyHost) {
+                ThemedDialog(
+                    title = "Dialog Floating IME Focus Test",
+                    onDismissRequest = {},
+                    confirmButton = {
+                        ThemedButton(onClick = {}) {
+                            Text("OK")
+                        }
+                    },
+                ) {
+                    dialogView = LocalView.current
+                    var text by remember { mutableStateOf("") }
+                    DisposableEffect(Unit) {
+                        mountCount++
+                        onDispose { disposeCount++ }
+                    }
+                    ThemedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("themed_dialog_host_floating_input"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(dialogView) { "Expected ThemedDialog view to be attached" }
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+
+        val input = composeRule.onNodeWithTag("themed_dialog_host_floating_input")
+        val _ = input.requestFocus()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard opens: Insets.NONE with imeVisible = true
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = true)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val _ = input.assertIsFocused()
+        assertEquals("ThemedDialog must not dispose content on floating IME open", 0, disposeCount)
+        assertEquals(1, mountCount)
+
+        input.performTextInput("HelloFloatingDialog")
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("HelloFloatingDialog", substring = true)
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard hides: Insets.NONE with imeVisible = false
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = false)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = input.assertIsFocused()
+        assertEquals("ThemedDialog must not dispose content on floating IME close", 0, disposeCount)
+        assertEquals(1, mountCount)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun themedBottomSheetRetainsTextFieldFocusAndZeroDisposalsAcrossFloatingImeCycle() {
+        val softKeyHost = SoftKeyHost()
+        var sheetView: View? = null
+        var mountCount = 0
+        var disposeCount = 0
+
+        composeRule.setContent {
+            KeypadHostTestShell(softKeyHost = softKeyHost) {
+                ThemedBottomSheet(
+                    title = "Sheet Floating IME Focus Test",
+                    onDismissRequest = {},
+                ) {
+                    sheetView = LocalView.current
+                    var text by remember { mutableStateOf("") }
+                    DisposableEffect(Unit) {
+                        mountCount++
+                        onDispose { disposeCount++ }
+                    }
+                    ThemedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("themed_sheet_host_floating_input"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(sheetView) { "Expected ThemedBottomSheet view to be attached" }
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+
+        val input = composeRule.onNodeWithTag("themed_sheet_host_floating_input")
+        val _ = input.requestFocus()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard opens: Insets.NONE with imeVisible = true
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = true)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val _ = input.assertIsFocused()
+        assertEquals("ThemedBottomSheet must not dispose content on floating IME open", 0, disposeCount)
+        assertEquals(1, mountCount)
+
+        input.performTextInput("HelloFloatingSheet")
+        composeRule.waitForIdle()
+        val _ = input.assertTextContains("HelloFloatingSheet", substring = true)
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard hides: Insets.NONE with imeVisible = false
+        dispatchImeInsets(view, imeBottomPx = 0, imeVisible = false)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = input.assertIsFocused()
+        assertEquals("ThemedBottomSheet must not dispose content on floating IME close", 0, disposeCount)
         assertEquals(1, mountCount)
     }
 }
