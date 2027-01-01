@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -52,6 +58,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PackFontRegistry
@@ -64,14 +71,17 @@ import app.linkpoint.viewer.ui.components.PIP_BOY_CROSSHAIR_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_JOYSTICK_TICK_COUNT
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -722,6 +732,305 @@ class PipBoyHudAndChatComposeRobolectricTest {
                     )
                 }
             }
+        }
+    }
+
+    private fun topLeftBracketBandPixels(hostView: View, nodeTag: String): Set<Int> {
+        val nodePx = composeRule.onNodeWithTag(nodeTag).fetchSemanticsNode().boundsInRoot
+        val bitmap = Bitmap.createBitmap(hostView.width, hostView.height, Bitmap.Config.ARGB_8888)
+        composeRule.runOnUiThread {
+            hostView.draw(Canvas(bitmap))
+        }
+        val startX = nodePx.left.toInt().coerceIn(0, bitmap.width - 1)
+        val startY = nodePx.top.toInt().coerceIn(0, bitmap.height - 1)
+        val endX = minOf(startX + 6, bitmap.width)
+        val endY = minOf(startY + 3, bitmap.height)
+        val pixels = LinkedHashSet<Int>()
+        for (y in startY until endY) {
+            for (x in startX until endX) {
+                pixels.add(bitmap.getPixel(x, y))
+            }
+        }
+        bitmap.recycle()
+        return pixels
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun worldChatBarAndNearbyChatOverlayStripPipBoyBracketsHonorSplitHighContrastAcrossCanonicalPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sampleToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 801L,
+                kind = ChatKind.LOCAL,
+                fromId = UUID.randomUUID(),
+                fromName = "Overseer",
+                text = "Vault perimeter check nominal.",
+                outgoing = false,
+                timestampMs = 1_700_000_100_000L,
+            ),
+            expiresAtMs = Long.MAX_VALUE,
+        )
+        val canonicalPipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val flagCombinations = listOf(
+            true to false,
+            false to true,
+            false to false,
+        )
+        var activePaletteKey by mutableStateOf(canonicalPipBoyKeys.first())
+        var activeLookHighContrast by mutableStateOf(true)
+        var activeLocalHighContrast by mutableStateOf(false)
+        var composeView: View? = null
+        var capturedPrimary = Color.Unspecified
+        var capturedBarSurface = Color.Unspecified
+        var capturedToastSurface = Color.Unspecified
+
+        composeRule.setContent {
+            composeView = LocalView.current
+            val palette = requireNotNull(Palettes.byKey(activePaletteKey)) {
+                "Missing canonical palette $activePaletteKey"
+            }
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = activeLookHighContrast,
+            ) {
+                CompositionLocalProvider(LocalHighContrastEnabled provides activeLocalHighContrast) {
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    val look = LocalLinkpointLook.current
+                    val effectiveHighContrast = activeLocalHighContrast || look.highContrast
+                    capturedPrimary = cs.primary
+                    capturedBarSurface = resolveWorldChatBarSurfaceConfig(
+                        navChrome = LayoutPacks.PIP_BOY.navChrome,
+                        look = look,
+                        inputFocused = false,
+                        glassEnabled = LocalGlassEffectsEnabled.current,
+                        colorScheme = cs,
+                        recessed = false,
+                        extra = lp,
+                        highContrast = activeLocalHighContrast,
+                    ).containerColor
+                    val toastAlpha = resolveNearbyChatToastSurfaceAlpha(
+                        pack = LayoutPacks.PIP_BOY,
+                        look = look,
+                        ageFromNewest = 0,
+                        highContrast = effectiveHighContrast,
+                    )
+                    capturedToastSurface = look.panelSurface.copy(alpha = toastAlpha)
+                    Column {
+                        NearbyChatOverlayStrip(
+                            toasts = listOf(sampleToast),
+                            translationStates = emptyMap(),
+                            privacyShieldActive = false,
+                            shape = look.feedShape,
+                            onTapToast = {},
+                        )
+                        WorldChatBar(
+                            host = app.host,
+                            focusRequester = remember { FocusRequester() },
+                            onOpenFullChat = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in canonicalPipBoyKeys) {
+            for ((lookHc, localHc) in flagCombinations) {
+                composeRule.runOnUiThread {
+                    activePaletteKey = paletteKey
+                    activeLookHighContrast = lookHc
+                    activeLocalHighContrast = localHc
+                }
+                composeRule.waitForIdle()
+
+                val effectiveHc = lookHc || localHc
+                val expectedFloor = ColorContrast.chromeFloor(effectiveHc)
+                val label = "$paletteKey (lookHc=$lookHc, localHc=$localHc)"
+                val hostView = requireNotNull(composeView) { "$label: compose host view must be attached" }
+
+                val _ = composeRule.onNodeWithTag("world_chat_bar_surface").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("world_chat_toast_item_801").assertIsDisplayed()
+
+                val expectedBarBracket = resolvePipBoyTacticalAccentColor(
+                    accentColor = capturedPrimary,
+                    surfaceBackground = capturedBarSurface,
+                    highContrast = effectiveHc,
+                )
+                val expectedToastBracket = resolvePipBoyTacticalAccentColor(
+                    accentColor = capturedPrimary,
+                    surfaceBackground = capturedToastSurface,
+                    highContrast = effectiveHc,
+                )
+
+                val barContrast = ColorContrast.contrastRatio(expectedBarBracket, capturedBarSurface.copy(alpha = 1f))
+                assertTrue(
+                    "$label WorldChatBar Pip-Boy bracket contrast $barContrast < $expectedFloor",
+                    barContrast >= expectedFloor,
+                )
+                val toastContrast = ColorContrast.contrastRatio(expectedToastBracket, capturedToastSurface.copy(alpha = 1f))
+                assertTrue(
+                    "$label NearbyChatOverlayStrip Pip-Boy bracket contrast $toastContrast < $expectedFloor",
+                    toastContrast >= expectedFloor,
+                )
+
+                val barCornerPixels = topLeftBracketBandPixels(hostView, "world_chat_bar_surface")
+                assertTrue(
+                    "$label WorldChatBar rendered corner bracket must match $expectedBarBracket",
+                    expectedBarBracket.toArgb() in barCornerPixels,
+                )
+                val toastCornerPixels = topLeftBracketBandPixels(hostView, "world_chat_toast_item_801")
+                assertTrue(
+                    "$label NearbyChatOverlayStrip rendered corner bracket must match $expectedToastBracket",
+                    expectedToastBracket.toArgb() in toastCornerPixels,
+                )
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun worldChatBarAndNearbyChatOverlayStripPipBoyBracketsUpgradeMidContrastAccentOnSplitFlags() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = requireNotNull(Palettes.byKey("pipboy_green"))
+        val midContrastAccent = Color(0xFF4F7A4F)
+        val sampleToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 802L,
+                kind = ChatKind.LOCAL,
+                fromId = UUID.randomUUID(),
+                fromName = "Scribe",
+                text = "Calibration signal received.",
+                outgoing = false,
+                timestampMs = 1_700_000_200_000L,
+            ),
+            expiresAtMs = Long.MAX_VALUE,
+        )
+        var activeLookHighContrast by mutableStateOf(true)
+        var activeLocalHighContrast by mutableStateOf(false)
+        var composeView: View? = null
+        var capturedBarSurface = Color.Unspecified
+        var capturedToastSurface = Color.Unspecified
+
+        composeRule.setContent {
+            composeView = LocalView.current
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = activeLookHighContrast,
+            ) {
+                CompositionLocalProvider(LocalHighContrastEnabled provides activeLocalHighContrast) {
+                    val baseCs = MaterialTheme.colorScheme
+                    val overriddenCs = baseCs.copy(primary = midContrastAccent)
+                    MaterialTheme(colorScheme = overriddenCs) {
+                        val cs = MaterialTheme.colorScheme
+                        val lp = LocalLinkpoint.current
+                        val look = LocalLinkpointLook.current
+                        val effectiveHighContrast = activeLocalHighContrast || look.highContrast
+                        capturedBarSurface = resolveWorldChatBarSurfaceConfig(
+                            navChrome = LayoutPacks.PIP_BOY.navChrome,
+                            look = look,
+                            inputFocused = false,
+                            glassEnabled = LocalGlassEffectsEnabled.current,
+                            colorScheme = cs,
+                            recessed = false,
+                            extra = lp,
+                            highContrast = activeLocalHighContrast,
+                        ).containerColor
+                        val toastAlpha = resolveNearbyChatToastSurfaceAlpha(
+                            pack = LayoutPacks.PIP_BOY,
+                            look = look,
+                            ageFromNewest = 0,
+                            highContrast = effectiveHighContrast,
+                        )
+                        capturedToastSurface = look.panelSurface.copy(alpha = toastAlpha)
+                        Column {
+                            NearbyChatOverlayStrip(
+                                toasts = listOf(sampleToast),
+                                translationStates = emptyMap(),
+                                privacyShieldActive = false,
+                                shape = look.feedShape,
+                                onTapToast = {},
+                            )
+                            WorldChatBar(
+                                host = app.host,
+                                focusRequester = remember { FocusRequester() },
+                                onOpenFullChat = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val cases = listOf(
+            Triple(true, false, true),
+            Triple(false, true, true),
+            Triple(false, false, false),
+        )
+        for ((lookHc, localHc, expectedEffectiveHc) in cases) {
+            composeRule.runOnUiThread {
+                activeLookHighContrast = lookHc
+                activeLocalHighContrast = localHc
+            }
+            composeRule.waitForIdle()
+
+            val label = "split(lookHc=$lookHc, localHc=$localHc)"
+            val hostView = requireNotNull(composeView) { "$label: compose host view must be attached" }
+            val stdBarColor = resolvePipBoyTacticalAccentColor(
+                accentColor = midContrastAccent,
+                surfaceBackground = capturedBarSurface,
+                highContrast = false,
+            )
+            val hcBarColor = resolvePipBoyTacticalAccentColor(
+                accentColor = midContrastAccent,
+                surfaceBackground = capturedBarSurface,
+                highContrast = true,
+            )
+            assertNotEquals("$label precondition: bar standard and HC bracket colors must differ", stdBarColor, hcBarColor)
+
+            val stdToastColor = resolvePipBoyTacticalAccentColor(
+                accentColor = midContrastAccent,
+                surfaceBackground = capturedToastSurface,
+                highContrast = false,
+            )
+            val hcToastColor = resolvePipBoyTacticalAccentColor(
+                accentColor = midContrastAccent,
+                surfaceBackground = capturedToastSurface,
+                highContrast = true,
+            )
+            assertNotEquals("$label precondition: toast standard and HC bracket colors must differ", stdToastColor, hcToastColor)
+
+            val expectedBarColor = if (expectedEffectiveHc) hcBarColor else stdBarColor
+            val expectedToastColor = if (expectedEffectiveHc) hcToastColor else stdToastColor
+            val expectedFloor = ColorContrast.chromeFloor(expectedEffectiveHc)
+
+            assertTrue(
+                "$label bar bracket must meet $expectedFloor",
+                ColorContrast.contrastRatio(expectedBarColor, capturedBarSurface.copy(alpha = 1f)) >= expectedFloor,
+            )
+            assertTrue(
+                "$label toast bracket must meet $expectedFloor",
+                ColorContrast.contrastRatio(expectedToastColor, capturedToastSurface.copy(alpha = 1f)) >= expectedFloor,
+            )
+
+            val barCornerPixels = topLeftBracketBandPixels(hostView, "world_chat_bar_surface")
+            assertTrue(
+                "$label WorldChatBar must render $expectedBarColor corner brackets",
+                expectedBarColor.toArgb() in barCornerPixels,
+            )
+            val toastCornerPixels = topLeftBracketBandPixels(hostView, "world_chat_toast_item_802")
+            assertTrue(
+                "$label NearbyChatOverlayStrip must render $expectedToastColor corner brackets",
+                expectedToastColor.toArgb() in toastCornerPixels,
+            )
         }
     }
 }
