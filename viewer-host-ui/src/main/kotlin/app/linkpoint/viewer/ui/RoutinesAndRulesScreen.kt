@@ -422,7 +422,7 @@ fun RoutinesAndRulesContent(
         modifier = modifier.fillMaxWidth(),
         fillMaxHeight = false,
         contentModifier = Modifier.testTag("routines_rules_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: embedded container inherits parent sheet padding
+        contentPadding = PaddingValues(),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
@@ -430,26 +430,61 @@ fun RoutinesAndRulesContent(
             verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
             // Header row (+ New button always visible; back arrow when rendered standalone)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                if (showTopBar) {
-                    ThemedScreenHeader(
-                        title = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
-                        onBack = onBack,
-                        backContentDescription = stringResource(UiComponentsR.string.automation_back_cd),
-                        backButtonTestTag = "routines_rules_back_button",
-                        modifier = Modifier.weight(1f),
-                        applyDefaultContentPadding = false,
-                        minHeight = 48.dp,
-                        showContainerBackground = false,
-                        showDivider = false,
-                        showHeadDecorators = false,
-                        compactOnNarrowOrLargeFont = false,
+            val newButton: @Composable () -> Unit = {
+                ThemedButton(
+                    onClick = {
+                        if (selectedTab == TAB_ROUTINES) {
+                            editingRoutine = null
+                            showRoutineBuilder = true
+                        } else {
+                            editingRule = null
+                            showRuleEditor = true
+                        }
+                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("routines_rules_new_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                } else {
+                    Text(
+                        text = stringResource(UiComponentsR.string.automation_new_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (showTopBar) {
+                ThemedScreenHeader(
+                    title = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
+                    onBack = onBack,
+                    backContentDescription = stringResource(UiComponentsR.string.automation_back_cd),
+                    backButtonTestTag = "routines_rules_back_button",
+                    trailingActions = newButton,
+                    applyDefaultContentPadding = false,
+                    minHeight = 48.dp,
+                    showContainerBackground = true,
+                    showDivider = true,
+                    showHeadDecorators = true,
+                    compactOnNarrowOrLargeFont = false,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Text(
                         text = stringResource(
                             if (selectedTab == TAB_ROUTINES) {
@@ -464,34 +499,7 @@ fun RoutinesAndRulesContent(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-
-                ThemedButton(
-                    onClick = {
-                        if (selectedTab == TAB_ROUTINES) {
-                            editingRoutine = null
-                            showRoutineBuilder = true
-                        } else {
-                            editingRule = null
-                            showRuleEditor = true
-                        }
-                    },
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("routines_rules_new_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(UiComponentsR.string.automation_new_button),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    newButton()
                 }
             }
 
@@ -522,7 +530,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onResetKillSwitch,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("automation_kill_switch_reset_button"),
@@ -716,7 +724,7 @@ fun RoutinesAndRulesContent(
                                 containerColor = cs.errorContainer,
                                 contentColor = cs.onErrorContainer,
                             ),
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("routines_studio_stop_button"),
@@ -740,7 +748,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onUndoBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_undo_button"),
@@ -754,7 +762,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onDismissBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_dismiss_button"),

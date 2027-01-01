@@ -74,6 +74,7 @@
     <string name="group_action_invite_member">Invita membro</string>
     <string name="group_action_new_role">Nuovo ruolo</string>
     <string name="group_action_refresh_bans">Aggiorna</string>
+    <string name="group_action_switch_title">Cambia titolo</string>
     <string name="group_action_unban">Rimuovi ban</string>
     <string name="group_active_role_label">Ruolo attivo</string>
     <string name="group_assign_roles_empty">Caricamento ruoli del gruppo…</string>
@@ -360,6 +361,31 @@
     <string name="group_sort_alphabetical">Alfabetico</string>
     <string name="group_sort_recent_activity">Attività recente</string>
     <string name="group_sort_unread_first">Non letti prima</string>
+    <string name="group_titles_action_assign_region">Assegna a %1$s</string>
+    <string name="group_titles_action_clear_default">Rimuovi predefinito</string>
+    <string name="group_titles_action_clear_region">Rimuovi regione</string>
+    <string name="group_titles_action_set_default">Predefinito</string>
+    <string name="group_titles_auto_switch_by_region">Cambio automatico per regione</string>
+    <string name="group_titles_badge_active">Attivo</string>
+    <string name="group_titles_badge_default">Predefinito</string>
+    <string name="group_titles_empty_filter">Nessun titolo di gruppo corrispondente trovato.</string>
+    <string name="group_titles_empty_none">Nessun titolo di ruolo del gruppo disponibile al momento.</string>
+    <string name="group_titles_filter_active">Attivo</string>
+    <string name="group_titles_filter_all">Tutti</string>
+    <string name="group_titles_filter_assigned">Assegnati</string>
+    <string name="group_titles_filter_assigned_count">Assegnati (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="one">Caricamento dei titoli di ruolo per %1$d gruppo rimanente…</item>
+        <item quantity="many">Caricamento dei titoli di ruolo per %1$d gruppi rimanenti…</item>
+        <item quantity="other">Caricamento dei titoli di ruolo per %1$d gruppi rimanenti…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">Rimuovi tag del gruppo indossato</string>
+    <string name="group_titles_no_active_group_title">Nessun gruppo attivo</string>
+    <string name="group_titles_region_label">Regione: %1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">Reimposta filtri</string>
+    <string name="group_titles_search_clear_cd">Cancella ricerca titoli</string>
+    <string name="group_titles_search_placeholder">Cerca gruppo, titolo ruolo o regione…</string>
     <string name="inline_slt_time_chip_cd">%1$s nel tuo orario locale: %2$s. Tocca per esportare nel calendario.</string>
     <string name="inline_slt_time_tomorrow">domani</string>
     <string name="inline_slt_time_yesterday">ieri</string>
@@ -667,6 +693,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">Anniversario oggi</string>
     <string name="social_people_permissions">Permessi:</string>
+    <string name="social_people_permissions_granted_by_you">Concessi da te</string>
+    <string name="social_people_permissions_granted_to_you">Concessi a te</string>
+    <string name="social_people_permissions_none_granted">Nessun permesso concesso</string>
+    <string name="social_people_permissions_not_granted_to_you">Non concesso a te</string>
+    <string name="social_people_permissions_received_from">Permessi di sola lettura da %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: concesso a te</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: non concesso a te</string>
     <string name="social_people_radar_legend_you">Tu</string>
     <string name="social_people_this_resident_fallback">questo residente</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Assente e Occupato attivano le animazioni di presenza sul simulatore e la risposta automatica al massimo una volta ogni 10 minuti per residente.</string>
@@ -861,7 +894,10 @@
     <string name="social_voice_route_speaker">Altoparlante</string>
     <string name="social_voice_route_usb_headset">Cuffie USB</string>
     <string name="social_voice_route_wired_headset">Cuffie con cavo</string>
+    <string name="social_voice_speaker_action_add_friend">Aggiungi amico</string>
+    <string name="social_voice_speaker_action_im">Messaggio diretto</string>
     <string name="social_voice_speaker_audio_level_cd">Livello audio di %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Altre azioni per %1$s</string>
     <string name="social_voice_speaker_mute_cd">Silenzia %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Riattiva %1$s</string>
     <string name="social_voice_speaker_volume_label">Volume di %1$s</string>

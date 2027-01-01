@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.handoff
 
 import android.annotation.SuppressLint
+import android.util.Log
 import app.linkpoint.core.mcp.McpSelfSignedTls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -161,7 +162,10 @@ class LocalHandoffCoordinator(
         } catch (_: SocketTimeoutException) {
             LocalHandoffReleaseResult.TimedOut
         } catch (e: Exception) {
-            LocalHandoffReleaseResult.Failed(e.message ?: e::class.simpleName ?: "Network error")
+            val _ = runCatching {
+                Log.w("LocalHandoff", "Local handoff release request failed (${e::class.java.simpleName}): ${e.message}", e)
+            }
+            LocalHandoffReleaseResult.Failed("Network error")
         } finally {
             val _ = runCatching { socket?.close() }
         }

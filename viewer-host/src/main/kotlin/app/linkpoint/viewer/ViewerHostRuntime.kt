@@ -92,9 +92,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -188,6 +190,14 @@ interface ViewerHostRuntimeApi {
     val sendImTypingIndicators: MutableStateFlow<Boolean>
     val incomingCallRingtone: IncomingCallRingtoneController
     val displayPowerMonitor: DevicePowerDisplayMonitor
+    val isDisplayPowerThermalLimited: Boolean
+        get() =
+            displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive ||
+                displayPowerMonitor.telemetry.value.powerState.isThermalPreThrottle
+    val displayPowerThermalLimited: Flow<Boolean>
+        get() = displayPowerMonitor.telemetry.map {
+            it.powerState.isThermalProtectionActive || it.powerState.isThermalPreThrottle
+        }
     val lifecycleTracker: SessionLifecycleTracker
     val visibleActivityCount: StateFlow<Int>
     val appInForeground: StateFlow<Boolean>
@@ -608,6 +618,9 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var regionTrackerStoreRef: RegionTrackerStore? = null
+
+    @Volatile
+    internal var groupTitleRegionRuleStoreRef: GroupTitleRegionRuleStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 

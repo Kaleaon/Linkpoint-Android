@@ -309,4 +309,71 @@ class CommandPaletteLocalizationTest {
         )
         assertEquals("routine:custom_stage_lights", matches.first().entry.id)
     }
+
+    @Test
+    fun localizedToolTitleAndDescriptionCoverAllCatalogToolsAndFallbackForUnknown() {
+        val enContext = localizedContext(Locale.US)
+        val enWeatherTitle = LocalizedCommandPalette.localizedToolTitle(enContext, "set_weather", "FALLBACK")
+        val enWeatherDesc = LocalizedCommandPalette.localizedToolDescription(enContext, "set_weather", "FALLBACK")
+
+        for (locale in allSupportedLocales) {
+            val ctx = localizedContext(locale)
+            val tag = locale.toLanguageTag()
+
+            for (tool in McpCatalog.TOOLS) {
+                val titleRes = LocalizedCommandPalette.toolTitleResOrNull(tool.name)
+                val descRes = LocalizedCommandPalette.toolDescriptionResOrNull(tool.name)
+                assertNotNull("Missing title @StringRes for '${tool.name}'", titleRes)
+                assertNotNull("Missing description @StringRes for '${tool.name}'", descRes)
+
+                val resolvedTitle = LocalizedCommandPalette.localizedToolTitle(
+                    context = ctx,
+                    toolName = tool.name,
+                    fallbackTitle = "__FALLBACK_TITLE__",
+                )
+                val resolvedDesc = LocalizedCommandPalette.localizedToolDescription(
+                    context = ctx,
+                    toolName = tool.name,
+                    fallbackDescription = "__FALLBACK_DESC__",
+                )
+
+                assertTrue("Blank title for '${tool.name}' in $tag", resolvedTitle.isNotBlank())
+                assertTrue("Blank description for '${tool.name}' in $tag", resolvedDesc.isNotBlank())
+                assertEquals(
+                    "localizedToolTitle mismatch for '${tool.name}' in $tag",
+                    ctx.getString(titleRes!!),
+                    resolvedTitle,
+                )
+                assertEquals(
+                    "localizedToolDescription mismatch for '${tool.name}' in $tag",
+                    ctx.getString(descRes!!),
+                    resolvedDesc,
+                )
+            }
+
+            assertEquals(
+                "Unknown tool title should return fallback in $tag",
+                "Custom Tool Title",
+                LocalizedCommandPalette.localizedToolTitle(ctx, "unknown_custom_tool", "Custom Tool Title"),
+            )
+            assertEquals(
+                "Unknown tool description should return fallback in $tag",
+                "Custom Tool Description",
+                LocalizedCommandPalette.localizedToolDescription(ctx, "unknown_custom_tool", "Custom Tool Description"),
+            )
+
+            if (locale != Locale.US) {
+                assertNotEquals(
+                    "Expected localized set_weather title in $tag",
+                    enWeatherTitle,
+                    LocalizedCommandPalette.localizedToolTitle(ctx, "set_weather", "FALLBACK"),
+                )
+                assertNotEquals(
+                    "Expected localized set_weather description in $tag",
+                    enWeatherDesc,
+                    LocalizedCommandPalette.localizedToolDescription(ctx, "set_weather", "FALLBACK"),
+                )
+            }
+        }
+    }
 }

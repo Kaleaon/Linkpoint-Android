@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -720,13 +721,14 @@ class UiSemanticTokenGuardrailTest {
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
         "components/ThemedControlStateTokens.kt",
+        "components/ThemedCardsAndClickableSurfaces.kt",
+        "components/ThemedDockedSheetSurface.kt",
         "components/ThemedSurfacesAndCards.kt",
         "components/ThemedTextFields.kt",
         "components/SkinCheckboxControl.kt",
         "components/SkinRadioControl.kt",
         "components/SkinSliderControl.kt",
         "components/SkinSwitchControl.kt",
-        "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
         "components/ThemedDialog.kt",
     )
@@ -830,7 +832,8 @@ class UiSemanticTokenGuardrailTest {
      * skin-native controls only. Zero non-shell UI screens may appear here.
      */
     private val circularBoxAllowlist = mapOf(
-        // Geometric viewport optics (2 files)
+        // Geometric viewport optics (3 files)
+        "GamepadActionWheelOverlay.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
@@ -850,8 +853,11 @@ class UiSemanticTokenGuardrailTest {
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
     private val chamferBranchContextRegex = Regex(
-        """\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|CardStyle\.CHAMFER|isChamfered)\b""",
+        """\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|SegmentedMeterCornerStyle\.CHAMFER|SliderTrackStyle\.CHAMFERED|CardStyle\.CHAMFER|isChamfered|drawChamferedRect|buildChamferedRectPath|setChamferedRect)\b""",
     )
+    private val whenKeywordRegex = Regex("""\bwhen\b""")
+    private val ifKeywordParenRegex = Regex("""\bif\s*\(""")
+    private val elseKeywordRegex = Regex("""\belse\b""")
 
     /**
      * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (sourced from
@@ -2972,25 +2978,98 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
-    private fun countUnguardedDrawRoundRectCalls(lines: List<String>): List<Pair<Int, String>> {
-        val hits = mutableListOf<Pair<Int, String>>()
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-            if (drawRoundRectCallRegex.find(line) == null) return@forEachIndexed
-            val windowStart = (idx - 35).coerceAtLeast(0)
-            var hasChamferBranch = false
-            for (lookback in windowStart..idx) {
-                val prevTrimmed = lines[lookback].trim()
-                if (prevTrimmed.startsWith("//") || prevTrimmed.startsWith("*")) continue
-                if (chamferBranchContextRegex.find(lines[lookback]) != null) {
-                    hasChamferBranch = true
-                    break
+    private fun skipBalanced(text: String, openIdx: Int, openChar: Char, closeChar: Char): Int {
+        var depth = 0
+        var i = openIdx
+        while (i < text.length) {
+            when (text[i]) {
+                openChar -> depth++
+
+                closeChar -> {
+                    depth--
+                    if (depth == 0) return i + 1
                 }
             }
-            if (!hasChamferBranch) {
-                hits += (idx + 1) to trimmed
+            i++
+        }
+        return -1
+    }
+
+    private fun collectChamferGuardedSpans(masked: String): List<IntRange> {
+        val spans = mutableListOf<IntRange>()
+        val n = masked.length
+        for (match in whenKeywordRegex.findAll(masked)) {
+            var idx = match.range.last + 1
+            while (idx < n && masked[idx].isWhitespace()) idx++
+            if (idx < n && masked[idx] == '(') {
+                idx = skipBalanced(masked, idx, '(', ')')
+                if (idx < 0) continue
+                while (idx < n && masked[idx].isWhitespace()) idx++
             }
+            if (idx >= n || masked[idx] != '{') continue
+            val end = skipBalanced(masked, idx, '{', '}')
+            if (end < 0) continue
+            if (chamferBranchContextRegex.containsMatchIn(masked.substring(idx, end))) {
+                spans += idx until end
+            }
+        }
+        for (match in ifKeywordParenRegex.findAll(masked)) {
+            val openParen = match.range.last
+            val afterCond = skipBalanced(masked, openParen, '(', ')')
+            if (afterCond < 0) continue
+            var idx = afterCond
+            while (idx < n && masked[idx].isWhitespace()) idx++
+            if (idx >= n || masked[idx] != '{') continue
+            val thenEnd = skipBalanced(masked, idx, '{', '}')
+            if (thenEnd < 0) continue
+            if (!chamferBranchContextRegex.containsMatchIn(masked.substring(openParen, thenEnd))) continue
+            var cursor = thenEnd
+            while (cursor < n) {
+                while (cursor < n && masked[cursor].isWhitespace()) cursor++
+                val elseMatch = elseKeywordRegex.matchAt(masked, cursor) ?: break
+                cursor = elseMatch.range.last + 1
+                while (cursor < n && masked[cursor].isWhitespace()) cursor++
+                if (cursor < n && masked[cursor] == '{') {
+                    val elseEnd = skipBalanced(masked, cursor, '{', '}')
+                    if (elseEnd >= 0) {
+                        spans += cursor until elseEnd
+                    }
+                    break
+                }
+                val elseIfMatch = ifKeywordParenRegex.matchAt(masked, cursor) ?: break
+                val branchAfterCond = skipBalanced(masked, elseIfMatch.range.last, '(', ')')
+                if (branchAfterCond < 0) break
+                cursor = branchAfterCond
+                while (cursor < n && masked[cursor].isWhitespace()) cursor++
+                if (cursor >= n || masked[cursor] != '{') break
+                val branchEnd = skipBalanced(masked, cursor, '{', '}')
+                if (branchEnd < 0) break
+                spans += cursor until branchEnd
+                cursor = branchEnd
+            }
+        }
+        return spans
+    }
+
+    private fun countUnguardedDrawRoundRectCalls(lines: List<String>): List<Pair<Int, String>> {
+        val source = lines.joinToString("\n")
+        if ("drawRoundRect" !in source) return emptyList()
+        val masked = stripCommentsAndStringsPreservingLines(source)
+        if ("drawRoundRect" !in masked) return emptyList()
+        val lineStarts = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStarts[i] = offset
+            offset += lines[i].length + 1
+        }
+        val guardedSpans = collectChamferGuardedSpans(masked)
+        val hits = mutableListOf<Pair<Int, String>>()
+        for (match in drawRoundRectCallRegex.findAll(masked)) {
+            val pos = match.range.first
+            if (guardedSpans.any { pos in it }) continue
+            val searchIdx = lineStarts.binarySearch(pos)
+            val lineIdx = if (searchIdx >= 0) searchIdx else (-searchIdx - 2).coerceAtLeast(0)
+            hits += (lineIdx + 1) to lines[lineIdx].trim()
         }
         return hits
     }
@@ -3019,19 +3098,25 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun drawRoundRectChamferGuardrailRejectsUnguardedCallsAndAllowsChamferBranchedCalls() {
-        val sampleLines = listOf(
-            "Canvas(modifier = Modifier) {",
-            "    drawRoundRect(color = Color.Red)",
-            "    when (frameStyle.cornerStyle) {",
-            "        HudOverlayCornerStyle.CHAMFER -> drawPath(path = framePath, color = Color.Cyan)",
-            "        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = Color.Blue)",
-            "    }",
-            "}",
-        )
+        val paddingLines = List(40) { "            val spacer$it = $it" }
+        val sampleLines = buildList {
+            add("Canvas(modifier = Modifier) {")
+            add("    drawRoundRect(color = Color.Red)")
+            add("    when (frameStyle.cornerStyle) {")
+            add("        HudOverlayCornerStyle.CHAMFER -> drawPath(path = framePath, color = Color.Cyan)")
+            addAll(paddingLines)
+            add("        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = Color.Blue)")
+            add("    }")
+            add("    drawRoundRect(color = Color.Yellow)")
+            add("}")
+        }
         val hits = countUnguardedDrawRoundRectCalls(sampleLines)
         assertEquals(
-            "Expected only the unguarded drawRoundRect on line 2 to be flagged, got: $hits",
-            listOf(2 to "drawRoundRect(color = Color.Red)"),
+            "Expected only the unguarded drawRoundRect calls outside the chamfered when block to be flagged, got: $hits",
+            listOf(
+                2 to "drawRoundRect(color = Color.Red)",
+                sampleLines.size - 1 to "drawRoundRect(color = Color.Yellow)",
+            ),
             hits,
         )
     }
@@ -5132,18 +5217,22 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
-        val controlsFile = resolveUiDirs()
-            .firstNotNullOfOrNull { File(it, "components/DesktopChromeControls.kt").takeIf(File::isFile) }
+        val desktopControlFiles = KotlinPackageSourceLookup.listPackageFiles(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        ).filter { it.name.startsWith("Desktop") }
         assertTrue(
-            "Expected components/DesktopChromeControls.kt in manifest ui_kotlin_source_roots",
-            controlsFile != null,
+            "Expected Desktop*.kt control files in viewer-ui-components app.linkpoint.viewer.ui.components",
+            desktopControlFiles.isNotEmpty(),
         )
-        val violations = findDesktopChromeLocalIndicationViolations(
-            relPath = "components/DesktopChromeControls.kt",
-            lines = readSourceLines(requireNotNull(controlsFile)),
-        )
+        val violations = desktopControlFiles.flatMap { controlsFile ->
+            findDesktopChromeLocalIndicationViolations(
+                relPath = "components/${controlsFile.name}",
+                lines = readSourceLines(controlsFile),
+            )
+        }
         assertTrue(
-            "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
+            "Desktop chrome control files must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

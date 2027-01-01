@@ -346,6 +346,7 @@ object LayoutInvariantChecker {
                 postureKind = postureKind,
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
+                visibleHeightDp = visibleHeightDp,
                 pxPerDp = pxPerDp,
                 hingeBoundsPx = hingeBoundsPx,
                 addViolation = ::addViolation,
@@ -1082,6 +1083,8 @@ object LayoutInvariantChecker {
             metrics.tag == "ime_keyboard_scrim" ||
             metrics.tag == "ar_spatial_inspector_fallback_canvas" ||
             metrics.tag == "psp_xmb_wave_backdrop" ||
+            metrics.tag == "snapshot_preview_backdrop" ||
+            metrics.tag == "contact_sheet_backdrop" ||
             metrics.tag?.endsWith("_scrim") == true ||
             (metrics.isOverlayOptOutNode && metrics.tag?.contains("scrim", ignoreCase = true) == true)
         ) {
@@ -2212,6 +2215,7 @@ object LayoutInvariantChecker {
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         pxPerDp: Float,
+        visibleHeightDp: Float = viewportHeightDp,
         hingeBoundsPx: HingeBoundsPx? = null,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
@@ -2239,13 +2243,14 @@ object LayoutInvariantChecker {
 
         val rootWidthDp = targetRootNode.size.width / pxPerDp
         val rootHeightDp = targetRootNode.size.height / pxPerDp
-        val isDialogRoot = targetRootNode.config.contains(SemanticsProperties.IsDialog)
-        val viewportOffsetXDp = if (isDialogRoot && rootWidthDp > 0f && rootWidthDp < viewportWidthDp - OVERFLOW_TOLERANCE_DP) {
+        val isDialogOrPopupRoot = targetRootNode.config.contains(SemanticsProperties.IsDialog) ||
+            targetRootNode.config.contains(SemanticsProperties.IsPopup)
+        val viewportOffsetXDp = if (isDialogOrPopupRoot && rootWidthDp > 0f && rootWidthDp < viewportWidthDp - OVERFLOW_TOLERANCE_DP) {
             (viewportWidthDp - rootWidthDp) * 0.5f
         } else {
             0f
         }
-        val viewportOffsetYDp = if (isDialogRoot && rootHeightDp > 0f && rootHeightDp < viewportHeightDp - OVERFLOW_TOLERANCE_DP) {
+        val viewportOffsetYDp = if (isDialogOrPopupRoot && rootHeightDp > 0f && rootHeightDp < viewportHeightDp - OVERFLOW_TOLERANCE_DP) {
             (viewportHeightDp - rootHeightDp) * 0.5f
         } else {
             0f
@@ -2254,7 +2259,7 @@ object LayoutInvariantChecker {
         val targetNodes = resolveOverlayHingeTargetNodes(
             rootNode = targetRootNode,
             viewportWidthDp = viewportWidthDp,
-            viewportHeightDp = viewportHeightDp,
+            viewportHeightDp = visibleHeightDp,
             pxPerDp = pxPerDp,
         )
         for ((idx, node) in targetNodes.withIndex()) {

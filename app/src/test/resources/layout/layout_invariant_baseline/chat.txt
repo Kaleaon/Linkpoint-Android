@@ -1,0 +1,4 @@
+chat|phone_catalog_compactPhone320dpShellChromePack_cyberpunk|sibling_overlap|tag='chat_message_row_actions_2' <-> tag='chat_message_row_actions_3'
+chat|phone_catalog_compactPhone320dpShellChromePack_cyberpunk|sibling_overlap|tag='chat_message_row_actions_2' <-> text='On my way with the updated terrain textu'
+chat|phone_catalog_compactPhone320dpShellChromePack_cyberpunk|sibling_overlap|tag='chat_message_row_actions_3' <-> text='On my way with the updated terrain textu'
+chat|phone_catalog_compactPhone320dpShellChromePack_cyberpunk|sibling_overlap|text='You' <-> text='· 10:14 PM'

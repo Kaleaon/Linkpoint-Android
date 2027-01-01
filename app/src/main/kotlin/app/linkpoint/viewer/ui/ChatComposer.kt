@@ -15,11 +15,22 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -112,6 +123,51 @@ internal fun resolveChatComposerInputShape(
 internal fun shouldShowChatComposerTopDivider(
     barChrome: ChromeSurfaceFramingSpec,
 ): Boolean = barChrome.surfaceBorder == null && !barChrome.frameOwnsOuterBorder
+
+/**
+ * Returns `true` when [keyEvent] is an unmodified hardware `Enter` or `NumPadEnter` key-down and
+ * no IME composing span is active, so multiline [Composer] sends instead of inserting a newline.
+ */
+internal fun shouldSendOnChatComposerHardwareEnter(
+    keyEvent: KeyEvent,
+    hasActiveComposition: Boolean,
+): Boolean = keyEvent.type == KeyEventType.KeyDown &&
+    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) &&
+    !keyEvent.isShiftPressed &&
+    !keyEvent.isCtrlPressed &&
+    !keyEvent.isAltPressed &&
+    !keyEvent.isMetaPressed &&
+    !hasActiveComposition
+
+/**
+ * Returns `true` when [keyEvent] is `Shift+Enter` or `Shift+NumPadEnter` key-down with no other
+ * modifiers and no active IME composition, so multiline [Composer] inserts a newline.
+ */
+internal fun shouldInsertNewlineOnChatComposerHardwareEnter(
+    keyEvent: KeyEvent,
+    hasActiveComposition: Boolean,
+): Boolean = keyEvent.type == KeyEventType.KeyDown &&
+    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) &&
+    keyEvent.isShiftPressed &&
+    !keyEvent.isCtrlPressed &&
+    !keyEvent.isAltPressed &&
+    !keyEvent.isMetaPressed &&
+    !hasActiveComposition
+
+internal fun insertChatComposerNewlineAtSelection(value: TextFieldValue): TextFieldValue {
+    val start = value.selection.min.coerceIn(0, value.text.length)
+    val end = value.selection.max.coerceIn(start, value.text.length)
+    val updatedText = buildString(value.text.length - (end - start) + 1) {
+        append(value.text, 0, start)
+        append('\n')
+        append(value.text, end, value.text.length)
+    }
+    return value.copy(
+        text = updatedText,
+        selection = TextRange(start + 1),
+        composition = null,
+    )
+}
 
 @Composable
 internal fun Composer(
@@ -347,7 +403,7 @@ internal fun Composer(
                 ChatAutoReplaceUndoBanner(
                     edit = autoReplace.pendingUndo,
                     onUndo = autoReplace.onUndo,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
                 smartReplyBanner?.invoke()
                 previewBanner?.invoke()
@@ -359,7 +415,7 @@ internal fun Composer(
                 }
                 ChatComposerAssistStrip(
                     controller = composerAssist,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
                 val isListening = dictationState is DictationState.Listening
                 val dictateStateLabel = if (isListening) {
@@ -459,7 +515,7 @@ internal fun Composer(
                 val composerHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
                 val composerHorizontalSpacing = 6.dp
                 AdaptiveComposerInputBar(
-                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                     horizontalSpacing = composerHorizontalSpacing,
                     compactWidthThreshold = maxOf(
                         680.dp,
@@ -528,10 +584,35 @@ internal fun Composer(
                                 .weight(1f)
                                 .defaultMinSize(minWidth = 48.dp)
                                 .onPreviewKeyEvent { keyEvent ->
-                                    composerAssist.handlePreviewKeyEvent(
-                                        keyEvent = keyEvent,
-                                        performUiAudio = performUiAudio,
-                                    )
+                                    if (
+                                        composerAssist.handlePreviewKeyEvent(
+                                            keyEvent = keyEvent,
+                                            performUiAudio = performUiAudio,
+                                        )
+                                    ) {
+                                        true
+                                    } else if (
+                                        shouldSendOnChatComposerHardwareEnter(
+                                            keyEvent = keyEvent,
+                                            hasActiveComposition = autoReplace.fieldValue.composition != null,
+                                        )
+                                    ) {
+                                        val currentText = autoReplace.fieldValue.text
+                                        if (currentText.isNotBlank()) sendWithText(currentText)
+                                        true
+                                    } else if (
+                                        shouldInsertNewlineOnChatComposerHardwareEnter(
+                                            keyEvent = keyEvent,
+                                            hasActiveComposition = autoReplace.fieldValue.composition != null,
+                                        )
+                                    ) {
+                                        composerAssist.onFieldValueChange(
+                                            insertChatComposerNewlineAtSelection(autoReplace.fieldValue),
+                                        )
+                                        true
+                                    } else {
+                                        false
+                                    }
                                 }
                                 .onFocusChanged {
                                     isFocused = it.isFocused

@@ -42,7 +42,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import app.linkpoint.viewer.audio.InventorySoundPreviewPlayResult
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -130,21 +130,21 @@ fun WorldSoundNoticeAutoClearEffect(
     )
 }
 
-fun InventorySoundPreviewController.PlayResult.toPlaybackNotice(): PreviewPlaybackNotice = when (this) {
-    InventorySoundPreviewController.PlayResult.STARTED -> PreviewPlaybackNotice.NONE
+fun InventorySoundPreviewPlayResult.toPlaybackNotice(): PreviewPlaybackNotice = when (this) {
+    InventorySoundPreviewPlayResult.STARTED -> PreviewPlaybackNotice.NONE
 
-    InventorySoundPreviewController.PlayResult.MUTED -> PreviewPlaybackNotice.SOUND_MUTED
+    InventorySoundPreviewPlayResult.MUTED -> PreviewPlaybackNotice.SOUND_MUTED
 
-    InventorySoundPreviewController.PlayResult.VOICE_OR_CALL_ACTIVE -> PreviewPlaybackNotice.VOICE_OR_CALL_ACTIVE
+    InventorySoundPreviewPlayResult.VOICE_OR_CALL_ACTIVE -> PreviewPlaybackNotice.VOICE_OR_CALL_ACTIVE
 
-    InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED -> PreviewPlaybackNotice.SYSTEM_POLICY_BLOCKED
+    InventorySoundPreviewPlayResult.SYSTEM_POLICY_BLOCKED -> PreviewPlaybackNotice.SYSTEM_POLICY_BLOCKED
 
-    InventorySoundPreviewController.PlayResult.AUDIO_FOCUS_DENIED -> PreviewPlaybackNotice.AUDIO_FOCUS_DENIED
+    InventorySoundPreviewPlayResult.AUDIO_FOCUS_DENIED -> PreviewPlaybackNotice.AUDIO_FOCUS_DENIED
 
-    InventorySoundPreviewController.PlayResult.ASSET_UNAVAILABLE -> PreviewPlaybackNotice.ASSET_UNAVAILABLE
+    InventorySoundPreviewPlayResult.ASSET_UNAVAILABLE -> PreviewPlaybackNotice.ASSET_UNAVAILABLE
 
-    InventorySoundPreviewController.PlayResult.APP_BACKGROUNDED,
-    InventorySoundPreviewController.PlayResult.PLAYBACK_FAILED,
+    InventorySoundPreviewPlayResult.APP_BACKGROUNDED,
+    InventorySoundPreviewPlayResult.PLAYBACK_FAILED,
     -> PreviewPlaybackNotice.PLAYBACK_FAILED
 }
 
@@ -193,8 +193,8 @@ fun InventoryMediaPreviewSheet(
     }
     val assetId: UUID? = resolved.assetId?.takeIf { it != Messages.NULL_UUID }
     val connectionState by host.session.state.collectAsStateWithLifecycle()
-    val localPreviewSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
-    val localPreviewFailureSoundId by host.inventorySoundPreview.playbackFailureSoundId.collectAsStateWithLifecycle()
+    val localPreviewSoundId by host.inventorySoundPreviewContract.playingSoundId.collectAsStateWithLifecycle()
+    val localPreviewFailureSoundId by host.inventorySoundPreviewContract.playbackFailureSoundId.collectAsStateWithLifecycle()
 
     var soundLoadState by remember(assetId, kind) {
         mutableStateOf<SoundAssetLoadState>(
@@ -214,7 +214,7 @@ fun InventoryMediaPreviewSheet(
 
     fun stopAllPreviews(sendWorldAnimStop: Boolean) {
         if (kind == InventoryMediaPreviewKind.SOUND) {
-            host.inventorySoundPreview.stop()
+            host.inventorySoundPreviewContract.stop()
         } else {
             val localAvatarId = activeLocalAnimAvatarId
             if (localAvatarId != null) {
@@ -302,7 +302,7 @@ fun InventoryMediaPreviewSheet(
     // Stop sound previews on lifecycle pause, asset switch, or sheet disposal via shared helper.
     if (kind == InventoryMediaPreviewKind.SOUND) {
         key(assetId) {
-            ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+            ScopedSoundPreviewEffect(previewController = host.inventorySoundPreviewContract)
         }
     }
 
@@ -382,7 +382,7 @@ fun InventoryMediaPreviewSheet(
             onPlayLocally = {
                 val validAssetId = assetId ?: return@InventoryMediaPreviewSheetContent
                 if (kind == InventoryMediaPreviewKind.SOUND) {
-                    transientNotice = host.inventorySoundPreview.playWithResult(validAssetId).toPlaybackNotice()
+                    transientNotice = host.inventorySoundPreviewContract.playWithResult(validAssetId).toPlaybackNotice()
                 } else {
                     val targetAvatarId = selfAvatarIdOverride ?: host.session.selfId
                     if (targetAvatarId == null) {
@@ -405,7 +405,7 @@ fun InventoryMediaPreviewSheet(
                 if (!isConnected) {
                     transientNotice = PreviewPlaybackNotice.DISCONNECTED
                 } else if (kind == InventoryMediaPreviewKind.SOUND) {
-                    host.inventorySoundPreview.stop()
+                    host.inventorySoundPreviewContract.stop()
                     if (host.session.playSoundInWorld(validAssetId)) {
                         transientNotice = PreviewPlaybackNotice.WORLD_SOUND
                         worldSoundTriggerNonce++
@@ -428,7 +428,7 @@ fun InventoryMediaPreviewSheet(
                 stopAllPreviews(sendWorldAnimStop = isConnected)
             },
             onRetryLoad = {
-                host.inventorySoundPreview.clearPlaybackFailure()
+                host.inventorySoundPreviewContract.clearPlaybackFailure()
                 transientNotice = PreviewPlaybackNotice.NONE
                 soundRetryNonce++
             },
@@ -570,7 +570,7 @@ fun InventoryMediaPreviewSheetContent(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 14.dp,
                                     label = stringResource(FeatureInventoryR.string.inventory_preview_status_loading_sound),
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     labelStyle = MaterialTheme.typography.labelMedium,
                                 )
@@ -594,7 +594,7 @@ fun InventoryMediaPreviewSheetContent(
                                     color = MaterialTheme.colorScheme.error,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 )
                             }
                             Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
@@ -610,7 +610,7 @@ fun InventoryMediaPreviewSheetContent(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(text = stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
                             }
                         }
@@ -683,7 +683,7 @@ fun InventoryMediaPreviewSheetContent(
                                     .testTag("inventory_preview_status_pill"),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {

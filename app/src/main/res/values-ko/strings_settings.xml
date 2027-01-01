@@ -611,7 +611,7 @@
     <string name="settings_graphics_sky_aurora_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_slider_effective_value">%1$s (활성 %2$s)</string>
-    <string name="settings_graphics_ssr_summary_battery_saver">배터리 Saver는 프레임 패싱을 보호하기 위해 활성</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">배터리 절약 모드가 활성화되어 있는 동안 프레임 페이싱을 보호하기 위해 일시 중지됩니다</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU 프레임 시간을 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
     <string name="settings_graphics_ssr_summary_gles">화면 공간 반사는 OpenGL ES 3.0+가 필요합니다 (OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_ssr_summary_thermal">기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>

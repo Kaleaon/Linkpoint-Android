@@ -11,10 +11,14 @@ import app.linkpoint.buildlogic.CompilerVersionValueSource
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS
+import app.linkpoint.buildlogic.DEFAULT_PURE_JVM_UNIT_TEST_MAX_HEAP_SIZE
 import app.linkpoint.buildlogic.DiscoveredTestClassKeysValueSource
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
+import app.linkpoint.buildlogic.RobolectricTestClassPartitionSpec
 import app.linkpoint.buildlogic.StageAppFunctionsSchemaAssetsTask
 import app.linkpoint.buildlogic.StageFilamentMaterialsAssetsTask
 import app.linkpoint.buildlogic.StampManifestBugReportKeyTask
@@ -26,6 +30,7 @@ import app.linkpoint.buildlogic.TestNativeTexcompTask
 import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
+import app.linkpoint.buildlogic.attachUnitTestPartitionSafeguard
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
 import app.linkpoint.buildlogic.configureTestSharding
@@ -33,6 +38,7 @@ import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
+import app.linkpoint.buildlogic.registerPureJvmUnitTestTask
 import app.linkpoint.buildlogic.resolveConfiguredExcludeRoborazzi
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredRoborazziOnly
@@ -651,6 +657,50 @@ android {
         }
     val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
     val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
+    val configuredAppJvmTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.appJvmTestForkEvery",
+            defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+        )
+    val appJvmTestMaxHeapSize =
+        providers
+            .gradleProperty("linkpoint.appJvmTestMaxHeapSize")
+            .orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_PURE_JVM_UNIT_TEST_MAX_HEAP_SIZE
+    val appJvmUnitTestMethodTimeoutSeconds =
+        resolveConfiguredUnitTestMethodTimeoutSeconds(
+            providers = providers,
+            defaultSeconds = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+        )
+    val appPureJvmUnitTest =
+        registerPureJvmUnitTestTask(
+            project = project,
+            enabled = hasAppTestSources && !appRoborazziOnly,
+            maxHeapSize = appJvmTestMaxHeapSize,
+            configuredMaxParallelForks = configuredAppTestMaxParallelForks,
+            defaultMaxForksCap = appTestDefaultMaxForksCap,
+            forkEvery = configuredAppJvmTestForkEvery,
+            timeoutMinutes = appUnitTestTimeoutMinutes,
+            methodTimeoutSeconds = appJvmUnitTestMethodTimeoutSeconds,
+        ) { jvmTest ->
+            configureRoborazziOnlyFiltering(
+                test = jvmTest,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
+            )
+            configureTestSharding(
+                test = jvmTest,
+                shard = configuredAppTestShard,
+                timingManifestFile = appTestShardTimingManifestFile,
+                timingManifestContent = appTestShardTimingManifestContent,
+                knownTestClassKeys = appKnownTestClassKeys,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
+            )
+        }
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -688,6 +738,12 @@ android {
                 test.jvmArgumentProviders.add(
                     RobolectricOfflineArgProvider(robolectricDeps),
                 )
+            }
+            if (test.name == "testDebugUnitTest") {
+                test.exclude(RobolectricTestClassPartitionSpec(includeRobolectric = true))
+                test.inputs.property("linkpoint.unitTestPartition", "robolectric")
+                attachUnitTestPartitionSafeguard(test)
+                test.dependsOn(appPureJvmUnitTest)
             }
             test.testLogging {
                 events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
@@ -943,8 +999,6 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
-    implementation(libs.media3.cast)
-    implementation(libs.androidx.mediarouter)
     implementation(libs.okhttp)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)
@@ -1025,8 +1079,15 @@ kotlin {
 }
 
 composeCompiler {
-    stabilityConfigurationFiles.add(
-        isolated.rootProject.projectDirectory.file("compose_stability.conf"),
+    stabilityConfigurationFiles.addAll(
+        isolated.rootProject.projectDirectory.file("config/compose-stability/core.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/world.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-contracts.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-data.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/media-audio.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-host.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-theme.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/viewer-ui-state.conf"),
     )
     if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
         val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")
@@ -1244,16 +1305,19 @@ if (!isImportBuild) {
             null
         }
 
+    val nativeJ2kBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_benchmark.cpp")
+    val nativeVorbisBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_benchmark.cpp")
+
     val compileNativeOpenJpegHost =
-        if (hasNativeJ2kTestSource) {
+        if (hasNativeJ2kTestSource || (nativeJ2kBenchmarkSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory)) {
             tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
                 group = "verification"
-                description = "Compiles host OpenJPEG sharded C objects (-O2) for linkpoint_j2k tests using CC or cc."
+                description = "Compiles host OpenJPEG sharded C objects (-O3) for linkpoint_j2k tests and benchmarks using CC or cc."
                 openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
                 ccacheExecutable.set(resolvedCcachePathProvider)
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
-                optimizationFlag.set("-O2")
+                optimizationFlag.set("-O3")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 objectFilesDir.set(layout.buildDirectory.dir("native-tests/j2k-obj"))
@@ -1286,16 +1350,16 @@ if (!isImportBuild) {
         }
 
     val compileNativeVorbisHost =
-        if (hasNativeVorbisTestSource) {
+        if (hasNativeVorbisTestSource || nativeVorbisBenchmarkSource.asFile.isFile) {
             tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
                 group = "verification"
-                description = "Compiles host libogg/libvorbisenc sharded C objects (-O2) for linkpoint_vorbis tests using CC or cc."
+                description = "Compiles host libogg/libvorbisenc sharded C objects (-O3) for linkpoint_vorbis tests and benchmarks using CC or cc."
                 oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
                 vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
                 ccacheExecutable.set(resolvedCcachePathProvider)
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
-                optimizationFlag.set("-O2")
+                optimizationFlag.set("-O3")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
@@ -1346,8 +1410,6 @@ if (!isImportBuild) {
     val nativeBenchmarkJsonHeader = layout.projectDirectory.file("src/test/cpp/linkpoint_native_benchmark_json.h")
     val nativeTexcompBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_benchmark.cpp")
     val nativeOcclusionBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_occlusion_benchmark.cpp")
-    val nativeJ2kBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_benchmark.cpp")
-    val nativeVorbisBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_benchmark.cpp")
 
     if (nativeTexcompBenchmarkSource.asFile.isFile) {
         tasks.register<BenchmarkNativeTexcompTask>("benchmarkNativeTexcomp") {
@@ -1389,25 +1451,7 @@ if (!isImportBuild) {
         }
     }
 
-    val compileNativeOpenJpegHostBenchmark =
-        if (nativeJ2kBenchmarkSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory) {
-            tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHostBenchmark") {
-                group = "verification"
-                description = "Compiles host OpenJPEG sharded C objects (-O3) for linkpoint_j2k benchmarks using CC or cc."
-                openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-                ccacheExecutable.set(resolvedCcachePathProvider)
-                cCompilerExecutable.set(hostCCompilerProvider)
-                cCompilerVersion.set(hostCCompilerVersionProvider)
-                optimizationFlag.set("-O3")
-                hostOsName.set(hostOsNameProvider)
-                hostOsArch.set(hostOsArchProvider)
-                objectFilesDir.set(layout.buildDirectory.dir("native-benchmarks/j2k-obj"))
-            }
-        } else {
-            null
-        }
-
-    if (nativeJ2kBenchmarkSource.asFile.isFile && compileNativeOpenJpegHostBenchmark != null) {
+    if (nativeJ2kBenchmarkSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory && compileNativeOpenJpegHost != null) {
         tasks.register<BenchmarkNativeJ2kTask>("benchmarkNativeJ2k") {
             group = "verification"
             description = "Compiles (-O3) and runs host C++17 OpenJPEG benchmarks for linkpoint_j2k, emitting schema v1 JSON."
@@ -1416,7 +1460,7 @@ if (!isImportBuild) {
             benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
             benchmarkSourceFile.set(nativeJ2kBenchmarkSource)
             openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            openjpegObjectFilesDir.set(compileNativeOpenJpegHostBenchmark.flatMap { it.objectFilesDir })
+            openjpegObjectFilesDir.set(compileNativeOpenJpegHost.flatMap { it.objectFilesDir })
             corpusDir.set(nativeJ2kCorpusDir)
             ccacheExecutable.set(resolvedCcachePathProvider)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
@@ -1430,27 +1474,7 @@ if (!isImportBuild) {
         }
     }
 
-    val compileNativeVorbisHostBenchmark =
-        if (nativeVorbisBenchmarkSource.asFile.isFile) {
-            tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHostBenchmark") {
-                group = "verification"
-                description = "Compiles host libogg/libvorbisenc sharded C objects (-O3) for linkpoint_vorbis benchmarks using CC or cc."
-                oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
-                vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-                ccacheExecutable.set(resolvedCcachePathProvider)
-                cCompilerExecutable.set(hostCCompilerProvider)
-                cCompilerVersion.set(hostCCompilerVersionProvider)
-                optimizationFlag.set("-O3")
-                hostOsName.set(hostOsNameProvider)
-                hostOsArch.set(hostOsArchProvider)
-                oggObjectFile.set(layout.buildDirectory.file("native-benchmarks/vorbis-obj/ogg_amalgam.o"))
-                vorbisObjectFilesDir.set(layout.buildDirectory.dir("native-benchmarks/vorbis-obj/vorbis-shards"))
-            }
-        } else {
-            null
-        }
-
-    if (nativeVorbisBenchmarkSource.asFile.isFile && compileNativeVorbisHostBenchmark != null) {
+    if (nativeVorbisBenchmarkSource.asFile.isFile && compileNativeVorbisHost != null) {
         tasks.register<BenchmarkNativeVorbisTask>("benchmarkNativeVorbis") {
             group = "verification"
             description = "Compiles (-O3) and runs host C++17 Vorbis benchmarks for linkpoint_vorbis, emitting schema v1 JSON."
@@ -1460,8 +1484,8 @@ if (!isImportBuild) {
             benchmarkSourceFile.set(nativeVorbisBenchmarkSource)
             oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
             vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            oggObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.oggObjectFile })
-            vorbisObjectFilesDir.set(compileNativeVorbisHostBenchmark.flatMap { it.vorbisObjectFilesDir })
+            oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
+            vorbisObjectFilesDir.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFilesDir })
             ccacheExecutable.set(resolvedCcachePathProvider)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)

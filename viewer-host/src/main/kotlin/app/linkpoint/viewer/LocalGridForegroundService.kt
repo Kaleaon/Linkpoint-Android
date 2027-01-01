@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.os.Build
+import android.util.Log
 
 /**
  * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
@@ -45,9 +46,12 @@ fun startLocalGridForegroundService(
             setLocalGridEnabled(currentLocalGridEnabled)
             updateStatus(LocalGridStatus.Failed(backgroundStartMessage))
         } else {
+            val _ = runCatching {
+                Log.w("LocalGridForeground", "Failed to start LocalGrid foreground service (${e::class.java.simpleName}): ${e.message}", e)
+            }
             setLocalGridEnabled(false)
             updateStatus(
-                LocalGridStatus.Failed(e.message ?: foregroundServiceFailureMessage),
+                LocalGridStatus.Failed(foregroundServiceFailureMessage),
             )
         }
     }

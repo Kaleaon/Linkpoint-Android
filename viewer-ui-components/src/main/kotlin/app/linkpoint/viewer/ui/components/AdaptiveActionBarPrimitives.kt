@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ScreenHeaderStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.shouldStackCardActionRows
@@ -297,12 +303,50 @@ fun AdaptiveHeaderActionBar(
     overflowButtonTestTag: String? = null,
     overflowMenuTestTag: String? = null,
     alwaysOverflowActions: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
+    applyHeaderChrome: Boolean = false,
+    headerStyleOverride: ScreenHeaderStyle? = null,
+    showHeaderContainerBackground: Boolean = applyHeaderChrome,
+    showHeaderDivider: Boolean = applyHeaderChrome,
+    showHeaderDecorators: Boolean = applyHeaderChrome,
+    dividerTestTag: String? = null,
+    editorialDividerTestTag: String? = null,
 ) {
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = overflowExpanded ?: internalExpanded
     val setExpanded: (Boolean) -> Unit = onOverflowExpandedChange ?: { internalExpanded = it }
 
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val look = LocalLinkpointLook.current
+    val resolvedHeaderStyle = if (applyHeaderChrome || headerStyleOverride != null) {
+        headerStyleOverride ?: LookResolver.resolveScreenHeaderStyle(
+            layout = LocalLinkpointLayout.current,
+            colorScheme = MaterialTheme.colorScheme,
+            typography = MaterialTheme.typography,
+            accentColor = MaterialTheme.colorScheme.primary,
+            extra = LocalLinkpoint.current,
+            highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
+
+    val containerModifier = modifier
+        .fillMaxWidth()
+        .then(
+            if (resolvedHeaderStyle != null && showHeaderContainerBackground) {
+                Modifier.background(resolvedHeaderStyle.containerColor)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (resolvedHeaderStyle != null && showHeaderDecorators && resolvedHeaderStyle.useRaisedBevel) {
+                Modifier.retroBevelChrome(look = look, polarity = RetroBevelPolarity.RAISED)
+            } else {
+                Modifier
+            },
+        )
+
+    BoxWithConstraints(modifier = containerModifier) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
             fontScale = currentEffectiveFontScale(),
@@ -312,72 +356,98 @@ fun AdaptiveHeaderActionBar(
         val inlineSecondary = if (isCompact) emptyList() else secondaryActions
         val showOverflowTrigger = collapsedSecondary.isNotEmpty() || alwaysOverflowActions != null
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-        ) {
-            leadingAction?.invoke()
+        val renderActionRow: @Composable () -> Unit = {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                content = title,
-            )
-            if (primaryAction != null) {
-                if (isCompact && compactPrimaryActionContent != null) {
-                    compactPrimaryActionContent()
-                } else {
-                    AdaptiveInlineActionButton(primaryAction)
-                }
-            }
-            for (action in inlineSecondary) {
-                AdaptiveInlineActionButton(action)
-            }
-            if (showOverflowTrigger) {
-                Box {
-                    ThemedIconButton(
-                        onClick = { setExpanded(true) },
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
-                                minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
-                            )
-                            .minimumInteractiveComponentSize()
-                            .then(
-                                if (overflowButtonTestTag != null) {
-                                    Modifier.testTag(overflowButtonTestTag)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.MoreVertical,
-                            contentDescription = overflowContentDescription,
-                        )
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            ) {
+                leadingAction?.invoke()
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = title,
+                )
+                if (primaryAction != null) {
+                    if (isCompact && compactPrimaryActionContent != null) {
+                        compactPrimaryActionContent()
+                    } else {
+                        AdaptiveInlineActionButton(primaryAction)
                     }
-                    ThemedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { setExpanded(false) },
-                        modifier = if (overflowMenuTestTag != null) {
-                            Modifier.testTag(overflowMenuTestTag)
-                        } else {
-                            Modifier
-                        },
-                    ) {
-                        for (action in collapsedSecondary) {
-                            AdaptiveOverflowMenuItem(
-                                action = action,
-                                onDismiss = { setExpanded(false) },
+                }
+                for (action in inlineSecondary) {
+                    AdaptiveInlineActionButton(action)
+                }
+                if (showOverflowTrigger) {
+                    Box {
+                        ThemedIconButton(
+                            onClick = { setExpanded(true) },
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                                    minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                                )
+                                .minimumInteractiveComponentSize()
+                                .then(
+                                    if (overflowButtonTestTag != null) {
+                                        Modifier.testTag(overflowButtonTestTag)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = overflowContentDescription,
                             )
                         }
-                        alwaysOverflowActions?.invoke(this) { setExpanded(false) }
+                        ThemedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { setExpanded(false) },
+                            modifier = if (overflowMenuTestTag != null) {
+                                Modifier.testTag(overflowMenuTestTag)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            for (action in collapsedSecondary) {
+                                AdaptiveOverflowMenuItem(
+                                    action = action,
+                                    onDismiss = { setExpanded(false) },
+                                )
+                            }
+                            alwaysOverflowActions?.invoke(this) { setExpanded(false) }
+                        }
                     }
                 }
+                trailingPinnedAction?.invoke()
             }
-            trailingPinnedAction?.invoke()
+        }
+
+        if (resolvedHeaderStyle != null) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (showHeaderDecorators && resolvedHeaderStyle.showTopRule) {
+                    ThemedScreenHeaderTopRule(style = resolvedHeaderStyle)
+                }
+                if (showHeaderContainerBackground) {
+                    CompositionLocalProvider(LocalContentColor provides resolvedHeaderStyle.contentColor) {
+                        renderActionRow()
+                    }
+                } else {
+                    renderActionRow()
+                }
+                if (showHeaderDivider) {
+                    ThemedScreenHeaderDivider(
+                        style = resolvedHeaderStyle,
+                        dividerTestTag = dividerTestTag,
+                        editorialDividerTestTag = editorialDividerTestTag,
+                    )
+                }
+            }
+        } else {
+            renderActionRow()
         }
     }
 }
@@ -975,26 +1045,38 @@ fun AdaptiveActionButtonGroup(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     content: @Composable (itemModifier: Modifier) -> Unit,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val currentContent = rememberUpdatedState(content)
+    val focusController = remember { MovableFocusController(null) }
+    val movableContent = remember {
+        movableContentOf<Modifier> { itemModifier ->
+            currentContent.value(itemModifier)
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .movableFocusPreserving(focusController),
+    ) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
             fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
+        focusController.onTransitionKey(isCompact)
         if (!isCompact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
                 verticalAlignment = verticalAlignment,
             ) {
-                content(Modifier.weight(1f))
+                movableContent(Modifier.weight(1f))
             }
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                content(Modifier.fillMaxWidth())
+                movableContent(Modifier.fillMaxWidth())
             }
         }
     }

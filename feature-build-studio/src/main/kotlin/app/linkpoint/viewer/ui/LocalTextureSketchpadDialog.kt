@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.LocalTextureEntry
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -136,21 +135,6 @@ private val SKETCHPAD_SWATCHES: List<SketchpadSwatch> = listOf(
     SketchpadSwatch(0xFFFF66B3.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_rose_pink", "Rose pink")),
     SketchpadSwatch(0xFF8D5524.toInt(), ViewerResourceBridge.stringResByName("sketchpad_color_bronze_brown", "Bronze brown")),
 )
-
-/**
- * Compute the default power-of-two sketchpad canvas resolution bounded by [maxDimension].
- * Constrained devices (`maxDimension == 256`) stay at 256 px; standard/high-end devices
- * default to 512 px (capped at `maxDimension`, never exceeding [LocalTextureRegistry.MAX_DIMENSION]).
- */
-fun resolveSketchpadCanvasDimension(maxDimension: Int): Int {
-    val capped = maxDimension.coerceIn(64, LocalTextureRegistry.MAX_DIMENSION)
-    val preferred = minOf(512, capped)
-    var pot = 64
-    while (pot * 2 <= preferred) {
-        pot *= 2
-    }
-    return pot
-}
 
 /**
  * In-viewer pressure- and tilt-sensitive 2D UV sketchpad dialog with:
@@ -823,6 +807,7 @@ fun LocalTextureSketchpadDialog(
 
             MovableTwoPaneContainer(
                 useTwoPane = twoColumn,
+                layoutKey = Pair(twoColumn, isUnifiedScroll),
                 twoPaneModifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),

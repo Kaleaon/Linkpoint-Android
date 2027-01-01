@@ -577,84 +577,84 @@ class SoundControllerLocalPreviewTest {
         )
 
         assertEquals(
-            InventorySoundPreviewController.PlayResult.ASSET_UNAVAILABLE,
+            InventorySoundPreviewPlayResult.ASSET_UNAVAILABLE,
             controller.playWithResult(Messages.NULL_UUID),
         )
         assertEquals(
-            InventorySoundPreviewController.PlayResult.ASSET_UNAVAILABLE,
+            InventorySoundPreviewPlayResult.ASSET_UNAVAILABLE,
             controller.playWithResult(unreadyId),
         )
 
         settings.value = settings.value.copy(soundOn = false)
         assertEquals(
-            InventorySoundPreviewController.PlayResult.MUTED,
+            InventorySoundPreviewPlayResult.MUTED,
             controller.playWithResult(readyId),
         )
         settings.value = settings.value.copy(soundOn = true, masterMuted = true)
         assertEquals(
-            InventorySoundPreviewController.PlayResult.MUTED,
+            InventorySoundPreviewPlayResult.MUTED,
             controller.playWithResult(readyId),
         )
         settings.value = settings.value.copy(masterMuted = false)
 
         inForeground = false
         assertEquals(
-            InventorySoundPreviewController.PlayResult.APP_BACKGROUNDED,
+            InventorySoundPreviewPlayResult.APP_BACKGROUNDED,
             controller.playWithResult(readyId),
         )
         inForeground = true
 
         voiceOrRinging = true
         assertEquals(
-            InventorySoundPreviewController.PlayResult.VOICE_OR_CALL_ACTIVE,
+            InventorySoundPreviewPlayResult.VOICE_OR_CALL_ACTIVE,
             controller.playWithResult(readyId),
         )
         voiceOrRinging = false
 
         policyBridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
         assertEquals(
-            InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED,
+            InventorySoundPreviewPlayResult.SYSTEM_POLICY_BLOCKED,
             controller.playWithResult(readyId),
         )
         policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
 
         policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
         assertEquals(
-            InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED,
+            InventorySoundPreviewPlayResult.SYSTEM_POLICY_BLOCKED,
             controller.playWithResult(readyId),
         )
         policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
 
         policyBridge.currentAudioMode = AudioManager.MODE_IN_CALL
         assertEquals(
-            InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED,
+            InventorySoundPreviewPlayResult.SYSTEM_POLICY_BLOCKED,
             controller.playWithResult(readyId),
         )
         policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
 
         focusBridge.nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
         assertEquals(
-            InventorySoundPreviewController.PlayResult.AUDIO_FOCUS_DENIED,
+            InventorySoundPreviewPlayResult.AUDIO_FOCUS_DENIED,
             controller.playWithResult(readyId),
         )
         focusBridge.nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
         previewBridge.playResult = false
         assertEquals(
-            InventorySoundPreviewController.PlayResult.PLAYBACK_FAILED,
+            InventorySoundPreviewPlayResult.PLAYBACK_FAILED,
             controller.playWithResult(readyId),
         )
         previewBridge.playResult = true
 
         previewBridge.throwOnPlay = true
         assertEquals(
-            InventorySoundPreviewController.PlayResult.PLAYBACK_FAILED,
+            InventorySoundPreviewPlayResult.PLAYBACK_FAILED,
             controller.playWithResult(readyId),
         )
         previewBridge.throwOnPlay = false
 
         assertEquals(
-            InventorySoundPreviewController.PlayResult.STARTED,
+            InventorySoundPreviewPlayResult.STARTED,
             controller.playWithResult(readyId),
         )
         assertEquals(readyId, controller.playingSoundId.value)
@@ -684,7 +684,7 @@ class SoundControllerLocalPreviewTest {
         )
 
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
-        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(firstId))
+        assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(firstId))
         val firstCall = previewBridge.plays.single()
 
         // Async decode / AudioTrack failure reports failure state and releases focus cleanly.
@@ -700,10 +700,10 @@ class SoundControllerLocalPreviewTest {
         assertNull(controller.playbackFailureSoundId.value)
 
         // New playback attempt clears any stale failure state before starting.
-        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(firstId))
+        assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(firstId))
         previewBridge.fail(previewBridge.plays.last().token)
         assertEquals(firstId, controller.playbackFailureSoundId.value)
-        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(secondId))
+        assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(secondId))
         assertNull(controller.playbackFailureSoundId.value)
         assertEquals(secondId, controller.playingSoundId.value)
 
@@ -742,7 +742,7 @@ class SoundControllerLocalPreviewTest {
             bridge = previewBridge,
         )
 
-        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(soundId))
+        assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(soundId))
         val call = previewBridge.plays.single()
         assertEquals(soundId, controller.playingSoundId.value)
         assertTrue(coordinator.isTonePreviewFocusActive)
@@ -790,7 +790,7 @@ class SoundControllerLocalPreviewTest {
             )
 
             assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
-            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(soundId))
+            assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(soundId))
             val call = previewBridge.plays.single()
             assertEquals(soundId, controller.playingSoundId.value)
             assertTrue(coordinator.isTonePreviewFocusActive)
@@ -856,9 +856,9 @@ class SoundControllerLocalPreviewTest {
         )
 
         assertFalse(policyGate.policyState.value.isCacheWarm)
-        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(firstId))
+        assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(firstId))
         // Replacing with a second request cancels the first deferred preview.
-        assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(secondId))
+        assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(secondId))
         runCurrent()
 
         assertTrue(previewBridge.plays.isEmpty())
@@ -932,7 +932,7 @@ class SoundControllerLocalPreviewTest {
                 audioMode = { mode },
             )
             val controller = pair.second
-            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(readyId))
             runCurrent()
             tasks.removeAt(0).run()
             runCurrent()
@@ -945,7 +945,7 @@ class SoundControllerLocalPreviewTest {
         run {
             val (tasks, previewBridge, pair) = createColdController()
             val controller = pair.second
-            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(readyId))
             advanceTimeBy(InventorySoundPreviewController.DEFAULT_COLD_START_REPLAY_WINDOW_MS + 10L)
             runCurrent()
             tasks.removeAt(0).run()
@@ -959,7 +959,7 @@ class SoundControllerLocalPreviewTest {
             val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, soundVolume = 0.8f, soundOn = true))
             val (tasks, previewBridge, pair) = createColdController(settings = settings)
             val controller = pair.second
-            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(readyId))
             runCurrent()
             settings.value = settings.value.copy(soundOn = false)
             runCurrent()
@@ -974,7 +974,7 @@ class SoundControllerLocalPreviewTest {
             var inForeground = true
             val (tasks, previewBridge, pair) = createColdController(inForeground = { inForeground })
             val controller = pair.second
-            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(readyId))
             runCurrent()
             inForeground = false
             tasks.removeAt(0).run()
@@ -987,7 +987,7 @@ class SoundControllerLocalPreviewTest {
         run {
             val (tasks, previewBridge, pair) = createColdController()
             val (coordinator, controller) = pair
-            assertEquals(InventorySoundPreviewController.PlayResult.STARTED, controller.playWithResult(readyId))
+            assertEquals(InventorySoundPreviewPlayResult.STARTED, controller.playWithResult(readyId))
             runCurrent()
             val voiceOwner = Any()
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, coordinator.requestVoiceFocus(voiceOwner) {})

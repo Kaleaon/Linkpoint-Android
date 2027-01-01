@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
@@ -299,7 +300,14 @@ internal fun Messages(
     // the same thread preserves the pending burst. The conference
     // announcer below is bound the same way to the open conference.
     val chatAnnounceLabels = chatAnnouncementLabels()
-    val hideNames = remember(rlvaEnabled, rlvaRestrictions) { rlvaEnabled && !host.session.rlva.canShowNames() }
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled = rlvaEnabled, rlva = host.session.rlva)
+    }
+    val hideNames = privacyPolicy.hideNames || privacyShield.isActive
+    val canShowNameFor: (UUID?) -> Boolean = remember(privacyPolicy, privacyShield.isActive) {
+        { avatarId -> !privacyShield.isActive && privacyPolicy.canShowNameFor(avatarId) }
+    }
     val residentFallback = stringResource(R.string.social_people_radar_legend_resident)
     val imCoalescer = remember(id, chatAnnounceLabels) { ChatAnnouncementCoalescer(labels = chatAnnounceLabels) }
     var imLiveAnnouncement by remember(id) { mutableStateOf("") }
@@ -426,7 +434,14 @@ internal fun Messages(
                         )
                     } else {
                         val thread = threads[entryIndex - sortedConferences.size]
-                        val visibleChipName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
+                        val visibleChipName = redactPeerDisplayName(
+                            name = thread.peerName,
+                            peerId = thread.peerId,
+                            selfId = me,
+                            hideNames = hideNames,
+                            residentFallback = residentFallback,
+                            canShowName = canShowNameFor,
+                        )
                         val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
                         val imUnreadCount = unreadIms[sessionKey] ?: 0
                         val imUnreadCd = if (imUnreadCount > 0) {
@@ -507,7 +522,7 @@ internal fun Messages(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("im_thread_switcher_strip"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
@@ -551,7 +566,14 @@ internal fun Messages(
                                 val thread = threads[entryIndex - sortedConferences.size]
                                 val sessionKey = me?.let { Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
                                 val imUnreadCount = unreadIms[sessionKey] ?: 0
-                                val visibleOverflowName = redactPeerDisplayName(thread.peerName, thread.peerId, me, hideNames, residentFallback)
+                                val visibleOverflowName = redactPeerDisplayName(
+                                    name = thread.peerName,
+                                    peerId = thread.peerId,
+                                    selfId = me,
+                                    hideNames = hideNames,
+                                    residentFallback = residentFallback,
+                                    canShowName = canShowNameFor,
+                                )
                                 val baseOverflowLabel = imThreadOverflowLabel(visibleOverflowName, thread.hasPendingLure)
                                 val badgeLabel = formatBadgeCount(imUnreadCount)
                                 val overflowLabel = if (badgeLabel != null) {
@@ -673,6 +695,7 @@ internal fun Messages(
                 onOpenImThread = ::openImThread,
                 onCloseImThread = ::closeImThread,
                 compactHeaderContent = compactHeaderContent,
+                canShowName = canShowNameFor,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             return
@@ -758,7 +781,14 @@ internal fun Messages(
                     }
                 }
 
-                val visibleOpenName = redactPeerDisplayName(openName, id, me, hideNames, residentFallback)
+                val visibleOpenName = redactPeerDisplayName(
+                    name = openName,
+                    peerId = id,
+                    selfId = me,
+                    hideNames = hideNames,
+                    residentFallback = residentFallback,
+                    canShowName = canShowNameFor,
+                )
                 val ledgerEntries by rememberHydratedLindenLedgerEntries(host.lindenLedger)
                 val inv by host.session.inventory.collectAsStateWithLifecycle()
                 val marketplaceState by host.session.marketplaceListings.collectAsStateWithLifecycle()
@@ -879,8 +909,16 @@ internal fun Messages(
                 }
                 val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
                 ChatThreadDigestHeader(host = host, threadKey = imAiThreadKey)
-                val transcriptMessages = remember(lines, chatAnnounceLabels, hideNames, residentFallback, me) {
-                    lines.map { it.toTranscriptMessage(hideNames = hideNames, localizedFallback = residentFallback, selfId = me, labels = chatAnnounceLabels) }
+                val transcriptMessages = remember(lines, chatAnnounceLabels, hideNames, canShowNameFor, residentFallback, me) {
+                    lines.map {
+                        it.toTranscriptMessage(
+                            hideNames = hideNames,
+                            localizedFallback = residentFallback,
+                            selfId = me,
+                            labels = chatAnnounceLabels,
+                            canShowName = canShowNameFor,
+                        )
+                    }
                 }
                 val imSearchMatches = rememberTranscriptSearchMatchesForMessages(
                     messages = transcriptMessages,
@@ -980,7 +1018,13 @@ internal fun Messages(
                     mapTileLoader = host.mapTileLoader,
                     resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                     onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
-                    resolveAgentName = { if (hideNames && it != me) null else host.session.knownName(it) },
+                    resolveAgentName = { agentId ->
+                        if (agentId == me || canShowNameFor(agentId)) {
+                            host.session.knownName(agentId)
+                        } else {
+                            null
+                        }
+                    },
                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                     onOpenFullLog = onOpenFullLog,
                     translationStates = translationStates,
@@ -1000,7 +1044,7 @@ internal fun Messages(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("im_typing_indicator"),
                         )
                     }
@@ -1272,6 +1316,7 @@ private fun ImThreadHeaderAndBanners(
                 modifier = Modifier.testTag("im_thread_header"),
                 contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                 horizontalSpacing = 2.dp,
+                applyHeaderChrome = true,
                 leadingAction = {
                     ThemedIconButton(
                         onClick = onBack,
@@ -1343,7 +1388,7 @@ private fun ImThreadHeaderAndBanners(
     ResponsiveReadingChromeContainer {
         LinkpointInlineStatusBanner(
             feedback = imShareFeedback,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             onDismiss = onDismissShareFeedback,
             testTag = "im_share_feedback_banner",
         )

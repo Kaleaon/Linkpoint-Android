@@ -543,6 +543,7 @@ fun ProfileExtrasDialog(
 
             val imeVisible = rememberImeVisible()
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
             val quickActionsBarContent: @Composable () -> Unit = {
                 QuickActionsBar(
                     host = host,
@@ -573,6 +574,7 @@ fun ProfileExtrasDialog(
                     imeVisible = imeVisible,
                     unifiedScroll = unifiedScroll,
                     effectiveFontScale = currentEffectiveFontScale(),
+                    isBookPosture = isBookPosture,
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Scrollable body

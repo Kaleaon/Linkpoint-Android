@@ -14,7 +14,7 @@ jobs:
   record:
     name: Record Roborazzi Snapshots
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,7 +67,9 @@ jobs:
             --continue \
             --build-cache \
             --no-daemon \
-            --stacktrace
+            --stacktrace \
+            -Pkotlin.daemon.jvmargs="-Xmx8g -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.parallel=false
 
       - name: Upload recorded snapshots
         if: success()

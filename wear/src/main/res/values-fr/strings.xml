@@ -63,6 +63,13 @@
     <string name="wear_complication_offline_cd">Linkpoint hors ligne</string>
     <string name="wear_complication_offline_long">Linkpoint hors ligne</string>
     <string name="wear_complication_offline_short">H.l.</string>
+    <string name="wear_emote_clap">Applaudir</string>
+    <string name="wear_emote_dance">Danser</string>
+    <string name="wear_emote_laugh">Rire</string>
+    <string name="wear_emote_wave">Saluer</string>
+    <string name="wear_emotes_kind_gesture">Geste</string>
+    <string name="wear_emotes_no_gestures">Aucun geste chargé</string>
+    <string name="wear_emotes_title">Expressions</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d ami</item>
         <item quantity="many">%1$d amis</item>
@@ -77,12 +84,34 @@
     <string name="wear_im_reply_dictate">Dicter la réponse</string>
     <string name="wear_im_reply_prompt">Répondre à %1$s</string>
     <string name="wear_im_title">IM non lus</string>
+    <string name="wear_local_chat_dictate">Dicter</string>
+    <string name="wear_local_chat_dictate_prompt_say">Dire dans le chat local</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">Chuchoter dans le chat local</string>
+    <string name="wear_local_chat_empty">Aucun chat local récent</string>
+    <string name="wear_local_chat_mode_say">Mode : Dire</string>
+    <string name="wear_local_chat_mode_whisper">Mode : Chuchoter</string>
+    <string name="wear_local_chat_quick_great_set">Super set !</string>
+    <string name="wear_local_chat_quick_hi">Salut tout le monde !</string>
+    <string name="wear_local_chat_title">Chat local</string>
+    <string name="wear_local_chat_whisper_badge">Chuchoter</string>
     <string name="wear_nav_camera">Caméra</string>
+    <string name="wear_nav_emotes">Expressions</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="one">%1$d geste</item>
+        <item quantity="many">%1$d gestes</item>
+        <item quantity="other">%1$d gestes</item>
+    </plurals>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
-        <item quantity="one">%1$d non lus</item>
+        <item quantity="one">%1$d non lu</item>
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
+    </plurals>
+    <string name="wear_nav_local_chat">Chat local</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="one">%1$d message local</item>
+        <item quantity="many">%1$d messages locaux</item>
+        <item quantity="other">%1$d messages locaux</item>
     </plurals>
     <string name="wear_nav_offers">Offres</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -104,10 +133,16 @@
     </plurals>
     <string name="wear_nav_routines">Routines</string>
     <plurals name="wear_nav_routines_count_summary">
-        <item quantity="one">%1$d disponibles</item>
+        <item quantity="one">%1$d disponible</item>
         <item quantity="many">%1$d disponibles</item>
         <item quantity="other">%1$d disponibles</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">Aucun capteur de poignet</string>
+    <string name="wear_off_wrist_away_off">Absence auto · Désactivée</string>
+    <string name="wear_off_wrist_away_on">Absence auto · Retrait activé</string>
+    <string name="wear_off_wrist_away_tap_to_disable">Appuyer pour désactiver</string>
+    <string name="wear_off_wrist_away_tap_to_enable">Absent si montre retirée</string>
+    <string name="wear_off_wrist_away_unavailable">Absence auto indisponible</string>
     <string name="wear_offer_accept_cd">Accepter %1$s de %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Rejoindre %1$s pour L$%2$d ?</string>
     <string name="wear_offer_confirm_group_fee_title">Rejoindre ce groupe payant ?</string>

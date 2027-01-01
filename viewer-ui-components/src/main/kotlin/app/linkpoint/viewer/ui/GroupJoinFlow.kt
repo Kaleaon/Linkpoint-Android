@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -314,6 +315,6 @@ private fun GroupJoinInlineLoaderContent(
         contentDescription = null,
         modifier = loaderModifier,
     )
-    Spacer(Modifier.width(6.dp))
+    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
     Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_joining_group", "Joining…")))
 }

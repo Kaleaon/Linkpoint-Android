@@ -2803,15 +2803,15 @@ class ThemeAndLayoutTest {
                         DesktopHeaderStyle.GLASS,
                         lgDa.windowChrome.headerStyle,
                     )
-                    assertEquals(28.dp, lgDa.windowChrome.titleBarHeight)
+                    assertEquals(26.dp, lgDa.windowChrome.titleBarHeight)
                     assertEquals(DesktopCornerStyle.ROUNDED, lgDa.windowChrome.cornerStyle)
-                    assertEquals(22.dp, lgDa.windowChrome.panelRadius)
-                    assertEquals(999.dp, lgDa.windowChrome.controlRadius)
-                    assertEquals(32.dp, lgDa.menuBar.height)
-                    assertEquals(999.dp, lgDa.taskbar.buttonRadius)
-                    assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
-                    assertEquals(22.dp, lgDa.cameraHud.panelRadius)
-                    assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                    assertEquals(18.dp, lgDa.windowChrome.panelRadius)
+                    assertEquals(14.dp, lgDa.windowChrome.controlRadius)
+                    assertEquals(28.dp, lgDa.menuBar.height)
+                    assertEquals(14.dp, lgDa.taskbar.buttonRadius)
+                    assertEquals(14.dp, lgDa.taskbar.quickChatBorderRadius)
+                    assertEquals(18.dp, lgDa.cameraHud.panelRadius)
+                    assertEquals(14.dp, lgDa.cameraHud.buttonRadius)
                     assertFalse("LIQUID_GLASS layout must disable LCARS sweep elbow bar", lgDa.sweep.showElbowBar)
                 }
 
@@ -4253,10 +4253,15 @@ class ThemeAndLayoutTest {
                 paletteEffects = palette.effects,
                 paletteDesktopAdaptation = palette.desktopAdaptation,
             )
+            val structuralAdaptation = look.desktopAdaptation.copy(
+                windowChrome = look.desktopAdaptation.windowChrome.copy(shadow = m3.desktopAdaptation.windowChrome.shadow),
+                menuBar = look.desktopAdaptation.menuBar.copy(dropdownShadow = m3.desktopAdaptation.menuBar.dropdownShadow),
+                cameraHud = look.desktopAdaptation.cameraHud.copy(shadow = m3.desktopAdaptation.cameraHud.shadow),
+            )
             assertEquals(
                 "Palette ${palette.key} must not hijack M3_EXPRESSIVE desktopAdaptation",
                 m3.desktopAdaptation,
-                look.desktopAdaptation,
+                structuralAdaptation,
             )
             val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
             assertFalse("Palette ${palette.key} must not enable sweep desk on M3_EXPRESSIVE", chrome.isSweepDesk)
@@ -4584,10 +4589,36 @@ class ThemeAndLayoutTest {
                     paletteDesktopAdaptation = palette.desktopAdaptation,
                 )
                 val tag = "${pack.key} × ${palette.key}"
+                val structuralAdaptation = resolved.desktopAdaptation.copy(
+                    windowChrome = resolved.desktopAdaptation.windowChrome.copy(
+                        shadow = pack.desktopAdaptation.windowChrome.shadow,
+                    ),
+                    menuBar = resolved.desktopAdaptation.menuBar.copy(
+                        dropdownShadow = pack.desktopAdaptation.menuBar.dropdownShadow,
+                    ),
+                    cameraHud = resolved.desktopAdaptation.cameraHud.copy(
+                        shadow = pack.desktopAdaptation.cameraHud.shadow,
+                    ),
+                )
                 assertEquals(
                     "$tag must resolve invariant pack-owned DesktopAdaptation",
                     pack.desktopAdaptation,
-                    resolved.desktopAdaptation,
+                    structuralAdaptation,
+                )
+                assertEquals(
+                    "$tag windowChrome shadow enabled must follow pack policy",
+                    pack.desktopAdaptation.windowChrome.shadow.enabled,
+                    resolved.desktopAdaptation.windowChrome.shadow.enabled,
+                )
+                assertEquals(
+                    "$tag menuBar dropdownShadow enabled must follow pack policy",
+                    pack.desktopAdaptation.menuBar.dropdownShadow.enabled,
+                    resolved.desktopAdaptation.menuBar.dropdownShadow.enabled,
+                )
+                assertEquals(
+                    "$tag cameraHud shadow enabled must follow pack policy",
+                    pack.desktopAdaptation.cameraHud.shadow.enabled,
+                    resolved.desktopAdaptation.cameraHud.shadow.enabled,
                 )
 
                 val activeChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = false)

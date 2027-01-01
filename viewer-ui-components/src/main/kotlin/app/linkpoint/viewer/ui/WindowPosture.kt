@@ -670,18 +670,20 @@ val PROFILE_DIALOG_QUICK_ACTIONS_FOLD_MIN_WIDTH: Dp = 300.dp
 
 /**
  * Returns `true` when profile dialog quick actions should fold into the scrolling body
- * because of IME visibility, compact unified scroll, large font scale (`>= 1.5x`), or a narrow
- * container width (`< 300.dp`).
+ * because of IME visibility, compact unified scroll, book posture, large font scale (`>= 1.5x`),
+ * or a narrow container width (`< 300.dp`).
  */
 fun shouldFoldProfileQuickActionsIntoBody(
     containerWidth: Dp,
     imeVisible: Boolean,
     unifiedScroll: Boolean,
     effectiveFontScale: Float,
+    isBookPosture: Boolean = false,
 ): Boolean {
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
     return imeVisible ||
         unifiedScroll ||
+        isBookPosture ||
         safeScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD ||
         containerWidth < PROFILE_DIALOG_QUICK_ACTIONS_FOLD_MIN_WIDTH
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
@@ -85,8 +87,12 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /** True when Body Shape Studio's Sync to Grid action should be enabled. */
 fun canSyncBodyShapeToGrid(
@@ -138,10 +144,18 @@ fun BodyShapeStudioContent(
     var localStatus by remember { mutableStateOf<String?>(null) }
     var syncError by remember { mutableStateOf<String?>(null) }
     var showSaveAsDialog by remember { mutableStateOf(false) }
+    var selectedPresetId by rememberSaveable { mutableStateOf<BodyShapePresetId?>(null) }
+    var morphFetchJob by remember { mutableStateOf<Job?>(null) }
     val cs = MaterialTheme.colorScheme
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
     val wornShapeItemId = wornWearables[WearableType.SHAPE]?.lastOrNull()?.itemId ?: wornShapeItem?.id
+    val savedShapeItems = remember(inv, wornShapeItemId) {
+        BodyShapeEditorLogic.savedShapeInventoryItems(inv, excludeItemId = wornShapeItemId)
+    }
+    val liveHeightMetrics = remember(editorState.previewParams) {
+        VisualParams.computeHeightMetrics(editorState.previewParams)
+    }
     val defaultShapeFallback = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_default_shape_name", "My Shape"))
     val baseShapeName = remember(wornShapeItem, wornWearables, defaultShapeFallback) {
         wornShapeItem?.name?.takeIf { it.isNotBlank() }
@@ -231,6 +245,118 @@ fun BodyShapeStudioContent(
         val nextState = host.appearanceDraft.onToggleCompareBaseline()
         applyParamsToScene(nextState.previewParams)
         localStatus = if (nextState.comparingBaseline) comparingBaselineMessage else showingCurrentEditsMessage
+    }
+
+    fun handleApplyPreset(presetId: BodyShapePresetId) {
+        val current = host.appearanceDraft.state.value
+        if (!current.hydrated || isSyncInProgress) return
+        val presetParams = BodyShapeEditorLogic.presetParams(presetId, current.isMale)
+        val nextState = host.appearanceDraft.onApplyShapePreset(presetParams, itemId = wornShapeItemId)
+        selectedPresetId = presetId
+        applyParamsToScene(nextState.previewParams)
+        syncError = null
+        val presetLabel = ctx.getString(bodyShapePresetLabelRes(presetId))
+        localStatus = ctx.getString(UiComponentsR.string.settings_outfits_appearance_preset_applied, presetLabel)
+    }
+
+    fun launchMorphTargetFetch(itemId: UUID?, assetId: UUID, name: String) {
+        morphFetchJob?.cancel()
+        host.appearanceDraft.onMorphTargetLoading(itemId = itemId, assetId = assetId, name = name)
+        morphFetchJob = scope.launch {
+            try {
+                val wearable = host.session.fetchWearableAsset(assetId, WearableType.SHAPE)
+                val targetParams = VisualParams.projectWearableSlot(
+                    base = VisualParams.defaultParams(),
+                    wearableType = WearableType.SHAPE,
+                    wearable = wearable,
+                )
+                val nextState = host.appearanceDraft.onMorphTargetLoaded(
+                    itemId = itemId,
+                    assetId = assetId,
+                    name = name,
+                    wearable = wearable,
+                    targetParams = targetParams,
+                )
+                applyParamsToScene(nextState.previewParams)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val reason = e.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                    logTag = "BodyShapeMorph",
+                )
+                val errorText = ctx.getString(
+                    UiComponentsR.string.settings_outfits_appearance_morph_load_failed,
+                    name,
+                    reason,
+                )
+                val nextState = host.appearanceDraft.onMorphTargetLoadFailed(
+                    itemId = itemId,
+                    assetId = assetId,
+                    name = name,
+                    errorMessage = errorText,
+                )
+                applyParamsToScene(nextState.previewParams)
+            }
+        }
+    }
+
+    fun handleSelectMorphTarget(item: InventoryItem) {
+        val assetId = item.assetId ?: return
+        launchMorphTargetFetch(itemId = item.id, assetId = assetId, name = item.name)
+    }
+
+    fun handleRetryMorphTarget() {
+        val morph = host.appearanceDraft.state.value.morphBlend
+        val assetId = morph.targetAssetId ?: return
+        val name = morph.targetName ?: return
+        launchMorphTargetFetch(itemId = morph.targetItemId, assetId = assetId, name = name)
+    }
+
+    fun handleToggleMorphBlend() {
+        val current = host.appearanceDraft.state.value
+        if (current.morphBlend.active) {
+            morphFetchJob?.cancel()
+            val nextState = host.appearanceDraft.onCancelMorphBlend()
+            applyParamsToScene(nextState.previewParams)
+        } else {
+            val nextState = host.appearanceDraft.onOpenMorphBlend()
+            applyParamsToScene(nextState.previewParams)
+        }
+    }
+
+    fun handleMorphFactorChanged(blendFactor: Float) {
+        val nextState = host.appearanceDraft.onMorphBlendFactorChanged(blendFactor)
+        applyParamsToScene(nextState.previewParams)
+    }
+
+    fun handleToggleMorphLockGroup(group: ShapeMorphLockGroup) {
+        val nextState = host.appearanceDraft.onToggleMorphLockGroup(group)
+        applyParamsToScene(nextState.previewParams)
+    }
+
+    fun handleConfirmMorphSexMismatch() {
+        val nextState = host.appearanceDraft.onConfirmMorphSexMismatch()
+        applyParamsToScene(nextState.previewParams)
+    }
+
+    fun handleCancelMorphBlend() {
+        morphFetchJob?.cancel()
+        val nextState = host.appearanceDraft.onCancelMorphBlend()
+        applyParamsToScene(nextState.previewParams)
+        localStatus = ctx.getString(UiComponentsR.string.settings_outfits_appearance_morph_cancelled)
+    }
+
+    fun handleApplyMorphBlend() {
+        val beforeMorph = host.appearanceDraft.state.value.morphBlend
+        val pct = (beforeMorph.blendFactor * 100f).roundToInt().coerceIn(0, 100)
+        val targetName = beforeMorph.targetName.orEmpty()
+        val nextState = host.appearanceDraft.onApplyMorphBlend(itemId = wornShapeItemId)
+        selectedPresetId = null
+        applyParamsToScene(nextState.previewParams)
+        syncError = null
+        localStatus = ctx.getString(UiComponentsR.string.settings_outfits_appearance_morph_applied, pct, targetName)
     }
 
     fun handleRevert() {
@@ -443,6 +569,30 @@ fun BodyShapeStudioContent(
                         style = MaterialTheme.typography.titleMedium,
                         color = cs.onSurface,
                     )
+                    BodyShapeHeightCalibrationCard(metrics = liveHeightMetrics)
+                    BodyShapePresetChipsRow(
+                        selectedPresetId = selectedPresetId,
+                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                            hydrated = editorState.hydrated,
+                            isSyncInProgress = isSyncInProgress,
+                        ),
+                        onSelectPreset = ::handleApplyPreset,
+                    )
+                    if (editorState.morphBlend.active) {
+                        BodyShapeMorphBlenderCard(
+                            editorState = editorState,
+                            baseShapeName = baseShapeName,
+                            savedShapeItems = savedShapeItems,
+                            isSyncInProgress = isSyncInProgress,
+                            onSelectTarget = ::handleSelectMorphTarget,
+                            onRetryTarget = ::handleRetryMorphTarget,
+                            onBlendFactorChanged = ::handleMorphFactorChanged,
+                            onToggleLockGroup = ::handleToggleMorphLockGroup,
+                            onConfirmSexMismatch = ::handleConfirmMorphSexMismatch,
+                            onCancel = ::handleCancelMorphBlend,
+                            onApply = ::handleApplyMorphBlend,
+                        )
+                    }
                     PoseStandControlCard(
                         host = host,
                         tagPrefix = "shape_studio",
@@ -454,6 +604,7 @@ fun BodyShapeStudioContent(
                         onUndo = ::handleUndo,
                         onRedo = ::handleRedo,
                         onToggleCompare = ::handleToggleCompare,
+                        onToggleBlend = ::handleToggleMorphBlend,
                     )
                     BodyShapeActionRow(
                         editorState = editorState,
@@ -498,6 +649,30 @@ fun BodyShapeStudioContent(
                         null
                     },
                 ) {
+                    BodyShapeHeightCalibrationCard(metrics = liveHeightMetrics)
+                    BodyShapePresetChipsRow(
+                        selectedPresetId = selectedPresetId,
+                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
+                            hydrated = editorState.hydrated,
+                            isSyncInProgress = isSyncInProgress,
+                        ),
+                        onSelectPreset = ::handleApplyPreset,
+                    )
+                    if (editorState.morphBlend.active) {
+                        BodyShapeMorphBlenderCard(
+                            editorState = editorState,
+                            baseShapeName = baseShapeName,
+                            savedShapeItems = savedShapeItems,
+                            isSyncInProgress = isSyncInProgress,
+                            onSelectTarget = ::handleSelectMorphTarget,
+                            onRetryTarget = ::handleRetryMorphTarget,
+                            onBlendFactorChanged = ::handleMorphFactorChanged,
+                            onToggleLockGroup = ::handleToggleMorphLockGroup,
+                            onConfirmSexMismatch = ::handleConfirmMorphSexMismatch,
+                            onCancel = ::handleCancelMorphBlend,
+                            onApply = ::handleApplyMorphBlend,
+                        )
+                    }
                     PoseStandControlCard(
                         host = host,
                         tagPrefix = "shape_studio",
@@ -509,6 +684,7 @@ fun BodyShapeStudioContent(
                         onUndo = ::handleUndo,
                         onRedo = ::handleRedo,
                         onToggleCompare = ::handleToggleCompare,
+                        onToggleBlend = ::handleToggleMorphBlend,
                     )
                     BodyShapeActionRow(
                         editorState = editorState,
@@ -643,12 +819,30 @@ fun BodyShapeStudioContent(
                 items(sliders, key = { it.id }) { spec ->
                     val value = VisualParams.readSlider(editorState.params, spec)
                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+                    val isHeightAffecting = spec.id in VisualParams.HEIGHT_AFFECTING_PARAM_IDS
                     val isModified = editorState.isSliderModifiedFromBaseline(spec)
                     val localizedLabel = visualParamLabel(spec)
+                    val baseSummary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) }
+                    val heightSummary = if (isHeightAffecting) {
+                        val headsStr = stringResource(
+                            UiComponentsR.string.settings_outfits_appearance_proportion_heads,
+                            liveHeightMetrics.headToBodyRatio,
+                        )
+                        stringResource(
+                            UiComponentsR.string.settings_outfits_appearance_height_slider_summary,
+                            liveHeightMetrics.formatMetric(),
+                            liveHeightMetrics.formatImperial(),
+                            headsStr,
+                        )
+                    } else {
+                        null
+                    }
+                    val combinedSummary = listOfNotNull(heightSummary, baseSummary).joinToString(" · ").ifEmpty { null }
                     ThemedLabeledSlider(
                         label = if (trimmedQuery.isNotEmpty()) "$localizedLabel (${shapeCategoryLabel(spec.category)})" else localizedLabel,
                         value = value,
                         onValueChange = { nextVal ->
+                            selectedPresetId = null
                             val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
                             applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                         },
@@ -667,7 +861,7 @@ fun BodyShapeStudioContent(
                         } else {
                             null
                         },
-                        summary = BodyShapeEditorLogic.sliderSummaryRes(spec)?.let { stringResource(it) },
+                        summary = combinedSummary,
                         enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
                             hydrated = editorState.hydrated,
                             isSyncInProgress = isSyncInProgress,
@@ -711,45 +905,53 @@ fun BodyShapeStudioContent(
         }
     }
     Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
-        if (useTwoColumnLayout) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("body_shape_two_column"),
-                horizontalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
+        MovableTwoPaneLayout(
+            primaryContent = { controlsModifier ->
                 LazyColumn(
-                    modifier = Modifier
-                        .weight(0.42f)
-                        .fillMaxHeight()
-                        .testTag("shape_studio_controls_column"),
+                    modifier = controlsModifier.testTag("shape_studio_controls_column"),
                     contentPadding = listContentPadding,
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     controlsItems()
                 }
+            },
+            secondaryContent = { slidersModifier ->
                 LazyColumn(
                     state = shapeListState,
-                    modifier = Modifier
-                        .weight(0.58f)
-                        .fillMaxHeight()
-                        .testTag("shape_studio_list"),
+                    modifier = slidersModifier.testTag("shape_studio_list"),
                     contentPadding = listContentPadding,
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
+                    if (!useTwoColumnLayout) {
+                        controlsItems()
+                    }
                     sliderItems()
                 }
-            }
-        } else {
-            LazyColumn(
-                state = shapeListState,
-                modifier = (if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize())
-                    .testTag("shape_studio_list"),
-                contentPadding = listContentPadding,
-                verticalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
-                controlsItems()
-                sliderItems()
+            },
+            layoutKey = useTwoColumnLayout,
+        ) { controlsPane, slidersPane ->
+            if (useTwoColumnLayout) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("body_shape_two_column"),
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    controlsPane(
+                        Modifier
+                            .weight(0.42f)
+                            .fillMaxHeight(),
+                    )
+                    slidersPane(
+                        Modifier
+                            .weight(0.58f)
+                            .fillMaxHeight(),
+                    )
+                }
+            } else {
+                slidersPane(
+                    if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize(),
+                )
             }
         }
         if (hostSnack == null) {
@@ -787,6 +989,7 @@ fun BodyShapeHistoryBar(
     onRedo: () -> Unit,
     onToggleCompare: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleBlend: (() -> Unit)? = null,
 ) {
     val undoStateDesc = if (editorState.canUndo) {
         val count = editorState.undoStack.size + if (editorState.dragStartSnapshot != null) 1 else 0
@@ -852,6 +1055,27 @@ fun BodyShapeHistoryBar(
             Icon(LinkpointIcons.Action.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
             Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_compare))
+        }
+        if (onToggleBlend != null) {
+            val blendStateDesc = if (editorState.morphBlend.active) {
+                stringResource(UiComponentsR.string.settings_outfits_appearance_blend_active_state)
+            } else {
+                stringResource(UiComponentsR.string.settings_outfits_appearance_blend_inactive_state)
+            }
+            ThemedButton(
+                onClick = onToggleBlend,
+                variant = if (editorState.morphBlend.active) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                enabled = editorState.hydrated && !isSyncInProgress,
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { stateDescription = blendStateDesc }
+                    .testTag("shape_blend"),
+            ) {
+                Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Text(text = stringResource(UiComponentsR.string.settings_outfits_appearance_blend))
+            }
         }
     }
 }

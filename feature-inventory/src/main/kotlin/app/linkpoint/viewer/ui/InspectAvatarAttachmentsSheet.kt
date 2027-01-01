@@ -57,6 +57,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -629,7 +630,7 @@ fun InspectAvatarAttachmentsSheet(
     }
 
     localMeshAttachmentTargetId?.let { attachmentLocalId ->
-        LocalMeshManagerSheet(
+        FeatureInventoryHostBridge.modals.LocalMeshManagerSheet(
             host = host,
             onDismiss = { localMeshAttachmentTargetId = null },
             initialTargetMode = LocalMeshTargetMode.WORN_ATTACHMENT,
@@ -1152,7 +1153,7 @@ private fun InspectedAttachmentCard(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             text = stringResource(FeatureInventoryR.string.world_inspect_attachments_derender_temp),
                             maxLines = 2,
@@ -1232,7 +1233,7 @@ private fun InspectedAttachmentCard(
                                     text = stringResource(FeatureInventoryR.string.world_inspect_attachments_hidden_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = contentCs.onErrorContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 1.dp),
                                 )
                             }
                         }

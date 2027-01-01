@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -124,8 +126,14 @@ fun PlacesDrawer(
     val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
     val showFavoritesBar by host.showFavoritesBar.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield) {
+        privacyShield.effectiveHideLocation(
+            rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation(),
+        )
+    }
     val landmarkTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLandmark()
     }
@@ -179,8 +187,15 @@ fun PlacesDrawer(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
-    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
+    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
+    val canSetHome = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
+    LaunchedEffect(hideLocation) {
+        if (hideLocation) {
+            landmarkDialogs.dismissCreate()
+            landmarkDialogs.qrLocationToShare = null
+        }
+    }
     val hasTrashFolder = placesSnapshot.hasTrashFolder
     val landmarkTree = placesSnapshot.landmarkTree
 
@@ -192,11 +207,13 @@ fun PlacesDrawer(
     val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
     val readOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
     val otherFoldersLabel = stringResource(R.string.world_places_folder_other)
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val defaultTourName = stringResource(R.string.hop_itinerary_default_name)
     val addedToTourTemplate = stringResource(R.string.hop_itinerary_added_stop_status)
     val activeGridScope = remember(activeGrid) { host.prefs.resolveGridScope(host.activeGridCacheKey.value) }
 
     fun addHistoryToTour(entry: TeleportHistoryEntry) {
+        if (hideLocation) return
         val sx = entry.x.toInt()
         val sy = entry.y.toInt()
         val sz = entry.z.toInt()
@@ -216,7 +233,7 @@ fun PlacesDrawer(
             defaultItineraryName = defaultTourName,
         )
         statusIsError = false
-        statusMessage = String.format(addedToTourTemplate, entry.regionName, itinerary.name)
+        statusMessage = LocaleFormatters.format(addedToTourTemplate, entry.regionName, itinerary.name, locale = activeLocale)
     }
 
     fun openCreateLandmarkDialog(
@@ -224,6 +241,7 @@ fun PlacesDrawer(
         prefillName: String? = null,
         prefillDescription: String? = null,
     ) {
+        if (hideLocation) return
         val name: String
         val description: String
         if (prefillName != null) {
@@ -264,6 +282,7 @@ fun PlacesDrawer(
     }
 
     fun copyHistorySlurl(entry: TeleportHistoryEntry) {
+        if (hideLocation) return
         val sx = entry.x.toInt()
         val sy = entry.y.toInt()
         val sz = entry.z.toInt()
@@ -321,7 +340,7 @@ fun PlacesDrawer(
                 defaultItineraryName = defaultTourName,
             )
             statusIsError = false
-            statusMessage = String.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name)
+            statusMessage = LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale)
             return
         }
         scope.launch {
@@ -343,7 +362,7 @@ fun PlacesDrawer(
                     defaultItineraryName = defaultTourName,
                 )
                 statusIsError = false
-                statusMessage = String.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name)
+                statusMessage = LocaleFormatters.format(addedToTourTemplate, item.name.ifBlank { dest.region }, itinerary.name, locale = activeLocale)
             } else {
                 statusIsError = true
                 statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
@@ -546,10 +565,12 @@ fun PlacesDrawer(
                     isConnected = isConnected,
                     showCollapseToggle = showCollapseToggle,
                     collapsed = collapsed,
+                    hideLocation = hideLocation,
                     onCreateLandmarkHere = {
                         openCreateLandmarkDialog(pinDefault = selectedTab == PlacesTab.FAVORITES)
                     },
                     onShareCurrentQr = { regionName ->
+                        if (hideLocation) return@PlacesPanelHeaderActions
                         val currentPos = host.session.agentPosition.value
                         val sx = currentPos?.x?.toInt() ?: 128
                         val sy = currentPos?.y?.toInt() ?: 128
@@ -590,8 +611,9 @@ fun PlacesDrawer(
                     statusMessage = statusMessage,
                     statusIsError = statusIsError,
                     currentRegion = currentRegion,
+                    hideLocation = hideLocation,
                     canTeleportHome = canTeleportHome,
-                    canSaveHere = canSaveHere,
+                    canSetHome = canSetHome,
                     canLocationTeleport = canLocationTeleport,
                     teleportHistory = teleportHistory,
                     slurlInput = slurlInput,
@@ -726,9 +748,11 @@ fun PlacesDrawer(
                         historySections = historySections,
                         canLocationTeleport = canLocationTeleport,
                         canSaveHere = canSaveHere,
+                        hideLocation = hideLocation,
                         onDismiss = onDismiss,
                         onCopyHistorySlurl = ::copyHistorySlurl,
                         onSaveHistoryAsLandmark = { entry ->
+                            if (hideLocation) return@PlacesHistoryTabContent
                             val sx = entry.x.toInt()
                             val sy = entry.y.toInt()
                             val sz = entry.z.toInt()
@@ -740,6 +764,7 @@ fun PlacesDrawer(
                             )
                         },
                         onShareHistoryQr = { label, slurl ->
+                            if (hideLocation) return@PlacesHistoryTabContent
                             landmarkDialogs.qrLocationToShare = label to slurl
                         },
                         headerContent = placesQuickHeaderContent,
@@ -936,8 +961,9 @@ private fun PlacesQuickHeaderContent(
     statusMessage: String?,
     statusIsError: Boolean,
     currentRegion: app.linkpoint.core.model.RegionInfo?,
+    hideLocation: Boolean,
     canTeleportHome: Boolean,
-    canSaveHere: Boolean,
+    canSetHome: Boolean,
     canLocationTeleport: Boolean,
     teleportHistory: app.linkpoint.core.model.TeleportHistoryState,
     slurlInput: String,
@@ -984,8 +1010,9 @@ private fun PlacesQuickHeaderContent(
         PlacesHomeActionsBar(
             currentRegion = currentRegion,
             agentPosition = host.session.agentPosition,
+            hideLocation = hideLocation,
             canTeleportHome = canTeleportHome,
-            canSetHome = canSaveHere,
+            canSetHome = canSetHome,
             onTeleportHome = {
                 if (canTeleportHome && runConnectedSessionAction(
                         host.session,
@@ -1172,6 +1199,7 @@ private fun PlacesQuickHeaderContent(
             },
         )
     }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     ThemedIconButton(
         enabled = slurlInput.isNotBlank(),
         onClick = {
@@ -1198,7 +1226,7 @@ private fun PlacesQuickHeaderContent(
                     ),
                     defaultItineraryName = defaultTourName,
                 )
-                onStatus(false, String.format(addedToTourTemplate, parsed.region, itinerary.name))
+                onStatus(false, LocaleFormatters.format(addedToTourTemplate, parsed.region, itinerary.name, locale = activeLocale))
             } else {
                 onSlurlErrorChange(invalidSlurlMsg)
                 onStatus(true, null)
@@ -1353,7 +1381,7 @@ private fun PlacesDrawerEmbeddedPanel(
             modifier = Modifier.fillMaxWidth(),
             widthPolicy = widthPolicy,
             fillMaxHeight = false,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedToolPanel applies inner panel padding
+            contentPadding = PaddingValues(),
         ) {
             CompositionLocalProvider(LocalSnackbarHostState provides snack) {
                 content(

@@ -61,9 +61,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h800dp")
 class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
     @get:Rule
@@ -488,14 +490,14 @@ class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
 
         // At 1.0x on 360dp, the first two tiles in World and Assets render side-by-side in 2 columns.
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_outfits"))
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_inventory"))
+        val inventoryAt1x = composeRule.onNodeWithTag("more_item_inventory").assertIsDisplayed().getUnclippedBoundsInRoot()
         val outfitsAt1x = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val placesAt1x = composeRule.onNodeWithTag("more_item_places").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertWithinViewport("more_item_inventory", inventoryAt1x, 1.0f)
         assertWithinViewport("more_item_outfits", outfitsAt1x, 1.0f)
-        assertWithinViewport("more_item_places", placesAt1x, 1.0f)
         assertTrue(
-            "Expected 2-column side-by-side placement at 1.0x (outfits=$outfitsAt1x, places=$placesAt1x)",
-            placesAt1x.left >= outfitsAt1x.right - 1.dp,
+            "Expected 2-column side-by-side placement at 1.0x (inventory=$inventoryAt1x, outfits=$outfitsAt1x)",
+            outfitsAt1x.left >= inventoryAt1x.right - 1.dp,
         )
 
         // At 1.5x and 2.0x on 360dp, tiles collapse to a single full-width column.
@@ -503,23 +505,23 @@ class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
             composeRule.runOnIdle { activeFontScale = scale }
             composeRule.waitForIdle()
 
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_inventory"))
+            val inventoryBounds = composeRule.onNodeWithTag("more_item_inventory")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_outfits"))
             val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
-            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_places"))
-            val placesBounds = composeRule.onNodeWithTag("more_item_places")
-                .assertIsDisplayed()
-                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
-                .getUnclippedBoundsInRoot()
 
+            assertWithinViewport("more_item_inventory", inventoryBounds, scale)
             assertWithinViewport("more_item_outfits", outfitsBounds, scale)
-            assertWithinViewport("more_item_places", placesBounds, scale)
             assertTrue(
                 "Expected single-column vertical stacking at fontScale=$scale " +
-                    "(places.top=${placesBounds.top}, outfits.bottom=${outfitsBounds.bottom})",
-                placesBounds.top >= outfitsBounds.bottom - 1.dp,
+                    "(outfits.top=${outfitsBounds.top}, inventory.bottom=${inventoryBounds.bottom})",
+                outfitsBounds.top >= inventoryBounds.bottom - 1.dp,
             )
         }
     }

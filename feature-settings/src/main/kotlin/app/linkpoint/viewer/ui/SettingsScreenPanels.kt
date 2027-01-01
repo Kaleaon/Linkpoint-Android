@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -957,7 +958,7 @@ internal fun SettingsAdvancedRlvaPanel(
                     )
                     filterResidentSuggestionsExcluding(merged, rlvaTrustedOwners).take(6)
                 }
-                val rlvaAddButton: @Composable () -> Unit = {
+                val rlvaAddButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                     ThemedButton(
                         onClick = {
                             val parsed = parseFallbackUuid(state.rlvaTrustedOwnerInput)
@@ -970,7 +971,7 @@ internal fun SettingsAdvancedRlvaPanel(
                         },
                         shape = buttonShape,
                         modifier =
-                        Modifier
+                        buttonModifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("settings_rlva_trusted_owner_add"),
                     ) {
@@ -979,11 +980,14 @@ internal fun SettingsAdvancedRlvaPanel(
                 }
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val stackInputAndButton = rlvaFontScale >= 1.5f || maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH
-                    if (stackInputAndButton) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(rlvaSpacing),
-                        ) {
+                    MovableReflowRowOrColumn(
+                        useRow = !stackInputAndButton,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = rlvaSpacing,
+                        verticalSpacing = rlvaSpacing,
+                        rowVerticalAlignment = Alignment.CenterVertically,
+                        secondaryColumnModifier = { Modifier },
+                        primaryContent = { fieldModifier ->
                             ThemedTextField(
                                 value = state.rlvaTrustedOwnerInput,
                                 onValueChange = {
@@ -999,42 +1003,13 @@ internal fun SettingsAdvancedRlvaPanel(
                                 } else {
                                     null
                                 },
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_rlva_trusted_owner_input"),
+                                modifier = fieldModifier.testTag("settings_rlva_trusted_owner_input"),
                             )
-                            rlvaAddButton()
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(rlvaSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedTextField(
-                                value = state.rlvaTrustedOwnerInput,
-                                onValueChange = {
-                                    state.rlvaTrustedOwnerInput = it
-                                    state.rlvaTrustedOwnerInvalid = false
-                                },
-                                label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
-                                singleLine = true,
-                                isError = state.rlvaTrustedOwnerInvalid,
-                                errorMessage =
-                                if (state.rlvaTrustedOwnerInvalid) {
-                                    stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
-                                } else {
-                                    null
-                                },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .testTag("settings_rlva_trusted_owner_input"),
-                            )
-                            rlvaAddButton()
-                        }
-                    }
+                        },
+                        secondaryContent = { buttonModifier ->
+                            rlvaAddButton(buttonModifier)
+                        },
+                    )
                 }
                 if (residentSuggestions.isNotEmpty()) {
                     Column(

@@ -74,8 +74,9 @@
     <string name="group_action_invite_member">Convidar Membro</string>
     <string name="group_action_new_role">Nova função</string>
     <string name="group_action_refresh_bans">Atualizar</string>
+    <string name="group_action_switch_title">Trocar título</string>
     <string name="group_action_unban">Desbanir</string>
-    <string name="group_active_role_label">Papel Activo</string>
+    <string name="group_active_role_label">Papel Ativo</string>
     <string name="group_assign_roles_empty">Carregando funções do grupo…</string>
     <string name="group_assign_roles_locked_everyone">Função padrão para todos os membros</string>
     <string name="group_assign_roles_locked_owner">A função Proprietários não pode ser removida aqui</string>
@@ -360,6 +361,31 @@
     <string name="group_sort_alphabetical">Alfabética</string>
     <string name="group_sort_recent_activity">Atividade recente</string>
     <string name="group_sort_unread_first">Não lidas primeiro</string>
+    <string name="group_titles_action_assign_region">Atribuir a %1$s</string>
+    <string name="group_titles_action_clear_default">Remover padrão</string>
+    <string name="group_titles_action_clear_region">Limpar região</string>
+    <string name="group_titles_action_set_default">Padrão</string>
+    <string name="group_titles_auto_switch_by_region">Troca automática por região</string>
+    <string name="group_titles_badge_active">Ativo</string>
+    <string name="group_titles_badge_default">Padrão</string>
+    <string name="group_titles_empty_filter">Nenhum título de grupo correspondente encontrado.</string>
+    <string name="group_titles_empty_none">Ainda não há títulos de cargos de grupo disponíveis.</string>
+    <string name="group_titles_filter_active">Ativo</string>
+    <string name="group_titles_filter_all">Todos</string>
+    <string name="group_titles_filter_assigned">Atribuídos</string>
+    <string name="group_titles_filter_assigned_count">Atribuídos (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="one">Carregando títulos de cargos para %1$d grupo restante…</item>
+        <item quantity="many">Carregando títulos de cargos para %1$d grupos restantes…</item>
+        <item quantity="other">Carregando títulos de cargos para %1$d grupos restantes…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">Limpar tag de grupo ativa</string>
+    <string name="group_titles_no_active_group_title">Nenhum grupo ativo</string>
+    <string name="group_titles_region_label">Região: %1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">Redefinir filtros</string>
+    <string name="group_titles_search_clear_cd">Limpar busca de títulos</string>
+    <string name="group_titles_search_placeholder">Buscar grupo, título de cargo ou região…</string>
     <string name="inline_slt_time_chip_cd">%1$s no seu horário local: %2$s. Toque para exportar para a agenda.</string>
     <string name="inline_slt_time_tomorrow">amanhã</string>
     <string name="inline_slt_time_yesterday">ontem</string>
@@ -667,6 +693,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">Aniversário hoje</string>
     <string name="social_people_permissions">Permissões:</string>
+    <string name="social_people_permissions_granted_by_you">Concedidas por você</string>
+    <string name="social_people_permissions_granted_to_you">Concedidas a você</string>
+    <string name="social_people_permissions_none_granted">Nenhuma permissão concedida</string>
+    <string name="social_people_permissions_not_granted_to_you">Não concedida a você</string>
+    <string name="social_people_permissions_received_from">Permissões somente leitura de %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: concedida a você</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: não concedida a você</string>
     <string name="social_people_radar_legend_you">Você.</string>
     <string name="social_people_this_resident_fallback">este residente</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away e Busy simulador de gatilhos animações presença e resposta automática no máximo uma vez a cada 10 minutos por residente.</string>
@@ -861,7 +894,10 @@
     <string name="social_voice_route_speaker">Alto-falante</string>
     <string name="social_voice_route_usb_headset">Fone USB</string>
     <string name="social_voice_route_wired_headset">Fone com fio</string>
+    <string name="social_voice_speaker_action_add_friend">Adicionar amigo</string>
+    <string name="social_voice_speaker_action_im">MI</string>
     <string name="social_voice_speaker_audio_level_cd">Nível de áudio %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Mais ações para %1$s</string>
     <string name="social_voice_speaker_mute_cd">Mudo %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Reativar som de %1$s</string>
     <string name="social_voice_speaker_volume_label">Volume %1$s</string>

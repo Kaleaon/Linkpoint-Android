@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.PersonaChatRange
@@ -162,10 +163,11 @@ class RoleplayPersonaSwitchCoordinator(
                             titlerSent = true
                         }.onFailure { err ->
                             if (err is CancellationException) throw err
+                            val _ = runCatching {
+                                Log.w("RoleplayPersonaSwitch", "Titler command failed (${err::class.java.simpleName}): ${err.message}", err)
+                            }
                             val _ = failures.add(
-                                PersonaSwitchFailure.TitlerCommandFailed(
-                                    detail = err.message?.takeIf { it.isNotBlank() },
-                                ),
+                                PersonaSwitchFailure.TitlerCommandFailed(detail = null),
                             )
                         }
                     }

@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -103,7 +101,6 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import android.util.Size as AndroidSize
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Maximum square power-of-two edge used for interactive PBR slider preview synthesis. */
@@ -111,31 +108,6 @@ const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256
 
 /** Debounce interval for interactive PBR slider drags before re-synthesizing preview maps. */
 const val PBR_SLIDER_DEBOUNCE_MS: Long = 135L
-
-/** Capture mode for [CameraTextureCaptureDialog]. */
-enum class CameraCaptureMode {
-    /** Single raw diffuse bitmap capture for legacy textures and standard image uploads. */
-    DIFFUSE_TEXTURE,
-
-    /** On-device seamless PBR material scanner synthesizing Base Color, Normal, and packed ORM maps. */
-    PBR_MATERIAL,
-}
-
-/** Preview channel displayed inside [CameraTextureCaptureDialog] when in [CameraCaptureMode.PBR_MATERIAL]. */
-
-fun buildCameraCaptureResolutionSelector(
-    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
-): ResolutionSelector {
-    val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
-    return ResolutionSelector.Builder()
-        .setResolutionStrategy(
-            ResolutionStrategy(
-                AndroidSize(clampedCap, clampedCap),
-                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
-            ),
-        )
-        .build()
-}
 
 fun decodeAndCropCapturedJpeg(
     bytes: ByteArray,
@@ -159,23 +131,6 @@ fun decodeAndCropCapturedJpeg(
         if (!raw.isRecycled) raw.recycle()
     }
 }
-
-interface CameraCaptureHandle {
-    fun takePicture(
-        onSuccess: (Bitmap) -> Unit,
-        onError: (Throwable) -> Unit,
-    )
-}
-
-typealias CameraSessionBinder = (
-    previewView: PreviewView,
-    lifecycleOwner: LifecycleOwner,
-    useFrontCamera: Boolean,
-    captureExecutor: ExecutorService,
-    dialogDisposed: AtomicBoolean,
-    onBound: (CameraCaptureHandle) -> Unit,
-    onError: (Throwable) -> Unit,
-) -> () -> Unit
 
 private fun createDefaultCameraSessionBinder(maxDimension: Int): CameraSessionBinder = {
         previewView,
@@ -829,6 +784,7 @@ fun CameraTextureCaptureDialog(
                 val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
                 MovableTwoPaneContainer(
                     useTwoPane = twoColumn,
+                    layoutKey = Pair(twoColumn, isUnifiedScroll),
                     twoPaneModifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false),

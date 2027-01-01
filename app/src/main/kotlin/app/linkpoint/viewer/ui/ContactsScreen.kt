@@ -69,12 +69,14 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing
+import app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -99,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -235,7 +238,7 @@ internal fun ContactsScreen(
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner editor and LazyColumn own scroll insets
+            contentPadding = PaddingValues(),
         ) {
             val e = editing
             if (e != null) {
@@ -849,7 +852,7 @@ private fun ContactsDirectoryHeader(
                 .testTag("contacts_add_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.social_contacts_add_contact))
         }
     }
@@ -1186,7 +1189,7 @@ private fun AddContactDialog(
 }
 
 @Composable
-private fun ContactEditor(
+internal fun ContactEditor(
     c: Contact,
     onSave: (Contact) -> Unit,
     onCancel: () -> Unit,
@@ -1206,12 +1209,22 @@ private fun ContactEditor(
             .shellOverlayBottomPadding(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        val contactTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
-            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-        } else {
-            MaterialTheme.typography.titleLarge
+        val pack = LocalLinkpointLayout.current
+        val contactTitleStyle = resolveHeadStyleTitleTypography(pack, MaterialTheme.typography)
+        val formattedContactName = resolveHeadStyleTitleCasing(pack).format(c.name)
+        Text(
+            text = formattedContactName,
+            style = contactTitleStyle,
+            modifier = Modifier.linkpointHeaderTitleSemantics(
+                rawTitle = c.name,
+                formattedTitle = formattedContactName,
+            ),
+        )
+        if (pack.look.head == HeadStyle.RULE) {
+            ArtDecoRuleHeaderDivider(
+                modifier = Modifier.testTag("contact_detail_art_deco_divider"),
+            )
         }
-        Text(c.name, style = contactTitleStyle)
         ThemedTextField(
             value = note,
             onValueChange = { note = it.take(Contacts.MAX_NOTE) },

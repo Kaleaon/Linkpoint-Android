@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">アラームとリマインダー</string>
     <string name="settings_background_exact_alarm_unavailable">アラームとリマインダーの設定を自動で開けませんでした。Android の設定からアプリを開き、Linkpoint を選んでアラームとリマインダーを許可してください。</string>
     <string name="settings_background_keep_wifi_on_summary_off">オフ — バッテリーを節約するためにアイドル時に Android 睡眠 Wi-Fi を許可します</string>
-    <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
+    <string name="settings_background_keep_wifi_on_summary_on">有効 — アクティブ時、音声通話中、または再接続中は低遅延の Wi-Fi ロックを保持し、バックグラウンドで待機中は解除します</string>
     <string name="settings_background_keep_wifi_on_title">接続中に Wi-Fi をスリープさせない</string>
     <string name="settings_backup_auto_backup_summary">機密ではないビューア設定を暗号化されたAndroid自動バックアップとデバイス転送に含めます。オフにすると設定を端末内に保持し、手動エクスポートのみ利用できます。</string>
     <string name="settings_backup_auto_backup_title">Android設定の自動バックアップ</string>
@@ -490,21 +490,12 @@
     <string name="settings_cellular_data_saver_badge_active">有効</string>
     <string name="settings_cellular_data_saver_badge_standby">待機中</string>
     <string name="settings_cellular_data_saver_breakdown_item">%1$s: %2$s MB</string>
-    <string name="settings_cellular_data_saver_breakdown_materials">マテリアル</string>
-    <string name="settings_cellular_data_saver_breakdown_meshes">メッシュ</string>
-    <string name="settings_cellular_data_saver_breakdown_other">その他</string>
-    <string name="settings_cellular_data_saver_breakdown_parcel_audio">土地オーディオ</string>
-    <string name="settings_cellular_data_saver_breakdown_sculpts">スカルプト</string>
-    <string name="settings_cellular_data_saver_breakdown_textures">テクスチャ</string>
     <string name="settings_cellular_data_saver_breakdown_title">サブシステム別使用量</string>
-    <string name="settings_cellular_data_saver_breakdown_udp">UDP通信</string>
-    <string name="settings_cellular_data_saver_breakdown_voice">ボイス</string>
     <string name="settings_cellular_data_saver_budget_off">オフ</string>
     <string name="settings_cellular_data_saver_budget_title">セッションMB警告上限</string>
     <string name="settings_cellular_data_saver_budget_warning">セッションのモバイル使用量 (%1$s MB) が警告上限 %2$d MB に達しました。</string>
     <string name="settings_cellular_data_saver_forecast_eta_minutes">上限まで約%1$d分</string>
     <string name="settings_cellular_data_saver_forecast_label">1時間予測: %1$s</string>
-    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/時</string>
     <string name="settings_cellular_data_saver_hourly_budget_mb">%1$d MB/時</string>
     <string name="settings_cellular_data_saver_hourly_budget_title">1時間あたりMB目標</string>
     <string name="settings_cellular_data_saver_hourly_budget_warning">予測モバイル通信量（%1$s MB/時）が1時間目標（%2$d MB/時）を超えています。</string>
@@ -520,7 +511,6 @@
     <string name="settings_cellular_data_saver_thermal_summary_on">高温状態やGPU過負荷が続くとWi-Fi設定を変更せずに低負荷プリセットへ自動切替します</string>
     <string name="settings_cellular_data_saver_thermal_title">温度連動プリセット自動低下</string>
     <string name="settings_cellular_data_saver_title">モバイルデータ節約</string>
-    <string name="settings_cellular_data_saver_usage_label">セッション従量使用量: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">リセット</string>
     <string name="settings_cellular_data_saver_voice_cap_kbps">≤ %1$d kbps</string>
     <string name="settings_cellular_data_saver_voice_unlimited">制限なし</string>
@@ -1010,7 +1000,7 @@
     <string name="settings_lovense_sending_pulse">テストパルスを送信中…</string>
     <string name="settings_lovense_subtitle_disabled">障害者(オプトイン)</string>
     <string name="settings_lovense_subtitle_enabled">有効・%1$s・キャップ%2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">パユース・パニックストップアクティブ</string>
+    <string name="settings_lovense_subtitle_paused">一時停止中 · パニック停止有効</string>
     <string name="settings_lovense_test_pulse">試験パルス</string>
     <string name="settings_lovense_test_pulse_failed">テストパルスに失敗しました: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">テストパルスを送信しました！</string>

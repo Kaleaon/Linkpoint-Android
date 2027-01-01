@@ -603,4 +603,83 @@ class TryOnOutfitSandboxTest {
         )
         assertFalse(diffFromUnknownToKnown.hasChanges)
     }
+
+    @Test
+    fun tryOnRevertResultAccountsForSkippedWearableIds() {
+        val skippedId = UUID.randomUUID()
+        val full = TryOnRevertResult(restoredWearableSlotCount = 2)
+        assertTrue(full.isFullRevert)
+        assertFalse(full.isPartialRevert)
+
+        val partial = TryOnRevertResult(
+            restoredWearableSlotCount = 1,
+            skippedWearableIds = setOf(skippedId),
+            wearableLimitMessage = "Cannot wear more than 60 wearables at once. Skipped 1 wearable.",
+        )
+        assertFalse(partial.isFullRevert)
+        assertTrue(partial.isPartialRevert)
+
+        val failed = partial.copy(
+            failureReason = TryOnRevertFailureReason.COF_SYNC_FAILED,
+            failureMessage = "Failed",
+        )
+        assertFalse(failed.isFullRevert)
+        assertFalse(failed.isPartialRevert)
+    }
+
+    @Test
+    fun tryOnWearableBudgeterPrioritizesFixedAndReducingBeforeNetIncreasing() {
+        val fixedLayers = List(58) { idx ->
+            WornWearable(WearableType.TATTOO, UUID.randomUUID(), UUID.randomUUID(), "Fixed Tattoo $idx")
+        }
+        val tryOnJacket = WornWearable(WearableType.JACKET, UUID.randomUUID(), UUID.randomUUID(), "Try-On Jacket")
+        val tryOnShirt = WornWearable(WearableType.SHIRT, UUID.randomUUID(), UUID.randomUUID(), "Try-On Shirt")
+        val baseShirt = WornWearable(WearableType.SHIRT, UUID.randomUUID(), UUID.randomUUID(), "Base Shirt")
+        val baseAlpha1 = WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), "Base Alpha 1")
+        val baseAlpha2 = WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), "Base Alpha 2")
+        val baseShirtItem = realItem(baseShirt.itemId, "Base Shirt", assetType = 5, flags = WearableType.SHIRT.code)
+        val baseAlpha1Item = realItem(baseAlpha1.itemId, "Base Alpha 1", assetType = 5, flags = WearableType.ALPHA.code)
+        val baseAlpha2Item = realItem(baseAlpha2.itemId, "Base Alpha 2", assetType = 5, flags = WearableType.ALPHA.code)
+
+        // Fixed = 58 -> remainingBudget = 2.
+        // JACKET: cur=[tryOnJacket], base=[] (delta -1 -> uses 0 slots, frees tryOnJacket).
+        // SHIRT: cur=[tryOnShirt], base=[baseShirt] (delta 0 -> uses 1 slot, remaining=1).
+        // ALPHA: cur=[], base=[baseAlpha1, baseAlpha2] (delta +2 -> admits baseAlpha1, skips baseAlpha2).
+        val budget = TryOnWearableBudgeter.budget(
+            fixedWearables = mapOf(WearableType.TATTOO to fixedLayers),
+            candidates = listOf(
+                TryOnWearableSlotCandidate(
+                    slot = WearableType.ALPHA,
+                    currentLayers = emptyList(),
+                    baselineLayers = listOf(baseAlpha1, baseAlpha2),
+                    resolvedItemsById = mapOf(
+                        baseAlpha1.itemId to baseAlpha1Item,
+                        baseAlpha2.itemId to baseAlpha2Item,
+                    ),
+                ),
+                TryOnWearableSlotCandidate(
+                    slot = WearableType.JACKET,
+                    currentLayers = listOf(tryOnJacket),
+                    baselineLayers = emptyList(),
+                    resolvedItemsById = emptyMap(),
+                ),
+                TryOnWearableSlotCandidate(
+                    slot = WearableType.SHIRT,
+                    currentLayers = listOf(tryOnShirt),
+                    baselineLayers = listOf(baseShirt),
+                    resolvedItemsById = mapOf(baseShirt.itemId to baseShirtItem),
+                ),
+            ),
+            maxWearables = WearableType.MAX_WORN_WEARABLES,
+        )
+
+        assertTrue(budget.limitExceeded)
+        assertEquals(WearableType.MAX_WORN_WEARABLES, WornWearablesStore.countWornWearables(budget.desiredWearables))
+        assertEquals(listOf(baseShirt), budget.desiredWearables[WearableType.SHIRT])
+        assertEquals(listOf(baseAlpha1), budget.desiredWearables[WearableType.ALPHA])
+        assertNull(budget.desiredWearables[WearableType.JACKET])
+        assertEquals(setOf(baseAlpha2.itemId), budget.skippedWearableIds)
+        assertEquals(setOf(tryOnJacket.itemId, tryOnShirt.itemId), budget.removedTargetIds)
+        assertEquals(setOf(baseShirt.itemId, baseAlpha1.itemId), budget.itemsToLink.map { it.id }.toSet())
+    }
 }

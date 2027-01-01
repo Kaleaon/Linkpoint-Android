@@ -1,6 +1,7 @@
 package app.linkpoint.wear.ui
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,19 +40,24 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.wear.R
+import app.linkpoint.wear.data.WearCommandFailureReason
 import app.linkpoint.wear.data.WearCommandResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 enum class WearDestination {
     OVERVIEW,
+    LOCAL_CHAT,
+    EMOTES,
     IM,
     RADAR,
     ROUTINES,
@@ -72,10 +78,13 @@ object WearCompanionTestTags {
     const val TELEPORT_HOME_CHIP = "wear_teleport_home_chip"
     const val SYNC_CHIP = "wear_sync_chip"
     const val LOCAL_AUDIO_MUTE_CHIP = "wear_local_audio_mute_chip"
+    const val OFF_WRIST_AWAY_CHIP = "wear_off_wrist_away_chip"
     const val TELEPORT_CONFIRM_DIALOG = "wear_teleport_confirm_dialog"
     const val TELEPORT_CONFIRM_YES = "wear_teleport_confirm_yes"
     const val TELEPORT_CONFIRM_CANCEL = "wear_teleport_confirm_cancel"
 
+    const val NAV_LOCAL_CHAT_CHIP = "wear_nav_local_chat_chip"
+    const val NAV_EMOTES_CHIP = "wear_nav_emotes_chip"
     const val NAV_IM_CHIP = "wear_nav_im_chip"
     const val NAV_RADAR_CHIP = "wear_nav_radar_chip"
     const val NAV_ROUTINES_CHIP = "wear_nav_routines_chip"
@@ -122,6 +131,24 @@ object WearCompanionTestTags {
     const val OUTFITS_EMPTY_TEXT = "wear_outfits_empty_text"
     const val OUTFITS_OFFLINE_TEXT = "wear_outfits_offline_text"
     const val OUTFIT_ITEM_PREFIX = "wear_outfit_item_"
+
+    const val LOCAL_CHAT_LIST = "wear_local_chat_list"
+    const val LOCAL_CHAT_REGION_TEXT = "wear_local_chat_region_text"
+    const val LOCAL_CHAT_DICTATE_CHIP = "wear_local_chat_dictate_chip"
+    const val LOCAL_CHAT_DICTATE_UNAVAILABLE_TEXT = "wear_local_chat_dictate_unavailable_text"
+    const val LOCAL_CHAT_MODE_CHIP = "wear_local_chat_mode_chip"
+    const val LOCAL_CHAT_EMPTY_TEXT = "wear_local_chat_empty_text"
+    const val LOCAL_CHAT_OFFLINE_TEXT = "wear_local_chat_offline_text"
+    const val LOCAL_CHAT_MESSAGE_PREFIX = "wear_local_chat_message_"
+    const val LOCAL_CHAT_QUICK_PREFIX = "wear_local_chat_quick_"
+    const val LOCAL_CHAT_EMOTES_CHIP = "wear_local_chat_emotes_chip"
+
+    const val EMOTES_LIST = "wear_emotes_list"
+    const val EMOTES_OFFLINE_TEXT = "wear_emotes_offline_text"
+    const val EMOTES_EMPTY_GESTURES_TEXT = "wear_emotes_empty_gestures_text"
+    const val EMOTE_GESTURE_PREFIX = "wear_emote_gesture_"
+    const val EMOTE_BUILTIN_PREFIX = "wear_emote_builtin_"
+    const val EMOTES_AUTO_AWAY_PILL = "wear_emotes_auto_away_pill"
 }
 
 private const val SENT_FEEDBACK_DURATION_MS = 2_500L
@@ -130,6 +157,8 @@ private const val IM_THREAD_ROUTE_PATTERN = "im/thread/{$IM_THREAD_ARG_PEER_ID}"
 
 private fun WearDestination.toRoute(): String = when (this) {
     WearDestination.OVERVIEW -> "overview"
+    WearDestination.LOCAL_CHAT -> "local_chat"
+    WearDestination.EMOTES -> "emotes"
     WearDestination.IM -> "im"
     WearDestination.RADAR -> "radar"
     WearDestination.ROUTINES -> "routines"
@@ -266,8 +295,13 @@ fun WearCompanionScreen(
     cameraStatus: WearCameraStatusSnapshot = WearCameraStatusSnapshot.IDLE,
     pendingOffers: WearOffersSnapshot = WearOffersSnapshot.EMPTY,
     savedOutfits: WearOutfitsSnapshot = WearOutfitsSnapshot.EMPTY,
+    localChat: WearLocalChatSnapshot = WearLocalChatSnapshot.EMPTY,
+    activeGestures: WearGesturesSnapshot = WearGesturesSnapshot.EMPTY,
     localUiAudioMuted: Boolean = false,
     onToggleLocalUiAudioMuted: (Boolean) -> Unit = {},
+    offWristAwayEnabled: Boolean = false,
+    offWristSensorAvailable: Boolean = true,
+    onToggleOffWristAway: (Boolean) -> Unit = {},
     initialDestination: WearDestination = WearDestination.OVERVIEW,
 ) {
     val norm = snapshot.normalized()
@@ -328,7 +362,10 @@ fun WearCompanionScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                WearCommandResult.Failed(error.message)
+                val _ = runCatching {
+                    Log.w("WearCompanionScreen", "Wear command dispatch failed (${error::class.java.simpleName}): ${error.message}", error)
+                }
+                WearCommandResult.Failed(WearCommandFailureReason.UNEXPECTED)
             }
             commandFeedback = when (result) {
                 WearCommandResult.Sent -> {
@@ -394,6 +431,8 @@ fun WearCompanionScreen(
                             routines = latestRoutines,
                             pendingOffers = pendingOffers,
                             savedOutfits = savedOutfits,
+                            localChat = localChat,
+                            activeGestures = activeGestures,
                             listState = listState,
                             commandFeedback = commandFeedback,
                             inFlightCommand = inFlightCommand,
@@ -403,6 +442,9 @@ fun WearCompanionScreen(
                                 pendingMuteToggleTarget = nextMuted
                                 latestOnToggleLocalUiAudioMuted(nextMuted)
                             },
+                            offWristAwayEnabled = offWristAwayEnabled,
+                            offWristSensorAvailable = offWristSensorAvailable,
+                            onToggleOffWristAway = onToggleOffWristAway,
                             onCommand = ::dispatchCommand,
                             onNavigate = { target ->
                                 navController.navigate(target.toRoute()) {
@@ -410,6 +452,44 @@ fun WearCompanionScreen(
                                 }
                             },
                             onRequestTeleportHome = { showTeleportConfirm = true },
+                        )
+                    }
+                }
+
+                composable(WearDestination.LOCAL_CHAT.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
+                        WearLocalChatScreen(
+                            isConnected = norm.connected,
+                            regionName = norm.regionName,
+                            localChatSnapshot = localChat,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onSendLocalChat = ::dispatchCommand,
+                            onOpenEmotes = {
+                                navController.navigate(WearDestination.EMOTES.toRoute()) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onBack = popBack,
+                        )
+                    }
+                }
+
+                composable(WearDestination.EMOTES.toRoute()) {
+                    WearDestinationScaffold(commandFeedback = commandFeedback) { listState ->
+                        WearEmotesScreen(
+                            isConnected = norm.connected,
+                            gesturesSnapshot = activeGestures,
+                            offWristAwayEnabled = offWristAwayEnabled,
+                            offWristSensorAvailable = offWristSensorAvailable,
+                            onToggleOffWristAway = onToggleOffWristAway,
+                            listState = listState,
+                            isSending = isSending,
+                            feedbackBanner = feedbackBanner,
+                            onTriggerGesture = ::dispatchCommand,
+                            onSendEmoteChat = ::dispatchCommand,
+                            onBack = popBack,
                         )
                     }
                 }

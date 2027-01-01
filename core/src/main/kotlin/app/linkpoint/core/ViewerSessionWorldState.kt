@@ -137,6 +137,7 @@ internal class ViewerSessionWorldState(
     val _agentExperiences = MutableStateFlow(AgentExperiencesState())
     val _parcelExperiences = MutableStateFlow(ParcelExperiencesState())
     val _regionExperiences = MutableStateFlow(RegionExperiencesState())
+    val _groupExperiences = MutableStateFlow<Map<UUID, GroupExperiencesState>>(emptyMap())
     val experienceSummariesLock = Any()
     val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     val scriptControlsLock = Any()
@@ -234,6 +235,8 @@ internal class ViewerSessionWorldState(
     val reconnectSnapshotLock = Any()
 
     @Volatile var currentGridKey: String = ""
+
+    @Volatile var currentGrid: app.linkpoint.core.login.Grid? = null
 
     @Volatile var reconnectSnapshot: ReconnectSessionSnapshot? = null
     val _reconnectSnapshotActive = MutableStateFlow(false)
@@ -548,6 +551,11 @@ internal var ViewerSession.currentGridKey: String
     get() = worldState.currentGridKey
     set(value) {
         worldState.currentGridKey = value
+    }
+internal var ViewerSession.currentGrid: app.linkpoint.core.login.Grid?
+    get() = worldState.currentGrid
+    set(value) {
+        worldState.currentGrid = value
     }
 internal var ViewerSession.reconnectSnapshot: ReconnectSessionSnapshot?
     get() = worldState.reconnectSnapshot

@@ -256,7 +256,7 @@ fun OfflineOutboxTab(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.offline_outbox_compose_notecard))
                 }
             }
@@ -791,7 +791,7 @@ fun OfflineOutboxItemCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.offline_outbox_action_edit))
                 }
                 if (onRetry != null && item.status == OfflineOutboxItemStatus.FAILED) {
@@ -808,7 +808,7 @@ fun OfflineOutboxItemCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.offline_outbox_action_retry))
                     }
                 }
@@ -825,7 +825,7 @@ fun OfflineOutboxItemCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.offline_outbox_action_discard))
                 }
             }
@@ -1345,7 +1345,7 @@ fun OfflineOutboxStudioBuildEditDialog(
                         ThemedChip(
                             selected = conflictResolution == policy,
                             onClick = { conflictResolution = policy },
-                            label = { Text(stringResource(policy.offlineOutboxLabelRes())) },
+                            label = { Text(policy.offlineOutboxLabel()) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_outbox_build_conflict_${policy.name.lowercase()}"),
@@ -1512,7 +1512,7 @@ fun OfflineOutboxReviewSheet(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 18.dp,
                                     label = syncingLabel,
-                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside action button
+                                    contentPadding = PaddingValues(),
                                 )
                             }
                         } else {

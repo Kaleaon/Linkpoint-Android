@@ -334,29 +334,34 @@ fun Prefs.loadRlvaTrustedOwnersForAccount(
     if (sp.contains(canonicalKey)) {
         return decodeRlvaTrustedOwners(sp.getString(canonicalKey, null))
     }
+    val allowLegacyMigration = !isSyntheticAccountScope(accountScope)
     val legacyGridKey = legacyGridScope?.takeIf { it.isNotBlank() }?.let {
         "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}${resolveGridScope(it)}"
     }
     if (legacyGridKey != null && sp.contains(legacyGridKey)) {
         val decoded = decodeRlvaTrustedOwners(sp.getString(legacyGridKey, null))
-        editPrefs {
-            if (decoded.isNotEmpty()) {
-                putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
-            }
-            remove(legacyGridKey)
-            if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
-                remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+        if (allowLegacyMigration) {
+            editPrefs {
+                if (decoded.isNotEmpty()) {
+                    putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+                }
+                remove(legacyGridKey)
+                if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
+                    remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+                }
             }
         }
         return decoded
     }
     if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
         val decoded = decodeRlvaTrustedOwners(sp.getString(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY, null))
-        editPrefs {
-            if (decoded.isNotEmpty()) {
-                putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+        if (allowLegacyMigration) {
+            editPrefs {
+                if (decoded.isNotEmpty()) {
+                    putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+                }
+                remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
             }
-            remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
         }
         return decoded
     }
@@ -370,17 +375,20 @@ fun Prefs.saveRlvaTrustedOwnersForAccount(
     legacyGridScope: String? = activeGridCacheKey,
 ) {
     val canonicalKey = accountScopedStorageKey(Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX, accountScope)
+    val allowLegacyCleanup = !isSyntheticAccountScope(accountScope)
     val legacyGridKey = legacyGridScope?.takeIf { it.isNotBlank() }?.let {
         "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}${resolveGridScope(it)}"
     }
     val encoded = encodeRlvaTrustedOwners(owners)
     editPrefs {
         putString(canonicalKey, encoded)
-        if (legacyGridKey != null && sp.contains(legacyGridKey)) {
-            remove(legacyGridKey)
-        }
-        if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
-            remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+        if (allowLegacyCleanup) {
+            if (legacyGridKey != null && sp.contains(legacyGridKey)) {
+                remove(legacyGridKey)
+            }
+            if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
+                remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+            }
         }
     }
 }

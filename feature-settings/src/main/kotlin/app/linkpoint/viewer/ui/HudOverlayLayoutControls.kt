@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,15 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.testTag
@@ -35,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
@@ -48,15 +41,10 @@ import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChamferMode
-import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -77,161 +65,6 @@ private const val PADDING_STEP = 0.02f
 private const val SCALE_SLIDER_STEPS = 24 // 0.50..1.75 in 0.05 (5%) increments
 private const val CLUSTER_SCALE_SLIDER_STEPS = 12 // 0.75..1.40 in 0.05 (5%) increments
 private const val PADDING_SLIDER_STEPS = 14 // 0.00..0.30 in 0.02 (2%) increments
-
-/**
- * Clamps a [LayoutPack] corner token to `[0.dp, maxCap]` so sharp `0.dp` packs render exact
- * square Canvas geometry while pill/expressive packs (e.g., LCARS `999.dp`) stay bounded.
- */
-fun resolveHud2dEditorCornerRadius(token: Dp, maxCap: Dp): Dp = token.coerceIn(0.dp, maxCap)
-
-fun resolveHudOverlayCornerStyle(
-    layout: LayoutPack,
-    look: ResolvedLook,
-): HudOverlayCornerStyle = when {
-    layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> HudOverlayCornerStyle.CHAMFER
-    layout.collapsesToZeroCornerRadius -> HudOverlayCornerStyle.SHARP
-    else -> HudOverlayCornerStyle.ROUNDED
-}
-
-fun resolveHudOverlayChamferMode(
-    layout: LayoutPack,
-    look: ResolvedLook,
-): ChamferMode = when {
-    layout.chamferMode != ChamferMode.NONE -> layout.chamferMode
-    look.chamferMode != ChamferMode.NONE -> look.chamferMode
-    else -> ChamferMode.NONE
-}
-
-data class HudOverlayLayoutPreviewStyle(
-    val cornerStyle: HudOverlayCornerStyle,
-    val frameCornerDp: Dp,
-    val safeAreaCornerDp: Dp,
-    val blockCornerDp: Dp,
-    val frameFillColor: Color,
-    val safeAreaBorderColor: Color,
-    val chamferMode: ChamferMode = ChamferMode.NONE,
-)
-
-fun resolveHudOverlayLayoutPreviewStyle(
-    layout: LayoutPack,
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): HudOverlayLayoutPreviewStyle {
-    val cornerStyle = resolveHudOverlayCornerStyle(layout, look)
-    val frameFillColor = colorScheme.surfaceContainerLow
-    val rawSafeAreaBorder = if (cornerStyle == HudOverlayCornerStyle.CHAMFER) {
-        (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
-    } else {
-        colorScheme.primary
-    }
-    val safeAreaBorderColor = ColorContrast.ensureMinContrast(
-        fg = rawSafeAreaBorder,
-        bg = frameFillColor,
-        minRatio = look.chromeFloor,
-    )
-    return when (cornerStyle) {
-        HudOverlayCornerStyle.CHAMFER -> HudOverlayLayoutPreviewStyle(
-            cornerStyle = cornerStyle,
-            frameCornerDp = layout.cornerSmall.coerceAtLeast(6.dp),
-            safeAreaCornerDp = layout.cornerSmall.coerceAtLeast(4.dp),
-            blockCornerDp = layout.cornerSmall.coerceIn(2.dp, 3.dp),
-            frameFillColor = frameFillColor,
-            safeAreaBorderColor = safeAreaBorderColor,
-            chamferMode = resolveHudOverlayChamferMode(layout, look),
-        )
-
-        HudOverlayCornerStyle.SHARP -> HudOverlayLayoutPreviewStyle(
-            cornerStyle = cornerStyle,
-            frameCornerDp = 0.dp,
-            safeAreaCornerDp = 0.dp,
-            blockCornerDp = 0.dp,
-            frameFillColor = frameFillColor,
-            safeAreaBorderColor = safeAreaBorderColor,
-        )
-
-        HudOverlayCornerStyle.ROUNDED -> HudOverlayLayoutPreviewStyle(
-            cornerStyle = cornerStyle,
-            frameCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 6.dp),
-            safeAreaCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 4.dp),
-            blockCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 3.dp),
-            frameFillColor = frameFillColor,
-            safeAreaBorderColor = safeAreaBorderColor,
-        )
-    }
-}
-
-data class Hud2dClusterOutlineStyle(
-    val cornerStyle: HudOverlayCornerStyle,
-    val outlineCornerDp: Dp,
-    val chamferMode: ChamferMode = ChamferMode.NONE,
-)
-
-fun resolveHud2dClusterOutlineStyle(
-    layout: LayoutPack,
-    look: ResolvedLook,
-): Hud2dClusterOutlineStyle = when (val cornerStyle = resolveHudOverlayCornerStyle(layout, look)) {
-    HudOverlayCornerStyle.CHAMFER -> Hud2dClusterOutlineStyle(
-        cornerStyle = cornerStyle,
-        outlineCornerDp = layout.cornerMedium.coerceAtLeast(6.dp),
-        chamferMode = resolveHudOverlayChamferMode(layout, look),
-    )
-
-    HudOverlayCornerStyle.SHARP -> Hud2dClusterOutlineStyle(
-        cornerStyle = cornerStyle,
-        outlineCornerDp = 0.dp,
-    )
-
-    HudOverlayCornerStyle.ROUNDED -> Hud2dClusterOutlineStyle(
-        cornerStyle = cornerStyle,
-        outlineCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 10.dp),
-    )
-}
-
-fun DrawScope.drawHudOverlayFrame(
-    cornerStyle: HudOverlayCornerStyle,
-    path: Path,
-    color: Color,
-    topLeft: Offset,
-    size: Size,
-    cornerSizePx: Float,
-    stroke: Stroke? = null,
-    chamferMode: ChamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
-) {
-    when (cornerStyle) {
-        HudOverlayCornerStyle.CHAMFER -> {
-            buildChamferedRectPath(
-                path = path,
-                left = topLeft.x,
-                top = topLeft.y,
-                width = size.width,
-                height = size.height,
-                cutPx = cornerSizePx,
-                chamferMode = chamferMode,
-                layoutDirection = layoutDirection,
-            )
-            drawPath(path = path, color = color, style = stroke ?: Fill)
-        }
-
-        HudOverlayCornerStyle.SHARP -> {
-            drawRect(
-                color = color,
-                topLeft = topLeft,
-                size = size,
-                style = stroke ?: Fill,
-            )
-        }
-
-        HudOverlayCornerStyle.ROUNDED -> {
-            drawRoundRect(
-                color = color,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = CornerRadius(cornerSizePx, cornerSizePx),
-                style = stroke ?: Fill,
-            )
-        }
-    }
-}
 
 /**
  * Reusable global 3D HUD scaling slider, per-cluster 2D HUD scale sliders, edge-padding preset
@@ -1381,11 +1214,6 @@ fun computeHudOverlayPreviewBlocks(
     return blocks
 }
 
-fun hud2dOrientationLabelRes(orientation: Hud2dLayoutOrientation): Int = when (orientation) {
-    Hud2dLayoutOrientation.PORTRAIT -> ViewerResourceBridge.stringResByName("hud_layout_orientation_portrait", "Portrait")
-    Hud2dLayoutOrientation.LANDSCAPE -> ViewerResourceBridge.stringResByName("hud_layout_orientation_landscape", "Landscape")
-}
-
 /**
  * Compact schematic preview illustrating how per-cluster 2D HUD scales, edge padding,
  * custom grid positions, cluster visibility, and handedness reposition and resize 2D cockpit
@@ -1518,11 +1346,10 @@ private fun HudOverlayLayoutPreview(
             for (indicator in previewIndicators) {
                 when (indicator.kind) {
                     HudOverlayPreviewIndicatorKind.SOUND_RADAR -> {
-                        drawRoundRect(
+                        drawOval(
                             color = contentCs.secondary.copy(alpha = 0.55f),
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
-                            cornerRadius = CornerRadius(indicator.width * 0.5f, indicator.height * 0.5f),
                             style = indicatorStroke,
                         )
                     }
@@ -1594,11 +1421,10 @@ private fun HudOverlayLayoutPreview(
                     }
                 }
                 if (block.isCircular) {
-                    drawRoundRect(
+                    drawOval(
                         color = blockColor,
                         topLeft = Offset(block.left, block.top),
                         size = Size(block.width, block.height),
-                        cornerRadius = CornerRadius(block.width * 0.5f, block.height * 0.5f),
                     )
                 } else {
                     drawHudOverlayFrame(

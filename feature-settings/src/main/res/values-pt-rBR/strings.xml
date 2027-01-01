@@ -244,7 +244,7 @@
     <string name="offline_grid_cache_gauge_cd">Uso da capacidade de cache offline</string>
     <string name="offline_grid_cache_gauge_state">%1$s usados de %2$s (%3$d%%)</string>
     <string name="region_debug_console_open_cd">Abrir console de depuração da região</string>
-    <string name="render_engine_status_gpu">GPU Detectado: %1$s · Activo: %2$s</string>
+    <string name="render_engine_status_gpu">GPU Detectado: %1$s · Ativo: %2$s</string>
     <string name="render_engine_status_requested_active">Solicitado: %1$s · Ativo: %2$s</string>
     <string name="render_fallback_dismiss_action">Dispensar</string>
     <string name="render_fallback_retry_filament">Tentar Filament novamente</string>
@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">Alarmes e lembretes</string>
     <string name="settings_background_exact_alarm_unavailable">Não foi possível abrir automaticamente as configurações de Alarmes e lembretes. Abra as Configurações do Android, vá em Apps, selecione Linkpoint e permita Alarmes e lembretes.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Desativado — permite que o Android suspenda o Wi-Fi quando ocioso para economizar bateria</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Activo: mantém uma trava Wi-Fi de baixa latência enquanto faz login para reduzir as gotas de fundo.</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Ativo — mantém uma trava Wi-Fi de baixa latência enquanto você está ativo, em chamadas de voz ou reconectando, e a libera quando ocioso em segundo plano</string>
     <string name="settings_background_keep_wifi_on_title">Mantenha o Wi-Fi acordado enquanto conectado.</string>
     <string name="settings_backup_auto_backup_summary">Incluir preferências não secretas do viewer no Backup Automático criptografado do Android e na Transferência de Dispositivo. Desative para manter as configurações locais mantendo a exportação manual.</string>
     <string name="settings_backup_auto_backup_title">Backup automático de configurações do Android</string>
@@ -490,21 +490,12 @@
     <string name="settings_cellular_data_saver_badge_active">Ativo</string>
     <string name="settings_cellular_data_saver_badge_standby">Em espera</string>
     <string name="settings_cellular_data_saver_breakdown_item">%1$s: %2$s MB</string>
-    <string name="settings_cellular_data_saver_breakdown_materials">Materiais</string>
-    <string name="settings_cellular_data_saver_breakdown_meshes">Malhas</string>
-    <string name="settings_cellular_data_saver_breakdown_other">Outros</string>
-    <string name="settings_cellular_data_saver_breakdown_parcel_audio">Áudio da parcela</string>
-    <string name="settings_cellular_data_saver_breakdown_sculpts">Esculturas</string>
-    <string name="settings_cellular_data_saver_breakdown_textures">Texturas</string>
     <string name="settings_cellular_data_saver_breakdown_title">Uso por subsistema</string>
-    <string name="settings_cellular_data_saver_breakdown_udp">Tráfego UDP</string>
-    <string name="settings_cellular_data_saver_breakdown_voice">Voz</string>
     <string name="settings_cellular_data_saver_budget_off">Desativado</string>
     <string name="settings_cellular_data_saver_budget_title">Limite de aviso da sessão (MB)</string>
     <string name="settings_cellular_data_saver_budget_warning">O uso de dados móveis na sessão (%1$s MB) atingiu seu limite de aviso de %2$d MB.</string>
     <string name="settings_cellular_data_saver_forecast_eta_minutes">~%1$d min até o limite</string>
     <string name="settings_cellular_data_saver_forecast_label">Previsão por hora: %1$s</string>
-    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/h</string>
     <string name="settings_cellular_data_saver_hourly_budget_mb">%1$d MB/h</string>
     <string name="settings_cellular_data_saver_hourly_budget_title">Meta horária (MB)</string>
     <string name="settings_cellular_data_saver_hourly_budget_warning">A taxa móvel projetada (%1$s MB/h) excede sua meta horária de %2$d MB/h.</string>
@@ -520,7 +511,6 @@
     <string name="settings_cellular_data_saver_thermal_summary_on">Reduz automaticamente para um perfil mais frio e leve sob pressão térmica ou sobrecarga da GPU sem alterar ajustes de Wi-Fi</string>
     <string name="settings_cellular_data_saver_thermal_title">Redução vinculada à temperatura</string>
     <string name="settings_cellular_data_saver_title">Economia de dados móveis</string>
-    <string name="settings_cellular_data_saver_usage_label">Uso tarifado na sessão: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Zerar</string>
     <string name="settings_cellular_data_saver_voice_cap_kbps">≤ %1$d kbps</string>
     <string name="settings_cellular_data_saver_voice_unlimited">sem limite</string>
@@ -1010,7 +1000,7 @@
     <string name="settings_lovense_sending_pulse">Enviando pulso de teste…</string>
     <string name="settings_lovense_subtitle_disabled">Desativado (opt-in)</string>
     <string name="settings_lovense_subtitle_enabled">Activado · %1$s · Cap %2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">Pausa! Pânico! Pare!</string>
+    <string name="settings_lovense_subtitle_paused">Pausado · Parada de emergência ativa</string>
     <string name="settings_lovense_test_pulse">Teste o pulso.</string>
     <string name="settings_lovense_test_pulse_failed">Falha no pulso de teste: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">Pulso de teste enviado!</string>

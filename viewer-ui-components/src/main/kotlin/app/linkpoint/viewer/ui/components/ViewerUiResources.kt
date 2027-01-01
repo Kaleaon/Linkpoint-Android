@@ -19,7 +19,10 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 @ReadOnlyComposable
 fun viewerStringResource(key: ViewerHostStringKey): String {
     if (ViewerResourceBridge.isInstalled) {
-        return stringResource(ViewerResourceBridge.stringRes(key))
+        val resId = ViewerResourceBridge.stringRes(key)
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
+            return stringResource(resId)
+        }
     }
     return ViewerResourceBridge.getString(LocalContext.current, key)
 }
@@ -31,7 +34,10 @@ fun viewerStringResource(
     vararg formatArgs: Any,
 ): String {
     if (ViewerResourceBridge.isInstalled) {
-        return stringResource(ViewerResourceBridge.stringRes(key), *formatArgs)
+        val resId = ViewerResourceBridge.stringRes(key)
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
+            return stringResource(resId, *formatArgs)
+        }
     }
     return ViewerResourceBridge.getString(LocalContext.current, key, *formatArgs)
 }
@@ -74,7 +80,10 @@ fun viewerPluralStringResource(
     count: Int,
 ): String {
     if (ViewerResourceBridge.isInstalled) {
-        return pluralStringResource(ViewerResourceBridge.pluralRes(key), count)
+        val resId = ViewerResourceBridge.pluralRes(key)
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
+            return pluralStringResource(resId, count)
+        }
     }
     return ViewerResourceBridge.getQuantityString(LocalContext.current, key, count)
 }
@@ -87,7 +96,10 @@ fun viewerPluralStringResource(
     vararg formatArgs: Any,
 ): String {
     if (ViewerResourceBridge.isInstalled) {
-        return pluralStringResource(ViewerResourceBridge.pluralRes(key), count, *formatArgs)
+        val resId = ViewerResourceBridge.pluralRes(key)
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
+            return pluralStringResource(resId, count, *formatArgs)
+        }
     }
     return ViewerResourceBridge.getQuantityString(LocalContext.current, key, count, *formatArgs)
 }
@@ -102,7 +114,7 @@ fun viewerPluralStringResource(
 ): String {
     if (ViewerResourceBridge.isInstalled) {
         val resId = ViewerResourceBridge.pluralResByName(name, fallbackOne, fallbackOther)
-        if (resId != 0) {
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
             return pluralStringResource(resId, count)
         }
     }
@@ -120,7 +132,7 @@ fun viewerPluralStringResource(
 ): String {
     if (ViewerResourceBridge.isInstalled) {
         val resId = ViewerResourceBridge.pluralResByName(name, fallbackOne, fallbackOther)
-        if (resId != 0) {
+        if (resId != 0 && !ViewerResourceBridge.isSyntheticFallbackId(resId)) {
             return pluralStringResource(resId, count, *formatArgs)
         }
     }
