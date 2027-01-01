@@ -543,7 +543,8 @@ fun ProfileExtrasDialog(
 
             val imeVisible = rememberImeVisible()
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-            val foldQuickActionsIntoBody = imeVisible || currentEffectiveFontScale() >= 1.5f
+            val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
+            val foldQuickActionsIntoBody = unifiedScroll || imeVisible || isBookPosture || currentEffectiveFontScale() >= 1.5f
             val quickActionsBarContent: @Composable () -> Unit = {
                 QuickActionsBar(
                     host = host,
