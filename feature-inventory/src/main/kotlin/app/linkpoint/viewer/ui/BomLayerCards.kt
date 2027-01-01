@@ -191,7 +191,6 @@ fun WearableSlotStackCard(
                             text = pluralStringResource(FeatureInventoryR.plurals.bom_layer_count, stack.layers.size, stack.layers.size),
                             tintColor = categoryAccent,
                             tintAlpha = 0.16f,
-                            shape = MaterialTheme.shapes.extraSmall,
                             horizontalPadding = LocalLinkpointDensity.current.compactSpacing,
                         )
                     }
