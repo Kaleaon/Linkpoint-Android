@@ -47,6 +47,7 @@ class GlossedSurfaceTreatmentContractTest {
             val hudSurface = cs.hudOverlaySurface(look)
 
             val cases = listOf(
+                Triple("surfaceContainerLow", cs.surfaceContainerLow, 1f),
                 Triple("surfaceContainer", cs.surfaceContainer, 1f),
                 Triple("surfaceContainerHigh", cs.surfaceContainerHigh, 1f),
                 Triple("hudOverlaySurface(95%)", hudSurface, hudSurface.alpha),
