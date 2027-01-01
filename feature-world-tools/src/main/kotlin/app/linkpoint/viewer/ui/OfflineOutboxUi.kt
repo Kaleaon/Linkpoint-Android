@@ -63,6 +63,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.resolveAdaptiveEditorLineBounds
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -152,6 +154,9 @@ fun formatOfflineOutboxSyncFailure(
 
     OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED ->
         context.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_preflight_blocked)
+
+    OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED ->
+        context.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_in_place_approval_required)
 
     OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED ->
         if (quotedUploadFeeLinden != null && quotedUploadFeeLinden > 0) {
@@ -577,7 +582,7 @@ fun OfflineOutboxTab(
                     }
                 }
             },
-            onSaveStudioBuild = { uploadAssets, feeCap, resolution, targetRegionName, onError ->
+            onSaveStudioBuild = { uploadAssets, feeCap, resolution, targetRegionName, allowInPlaceUpdates, onError ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         host.offlineOutboxStore.updateStudioBuildSync(
@@ -587,6 +592,7 @@ fun OfflineOutboxTab(
                             approvedUploadFeeLinden = feeCap,
                             conflictResolution = resolution,
                             targetRegionName = targetRegionName,
+                            allowInPlaceUpdates = allowInPlaceUpdates,
                         )
                     }
                     when (result) {
@@ -867,8 +873,9 @@ fun OfflineOutboxEditItemHost(
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
         targetRegionName: String?,
+        allowInPlaceUpdates: Boolean,
         onError: (String) -> Unit,
-    ) -> Unit = { _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _, _ -> },
 ) {
     when (val payload = item.payload) {
         is OfflineOutboxPayload.QueuedImReply -> OfflineOutboxImReplyDialog(
@@ -998,6 +1005,9 @@ fun OfflineOutboxNotecardDialog(
     onDismiss: () -> Unit,
     onSave: (title: String, description: String, body: String, onError: (String) -> Unit) -> Unit,
 ) {
+    val hostWindowHeightDp = rememberWindowHeightDp()
+    val hostImeVisible = rememberImeVisible()
+    val effectiveFontScale = currentEffectiveFontScale()
     var title by rememberSaveable(initialTitle) { mutableStateOf(initialTitle) }
     var description by rememberSaveable(initialDescription) { mutableStateOf(initialDescription) }
     var body by rememberSaveable(initialBody) { mutableStateOf(initialBody) }
@@ -1075,6 +1085,15 @@ fun OfflineOutboxNotecardDialog(
             } else {
                 null
             }
+            val editorLineBounds = resolveAdaptiveEditorLineBounds(
+                windowHeightDp = hostWindowHeightDp,
+                isImeVisible = hostImeVisible || rememberImeVisible(),
+                effectiveFontScale = effectiveFontScale,
+                standardMinLines = 5,
+                standardMaxLines = 10,
+                compactMinLines = 3,
+                compactMaxLines = 6,
+            )
             ThemedTextField(
                 value = body,
                 onValueChange = {
@@ -1083,8 +1102,8 @@ fun OfflineOutboxNotecardDialog(
                 },
                 label = { Text(stringResource(FeatureWorldToolsR.string.offline_outbox_notecard_body_label)) },
                 isError = isOverLimit,
-                minLines = 5,
-                maxLines = 10,
+                minLines = editorLineBounds.minLines,
+                maxLines = editorLineBounds.maxLines,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointFieldError(limitError)
@@ -1210,6 +1229,7 @@ fun OfflineOutboxStudioBuildEditDialog(
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
         targetRegionName: String?,
+        allowInPlaceUpdates: Boolean,
         onError: (String) -> Unit,
     ) -> Unit,
 ) {
@@ -1224,6 +1244,9 @@ fun OfflineOutboxStudioBuildEditDialog(
     }
     var uploadAssets by rememberSaveable(payload.projectId, payload.uploadBundledAssets) {
         mutableStateOf(payload.uploadBundledAssets)
+    }
+    var allowInPlaceUpdates by rememberSaveable(payload.projectId, payload.allowInPlaceUpdates) {
+        mutableStateOf(payload.allowInPlaceUpdates)
     }
     var feeCapText by rememberSaveable(payload.projectId, payload.approvedUploadFeeLinden, activeQuote) {
         mutableStateOf(initialFeeCap)
@@ -1254,7 +1277,7 @@ fun OfflineOutboxStudioBuildEditDialog(
                     error = null
                     val parsedCap = feeCapText.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()?.coerceAtLeast(0)
                     val cleanRegion = targetRegionName.trim().takeIf { it.isNotEmpty() }
-                    onSave(uploadAssets, parsedCap, conflictResolution, cleanRegion) { err -> error = err }
+                    onSave(uploadAssets, parsedCap, conflictResolution, cleanRegion, allowInPlaceUpdates) { err -> error = err }
                 },
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier
@@ -1302,6 +1325,30 @@ fun OfflineOutboxStudioBuildEditDialog(
                     modifier = Modifier
                         .semantics { contentDescription = uploadLabel }
                         .testTag("offline_outbox_build_upload_switch"),
+                )
+            }
+            val allowInPlaceLabel = stringResource(
+                ViewerResourceBridge.stringResByName(
+                    "offline_outbox_build_allow_in_place_updates_label",
+                    "Allow updating existing live prims in place",
+                ),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = allowInPlaceLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedSwitch(
+                    checked = allowInPlaceUpdates,
+                    onCheckedChange = { allowInPlaceUpdates = it },
+                    modifier = Modifier
+                        .semantics { contentDescription = allowInPlaceLabel }
+                        .testTag("offline_outbox_build_allow_in_place_switch"),
                 )
             }
             if (uploadAssets) {
@@ -1591,7 +1638,7 @@ fun OfflineOutboxReviewSheet(
                     is OfflineOutboxResult.Error -> onError(formatOfflineOutboxError(context, res.code, res.detail))
                 }
             },
-            onSaveStudioBuild = { uploadAssets, feeCap, resolution, targetRegionName, onError ->
+            onSaveStudioBuild = { uploadAssets, feeCap, resolution, targetRegionName, allowInPlaceUpdates, onError ->
                 when (
                     val res = host.updatePendingOutboxStudioBuild(
                         itemId = current.id,
@@ -1600,6 +1647,7 @@ fun OfflineOutboxReviewSheet(
                         conflictResolution = resolution,
                         targetRegionName = targetRegionName,
                         updateTargetRegion = true,
+                        allowInPlaceUpdates = allowInPlaceUpdates,
                     )
                 ) {
                     is OfflineOutboxResult.Ok -> editingItem = null

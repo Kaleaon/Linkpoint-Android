@@ -445,6 +445,7 @@
     <plurals name="offline_outbox_banner_subtitle">
         <item quantity="other">%1$d 项排队操作待查看</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">允许就地更新现有的实时图元</string>
     <string name="offline_outbox_build_quoted_fee_hint">上次估算上传费用：L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">上传内嵌纹理和 PBR 材质</string>
     <string name="offline_outbox_empty">此账号没有排队操作。您可以起草记事卡、从聊天记录中排队私信回复，或选择下次登录时穿戴的服装。</string>

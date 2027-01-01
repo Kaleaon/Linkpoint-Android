@@ -93,6 +93,8 @@ fun GraphicsCapabilityBadgeKey.localizedLabel(): String = when (this) {
         viewerStringResource("settings_graphics_game_mode_battery", "Battery"),
     )
 
+    GraphicsCapabilityBadgeKey.LOW_BATTERY -> stringResource(UiComponentsR.string.settings_graphics_badge_low_battery)
+
     GraphicsCapabilityBadgeKey.THERMAL_THROTTLING -> stringResource(UiComponentsR.string.settings_graphics_badge_thermal_limit)
 
     GraphicsCapabilityBadgeKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_badge_constrained_tier)
@@ -221,6 +223,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
+    val lowBatteryActive = displayTelemetry.powerState.isLowUnpluggedBattery
     val maxAllowedTextureDimension = host.maxAllowedTextureDimension
     val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     return remember(
@@ -231,6 +234,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         activeGovernorTier,
         osPowerSaveMode,
         gameModeBattery,
+        lowBatteryActive,
         maxAllowedTextureDimension,
         maxAllowedVramBudgetMb,
         backendLabels,
@@ -246,6 +250,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
             gameModeBattery = gameModeBattery,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
             maxAllowedVramBudgetMb = maxAllowedVramBudgetMb,
+            lowBatteryActive = lowBatteryActive,
         )
     }
 }

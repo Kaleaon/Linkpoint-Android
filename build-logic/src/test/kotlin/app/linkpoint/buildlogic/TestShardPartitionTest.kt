@@ -6,6 +6,7 @@ import org.gradle.api.file.FileTreeElement
 import org.gradle.api.file.RelativePath
 import org.gradle.api.tasks.util.PatternSet
 import org.gradle.testfixtures.ProjectBuilder
+import org.gradle.testkit.runner.GradleRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1006,6 +1007,147 @@ class TestShardPartitionTest {
             fail("Expected GradleException for linkpoint.maxConcurrentKotlinCompileModules < 1")
         } catch (expected: GradleException) {
             assertTrue(expected.message.orEmpty().contains("must be >= 1"))
+        }
+    }
+
+    @Test
+    fun kotlinCompileLimiterSerializesAppExclusivelyWhileAllowingConcurrentLibraries() {
+        val fixture = tempFolder.newFolder("kotlin-compile-limiter-exclusive-app")
+        val descriptors = tempFolder.newFolder("kotlin-compile-limiter-descriptors")
+        val pluginDescriptors = File(descriptors, "META-INF/gradle-plugins").apply { check(mkdirs()) }
+        File(pluginDescriptors, "linkpoint.kotlin-compile-limiter.properties").writeText(
+            "implementation-class=${KotlinCompileLimiterPlugin::class.java.name}\n",
+        )
+
+        // Pick two library module names guaranteed to map to distinct slots at cap=2.
+        val slot0Lib = "lib-slot-a"
+        val slot1Lib =
+            (1..20)
+                .map { "lib-slot-$it" }
+                .first { candidate ->
+                    KotlinCompileLimiterPlugin.slotIndexForProjectPath(":$candidate", 2) !=
+                        KotlinCompileLimiterPlugin.slotIndexForProjectPath(":$slot0Lib", 2)
+                }
+
+        File(fixture, "settings.gradle").writeText(
+            """
+            rootProject.name = 'kotlin-compile-limiter-scheduling'
+            include ':app', ':$slot0Lib', ':$slot1Lib'
+            """.trimIndent() + "\n",
+        )
+        File(fixture, "build.gradle").writeText(
+            """
+            tasks.register('compileAll') {
+                dependsOn ':$slot0Lib:compileDebugKotlin',
+                    ':$slot1Lib:compileDebugKotlin',
+                    ':app:compileDebugKotlin',
+                    ':app:compileDebugUnitTestKotlin'
+            }
+            """.trimIndent() + "\n",
+        )
+
+        fun writeModule(
+            name: String,
+            tasksToRegister: List<String>,
+            durationMs: Long,
+        ) {
+            val modDir = File(fixture, name).apply { check(mkdirs()) }
+            val taskListGroovy = tasksToRegister.joinToString(", ") { "'$it'" }
+            File(modDir, "build.gradle").writeText(
+                """
+                plugins {
+                    id 'linkpoint.kotlin-compile-limiter'
+                }
+                abstract class TimedCompileTask extends DefaultTask {
+                    @Input abstract Property<Long> getDurationMs()
+                    @OutputFile abstract RegularFileProperty getSpanFile()
+                    @TaskAction void record() {
+                        long begin = System.nanoTime()
+                        Thread.sleep(durationMs.get())
+                        long end = System.nanoTime()
+                        spanFile.get().asFile.parentFile.mkdirs()
+                        spanFile.get().asFile.text = begin + ' ' + end
+                    }
+                }
+                [$taskListGroovy].each { taskName ->
+                    tasks.register(taskName, TimedCompileTask) {
+                        durationMs.set(${durationMs}L)
+                        spanFile.set(layout.buildDirectory.file(taskName + '.txt'))
+                    }
+                }
+                """.trimIndent() + "\n",
+            )
+        }
+
+        writeModule(slot0Lib, listOf("compileDebugKotlin"), 450L)
+        writeModule(slot1Lib, listOf("compileDebugKotlin"), 450L)
+        writeModule("app", listOf("compileDebugKotlin", "compileDebugUnitTestKotlin"), 350L)
+
+        val classpath =
+            listOf(
+                File(KotlinCompileLimiterPlugin::class.java.protectionDomain.codeSource.location.toURI()),
+                descriptors,
+            ).distinct()
+        val result =
+            GradleRunner
+                .create()
+                .withProjectDir(fixture)
+                .withPluginClasspath(classpath)
+                .withArguments(
+                    "compileAll",
+                    "--offline",
+                    "--configuration-cache",
+                    "--parallel",
+                    "--max-workers=4",
+                    "-Dorg.gradle.unsafe.isolated-projects=true",
+                    "-Dorg.gradle.jvmargs=-Xmx384m",
+                    "-Plinkpoint.maxConcurrentKotlinCompileModules=2",
+                    "--rerun-tasks",
+                    "--console=plain",
+                ).build()
+        assertTrue(result.output, result.output.contains("BUILD SUCCESSFUL"))
+
+        fun readSpan(
+            module: String,
+            task: String,
+        ): Pair<Long, Long> {
+            val parts =
+                File(fixture, "$module/build/$task.txt")
+                    .readBytes()
+                    .toString(Charsets.UTF_8)
+                    .trim()
+                    .split(" ")
+                    .map(String::toLong)
+            return parts[0] to parts[1]
+        }
+
+        fun overlaps(
+            a: Pair<Long, Long>,
+            b: Pair<Long, Long>,
+        ): Boolean = maxOf(a.first, b.first) < minOf(a.second, b.second)
+
+        val lib0Span = readSpan(slot0Lib, "compileDebugKotlin")
+        val lib1Span = readSpan(slot1Lib, "compileDebugKotlin")
+        val appMainSpan = readSpan("app", "compileDebugKotlin")
+        val appTestSpan = readSpan("app", "compileDebugUnitTestKotlin")
+
+        assertTrue(
+            "Expected library modules in distinct slots to compile concurrently at cap=2",
+            overlaps(lib0Span, lib1Span),
+        )
+        assertFalse(
+            "Expected :app:compileDebugKotlin and :app:compileDebugUnitTestKotlin never to overlap",
+            overlaps(appMainSpan, appTestSpan),
+        )
+        for (appSpan in listOf(appMainSpan, appTestSpan)) {
+            assertFalse(
+                "Expected :app Kotlin compile tasks never to overlap with $slot0Lib",
+                overlaps(appSpan, lib0Span),
+            )
+            assertFalse(
+                "Expected :app Kotlin compile tasks never to overlap with $slot1Lib",
+                overlaps(appSpan, lib1Span),
+            )
         }
     }
 }

@@ -897,6 +897,9 @@ class GlesWorldRenderer(
     internal val silhouetteUniformScratch = FloatArray(3)
     internal val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     internal val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(16)
+    internal val scratchBatchReplacedKeys = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
+    internal val scratchBatchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(64)
+    internal val scratchExtraAttachmentKeys = ArrayList<app.linkpoint.viewer.world.shared.RegionObjectKey>(8)
     internal val scratchAffectedObjectIds = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val scratchRevealAvatarIds = ArrayList<Long>()
     internal val pendingTextureIndex = GlesPendingTextureIndex()
@@ -1661,6 +1664,7 @@ class GlesWorldRenderer(
                         maxTextureSize = glContext.maxTextureSize,
                         deviceTier = tier,
                     )
+                    _gpuSkinningSupportedState.value = useEs3Pipeline && glContext.supportsHardwareSkinning
                 }
                 val tierResult = framePacing.updateDeviceTier(tier)
                 SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(

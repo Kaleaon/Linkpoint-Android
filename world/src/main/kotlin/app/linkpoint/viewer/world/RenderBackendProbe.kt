@@ -1017,7 +1017,7 @@ object RenderBackendProbe {
                 requestedFilamentApi = filamentApiPreference,
                 activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                 vulkanCapability = vulkanCapability,
-                gpuSkinningSupported = glesGpuSkinningSupported,
+                gpuSkinningSupported = glesGpuSkinningSupported && filamentGlesGpuSkinningSupported,
             )
         }
 

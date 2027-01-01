@@ -99,6 +99,16 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
         releaseResources()
     }
+    wireRegionAndAudioPolicyCollectors()
+    val initialAccountScope = wireUploadSpoolingCollectors()
+    wireNetworkAndThermalTelemetryCollectors()
+    wireDisplayMcpAndPowerLockCollectors()
+    wireAppearanceAndGroupReadinessCollectors()
+    wireConnectionStateTransitionCollectors()
+    wireHoverAutopilotAndAoSchedulers(initialAccountScope)
+}
+
+private fun ViewerHost.wireRegionAndAudioPolicyCollectors() {
     val _ = scope.launch {
         var previousRegionHandle: Long? = null
         session.region
@@ -208,6 +218,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     systemAudioPolicyGate.startObserving()
     systemAudioPolicyGate.warmUpAsync()
     dndPresenceSyncController.start()
+}
+
+private fun ViewerHost.wireUploadSpoolingCollectors(): String {
     val _ = scope.launch(Dispatchers.IO) {
         savedPasswordCount.value = prefs.savedPasswordCount()
     }
@@ -340,6 +353,10 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
         )
     }
+    return initialAccountScope
+}
+
+private fun ViewerHost.wireNetworkAndThermalTelemetryCollectors() {
     // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
     scope.launch {
         var wasOnline = networkMonitor.isOnline.value
@@ -793,6 +810,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             performanceDeckController.onParcelAudioStateChanged(audioState)
         }
     }
+}
+
+private fun ViewerHost.wireDisplayMcpAndPowerLockCollectors() {
     scope.launch {
         displayPowerMonitor.externalDisplays.collect { displays ->
             _externalPresentationState.update { current ->
@@ -825,6 +845,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             syncPowerWifiLock(voiceContinuityActive = active)
         }
     }
+}
+
+private fun ViewerHost.wireAppearanceAndGroupReadinessCollectors() {
     scope.launch {
         session.appearanceDraftResetRevision.drop(1).collect {
             val sid = session.selfId
@@ -963,6 +986,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             )
         }
     }
+}
+
+private fun ViewerHost.wireConnectionStateTransitionCollectors() {
     scope.launch {
         var seenNonDisconnectedState = false
         session.state.collect { st ->
@@ -1068,7 +1094,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val _ = flushOutboundChatQueueOnConnect()
                     loadPendingOutboxOnConnect(accountKey)
                     val _ = scope.launch(Dispatchers.IO) {
-                        ViewerHostBridge.registerScheduledGroupNoticeHost(this@wireSessionAndRegionCollectors)
+                        ViewerHostBridge.registerScheduledGroupNoticeHost(this@wireConnectionStateTransitionCollectors)
                         ViewerHostBridge.processDueScheduledGroupNotices(app)
                     }
                     chatHydrationJob?.cancel()
@@ -1290,6 +1316,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             _sessionStateCollectorProcessedCount.value += 1L
         }
     }
+}
+
+private fun ViewerHost.wireHoverAutopilotAndAoSchedulers(initialAccountScope: String) {
     // Synchronize UI hover sliders and persisted preference to authoritative server
     // AvatarAppearance.hoverHeight.z whenever no local hover override is pending.
     scope.launch {

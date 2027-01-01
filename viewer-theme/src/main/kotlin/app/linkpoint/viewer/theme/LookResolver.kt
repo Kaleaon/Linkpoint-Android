@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -1023,9 +1024,18 @@ object LookResolver {
         isSharpBevel: Boolean = false,
         isChamfer: Boolean = false,
         chamferMode: ChamferMode? = null,
+        layout: LayoutPack? = null,
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         val sweep = desktopAdaptation.sweep
+        val isMetroTaskbar = if (layout != null) {
+            layout.look.head == HeadStyle.PIVOT &&
+                layout.look.card == CardStyle.FLAT &&
+                desktopAdaptation.menuBar.textTransform == DesktopTextTransform.LOWERCASE
+        } else {
+            desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.FLAT &&
+                desktopAdaptation.menuBar.textTransform == DesktopTextTransform.LOWERCASE
+        }
         return ResolvedDesktopTaskbarChrome(
             height = taskbar.height.coerceAtLeast(48.dp),
             buttonRadius = taskbar.buttonRadius,
@@ -1053,6 +1063,10 @@ object LookResolver {
             ),
             accentBand = sweep.accentBand,
             showElbowBar = sweep.showElbowBar,
+            labelTextTransform = if (isMetroTaskbar) DesktopTextTransform.LOWERCASE else DesktopTextTransform.NONE,
+            useMonospaceDockLabels = !isMetroTaskbar,
+            activeLabelFontWeight = if (isMetroTaskbar) FontWeight.Bold else FontWeight.SemiBold,
+            inactiveLabelFontWeight = if (isMetroTaskbar) FontWeight.Light else FontWeight.Normal,
         )
     }
 
@@ -1632,6 +1646,7 @@ object LookResolver {
             cardContrastSurface = cardContrastSurface,
             panelSurface = panelSurface,
             headerBg = headerBg,
+            surfaceTreatment = surfaceTreatment,
             isFrosted = isFrosted,
             isGloss = isGloss,
             glossHighlight = glossHighlight,
@@ -1704,24 +1719,20 @@ object LookResolver {
             colorScheme.surfaceContainer,
             colorScheme.background,
         )
-        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
-            1.0f
-        } else {
-            ColorContrast.resolveInteractiveBorderColor(
-                borderColor = colorScheme.outlineVariant.copy(alpha = 0.85f),
-                backgrounds = hudBorderSurfaces,
-                minRatio = chromeFloor,
-            ).alpha
-        }
-        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
-            1.0f
-        } else {
-            ColorContrast.resolveInteractiveBorderColor(
-                borderColor = colorScheme.outlineVariant.copy(alpha = 0.55f),
-                backgrounds = hudBorderSurfaces,
-                minRatio = chromeFloor,
-            ).alpha
-        }
+        val hudBannerBorderAlpha = resolveHudBorderAlpha(
+            forceOpaque = isBrutalist || isCyberpunkOrWireframeHud || highContrast,
+            outlineVariant = colorScheme.outlineVariant,
+            preferredAlpha = 0.85f,
+            backgrounds = hudBorderSurfaces,
+            chromeFloor = chromeFloor,
+        )
+        val hudOverlayBorderAlpha = resolveHudBorderAlpha(
+            forceOpaque = isBrutalist || isCyberpunkOrWireframeHud || highContrast,
+            outlineVariant = colorScheme.outlineVariant,
+            preferredAlpha = 0.55f,
+            backgrounds = hudBorderSurfaces,
+            chromeFloor = chromeFloor,
+        )
         val statusDotShape = when {
             layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
             layout.cornerProfile == CornerProfile.SHARP -> RectangleShape
@@ -1886,6 +1897,22 @@ object LookResolver {
             neutralOutlineColor = colorScheme.outline,
             neutralOutlineVariantColor = colorScheme.outlineVariant,
         )
+    }
+
+    private fun resolveHudBorderAlpha(
+        forceOpaque: Boolean,
+        outlineVariant: Color,
+        preferredAlpha: Float,
+        backgrounds: List<Color>,
+        chromeFloor: Double,
+    ): Float = if (forceOpaque) {
+        1.0f
+    } else {
+        ColorContrast.resolveInteractiveBorderColor(
+            borderColor = outlineVariant.copy(alpha = preferredAlpha),
+            backgrounds = backgrounds,
+            minRatio = chromeFloor,
+        ).alpha
     }
 
     /** Default fallback [ResolvedLook] for [LocalLinkpointLook] outside [LinkpointTheme]. */

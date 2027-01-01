@@ -172,7 +172,7 @@ class FakeSim(
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
     private val supersededClients = java.util.concurrent.ConcurrentHashMap.newKeySet<java.net.SocketAddress>()
     private val knownClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
-    private val welcomedClients = java.util.concurrent.ConcurrentHashMap.newKeySet<java.net.SocketAddress>()
+    private val welcomedClients = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<java.net.SocketAddress, Int>>()
 
     /** Number of distinct viewer endpoints (circuits) that have sent us anything. */
     val distinctClients get() = knownClients.size
@@ -282,7 +282,7 @@ class FakeSim(
             when (p.messageId) {
                 Msg.CompleteAgentMovement -> {
                     val _ = _circuitEvents.tryEmit(FakeSimCircuitEvent.CompleteAgentMovement)
-                    if (welcomedClients.add(from)) {
+                    if (welcomedClients.add(from to p.sequence)) {
                         send(Outgoing(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(UUID.randomUUID()).vec3(10f, 20f, 30f).vec3(1f, 0f, 0f).u64((gridX * 256L shl 32) or (gridY * 256L)).u32(0).u16(0).toByteArray(), true), zero = true)
                         // A real simulator starts streaming objects the moment it accepts the circuit.
                         send(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(app.linkpoint.core.mock.ObjectSpec(5, position = app.linkpoint.core.scene.Vec3(1f, 2f, 3f))), false))

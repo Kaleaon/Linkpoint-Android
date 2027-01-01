@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -68,6 +69,27 @@ internal fun WorldRenderer.createSwapChainCoordinator(): SwapChainLifecycleCoord
     },
 )
 
+internal inline fun invalidatePackedPbrFaceState(
+    drawnEntries: Iterable<Drawn>,
+    packedFlags: (Drawn) -> BooleanArray,
+    resetMasks: (Drawn, Int) -> Unit = { _, _ -> },
+) {
+    for (d in drawnEntries) {
+        val flags = packedFlags(d)
+        var cleared = false
+        for (i in flags.indices) {
+            if (flags[i]) {
+                flags[i] = false
+                resetMasks(d, i)
+                cleared = true
+            }
+        }
+        if (cleared) {
+            d.staticSingletonSynced = false
+        }
+    }
+}
+
 internal fun WorldRenderer.createSplitSpecularGpuCache(): FilamentSplitSpecularCache = FilamentSplitSpecularCache(
     engine = engine,
     supportsSrgb8A8 = syntheticPbrFormatProfile.supportsSrgb8A8,
@@ -84,6 +106,11 @@ internal fun WorldRenderer.createSplitSpecularGpuCache(): FilamentSplitSpecularC
             replacement = null,
             replacementRequiresShaderSrgbDecode = false,
             replacementIsRg8 = false,
+        )
+        invalidatePackedPbrFaceState(
+            drawnEntries = drawn.values,
+            packedFlags = { it.appliedSpecularPacked },
+            resetMasks = { d, i -> d.appliedSpecularChannelMask[i] = SpecularChannelMode.MASK_NONE },
         )
         forceSync = true
     }
@@ -103,6 +130,11 @@ internal fun WorldRenderer.createSplitTransmissionThicknessGpuCache(): FilamentS
             replacementRequiresShaderSrgbDecode = false,
             replacementIsRg8 = false,
         )
+        invalidatePackedPbrFaceState(
+            drawnEntries = drawn.values,
+            packedFlags = { it.appliedTransmissionThicknessPacked },
+            resetMasks = { d, i -> d.appliedTransmissionThicknessChannelMask[i] = 0f },
+        )
         forceSync = true
     }
 }
@@ -120,6 +152,10 @@ internal fun WorldRenderer.createOrmRepackGpuCache(): FilamentOrmRepackCache = F
             replacement = null,
             replacementRequiresShaderSrgbDecode = false,
             replacementIsRg8 = false,
+        )
+        invalidatePackedPbrFaceState(
+            drawnEntries = drawn.values,
+            packedFlags = { it.appliedOrmPacked },
         )
         forceSync = true
     }
@@ -139,19 +175,11 @@ internal fun WorldRenderer.createSplitClearcoatGpuCache(): FilamentSplitClearcoa
             replacementRequiresShaderSrgbDecode = false,
             replacementIsRg8 = false,
         )
-        for (d in drawn.values) {
-            var cleared = false
-            for (i in d.appliedClearcoatPacked.indices) {
-                if (d.appliedClearcoatPacked[i]) {
-                    d.appliedClearcoatPacked[i] = false
-                    d.appliedClearcoatChannelMask[i] = 0f
-                    cleared = true
-                }
-            }
-            if (cleared) {
-                d.staticSingletonSynced = false
-            }
-        }
+        invalidatePackedPbrFaceState(
+            drawnEntries = drawn.values,
+            packedFlags = { it.appliedClearcoatPacked },
+            resetMasks = { d, i -> d.appliedClearcoatChannelMask[i] = 0f },
+        )
         forceSync = true
     }
 }
@@ -173,19 +201,11 @@ internal fun WorldRenderer.createSplitSheenGpuCache(): FilamentSplitSheenCache =
             replacementRequiresShaderSrgbDecode = false,
             replacementIsRg8 = false,
         )
-        for (d in drawn.values) {
-            var cleared = false
-            for (i in d.appliedSheenPacked.indices) {
-                if (d.appliedSheenPacked[i]) {
-                    d.appliedSheenPacked[i] = false
-                    d.appliedSheenChannelMask[i] = 0f
-                    cleared = true
-                }
-            }
-            if (cleared) {
-                d.staticSingletonSynced = false
-            }
-        }
+        invalidatePackedPbrFaceState(
+            drawnEntries = drawn.values,
+            packedFlags = { it.appliedSheenPacked },
+            resetMasks = { d, i -> d.appliedSheenChannelMask[i] = 0f },
+        )
         forceSync = true
     }
 }
@@ -203,6 +223,14 @@ internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearco
             replacement = null,
             replacementRequiresShaderSrgbDecode = false,
             replacementIsRg8 = false,
+        )
+        invalidatePackedPbrFaceState(
+            drawnEntries = drawn.values,
+            packedFlags = { it.appliedClearcoatIridescencePacked },
+            resetMasks = { d, i ->
+                d.appliedIridescenceChannelMask[i] = 0f
+                d.appliedClearcoatChannelMask[i] = 0f
+            },
         )
         forceSync = true
     }
@@ -224,6 +252,11 @@ internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseT
             replacement = null,
             replacementRequiresShaderSrgbDecode = false,
             replacementIsRg8 = false,
+        )
+        invalidatePackedPbrFaceState(
+            drawnEntries = drawn.values,
+            packedFlags = { it.appliedDiffuseTransmissionPacked },
+            resetMasks = { d, i -> d.appliedDiffuseTransmissionChannelMask[i] = 0f },
         )
         forceSync = true
     }
@@ -381,13 +414,33 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
         // A positive resize can follow a failed native creation or deferred hot-unplug.
         // It must not resurrect readiness when this target has no active/queued SwapChain.
         if (!swapChainCoordinator.canAcceptExternalViewport(holder.surface?.isValid == true, width, height)) {
+            val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+                previousWidth = externalViewportWidth,
+                previousHeight = externalViewportHeight,
+                nextWidth = 0,
+                nextHeight = 0,
+            )
             externalViewportWidth = 0
             externalViewportHeight = 0
+            if (sizeChanged) {
+                sunShadowsDirty = true
+                lastEnv = 0L
+            }
             onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
             return
         }
+        val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+            previousWidth = externalViewportWidth,
+            previousHeight = externalViewportHeight,
+            nextWidth = width,
+            nextHeight = height,
+        )
         externalViewportWidth = width
         externalViewportHeight = height
+        if (sizeChanged) {
+            sunShadowsDirty = true
+            lastEnv = 0L
+        }
         if (externalDisplayOnlyMode) {
             syncMonoOffscreenTargetSize(width, height)
             displayPowerMonitor.updateDisplay(externalDisplay ?: externalSurfaceView?.display)
@@ -399,8 +452,18 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+        val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+            previousWidth = externalViewportWidth,
+            previousHeight = externalViewportHeight,
+            nextWidth = 0,
+            nextHeight = 0,
+        )
         externalViewportWidth = 0
         externalViewportHeight = 0
+        if (sizeChanged) {
+            sunShadowsDirty = true
+            lastEnv = 0L
+        }
         val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
         secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
         externalDisplayMirrorPacer.reset()

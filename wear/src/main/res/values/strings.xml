@@ -136,6 +136,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Tap to turn off</string>
     <string name="wear_off_wrist_away_tap_to_enable">Auto-Away when removed</string>
     <string name="wear_off_wrist_away_unavailable">Auto Away unavailable</string>
+    <string name="wear_off_wrist_notification_action_stop">Turn off</string>
+    <string name="wear_off_wrist_notification_channel_description">Keeps off-wrist Auto Away active while connected to your phone</string>
+    <string name="wear_off_wrist_notification_channel_name">Auto Away</string>
+    <string name="wear_off_wrist_notification_text">Sets you Away when watch is removed</string>
+    <string name="wear_off_wrist_notification_title">Auto Away active</string>
     <string name="wear_offer_accept_cd">Accept %1$s from %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Join %1$s for L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Join Paid Group?</string>

@@ -470,6 +470,7 @@
         <item quantity="one">%1$d queued item ready to review</item>
         <item quantity="other">%1$d queued items ready to review</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Allow updating existing live prims in place</string>
     <string name="offline_outbox_build_quoted_fee_hint">Last quoted upload fee: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Upload bundled textures and PBR materials</string>
     <string name="offline_outbox_empty">No queued actions for this account. Draft a notecard, queue an IM reply from Chat Logs, or pick an outfit to wear on next login.</string>

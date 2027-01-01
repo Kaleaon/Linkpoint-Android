@@ -158,10 +158,8 @@ jobs:
             echo "ftl_configured=false" >> "${GITHUB_OUTPUT}"
             if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${BUILD_ONLY}" = "true" ]; then
               STATUS_LINE="Unconfigured — APK build jobs will run (build_only_if_unconfigured=true); Firebase Test Lab dispatch jobs will be skipped."
-            elif [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
-              STATUS_LINE="Unconfigured — failing fast on manual workflow_dispatch."
             else
-              STATUS_LINE="Unconfigured — both APK build jobs and Firebase Test Lab dispatch jobs will be skipped."
+              STATUS_LINE="Unconfigured — failing fast (${EVENT_NAME}); provision environment 'physical-device-lab' so physical-device coverage is not silently offline."
             fi
           fi
           {
@@ -188,13 +186,11 @@ jobs:
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
           if [ "${#MISSING[@]}" -gt 0 ]; then
-            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${BUILD_ONLY}" != "true" ]; then
-              echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Run './tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>' (or see docs/PHYSICAL-DEVICE-LAB.md) to provision GCP Workload Identity Federation secrets/variables before dispatching Firebase Test Lab."
-              exit 1
-            elif [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${BUILD_ONLY}" = "true" ]; then
               echo "::warning::Physical Device Lab environment 'physical-device-lab' is unconfigured (missing: ${MISSING[*]}). build_only_if_unconfigured=true: APK build jobs (build-instrumentation-apks, build-benchmark-apks) will run; Firebase Test Lab dispatch jobs (ftl-instrumentation, ftl-macrobenchmark, ftl-baseline-profile) will be skipped. Run './tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>' or see docs/PHYSICAL-DEVICE-LAB.md for provisioning instructions."
             else
-              echo "::warning::Physical Device Lab environment 'physical-device-lab' is unconfigured (missing: ${MISSING[*]}). Both APK build jobs (build-instrumentation-apks, build-benchmark-apks) and Firebase Test Lab dispatch jobs (ftl-instrumentation, ftl-macrobenchmark, ftl-baseline-profile) will be skipped. Run './tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>' or see docs/PHYSICAL-DEVICE-LAB.md for provisioning instructions."
+              echo "::error::Physical Device Lab preflight failed (${EVENT_NAME}); missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Run './tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>' (or see docs/PHYSICAL-DEVICE-LAB.md) to provision GCP Workload Identity Federation secrets/variables before dispatching Firebase Test Lab."
+              exit 1
             fi
           fi
 
@@ -1162,6 +1158,8 @@ jobs:
             RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/macrobenchmark_baseline_physical.json physicalMacrobenchmarkFailOnNew)"
             if [ "$RATCHET_ENABLED" = "1" ]; then
               BENCHMARK_ARGS+=(--fail-on-new)
+              BENCHMARK_ARGS+=(--strict-pending-calibration)
+              BENCHMARK_ARGS+=(--max-pending-calibration-age-days 14)
               BENCHMARK_ARGS+=(--fail-on-new-renderer-traces)
             fi
           fi

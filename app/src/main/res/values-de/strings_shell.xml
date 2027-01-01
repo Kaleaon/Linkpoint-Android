@@ -468,6 +468,7 @@
         <item quantity="one">%1$d vorgemerktes Element zur Prüfung bereit</item>
         <item quantity="other">%1$d vorgemerkte Elemente zur Prüfung bereit</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Aktualisieren vorhandener Live-Prims vor Ort zulassen</string>
     <string name="offline_outbox_build_quoted_fee_hint">Zuletzt berechnete Upload-Gebühr: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Enthaltene Texturen und PBR-Materialien hochladen</string>
     <string name="offline_outbox_empty">Keine vorgemerkten Aktionen für dieses Konto. Erstelle eine Notizkarte, reihe eine IM-Antwort aus dem Chatverlauf ein oder wähle ein Outfit für die nächste Anmeldung.</string>

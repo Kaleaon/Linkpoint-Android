@@ -49,6 +49,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeDeliveryChannelAccountScope
+import app.linkpoint.viewer.activeDeliveryChannelId
+import app.linkpoint.viewer.activeDeliveryChannelRevision
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.NotificationToneUriValidator
@@ -76,6 +79,7 @@ import app.linkpoint.viewer.data.notifyRadarAlerts
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.resolveSavedAccountByScopeToken
 import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -648,6 +652,7 @@ fun NotificationAlertsAndTonesPanel(
         notificationToneUris = toneUris,
     )
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
     val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
     val missedVoiceCallToneUri by host.missedVoiceCallToneUri.collectAsStateWithLifecycle()
@@ -663,8 +668,9 @@ fun NotificationAlertsAndTonesPanel(
         ioDispatcher = ioDispatcher,
     )
 
-    val vipRevision = (revisions[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1).coerceAtLeast(1)
-    val vipChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision)
+    val vipChannelId = remember(revisions, savedAccounts, dndRefreshTick) {
+        host.activeDeliveryChannelId(BackgroundNotificationChannel.VIP_FRIEND_IM)
+    }
     val vipCanBypassDnd by produceState<Boolean?>(
         initialValue = null,
         keys = arrayOf(appContext, vipChannelId, dndRefreshTick, ioDispatcher),
@@ -742,17 +748,22 @@ fun NotificationAlertsAndTonesPanel(
         val _ = host.previewAppUpdatesTone()
     }
 
-    fun openChannelSettings(channel: BackgroundNotificationChannel) {
-        val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
+    fun openChannelSettings(
+        channel: BackgroundNotificationChannel,
+        accountScopeOverride: String? = null,
+    ) {
         launchChannelSettingsAsync(
             scope = scope,
             context = ctx,
             ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
             buildIntent = {
+                val resolvedScope = accountScopeOverride ?: host.activeDeliveryChannelAccountScope(channel)
+                val resolvedRevision = host.activeDeliveryChannelRevision(channel, resolvedScope)
                 BackgroundNotificationManager.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
                     channel = channel,
-                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
+                    revision = resolvedRevision,
+                    accountScope = resolvedScope,
                 )
             },
             ioDispatcher = ioDispatcher,
@@ -1035,67 +1046,19 @@ fun NotificationAlertsAndTonesPanel(
     ) {
         NotificationUnreadableToneNotice(coordinator = tonePickerCoordinator)
         if (dndOverrideLostChannels.isNotEmpty()) {
-            val channelTitleByKey = buildMap {
-                for (spec in categories) {
-                    put(spec.channel.channelId, stringResource(spec.titleRes))
-                }
-                put(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, incomingVoiceTitle)
-                put(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID, vipIncomingVoiceTitle)
-                put(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, missedVoiceTitle)
-                put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
-                put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
-            }
-            ThemedInlineStatusBanner(
-                title = viewerStringResource("sound_notif_dnd_reenable_title", "Re-enable Do Not Disturb override"),
-                message = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_body),
-                tone = StatusBadgeTone.WARNING,
-                liveRegionMode = LiveRegionMode.Assertive,
-                markTitleAsHeading = true,
-                modifier = Modifier.testTag("sound_notif_dnd_reenable_notice"),
-                bottomAction = {
-                    ThemedFlowActionRow {
-                        for (channelKey in dndOverrideLostChannels) {
-                            val label = channelTitleByKey[channelKey] ?: channelKey
-                            ThemedButton(
-                                onClick = {
-                                    when (channelKey) {
-                                        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings()
-
-                                        Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(
-                                            isVipCaller = true,
-                                        )
-
-                                        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings()
-
-                                        Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(
-                                            isVipCaller = true,
-                                        )
-
-                                        Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
-
-                                        else ->
-                                            BackgroundNotificationChannel.entries
-                                                .firstOrNull { it.channelId == channelKey }
-                                                ?.let(::openChannelSettings)
-                                    }
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                modifier = Modifier.testTag("sound_notif_dnd_reenable_$channelKey"),
-                            ) {
-                                Text(text = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_open_channel, label))
-                            }
-                        }
-                        ThemedButton(
-                            onClick = host::dismissDndOverrideLostNotice,
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                            modifier = Modifier.testTag("sound_notif_dnd_reenable_dismiss"),
-                        ) {
-                            Text(text = viewerStringResource("sound_notif_dnd_reenable_dismiss", "Dismiss"))
-                        }
-                    }
-                },
+            DndOverrideLostNoticeBanner(
+                host = host,
+                dndOverrideLostChannels = dndOverrideLostChannels,
+                categories = categories,
+                incomingVoiceTitle = incomingVoiceTitle,
+                vipIncomingVoiceTitle = vipIncomingVoiceTitle,
+                missedVoiceTitle = missedVoiceTitle,
+                vipMissedVoiceTitle = vipMissedVoiceTitle,
+                appUpdatesTitle = appUpdatesTitle,
+                openChannelSettings = ::openChannelSettings,
+                openIncomingVoiceCallChannelSettings = ::openIncomingVoiceCallChannelSettings,
+                openMissedVoiceCallChannelSettings = ::openMissedVoiceCallChannelSettings,
+                openAppUpdatesChannelSettings = ::openAppUpdatesChannelSettings,
             )
             ThemedHorizontalDivider()
         }
@@ -1271,6 +1234,103 @@ fun NotificationAlertsAndTonesPanel(
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
+}
+
+@Composable
+private fun DndOverrideLostNoticeBanner(
+    host: ViewerHost,
+    dndOverrideLostChannels: Set<String>,
+    categories: List<NotificationCategoryRowSpec>,
+    incomingVoiceTitle: String,
+    vipIncomingVoiceTitle: String,
+    missedVoiceTitle: String,
+    vipMissedVoiceTitle: String,
+    appUpdatesTitle: String,
+    openChannelSettings: (BackgroundNotificationChannel, String?) -> Unit,
+    openIncomingVoiceCallChannelSettings: (Boolean) -> Unit,
+    openMissedVoiceCallChannelSettings: (Boolean) -> Unit,
+    openAppUpdatesChannelSettings: () -> Unit,
+) {
+    val channelTitleByKey = buildMap {
+        for (spec in categories) {
+            put(spec.channel.channelId, stringResource(spec.titleRes))
+        }
+        put(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, incomingVoiceTitle)
+        put(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID, vipIncomingVoiceTitle)
+        put(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, missedVoiceTitle)
+        put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
+        put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
+    }
+    ThemedInlineStatusBanner(
+        title = viewerStringResource("sound_notif_dnd_reenable_title", "Re-enable Do Not Disturb override"),
+        message = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_body),
+        tone = StatusBadgeTone.WARNING,
+        liveRegionMode = LiveRegionMode.Assertive,
+        markTitleAsHeading = true,
+        modifier = Modifier.testTag("sound_notif_dnd_reenable_notice"),
+        bottomAction = {
+            ThemedFlowActionRow {
+                for (channelKey in dndOverrideLostChannels) {
+                    val parsedAccountKey = BackgroundNotificationChannel.parseAccountScopedLogicalKey(channelKey)
+                    val resolvedAccount = parsedAccountKey?.let { parsed ->
+                        host.resolveSavedAccountByScopeToken(parsed.sanitizedScopeToken)
+                    }
+                    val label = if (parsedAccountKey != null) {
+                        val baseTitle = channelTitleByKey[parsedAccountKey.channel.channelId]
+                            ?: parsedAccountKey.channel.displayName
+                        val accountLabel = resolvedAccount?.first?.let { profile ->
+                            val badge = profile.sanitizedRoleBadge()
+                            if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+                        } ?: parsedAccountKey.sanitizedScopeToken
+                        "$baseTitle ($accountLabel)"
+                    } else {
+                        channelTitleByKey[channelKey] ?: channelKey
+                    }
+                    ThemedButton(
+                        onClick = {
+                            if (parsedAccountKey != null) {
+                                val targetScope = resolvedAccount?.second ?: parsedAccountKey.sanitizedScopeToken
+                                openChannelSettings(
+                                    parsedAccountKey.channel,
+                                    targetScope,
+                                )
+                            } else {
+                                when (channelKey) {
+                                    Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(false)
+
+                                    Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(true)
+
+                                    Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(false)
+
+                                    Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(true)
+
+                                    Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
+
+                                    else ->
+                                        BackgroundNotificationChannel.entries
+                                            .firstOrNull { it.channelId == channelKey }
+                                            ?.let { openChannelSettings(it, null) }
+                                }
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = Modifier.testTag("sound_notif_dnd_reenable_$channelKey"),
+                    ) {
+                        Text(text = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_open_channel, label))
+                    }
+                }
+                ThemedButton(
+                    onClick = host::dismissDndOverrideLostNotice,
+                    variant = ThemedButtonVariant.TEXT,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    modifier = Modifier.testTag("sound_notif_dnd_reenable_dismiss"),
+                ) {
+                    Text(text = viewerStringResource("sound_notif_dnd_reenable_dismiss", "Dismiss"))
+                }
+            }
+        },
+    )
 }
 
 @Composable

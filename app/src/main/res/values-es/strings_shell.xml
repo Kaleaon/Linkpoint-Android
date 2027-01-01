@@ -491,6 +491,7 @@
         <item quantity="many">%1$d elementos en cola listos para revisar</item>
         <item quantity="other">%1$d elementos en cola listos para revisar</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Permitir actualizar prims activos existentes en su lugar</string>
     <string name="offline_outbox_build_quoted_fee_hint">Última tarifa de subida cotizada: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Subir texturas y materiales PBR incluidos</string>
     <string name="offline_outbox_empty">No hay acciones en cola para esta cuenta. Redacta una nota, encola una respuesta MI desde los registros de chat o elige un atuendo para usar en el próximo inicio.</string>
