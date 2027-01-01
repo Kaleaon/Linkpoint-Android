@@ -80,9 +80,20 @@ internal fun SceneStore.processPacketHelper(
                 } else {
                     c.obj.avatarGroupTitle
                 }
+                val preservedOwnerId = if (
+                    c.obj.ownerId == null &&
+                    prev?.ownerId != null &&
+                    c.obj.fullId != null &&
+                    prev.fullId == c.obj.fullId
+                ) {
+                    prev.ownerId
+                } else {
+                    c.obj.ownerId
+                }
                 val baseIncoming = c.obj.copy(
                     attachItemId = preservedAttachItemId,
                     avatarGroupTitle = preservedGroupTitle,
+                    ownerId = preservedOwnerId,
                     motionTimestampNanos = now,
                     textureAnimStartNanos = animStartNanos,
                 )
