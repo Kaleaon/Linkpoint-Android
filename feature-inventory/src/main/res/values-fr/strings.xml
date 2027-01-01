@@ -108,6 +108,7 @@
     <string name="commerce_inv_pan_up_cd">Déplacer vers le haut</string>
     <string name="commerce_inv_reset_view_cd">Réinitialiser la vue</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Réinitialiser le zoom et le déplacement</string>
+    <string name="commerce_inv_texture_aspect_original">Original</string>
     <string name="commerce_inv_texture_buffer_empty">Le tampon d\'image de la texture était vide.</string>
     <string name="commerce_inv_texture_download_failed">Impossible de télécharger ou de décoder la texture depuis la région.</string>
     <string name="commerce_inv_texture_export_encode_failed">Échec de l\'encodage de l\'image de texture.</string>
@@ -119,6 +120,7 @@
     <string name="commerce_inv_texture_load_failed">Échec du chargement de l\'aperçu de texture.</string>
     <string name="commerce_inv_texture_no_asset_uuid">Cet élément de texture n\'a pas d\'UUID d\'asset.</string>
     <string name="commerce_inv_texture_preview_cd">Aperçu de texture de %1$s</string>
+    <string name="commerce_inv_texture_refresh">Actualiser</string>
     <string name="commerce_inv_texture_save_as_png">Enregistrer en PNG</string>
     <string name="commerce_inv_texture_save_as_tga">Enregistrer en TGA</string>
     <string name="commerce_inv_texture_save_requires_full_perms">Permissions complètes (Copier · Mod · Trans) requises pour enregistrer.</string>

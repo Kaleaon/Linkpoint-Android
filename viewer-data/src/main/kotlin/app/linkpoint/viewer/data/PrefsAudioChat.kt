@@ -358,12 +358,14 @@ fun Prefs.chatAutoReplaceListsXmlForAccount(accountScope: String): String? {
     }
     if (sp.contains(legacyKey)) {
         val legacyRaw = sp.getString(legacyKey, null)
-        if (legacyRaw != null) {
-            if (blobStore.write(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope, legacyRaw)) {
+        if (!isSyntheticAccountScope(accountScope)) {
+            if (legacyRaw != null) {
+                if (blobStore.write(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope, legacyRaw)) {
+                    editPrefs { remove(legacyKey) }
+                }
+            } else {
                 editPrefs { remove(legacyKey) }
             }
-        } else {
-            editPrefs { remove(legacyKey) }
         }
         return legacyRaw
     }
@@ -383,19 +385,24 @@ fun Prefs.setChatAutoReplaceListsXmlForAccount(accountScope: String, value: Stri
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     val scopedKey = "${Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX}$safeScope"
     val legacyKey = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML
+    val allowLegacyCleanup = !isSyntheticAccountScope(accountScope)
     if (value == null) {
         val _ = blobStore.delete(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope)
-        if (sp.contains(scopedKey) || sp.contains(legacyKey)) {
+        if (sp.contains(scopedKey) || (allowLegacyCleanup && sp.contains(legacyKey))) {
             editPrefs {
                 remove(scopedKey)
-                remove(legacyKey)
+                if (allowLegacyCleanup) {
+                    remove(legacyKey)
+                }
             }
         }
     } else if (blobStore.write(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope, value)) {
-        if (sp.contains(scopedKey) || sp.contains(legacyKey)) {
+        if (sp.contains(scopedKey) || (allowLegacyCleanup && sp.contains(legacyKey))) {
             editPrefs {
                 remove(scopedKey)
-                remove(legacyKey)
+                if (allowLegacyCleanup) {
+                    remove(legacyKey)
+                }
             }
         }
     }

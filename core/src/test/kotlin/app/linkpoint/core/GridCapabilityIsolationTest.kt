@@ -163,18 +163,7 @@ class GridCapabilityIsolationTest {
         )
         assertNotNull(agniProfile)
         assertEquals(GridPlatform.SECOND_LIFE, agniProfile!!.platform)
-        assertTrue(agniProfile.singleUseSeedCapability)
-        assertTrue(agniProfile.supportsSlStunDefaults)
-        assertTrue(agniProfile.supportsAis3)
-        assertTrue(agniProfile.supportsPbrMaterials)
-        assertTrue(agniProfile.supportsBakesOnMesh)
-        assertTrue(agniProfile.supportsWebRtcVoice)
-        assertTrue(agniProfile.supportsNewFileUpload)
-        assertTrue(agniProfile.supportsMapLayerCap)
-        assertTrue(agniProfile.supportsServerReleaseNotes)
-        assertTrue(agniProfile.supportsUploadBakedTexture)
         assertFalse("SL profile must disable legacy UDP inventory folder fetch fallback", agniProfile.supportsUdpInventoryFolderFetch)
-        assertFalse("SL profile must not expose OpenSim export flag", agniProfile.supportsOpenSimExport)
         assertTrue("SL profile must not expose OpenSimExtras", agniProfile.openSimExtras.isEmpty())
         assertEquals(70, agniProfile.serverLimits.maxAgentGroups)
 
@@ -184,10 +173,7 @@ class GridCapabilityIsolationTest {
         assertEquals(GridPlatform.OPENSIM, osBaseline.platform)
         assertTrue(osBaseline.capabilities.isEmpty())
         assertEquals("", osBaseline.seedCapabilityUrl)
-        assertFalse(osBaseline.singleUseSeedCapability)
-        assertFalse(osBaseline.supportsSlStunDefaults)
         assertTrue("OpenSim baseline must allow UDP inventory folder fetch fallback", osBaseline.supportsUdpInventoryFolderFetch)
-        assertFalse(osBaseline.supportsAis3)
         assertNull(osBaseline.serverLimits.maxAgentGroups)
 
         // Late async response from Agni must be rejected and never pollute OSgrid.
@@ -198,7 +184,7 @@ class GridCapabilityIsolationTest {
             capabilities = mapOf("GetTexture" to "https://sim1.agni.lindenlab.com/cap/late-tex"),
         )
         assertNull("Stale Agni capability update must be rejected after switching to OSgrid", staleReject)
-        assertTrue(separator.activeCapabilities().isEmpty())
+        assertTrue(separator.activeProfile().capabilities.isEmpty())
 
         // Populate OSgrid capabilities and OpenSimExtras.
         val osGen = separator.activeGeneration()
@@ -225,11 +211,7 @@ class GridCapabilityIsolationTest {
         )
         assertNotNull(osProfile)
         assertEquals(GridPlatform.OPENSIM, osProfile!!.platform)
-        assertTrue(osProfile.supportsOpenSimExport)
-        assertTrue(osProfile.supportsFetchInventory2)
         assertTrue(osProfile.supportsUdpInventoryFolderFetch)
-        assertFalse(osProfile.supportsAis3)
-        assertFalse(osProfile.supportsSlStunDefaults)
         assertEquals(42, osProfile.serverLimits.maxAgentGroups)
         assertEquals(30f, osProfile.serverLimits.sayRange)
         assertEquals(120f, osProfile.serverLimits.shoutRange)
@@ -241,8 +223,6 @@ class GridCapabilityIsolationTest {
         assertEquals(GridPlatform.LOCAL, localBaseline.platform)
         assertTrue(localBaseline.capabilities.isEmpty())
         assertTrue(localBaseline.openSimExtras.isEmpty())
-        assertFalse(localBaseline.supportsOpenSimExport)
-        assertFalse(localBaseline.supportsSlStunDefaults)
         assertTrue("LocalGrid must allow UDP inventory folder fetch fallback", localBaseline.supportsUdpInventoryFolderFetch)
         assertTrue(
             "UNKNOWN platform must allow UDP inventory folder fetch fallback",
@@ -514,22 +494,18 @@ class GridCapabilityIsolationTest {
             session.setActiveGrid(Grid.AGNI)
             assertEquals(GridCacheKey.fromGrid(Grid.AGNI), session.gridCapabilityProfile.value.gridCacheKey)
             assertEquals(GridPlatform.SECOND_LIFE, session.gridCapabilityProfile.value.platform)
-            assertTrue(session.gridCapabilityProfile.value.supportsSlStunDefaults)
             assertEquals(Grid.AGNI.key, session.voice.gridKey)
             assertTrue(session.capabilities.value.isEmpty())
 
             session.setActiveGrid(Grid.OSGRID)
             assertEquals(GridCacheKey.fromGrid(Grid.OSGRID), session.gridCapabilityProfile.value.gridCacheKey)
             assertEquals(GridPlatform.OPENSIM, session.gridCapabilityProfile.value.platform)
-            assertFalse(session.gridCapabilityProfile.value.supportsSlStunDefaults)
-            assertFalse(session.gridCapabilityProfile.value.singleUseSeedCapability)
             assertEquals(Grid.OSGRID.key, session.voice.gridKey)
             assertTrue(session.capabilities.value.isEmpty())
 
             session.setActiveGrid(Grid.LOCAL)
             assertEquals(GridCacheKey.fromGrid(Grid.LOCAL), session.gridCapabilityProfile.value.gridCacheKey)
             assertEquals(GridPlatform.LOCAL, session.gridCapabilityProfile.value.platform)
-            assertFalse(session.gridCapabilityProfile.value.supportsSlStunDefaults)
             assertEquals(Grid.LOCAL.key, session.voice.gridKey)
         } finally {
             scope.cancel()

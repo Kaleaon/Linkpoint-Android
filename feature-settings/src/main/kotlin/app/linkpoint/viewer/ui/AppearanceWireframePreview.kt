@@ -916,16 +916,6 @@ fun computePspXmbWireframeGeometry(
     )
 }
 
-/** Shared miniature wireframe rect for [LayoutWireframePreview] schematics. */
-private fun DrawScope.drawWireframeRoundRect(
-    color: Color,
-    topLeft: Offset,
-    size: Size,
-    cornerRadius: CornerRadius,
-) {
-    drawRoundRect(color = color, topLeft = topLeft, size = size, cornerRadius = cornerRadius)
-}
-
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 fun LayoutWireframePreview(
@@ -948,11 +938,30 @@ fun LayoutWireframePreview(
         val w = size.width
         val h = size.height
         val r = wireframeOuterCornerRadius(chrome, density)
-        drawRoundRect(color = frameBg, cornerRadius = r)
+        when {
+            chrome == NavChrome.CYBERPUNK || chrome == NavChrome.STARGATE_COMMAND -> {
+                reusablePath.setChamferedRect(
+                    left = 0f,
+                    top = 0f,
+                    width = w,
+                    height = h,
+                    cut = 3.5f,
+                )
+                drawPath(path = reusablePath, color = frameBg)
+            }
+
+            r == CornerRadius.Zero -> {
+                drawRect(color = frameBg)
+            }
+
+            else -> {
+                drawRoundRect(color = frameBg, cornerRadius = r)
+            }
+        }
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
-                drawWireframeRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
-                drawWireframeRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(color = surface, topLeft = Offset(3f, 3f), size = Size(w - 6f, h - 13f), cornerRadius = CornerRadius(4f, 4f))
+                drawRoundRect(color = accent, topLeft = Offset(6f, h - 8f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(4f, 4f))
             }
 
             NavChrome.ORBITAL_HUD -> {

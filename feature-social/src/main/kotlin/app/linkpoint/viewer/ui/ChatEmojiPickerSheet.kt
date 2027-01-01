@@ -72,7 +72,7 @@ private enum class EmojiPickerTab(
 }
 
 private val EMOJI_GRID_CELL_MIN_SIZE = 48.dp
-private val EMOJI_PICKER_HEADER_RESERVE = 124.dp
+private val EMOJI_PICKER_HEADER_RESERVE = 184.dp
 
 /**
  * Compact, themed Emoji Picker bottom sheet with keyword search, category tabs, persisted Recent

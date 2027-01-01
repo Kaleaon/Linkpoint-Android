@@ -237,7 +237,7 @@ internal class WorldScreenState(
             sunElevationDeg = prior.sunElevationDeg,
         )
         if (restoredSky == null) {
-            host.session.clearFixedEnvironment()
+            val _ = host.session.clearFixedEnvironment()
         } else {
             host.session.setFixedEnvironment(restoredSky, Env.DEFAULT_WATER)
         }
@@ -635,6 +635,7 @@ internal class WorldScreenState(
     var rlvaEnabled by mutableStateOf(host.rlvaEnabled.value)
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
+    var allowAnyAvatarNameplates by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
     var complexityXRayEnabled by mutableStateOf(host.complexityXRayEnabled.value)
     var objectBudgetXRayEnabled by mutableStateOf(host.objectBudgetXRayEnabled.value)
@@ -1061,6 +1062,12 @@ internal class WorldScreenState(
         stepUp = 0
         touchFirePressed = false
         touchJoystickState = TouchJoystickState.NEUTRAL
+        if (vehicleCockpitState.latchedThrottle != 0 || vehicleCockpitState.autoSlowTriggered) {
+            vehicleCockpitState = vehicleCockpitState.copy(
+                latchedThrottle = 0,
+                autoSlowTriggered = false,
+            )
+        }
         host.worldInput.clearHeld()
         host.session.haltMovement()
         if (cancelActiveTouchGestures) {

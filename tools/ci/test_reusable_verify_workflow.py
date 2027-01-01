@@ -138,7 +138,12 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
     "'tools/ci/gradle-cache-retention.init.gradle.kts', "
     "'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', "
-    "'compose_stability.conf', 'app/google-services.json')"
+    "'app/google-services.json')"
+)
+EXPECTED_COMPOSE_STABILITY_HASH = (
+    "inputs.compose-stability-scope == 'none' && '' || "
+    "(inputs.compose-stability-scope == 'core' && hashFiles('config/compose-stability/core.conf') || "
+    "hashFiles('config/compose-stability/*.conf'))"
 )
 EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
     "hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py')"
@@ -1779,31 +1784,52 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("app-compile-debug", compile_by_id)
         _, compile_step = compile_by_id["app-compile-debug"]
         compile_run = str(compile_step.get("run") or "")
+        library_modules = (
+            ":viewer-contracts",
+            ":world",
+            ":viewer-data",
+            ":media-audio",
+            ":viewer-host",
+            ":viewer-theme",
+            ":viewer-ui-state",
+            ":viewer-ui-components",
+            ":viewer-host-ui",
+            ":feature-build-studio",
+            ":feature-settings",
+            ":feature-inventory",
+            ":feature-social",
+            ":feature-world-tools",
+        )
         for task in (
-            ":viewer-contracts:compileDebugKotlin",
-            ":world:compileDebugKotlin",
-            ":viewer-data:compileDebugKotlin",
-            ":media-audio:compileDebugKotlin",
-            ":viewer-host:compileDebugKotlin",
+            *(f"{mod}:compileDebugKotlin" for mod in library_modules),
+            *(f"{mod}:compileDebugUnitTestKotlin" for mod in library_modules),
             ":app:compileFilamentMaterials",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        ):
+            self.assertIn(task, compile_run)
+        for removed_task in (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         ):
-            self.assertIn(task, compile_run)
+            self.assertNotIn(removed_task, compile_run)
         self.assertIn("restore-config-cache", compile_by_id)
         _, compile_config_step = compile_by_id["restore-config-cache"]
         compile_task_signature = str((compile_config_step.get("with") or {}).get("task-signature") or "")
         for task in (
+            *(f"{mod}:compileDebugKotlin" for mod in library_modules),
+            *(f"{mod}:compileDebugUnitTestKotlin" for mod in library_modules),
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        ):
+            self.assertIn(task, compile_task_signature)
+        for removed_task in (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         ):
-            self.assertIn(task, compile_task_signature)
+            self.assertNotIn(removed_task, compile_task_signature)
         self.assertNotIn(":app:mergeDexBenchmark", compile_run)
         self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", compile_run)
         self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
@@ -2067,10 +2093,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(lib_junit_steps), 1)
         self.assertIn("!cancelled()", str(lib_junit_steps[0].get("if") or ""))
         self.assertIn("steps.lib-unit-tests.outcome != 'skipped'", str(lib_junit_steps[0].get("if") or ""))
+        lib_results_dirs = _extract_junit_results_dirs(lib_unit_job)
         self.assertEqual(
-            len(_extract_junit_results_dirs(lib_unit_job)),
+            len([d for d in lib_results_dirs if d.endswith("/testDebugUnitTest")]),
             14,
-            "lib-unit-tests must report JUnit results for all 14 Android library modules",
+            "lib-unit-tests must report testDebugUnitTest JUnit results for all 14 Android library modules",
+        )
+        self.assertEqual(
+            len([d for d in lib_results_dirs if d.endswith("/testDebugJvmUnitTest")]),
+            11,
+            "lib-unit-tests must report testDebugJvmUnitTest JUnit results for all 11 Robolectric library modules",
         )
 
         dex_job = self._jobs["app-benchmark-dex-check"]
@@ -2133,6 +2165,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
         unit_junit_run = str(unit_junit_steps[0].get("run") or "")
+        self.assertIn("--results-dir app/build/test-results/testDebugUnitTest", unit_junit_run)
+        self.assertIn("--results-dir app/build/test-results/testDebugJvmUnitTest", unit_junit_run)
         self.assertIn("--write-shard-timings", unit_junit_run)
         self.assertIn("--passing-classes-only", unit_junit_run)
         self.assertIn("--provenance-workflow", unit_junit_run)
@@ -2732,6 +2766,43 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 task_sig,
                 "app-unit-tests task-signature must not skip Filament materials",
             )
+
+        # app-compile-debug keeps setup-filament-matc unconditional so Stage 1 warms the
+        # Gradle build cache, while downstream jobs that restore app-debug/app-build caches
+        # gate setup-filament-matc on needs.detect-changes.outputs.filament_matc == 'true'.
+        compile_matc_steps = [
+            s
+            for s in self._jobs["app-compile-debug"]["steps"]
+            if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-filament-matc"
+        ]
+        self.assertEqual(len(compile_matc_steps), 1)
+        self.assertNotIn(
+            "if",
+            compile_matc_steps[0],
+            "app-compile-debug must keep setup-filament-matc unconditional",
+        )
+        for gated_job_id in (
+            "app-build",
+            "app-instrumentation",
+            "app-macrobenchmark",
+            "import-build-compile",
+        ):
+            with self.subTest(gated_matc_job=gated_job_id):
+                gated_steps = [
+                    s
+                    for s in self._jobs[gated_job_id]["steps"]
+                    if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-filament-matc"
+                ]
+                self.assertEqual(
+                    len(gated_steps),
+                    1,
+                    f"{gated_job_id} must have 1 setup-filament-matc step",
+                )
+                self.assertEqual(
+                    gated_steps[0].get("if"),
+                    "needs.detect-changes.outputs.filament_matc == 'true'",
+                    f"{gated_job_id} must gate setup-filament-matc on needs.detect-changes.outputs.filament_matc == 'true'",
+                )
 
         # refresh-verification-metadata.yml compute-refresh uses slim SDK (include-ndk: false),
         # skips unused matc/ccache setup, and passes skipNativeBuild/skipFilamentMaterials on
@@ -3756,10 +3827,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "tools/ci/gradle-cache-retention.init.gradle.kts",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "compose_stability.conf",
             "app/google-services.json",
         )
-        self.assertEqual(len(expected_hashed_patterns), 12)
+        self.assertEqual(len(expected_hashed_patterns), 11)
         for pattern in expected_hashed_patterns:
             self.assertIn(f"'{pattern}'", base_hash_expr)
             if "*" not in pattern:
@@ -3767,6 +3837,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     (REPO_ROOT / pattern).is_file(),
                     f"BASE_CONFIG_HASH literal input missing from repository: {pattern}",
                 )
+        compose_stability_hash_expr = str(compute_env.get("COMPOSE_STABILITY_HASH") or "")
+        self.assertEqual(compose_stability_hash_expr, f"${{{{ {EXPECTED_COMPOSE_STABILITY_HASH} }}}}")
+        self.assertTrue(
+            (REPO_ROOT / "config/compose-stability/core.conf").is_file(),
+            "COMPOSE_STABILITY_HASH input missing from repository: config/compose-stability/core.conf",
+        )
         import_hash_expr = str(compute_env.get("IMPORT_BUILD_SCRIPTS_HASH") or "")
         self.assertIn(EXPECTED_IMPORT_BUILD_SCRIPTS_HASH, import_hash_expr)
         shard_timings_hash_expr = str(compute_env.get("SHARD_TIMINGS_HASH") or "")
@@ -4072,9 +4148,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         "INPUT_EXTRA_RESTORE_KEYS": "",
                         "INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS": "false",
                         "INPUT_INCLUDE_SHARD_TIMINGS": include_shard_timings,
+                        "INPUT_COMPOSE_STABILITY_SCOPE": "all",
                         "INPUT_TASK_SIGNATURE": ":app:testDebugUnitTest",
                         "INPUT_ENCRYPTION_KEY": "",
                         "BASE_CONFIG_HASH": "basehash1234567890",
+                        "COMPOSE_STABILITY_HASH": "stabilityhash1234",
                         "IMPORT_BUILD_SCRIPTS_HASH": "",
                         "SHARD_TIMINGS_HASH": shard_timings_hash,
                         "GITHUB_OUTPUT": str(gh_output),
@@ -4170,9 +4248,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         "INPUT_EXTRA_RESTORE_KEYS": "",
                         "INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS": "false",
                         "INPUT_INCLUDE_SHARD_TIMINGS": "true",
+                        "INPUT_COMPOSE_STABILITY_SCOPE": "all",
                         "INPUT_TASK_SIGNATURE": ":app:testDebugUnitTest",
                         "INPUT_ENCRYPTION_KEY": "",
                         "BASE_CONFIG_HASH": "basehash1234567890",
+                        "COMPOSE_STABILITY_HASH": "stabilityhash1234",
                         "IMPORT_BUILD_SCRIPTS_HASH": "",
                         "SHARD_TIMINGS_HASH": "shardhash-aaa",
                         "GITHUB_OUTPUT": str(gh_output),

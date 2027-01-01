@@ -1,19 +1,31 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.SpotProjector
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_FAR_HALF_EXTENT
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_NEAR
 import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_NEAR_HALF_EXTENT
+import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesDrawShadowState
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesProjectorShadowPass
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesShadowPassGlOps
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.buildGlesSunShadowLightView
 import app.linkpoint.viewer.world.gles.isSphereInGlesSunShadowVolume
+import app.linkpoint.viewer.world.gles.renderSunShadowMapImpl
+import app.linkpoint.viewer.world.gles.resolveGlesProjectorShadowSlotSize
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowAtlasLayout
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowCascadeCount
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowFarPlane
@@ -27,8 +39,10 @@ import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Pure-Kotlin unit tests for OpenGL ES 3.0 2-cascade 2D shadow atlas layout, `GL_MAX_TEXTURE_SIZE`
@@ -397,6 +411,550 @@ class GlesShadowCascadeAtlasTest {
                 setInt(env, 3)
             }
             assertEquals(2048L * 1024L * 3L, env.shadowTargetBytes)
+        } finally {
+            cache.destroy()
+            scope.cancel()
+        }
+    }
+
+    private data class GlPassStateSnapshot(
+        val boundFramebuffer: Int,
+        val colorMaskR: Boolean,
+        val colorMaskG: Boolean,
+        val colorMaskB: Boolean,
+        val colorMaskA: Boolean,
+        val polygonOffsetFill: Boolean,
+        val scissorTest: Boolean,
+        val cullFace: Boolean,
+        val viewportX: Int,
+        val viewportY: Int,
+        val viewportWidth: Int,
+        val viewportHeight: Int,
+    )
+
+    private class RecordingShadowPassGlOps : GlesShadowPassGlOps {
+        var boundFramebuffer: Int = 0
+        var colorMaskR: Boolean = true
+        var colorMaskG: Boolean = true
+        var colorMaskB: Boolean = true
+        var colorMaskA: Boolean = true
+        var polygonOffsetFill: Boolean = false
+        var scissorTest: Boolean = false
+        var cullFace: Boolean = true
+        var viewportX: Int = 0
+        var viewportY: Int = 0
+        var viewportWidth: Int = 0
+        var viewportHeight: Int = 0
+
+        val boundFramebufferHistory = ArrayList<Int>()
+        val clearSnapshots = ArrayList<GlPassStateSnapshot>()
+        val disableCullSnapshots = ArrayList<GlPassStateSnapshot>()
+        var throwOnClearCall: Int = -1
+        var throwOnDisableCullCall: Int = -1
+        private var clearCalls = 0
+        private var disableCullCalls = 0
+
+        private fun snapshot(): GlPassStateSnapshot = GlPassStateSnapshot(
+            boundFramebuffer = boundFramebuffer,
+            colorMaskR = colorMaskR,
+            colorMaskG = colorMaskG,
+            colorMaskB = colorMaskB,
+            colorMaskA = colorMaskA,
+            polygonOffsetFill = polygonOffsetFill,
+            scissorTest = scissorTest,
+            cullFace = cullFace,
+            viewportX = viewportX,
+            viewportY = viewportY,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+        )
+
+        override fun glBindFramebuffer(target: Int, framebuffer: Int) {
+            boundFramebuffer = framebuffer
+            val _ = boundFramebufferHistory.add(framebuffer)
+        }
+
+        override fun glColorMask(red: Boolean, green: Boolean, blue: Boolean, alpha: Boolean) {
+            colorMaskR = red
+            colorMaskG = green
+            colorMaskB = blue
+            colorMaskA = alpha
+        }
+
+        override fun glEnable(cap: Int) {
+            when (cap) {
+                GLES20.GL_POLYGON_OFFSET_FILL -> polygonOffsetFill = true
+                GLES20.GL_SCISSOR_TEST -> scissorTest = true
+                GLES20.GL_CULL_FACE -> cullFace = true
+            }
+        }
+
+        override fun glDisable(cap: Int) {
+            when (cap) {
+                GLES20.GL_POLYGON_OFFSET_FILL -> polygonOffsetFill = false
+
+                GLES20.GL_SCISSOR_TEST -> scissorTest = false
+
+                GLES20.GL_CULL_FACE -> {
+                    cullFace = false
+                    disableCullCalls++
+                    val _ = disableCullSnapshots.add(snapshot())
+                    if (disableCullCalls == throwOnDisableCullCall) {
+                        throw IllegalStateException("Injected failure while face culling is disabled")
+                    }
+                }
+            }
+        }
+
+        override fun glDepthMask(flag: Boolean) = Unit
+
+        override fun glDepthFunc(func: Int) = Unit
+
+        override fun glPolygonOffset(factor: Float, units: Float) = Unit
+
+        override fun glCullFace(mode: Int) = Unit
+
+        override fun glViewport(x: Int, y: Int, width: Int, height: Int) {
+            viewportX = x
+            viewportY = y
+            viewportWidth = width
+            viewportHeight = height
+        }
+
+        override fun glScissor(x: Int, y: Int, width: Int, height: Int) = Unit
+
+        override fun glClearBufferfv(buffer: Int, drawbuffer: Int, value: FloatArray, offset: Int) {
+            clearCalls++
+            val _ = clearSnapshots.add(snapshot())
+            if (clearCalls == throwOnClearCall) {
+                throw IllegalStateException("Injected failure during shadow depth clear #$clearCalls")
+            }
+        }
+
+        override fun glActiveTexture(texture: Int) = Unit
+
+        override fun glBindTexture(target: Int, texture: Int) = Unit
+    }
+
+    private fun createEnvForShadowStateTest(
+        deviceTier: DeviceTier,
+        shadowFbo: Int,
+        glOps: GlesShadowPassGlOps,
+    ): Triple<CoroutineScope, GlesTextureCache, GlesEnvironmentPasses> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fetcher = TextureFetcher(
+            http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            },
+            scope = scope,
+            capability = { null },
+        )
+        val cache = GlesTextureCache(fetcher = fetcher, isEs3 = true, maxTextureSize = 4096)
+        val env = GlesEnvironmentPasses(cache, isEs3 = true, deviceTier = deviceTier)
+        val layout = resolveGlesSunShadowAtlasLayout(
+            viewportWidth = 1920,
+            viewportHeight = 1080,
+            shadowDetail = 2,
+            shadowResolutionScale = 1.0f,
+            maxTextureSize = 4096,
+            deviceTier = deviceTier,
+        )
+        env.shadowPassGlOps = glOps
+        env.shadowFbo = shadowFbo
+        env.shadowDepthTex = shadowFbo + 1
+        env.shadowSize = layout.tileSize
+        env.shadowAtlasWidth = layout.atlasWidth
+        env.shadowCascadeCount = layout.cascadeCount
+        return Triple(scope, cache, env)
+    }
+
+    private fun doubleSidedCasterNearFocus(focus: Vec3): GlesDrawItem<GlesMeshBuffer> {
+        val mesh = GlesMeshBuffer(
+            vbo = 11,
+            ibo = 12,
+            indexCount = 3,
+            indexType = GLES20.GL_UNSIGNED_SHORT,
+            vertexCount = 3,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3(0f, 0f, 0f),
+            boundsHalfExtents = Vec3(1f, 1f, 1f),
+        )
+        val modelMatrix = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            focus.x + 2f, focus.y, focus.z, 1f,
+        )
+        return GlesDrawItem(
+            localId = 101L,
+            mesh = mesh,
+            modelMatrix = modelMatrix,
+            textureGlId = 0,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            doubleSided = true,
+        )
+    }
+
+    private fun sampleSpotProjector(localId: Long, originX: Float): SpotProjector = SpotProjector(
+        localId = localId,
+        texture = UUID(0L, localId),
+        origin = Vec3(originX, 128f, 30f),
+        axis = Vec3(0f, 0f, -1f),
+        right = Vec3(1f, 0f, 0f),
+        up = Vec3(0f, 1f, 0f),
+        tanHalfFov = 0.5f,
+        aspect = 1f,
+        near = 0.5f,
+        far = 20f,
+        range = 19.5f,
+        focus = 1f,
+        ambiance = 0f,
+        projLod = 0f,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        falloff = 0.5f,
+        size = 20f,
+        center = Vec3(originX, 128f, 30f),
+    )
+
+    private fun assertCleanExitGlState(glOps: RecordingShadowPassGlOps) {
+        assertEquals("Framebuffer 0 must be bound on pass exit", 0, glOps.boundFramebuffer)
+        assertTrue("Color mask R must be restored", glOps.colorMaskR)
+        assertTrue("Color mask G must be restored", glOps.colorMaskG)
+        assertTrue("Color mask B must be restored", glOps.colorMaskB)
+        assertTrue("Color mask A must be restored", glOps.colorMaskA)
+        assertFalse("GL_POLYGON_OFFSET_FILL must be disabled on pass exit", glOps.polygonOffsetFill)
+        assertFalse("GL_SCISSOR_TEST must be disabled on pass exit", glOps.scissorTest)
+        assertTrue("GL_CULL_FACE must be enabled on pass exit", glOps.cullFace)
+    }
+
+    @Test
+    fun multiCascadeSunShadowPassKeepsFboAndDepthOnlyStateAcrossCascadesAndRestoresOnExit() {
+        val shadowFbo = 77
+        val glOps = RecordingShadowPassGlOps()
+        val (scope, cache, env) = createEnvForShadowStateTest(
+            deviceTier = DeviceTier.STANDARD,
+            shadowFbo = shadowFbo,
+            glOps = glOps,
+        )
+        try {
+            val focus = Vec3(128f, 128f, 25f)
+            val depthProgram = GlesProgram(
+                id = GlesShaderProgramId.SHADOW_DEPTH,
+                handle = 1,
+                glslVersionLabel = "300 es",
+                maxBones = 0,
+            )
+            env.renderSunShadowMapImpl(
+                depthProgram = depthProgram,
+                riggedDepthProgram = null,
+                uniformBuffers = GlesUniformBuffers(),
+                uboReady = false,
+                opaqueItems = listOf(doubleSidedCasterNearFocus(focus)),
+                lighting = Lighting(lightDir = floatArrayOf(0f, 0f, 1f)),
+                focusPos = focus,
+                viewportWidth = 1920,
+                viewportHeight = 1080,
+                shadowDetail = 2,
+                shadowResolutionScale = 1.0f,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+                deviceTier = DeviceTier.STANDARD,
+            )
+
+            assertEquals("Both near and far cascades must clear depth", 2, glOps.clearSnapshots.size)
+            assertEquals("Cascade 0 must clear left tile", 0, glOps.clearSnapshots[0].viewportX)
+            assertEquals("Cascade 1 must clear right tile", env.shadowSize, glOps.clearSnapshots[1].viewportX)
+            for ((index, snap) in glOps.clearSnapshots.withIndex()) {
+                assertEquals("Cascade $index must keep shadowFbo bound", shadowFbo, snap.boundFramebuffer)
+                assertFalse("Cascade $index must keep color writes disabled", snap.colorMaskR || snap.colorMaskG || snap.colorMaskB || snap.colorMaskA)
+                assertTrue("Cascade $index must keep polygon offset enabled", snap.polygonOffsetFill)
+                assertTrue("Cascade $index must keep scissor test enabled", snap.scissorTest)
+            }
+
+            assertEquals("Double-sided caster must toggle culling in both cascades", 2, glOps.disableCullSnapshots.size)
+            for ((index, snap) in glOps.disableCullSnapshots.withIndex()) {
+                assertEquals("Caster draw in cascade $index must target shadowFbo", shadowFbo, snap.boundFramebuffer)
+                assertFalse("Caster draw in cascade $index must keep color writes disabled", snap.colorMaskR)
+                assertTrue("Caster draw in cascade $index must keep polygon offset enabled", snap.polygonOffsetFill)
+            }
+
+            assertEquals(
+                "Shadow pass must bind shadowFbo once at start and framebuffer 0 once in finally",
+                listOf(shadowFbo, 0),
+                glOps.boundFramebufferHistory,
+            )
+            assertTrue("Near cascade cache should be valid after redraw", env.shadowCacheValid)
+            assertTrue("Far cascade cache should be valid after redraw", env.shadowFarCacheValid)
+            assertCleanExitGlState(glOps)
+        } finally {
+            cache.destroy()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun singleCascadeSunShadowPassRestoresExitGlState() {
+        val shadowFbo = 81
+        val glOps = RecordingShadowPassGlOps()
+        val (scope, cache, env) = createEnvForShadowStateTest(
+            deviceTier = DeviceTier.CONSTRAINED,
+            shadowFbo = shadowFbo,
+            glOps = glOps,
+        )
+        try {
+            val focus = Vec3(128f, 128f, 25f)
+            val depthProgram = GlesProgram(
+                id = GlesShaderProgramId.SHADOW_DEPTH,
+                handle = 1,
+                glslVersionLabel = "300 es",
+                maxBones = 0,
+            )
+            env.renderSunShadowMapImpl(
+                depthProgram = depthProgram,
+                riggedDepthProgram = null,
+                uniformBuffers = GlesUniformBuffers(),
+                uboReady = false,
+                opaqueItems = listOf(doubleSidedCasterNearFocus(focus)),
+                lighting = Lighting(lightDir = floatArrayOf(0f, 0f, 1f)),
+                focusPos = focus,
+                viewportWidth = 1920,
+                viewportHeight = 1080,
+                shadowDetail = 2,
+                shadowResolutionScale = 1.0f,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+
+            assertEquals(1, glOps.clearSnapshots.size)
+            assertEquals(shadowFbo, glOps.clearSnapshots[0].boundFramebuffer)
+            assertEquals(listOf(shadowFbo, 0), glOps.boundFramebufferHistory)
+            assertCleanExitGlState(glOps)
+        } finally {
+            cache.destroy()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun sunShadowPassRestoresGlStateOnExceptionMidPass() {
+        val shadowFbo = 85
+        val glOps = RecordingShadowPassGlOps().apply {
+            throwOnDisableCullCall = 1
+        }
+        val (scope, cache, env) = createEnvForShadowStateTest(
+            deviceTier = DeviceTier.STANDARD,
+            shadowFbo = shadowFbo,
+            glOps = glOps,
+        )
+        try {
+            val focus = Vec3(128f, 128f, 25f)
+            val depthProgram = GlesProgram(
+                id = GlesShaderProgramId.SHADOW_DEPTH,
+                handle = 1,
+                glslVersionLabel = "300 es",
+                maxBones = 0,
+            )
+            try {
+                env.renderSunShadowMapImpl(
+                    depthProgram = depthProgram,
+                    riggedDepthProgram = null,
+                    uniformBuffers = GlesUniformBuffers(),
+                    uboReady = false,
+                    opaqueItems = listOf(doubleSidedCasterNearFocus(focus)),
+                    lighting = Lighting(lightDir = floatArrayOf(0f, 0f, 1f)),
+                    focusPos = focus,
+                    viewportWidth = 1920,
+                    viewportHeight = 1080,
+                    shadowDetail = 2,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = false,
+                    deviceTier = DeviceTier.STANDARD,
+                )
+                fail("Expected injected exception to propagate")
+            } catch (expected: IllegalStateException) {
+                assertTrue(expected.message?.contains("Injected failure") == true)
+            }
+
+            assertEquals(listOf(shadowFbo, 0), glOps.boundFramebufferHistory)
+            assertCleanExitGlState(glOps)
+        } finally {
+            cache.destroy()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun projectorShadowPassKeepsFboAcrossBothSlotsAndRestoresOnNormalAndExceptionExit() {
+        val projectorFbo = 91
+        val slotSize = resolveGlesProjectorShadowSlotSize(
+            deviceTier = DeviceTier.STANDARD,
+            shadowDetail = 2,
+            shadowResolutionScale = 1.0f,
+            gpuOverloaded = false,
+            batterySaverEnabled = false,
+        )
+        val depthProgram = GlesProgram(
+            id = GlesShaderProgramId.SHADOW_DEPTH,
+            handle = 2,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val primary = sampleSpotProjector(localId = 1L, originX = 128f)
+        val secondary = sampleSpotProjector(localId = 2L, originX = 140f)
+
+        fun createPass(glOps: GlesShadowPassGlOps): GlesProjectorShadowPass = GlesProjectorShadowPass(isEs3 = true, glOps = glOps).also { pass ->
+            GlesProjectorShadowPass::class.java.getDeclaredField("fbo").apply {
+                isAccessible = true
+                setInt(pass, projectorFbo)
+            }
+            GlesProjectorShadowPass::class.java.getDeclaredField("depthTex").apply {
+                isAccessible = true
+                setInt(pass, projectorFbo + 1)
+            }
+            GlesProjectorShadowPass::class.java.getDeclaredField("allocatedSlotSize").apply {
+                isAccessible = true
+                setInt(pass, slotSize)
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fetcher = TextureFetcher(
+            http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            },
+            scope = scope,
+            capability = { null },
+        )
+        val cache = GlesTextureCache(fetcher = fetcher, isEs3 = true, maxTextureSize = 4096)
+        val env = GlesEnvironmentPasses(cache, isEs3 = true, deviceTier = DeviceTier.STANDARD)
+        try {
+            // Normal multi-slot render path.
+            val normalGlOps = RecordingShadowPassGlOps()
+            val normalPass = createPass(normalGlOps)
+            normalPass.render(
+                depthProgram = depthProgram,
+                riggedDepthProgram = null,
+                maskedDepthProgram = null,
+                maskedRiggedDepthProgram = null,
+                whiteTextureId = 0,
+                elapsedSeconds = 0f,
+                nowNanos = 0L,
+                uniformBuffers = GlesUniformBuffers(),
+                uboReady = false,
+                opaqueItems = emptyList(),
+                primaryProjector = primary,
+                secondaryProjector = secondary,
+                shadowDetail = 2,
+                shadowResolutionScale = 1.0f,
+                batterySaverEnabled = false,
+                renderTerrain = false,
+                isTerrainReady = false,
+                terrainIdentity = env.terrainIdentity,
+                terrainChunkUpdater = env.terrainChunkUpdater,
+                shadowDepthClear = env.shadowDepthClear,
+                sunShadowDrawState = GlesDrawShadowState(),
+                shadowUvScratch = env.shadowUvScratch,
+                shadowCastersScratch = ArrayList(),
+                allowSpotShadows = true,
+                sunCascadeReduction = 0,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.STANDARD,
+                structuralVersion = 1L,
+                hasDynamicSceneMotion = false,
+            )
+
+            assertEquals("Both projector slots must clear depth", 2, normalGlOps.clearSnapshots.size)
+            assertEquals(0, normalGlOps.clearSnapshots[0].viewportX)
+            assertEquals(slotSize, normalGlOps.clearSnapshots[1].viewportX)
+            for ((slot, snap) in normalGlOps.clearSnapshots.withIndex()) {
+                assertEquals("Slot $slot must keep projector FBO bound", projectorFbo, snap.boundFramebuffer)
+                assertFalse("Slot $slot must keep color writes disabled", snap.colorMaskR || snap.colorMaskG || snap.colorMaskB || snap.colorMaskA)
+                assertTrue("Slot $slot must keep polygon offset enabled", snap.polygonOffsetFill)
+                assertTrue("Slot $slot must keep scissor test enabled", snap.scissorTest)
+            }
+            assertEquals(listOf(projectorFbo, 0), normalGlOps.boundFramebufferHistory)
+            assertCleanExitGlState(normalGlOps)
+
+            // Exception mid-pass during slot 1.
+            val failingGlOps = RecordingShadowPassGlOps().apply {
+                throwOnClearCall = 2
+            }
+            val failingPass = createPass(failingGlOps)
+            try {
+                failingPass.render(
+                    depthProgram = depthProgram,
+                    riggedDepthProgram = null,
+                    maskedDepthProgram = null,
+                    maskedRiggedDepthProgram = null,
+                    whiteTextureId = 0,
+                    elapsedSeconds = 0f,
+                    nowNanos = 0L,
+                    uniformBuffers = GlesUniformBuffers(),
+                    uboReady = false,
+                    opaqueItems = emptyList(),
+                    primaryProjector = primary,
+                    secondaryProjector = secondary,
+                    shadowDetail = 2,
+                    shadowResolutionScale = 1.0f,
+                    batterySaverEnabled = false,
+                    renderTerrain = false,
+                    isTerrainReady = false,
+                    terrainIdentity = env.terrainIdentity,
+                    terrainChunkUpdater = env.terrainChunkUpdater,
+                    shadowDepthClear = env.shadowDepthClear,
+                    sunShadowDrawState = GlesDrawShadowState(),
+                    shadowUvScratch = env.shadowUvScratch,
+                    shadowCastersScratch = ArrayList(),
+                    allowSpotShadows = true,
+                    sunCascadeReduction = 0,
+                    gpuOverloaded = false,
+                    deviceTier = DeviceTier.STANDARD,
+                    structuralVersion = 2L,
+                    hasDynamicSceneMotion = false,
+                )
+                fail("Expected injected exception to propagate")
+            } catch (expected: IllegalStateException) {
+                assertTrue(expected.message?.contains("Injected failure") == true)
+            }
+
+            assertEquals(listOf(projectorFbo, 0), failingGlOps.boundFramebufferHistory)
+            assertCleanExitGlState(failingGlOps)
         } finally {
             cache.destroy()
             scope.cancel()

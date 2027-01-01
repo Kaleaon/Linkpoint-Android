@@ -13,10 +13,9 @@ import java.util.UUID
  */
 class AvatarHealthUiContractTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
+    private fun loadPackage(packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName, symbolName = symbolName)
 
-    private fun loadFiles(vararg files: String): String =
-        files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
+    private fun loadFiles(vararg files: String): String = files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
 
     @Test
     fun avatarHealthToolUsesModalSheetPresentationAndIsReachableFromWorldTools() {
@@ -41,7 +40,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun avatarHealthSheetIncludesAllFiveRecoveryActionsLiveCountsPoliteStatusAndTouchTargets() {
-        val sheet = loadPackage("feature-world-tools", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        val sheet = loadPackage("app.linkpoint.viewer.ui", "AvatarHealthSheet")
         val requiredTags = listOf(
             "avatar_health_sheet",
             "avatar_health_diagnostic_strip",
@@ -76,8 +75,8 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun bothFilamentAndGlesRenderersImplementResetAvatarSkeleton() {
-        val filament = loadPackage("world", "app.linkpoint.viewer.world")
-        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val filament = loadPackage("app.linkpoint.viewer.world")
+        val gles = loadPackage("app.linkpoint.viewer.world.gles")
         assertTrue("Filament WorldRenderer must implement resetAvatarSkeleton", filament.contains("override fun resetAvatarSkeleton("))
         assertTrue("GLES GlesWorldRenderer must implement resetAvatarSkeleton", gles.contains("override fun resetAvatarSkeleton("))
     }
@@ -106,5 +105,39 @@ class AvatarHealthUiContractTest {
         assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = false, isOutfitMutationBusy = idleBusy))
         assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = true, isOutfitMutationBusy = sessionBusy))
         assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = true, isOutfitMutationBusy = folderBusy))
+    }
+
+    @Test
+    fun resolveCanonicalDetachPointNameReturnsCanonicalLowercaseNamesForKnownPointsAndEmptyForUnknown() {
+        // Known body attachment points
+        assertEquals("chest", resolveCanonicalDetachPointName(1))
+        assertEquals("skull", resolveCanonicalDetachPointName(2))
+        assertEquals("right forearm", resolveCanonicalDetachPointName(19))
+        assertEquals("right hind foot", resolveCanonicalDetachPointName(55))
+
+        // Known HUD attachment points
+        assertEquals("hud center 2", resolveCanonicalDetachPointName(31))
+        assertEquals("hud top right", resolveCanonicalDetachPointName(32))
+        assertEquals("hud center", resolveCanonicalDetachPointName(35))
+        assertEquals("hud bottom right", resolveCanonicalDetachPointName(38))
+
+        // Unknown / sentinel / out-of-range point IDs fall back to empty string for session resolution
+        assertEquals("", resolveCanonicalDetachPointName(0))
+        assertEquals("", resolveCanonicalDetachPointName(-1))
+        assertEquals("", resolveCanonicalDetachPointName(56))
+        assertEquals("", resolveCanonicalDetachPointName(99))
+    }
+
+    @Test
+    fun avatarHealthDetachUsesCanonicalPointNameInsteadOfLocalizedPointLabel() {
+        val sheet = loadPackage("app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        assertTrue(
+            "AvatarHealthSheet detach handler must resolve canonical point name from entry.attachmentPoint",
+            sheet.contains("resolveCanonicalDetachPointName(entry.attachmentPoint)"),
+        )
+        assertFalse(
+            "AvatarHealthSheet must not pass localized pointLabel.lowercase() to detach APIs",
+            sheet.contains("pointLabel.lowercase()"),
+        )
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -17,7 +18,10 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
@@ -29,6 +33,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.CustomSnapshotSize
+import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.VideoResolution
@@ -234,10 +239,10 @@ class PhototoolsCompositionAndCustomResolutionComposeTest {
                 }.getOrDefault(false)
             }
 
-            // Editing width with aspect-ratio lock updates height proportionally and invalidates quote
-            composeRule.onNodeWithTag("snapshot_preview_custom_width")
-                .performScrollTo()
-                .performTextReplacement("800")
+            // Editing width with aspect-ratio lock commits on IME Done, updates height proportionally, and invalidates quote
+            val widthField = composeRule.onNodeWithTag("snapshot_preview_custom_width").performScrollTo()
+            widthField.performTextReplacement("800")
+            widthField.performImeAction()
             composeRule.waitForIdle()
             assertEquals(800, customSize.width)
             assertEquals(1000, customSize.height)
@@ -394,5 +399,92 @@ class PhototoolsCompositionAndCustomResolutionComposeTest {
         assertEquals("1:1 crop must be square", crop1x1.width, crop1x1.height)
         assertEquals("4:5 crop must match 4:5 ratio", 4f / 5f, crop4x5.width.toFloat() / crop4x5.height.toFloat(), 0.01f)
         assertEquals("9:16 crop must match 9:16 ratio", 9f / 16f, crop9x16.width.toFloat() / crop9x16.height.toFloat(), 0.01f)
+    }
+
+    @Test
+    fun customSnapshotDimensionsRowDefersClampingUntilImeDoneOrFocusLoss() {
+        var customSize by mutableStateOf(CustomSnapshotSize(width = 1920, height = 1080, lockAspectRatio = true))
+        val emissions = mutableListOf<CustomSnapshotSize>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CustomSnapshotDimensionsRow(
+                    customSize = customSize,
+                    deviceTier = DeviceTier.STANDARD,
+                    enabled = true,
+                    onCustomSizeChange = { next ->
+                        emissions += next
+                        customSize = next
+                    },
+                    testTagPrefix = "test_dims",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val widthField = composeRule.onNodeWithTag("test_dims_custom_width")
+        val heightField = composeRule.onNodeWithTag("test_dims_custom_height")
+
+        fun editableText(tag: String): String = composeRule.onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText]
+            .text
+
+        // Clearing width, typing leading "0", and typing partial digits must not snap or emit mid-edit.
+        val _ = widthField.performClick()
+        widthField.performTextClearance()
+        composeRule.waitForIdle()
+        assertEquals("", editableText("test_dims_custom_width"))
+        assertTrue(emissions.isEmpty())
+
+        widthField.performTextInput("0")
+        composeRule.waitForIdle()
+        assertEquals("0", editableText("test_dims_custom_width"))
+        assertTrue(emissions.isEmpty())
+
+        widthField.performTextInput("800")
+        composeRule.waitForIdle()
+        assertEquals("0800", editableText("test_dims_custom_width"))
+        assertTrue(emissions.isEmpty())
+
+        // External customSize update must not overwrite the focused width draft, while syncing unfocused height.
+        composeRule.runOnUiThread {
+            customSize = CustomSnapshotSize(width = 1280, height = 720, lockAspectRatio = true)
+        }
+        composeRule.waitForIdle()
+        assertEquals("0800", editableText("test_dims_custom_width"))
+        assertEquals("720", editableText("test_dims_custom_height"))
+
+        // Pressing IME Done commits and normalizes the entered width.
+        widthField.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(1, emissions.size)
+        assertEquals(800, customSize.width)
+        assertEquals("800", editableText("test_dims_custom_width"))
+
+        // Typing "0" stays "0" while focused, then clamps to MIN_CUSTOM_DIMENSION_PX on focus loss.
+        widthField.performTextClearance()
+        widthField.performTextInput("0")
+        composeRule.waitForIdle()
+        assertEquals("0", editableText("test_dims_custom_width"))
+        assertEquals(1, emissions.size)
+
+        val _ = heightField.performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, emissions.size)
+        assertEquals(SnapshotCapture.MIN_CUSTOM_DIMENSION_PX, customSize.width)
+        assertEquals(SnapshotCapture.MIN_CUSTOM_DIMENSION_PX.toString(), editableText("test_dims_custom_width"))
+
+        // Clearing height while focused keeps "" until focus loss, then reverts to the clamped height.
+        val expectedHeight = customSize.height
+        heightField.performTextClearance()
+        composeRule.waitForIdle()
+        assertEquals("", editableText("test_dims_custom_height"))
+        assertEquals(2, emissions.size)
+
+        val _ = widthField.performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, emissions.size)
+        assertEquals(expectedHeight.toString(), editableText("test_dims_custom_height"))
     }
 }

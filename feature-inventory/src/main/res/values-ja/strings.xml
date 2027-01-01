@@ -100,6 +100,7 @@
     <string name="commerce_inv_pan_up_cd">上へ移動</string>
     <string name="commerce_inv_reset_view_cd">表示をリセット</string>
     <string name="commerce_inv_reset_zoom_pan_cd">ズームと移動をリセット</string>
+    <string name="commerce_inv_texture_aspect_original">オリジナル</string>
     <string name="commerce_inv_texture_buffer_empty">テクスチャ画像バッファが空でした。</string>
     <string name="commerce_inv_texture_download_failed">リージョンからテクスチャをダウンロードまたはデコードできませんでした。</string>
     <string name="commerce_inv_texture_export_encode_failed">テクスチャ画像のエンコードに失敗しました。</string>
@@ -111,6 +112,7 @@
     <string name="commerce_inv_texture_load_failed">テクスチャプレビューの読み込みに失敗しました。</string>
     <string name="commerce_inv_texture_no_asset_uuid">このテクスチャアイテムにはアセットUUIDがありません。</string>
     <string name="commerce_inv_texture_preview_cd">%1$s のテクスチャプレビュー</string>
+    <string name="commerce_inv_texture_refresh">更新</string>
     <string name="commerce_inv_texture_save_as_png">PNG として保存</string>
     <string name="commerce_inv_texture_save_as_tga">TGA として保存</string>
     <string name="commerce_inv_texture_save_requires_full_perms">保存するにはフル権限（コピー · 修正 · 譲渡）が必要です。</string>
@@ -646,7 +648,7 @@
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 箱は、内容をフォルダーにコピーし、次にクリーンアップします</string>
     <string name="social_info_take_off">テイクオフ</string>
     <string name="social_info_teleport_to_landmark_2">ランドマークへのテレポート…</string>
-    <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy コンテンツ)</string>
+    <string name="social_info_unpack_box_rez_copy_contents">ボックスを展開（レズして内容をコピー）</string>
     <string name="social_info_updates_wearable_layer_outfit">%1$s ウェアラブルレイヤー &amp; 現在のアウトフィットを更新</string>
     <string name="social_info_wear">着用</string>
     <string name="social_info_wear_add_outfit_items">アウトフィットを着用（置換）</string>

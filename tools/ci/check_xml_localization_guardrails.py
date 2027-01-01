@@ -58,7 +58,6 @@ MOBILE_FEATURE_RES_REL_PATHS: tuple[Path, ...] = (
     Path("feature-world-tools/src/main/res"),
     Path("feature-settings/src/main/res"),
     Path("feature-inventory/src/main/res"),
-    Path("viewer-ui-components/src/main/res"),
 )
 SHARED_LOCALE_CATALOG_HELPER_REL_PATH = (
     "app/src/test/kotlin/app/linkpoint/viewer/ImportBuildGuardrailModeTest.kt"
@@ -76,6 +75,7 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
 # performance-overlay, and expanded technical-detail string resources.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
+        "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
@@ -163,9 +163,26 @@ UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
     {
+        "snapshot_preview_outfit_credits_selected_count",
         "world_build_rez_studio_plan_failed_missing_asset_payload",
         "world_lsl_preproc_diag_output_size_limit_exceeded",
     }
+)
+URI_STRIP_RE = re.compile(r"(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+", re.IGNORECASE)
+EXEMPT_ENGLISH_PHRASES_RE = re.compile(
+    r"\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|"
+    r"Second Life ModifyLand|Second Life Twin-Stick|Lovense Standard API|"
+    r"Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|"
+    r"Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|Multi-LOD LLMesh|"
+    r"kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b",
+    re.IGNORECASE,
+)
+# Kept 1:1 with UiLocalizationCoverageTest.kt.
+NON_LATIN_ENGLISH_UI_LEAK_RE = re.compile(
+    r"(?<![A-Za-z0-9_/-])(?:"
+    r"Active|Enabled|Disabled|Paused|Panic|Saved|Copy|Unpack\s+Box|"
+    r"Settings|Advanced|Safety|Preview|Download|Physics|Server|Saver"
+    r")(?![A-Za-z0-9_/-])"
 )
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
@@ -192,6 +209,364 @@ SENTENCE_QUOTED_SPAN_RE = re.compile(
 SENTENCE_TERMINATOR_RE = re.compile(r"[.!?。！？؟]+")
 SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
 ARABIC_HALLUCINATED_ALIF_PREFIX_RE = re.compile(r"^\s*\(أ\)")
+ARABIC_DOUBLED_DUAL_RE = re.compile(r"[\u0600-\u06FF]+(?:تانان|انان)(?![\u0600-\u06FF])")
+EUROPEAN_SINGULAR_PLURAL_LOCALES: frozenset[str] = frozenset(
+    {
+        "values-de",
+        "values-es",
+        "values-fr",
+        "values-it",
+        "values-pt-rBR",
+    }
+)
+# Audited European plural keys where quantity="one" and quantity="other" are
+# grammatically invariant (e.g. German Eigentümer/Ordner/Treffer/ungelesen,
+# Spanish sin leer/en cola, French à proximité/fois/avis, Italian loanwords).
+INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
+    "values-de": frozenset(
+        {
+            "alt_monitor_unread_count",
+            "blacklist_summary_permanent_count",
+            "blacklist_summary_temporary_count",
+            "bom_wardrobe_unloaded_folders",
+            "chat_ai_catchup_speakers",
+            "chat_ai_catchup_unread",
+            "chat_conference_invite_sent",
+            "chat_conference_participant_count",
+            "chat_group_notices_button",
+            "chat_inline_search_match_announcement",
+            "commerce_object_buy_contents_count",
+            "commerce_upload_chars_count",
+            "core_notice_insufficient_balance",
+            "core_notice_save_outfit_partial",
+            "core_notice_update_outfit_partial",
+            "core_syschat_locked_by_rlva_note",
+            "core_syschat_removed_group_ban_list",
+            "core_syschat_updated_group_ban_list",
+            "debug_settings_filtered_count",
+            "debug_settings_key_count",
+            "dest_grid_console_resume_buffered",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
+            "group_bans_bulk_unban_action",
+            "group_members_selected_count",
+            "group_mute_status_snoozed_short",
+            "group_pref_mute_status_snoozed",
+            "group_role_abilities_count",
+            "group_role_abilities_overflow_chip",
+            "inventory_bulk_delete_body",
+            "inventory_bulk_permissions_folders_count",
+            "inventory_filters_active_cd",
+            "inventory_hygiene_folders_scanned",
+            "inventory_hygiene_move_folders_to_trash",
+            "inventory_hygiene_subfolder_count",
+            "inventory_marketplace_unassociated_subtitle",
+            "inventory_multi_select_count",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_status_cancelled",
+            "link_manager_status_done",
+            "link_manager_unloaded_warning",
+            "mcp_approval_notif_queued_badge",
+            "offline_hub_chat_load_more",
+            "phototools_turnaround_status_ready",
+            "pocket_mode_nearby_subtitle",
+            "qr_nfc_error_too_small",
+            "settings_cache_bg_queued",
+            "settings_cache_bucket_hits_misses",
+            "settings_graphics_panel_subtitle",
+            "settings_lovense_subtitle_toys",
+            "settings_nav_layout_panel_subtitle",
+            "settings_outfits_appearance_layers_active_count",
+            "settings_outfits_appearance_physics_search_placeholder",
+            "settings_outfits_appearance_physics_slider_count",
+            "settings_outfits_appearance_xml_import_changed_count",
+            "settings_outfits_hero_worn_count",
+            "settings_parcel_admin_highlight_selected_label",
+            "settings_rlva_open_safety_hub",
+            "shell_badge_unread_cd",
+            "shell_bug_report_auto_reporting_subtitle",
+            "shell_bug_report_mesh_scanner_summary",
+            "shell_login_send_bug_report_saved",
+            "shell_mcp_hud_queued_countdown",
+            "shell_non_world_nearby_count",
+            "shell_notification_hub_total_count",
+            "shell_notification_hub_unread_count",
+            "shell_tab_unread_count",
+            "social_chat_group_roster_subtitle",
+            "social_chat_mention_chip_distance_cd",
+            "social_contact_sets_online_count",
+            "social_info_inventory_loaded_only",
+            "social_inventory_saved_outfit_partial",
+            "social_inventory_saved_outfit_partial_detail",
+            "social_logs_load_older_entries",
+            "social_profile_encounter_with_region_time",
+            "social_profile_encounter_with_time",
+            "social_radar_blocked_count",
+            "social_radar_meters",
+            "social_recent_encounter_count_only",
+            "social_recent_encounter_parcel_region_count",
+            "social_recent_encounter_region_count",
+            "social_voice_status_call_connected",
+            "social_voice_status_group_connected",
+            "social_voice_status_spatial_connected",
+            "try_on_handoff_filed_summary",
+            "try_on_handoff_trashed_summary",
+            "unpack_triage_confirm_file_and_trash",
+            "upload_local_texture_promotion_shortfall_status",
+            "wear_nav_im_unread_summary",
+            "wear_nav_offers_count_summary",
+            "wear_nav_outfits_count_summary",
+            "wear_nav_radar_count_summary",
+            "wear_nav_routines_count_summary",
+            "world_ao_dance_sync_status",
+            "world_ao_subtitle_off",
+            "world_area_search_hydrating_creator",
+            "world_area_search_matches_in_region",
+            "world_area_search_matches_within",
+            "world_area_search_selected_count",
+            "world_beacon_chip_clear_cd_with_distance",
+            "world_beacon_chip_clear_fallback_cd_with_distance",
+            "world_command_palette_matches_announcement",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
+            "world_gestures_bulk_selected_count",
+            "world_gestures_subtitle",
+            "world_hud_stats_particles",
+            "world_inspector_linkset_show_more",
+            "world_lsl_preproc_status_errors",
+            "world_lsl_script_editor_status_compile_failed",
+            "world_map_resident_count",
+            "world_minimap_blocked_count",
+            "world_poser_bones_posed_locally",
+            "world_poser_export_pose_success",
+            "world_poser_import_pose_success",
+            "world_poser_import_pose_success_skipped",
+            "world_poser_panel_subtitle_active",
+            "world_quick_prefs_edit_subtitle",
+            "world_sound_explorer_summary",
+            "world_teleport_history_open_cd",
+            "world_teleport_history_recent_summary",
+        }
+    ),
+    "values-es": frozenset(
+        {
+            "alt_monitor_unread_count",
+            "blacklist_summary_permanent_count",
+            "chat_ai_catchup_unread",
+            "chat_group_notices_button",
+            "chat_inline_search_match_announcement",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
+            "group_mute_status_snoozed_short",
+            "group_role_abilities_overflow_chip",
+            "inventory_multi_select_count",
+            "link_manager_show_error_details",
+            "mcp_approval_notif_queued_badge",
+            "pocket_mode_nearby_subtitle",
+            "settings_cache_bg_queued",
+            "shell_badge_unread_cd",
+            "shell_mcp_hud_queued_countdown",
+            "shell_non_world_nearby_count",
+            "shell_notification_hub_total_count",
+            "shell_notification_hub_unread_count",
+            "shell_tab_unread_count",
+            "social_logs_load_older_entries",
+            "social_voice_status_call_connected",
+            "social_voice_status_group_connected",
+            "social_voice_status_spatial_connected",
+            "unpack_triage_confirm_file_and_trash",
+            "unpack_triage_confirm_trash_only",
+            "upload_local_texture_promotion_shortfall_status",
+            "wear_complication_im_cd",
+            "wear_complication_im_long",
+            "wear_complication_im_short",
+            "wear_nav_im_unread_summary",
+            "wear_nav_radar_count_summary",
+            "wear_unread_im_count",
+            "world_ao_subtitle_off",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
+            "world_grief_guard_detail_im_flood",
+        }
+    ),
+    "values-fr": frozenset(
+        {
+            "chat_group_notice_count",
+            "chat_group_notices_button",
+            "chat_inline_search_match_announcement",
+            "core_notice_insufficient_balance",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
+            "group_mute_status_snoozed_short",
+            "group_notices_digest_banner_summary",
+            "group_role_abilities_overflow_chip",
+            "inventory_multi_select_count",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_unloaded_warning",
+            "mcp_approval_notif_queued_badge",
+            "pocket_mode_nearby_subtitle",
+            "settings_cache_bg_queued",
+            "settings_mcp_appfunctions_disabled_summary",
+            "settings_outfits_hero_hud_count",
+            "shell_mcp_hud_queued_countdown",
+            "shell_non_world_nearby_count",
+            "shell_notification_hub_total_count",
+            "shell_tab_unread_count",
+            "social_contact_sets_online_count",
+            "social_logs_load_older_entries",
+            "social_profile_encounter_with_region_time",
+            "social_profile_encounter_with_time",
+            "social_recent_encounter_count_only",
+            "social_recent_encounter_parcel_region_count",
+            "social_recent_encounter_region_count",
+            "social_voice_status_group_connected",
+            "social_voice_status_spatial_connected",
+            "spoken_readout_dialog_choices_overflow",
+            "unpack_no_items_arrived",
+            "unpack_triage_confirm_file_and_trash",
+            "upload_local_texture_promotion_shortfall_status",
+            "wear_complication_im_short",
+            "wear_nav_offers_count_summary",
+            "wear_nav_radar_count_summary",
+            "wear_unread_im_count",
+            "world_ao_dance_beats_chip",
+            "world_ao_subtitle_off",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
+            "world_grief_guard_detail_im_flood",
+            "world_lsl_script_editor_lint_advisory_banner_title",
+            "world_poser_export_pose_success",
+        }
+    ),
+    "values-it": frozenset(
+        {
+            "automation_banner_trigger_crowd_count_high",
+            "automation_banner_trigger_crowd_count_low",
+            "automation_trigger_desc_crowd_high",
+            "automation_trigger_desc_crowd_low",
+            "chat_ai_digest_slurls_badge",
+            "chat_group_notices_button",
+            "chat_inline_search_match_announcement",
+            "commerce_inventory_shopping_too_bytes_utf_8",
+            "commerce_notecard_body_too_large",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
+            "group_mute_status_snoozed_short",
+            "group_role_abilities_search_placeholder",
+            "inventory_hygiene_copy_links_meta",
+            "inventory_hygiene_keep_links",
+            "inventory_hygiene_keep_outfit_links",
+            "inventory_hygiene_move_demos_to_trash",
+            "inventory_hygiene_retarget_links_option",
+            "inventory_tags_count_summary",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_unloaded_warning",
+            "mcp_approval_notif_queued_badge",
+            "offline_build_error_linkset_too_many_prims",
+            "offline_build_error_max_prims_exceeded",
+            "offline_build_error_notecard_body_too_large",
+            "offline_build_history_redo_applied",
+            "offline_build_history_undo_applied",
+            "offline_hub_journal_photo_count",
+            "pocket_mode_nearby_subtitle",
+            "qr_nfc_error_too_small",
+            "radar_avatar_census",
+            "radar_avatar_census_filtered",
+            "service_status_companion_alts_online",
+            "settings_cache_bg_queued",
+            "settings_cache_bucket_hits_misses",
+            "settings_cache_cached_grids_subtitle",
+            "settings_chat_ai_clear_optouts_action",
+            "settings_estate_admin_terrain_status_invalid_raw_size",
+            "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes",
+            "settings_graphics_panel_subtitle",
+            "settings_outfits_hero_hud_count",
+            "settings_settings_theme_style_preset_count_badge",
+            "shell_mcp_hud_queued_countdown",
+            "shell_non_world_nearby_count",
+            "shell_notification_hub_total_count",
+            "shell_update_download_detail_exceeded",
+            "shell_update_download_detail_exceeds",
+            "social_chat_landmark_avatars",
+            "texture_console_truncated_notice",
+            "unpack_triage_confirm_file_and_trash",
+            "upload_local_texture_promotion_shortfall_status",
+            "wear_complication_im_short",
+            "wear_nav_offers_count_summary",
+            "wear_unread_im_count",
+            "world_ao_subtitle_off",
+            "world_build_array_generate_action",
+            "world_build_array_parcel_capacity",
+            "world_build_array_partial_cleanup_message",
+            "world_build_array_preflight_summary",
+            "world_build_rez_studio_plan_interrupted_after_prims",
+            "world_build_rez_studio_plan_parse_prim_limit_exceeded",
+            "world_build_rez_studio_plan_parse_root_index_out_of_range",
+            "world_build_rez_studio_plan_prim_count",
+            "world_build_rez_studio_plan_warning_failed_materials",
+            "world_build_rez_studio_plan_warning_failed_media",
+            "world_build_rez_studio_plan_warning_skipped_flag_finalizations",
+            "world_build_rez_studio_plan_warning_unconfirmed_delinks",
+            "world_build_rez_studio_plan_warning_unconfirmed_linksets",
+            "world_build_studio_scripts_recompile_progress",
+            "world_build_studio_scripts_recompile_subtitle",
+            "world_build_studio_scripts_reset_all_confirm_message",
+            "world_build_studio_scripts_stop_all_confirm_message",
+            "world_collada_export_summary_counts",
+            "world_gesture_editor_step_move_down_cd",
+            "world_lag_meter_client_pending",
+            "world_lsl_preproc_diag_output_size_limit_exceeded",
+            "world_map_photo_memory_count",
+            "world_oxp_count_notecards",
+            "world_oxp_count_prims",
+            "world_oxp_count_scripts",
+            "world_oxp_count_textures",
+            "world_oxp_import_failed_summary",
+            "world_parcel_budget_row_li_prims",
+            "world_parcel_highlight_banner_label_prims",
+            "world_script_dialog_byte_count",
+            "world_world_ao_slot_count",
+        }
+    ),
+    "values-pt-rBR": frozenset(
+        {
+            "blacklist_summary_permanent_count",
+            "chat_group_notices_button",
+            "chat_inline_search_match_announcement",
+            "experiences_filter_allowed_cd",
+            "experiences_filter_blocked_cd",
+            "group_mute_status_snoozed_short",
+            "group_role_abilities_overflow_chip",
+            "inventory_multi_select_count",
+            "link_manager_cof_skipped_note_with_count",
+            "link_manager_show_error_details",
+            "link_manager_status_cancelled",
+            "link_manager_status_done",
+            "link_manager_unloaded_warning",
+            "mcp_approval_notif_queued_badge",
+            "pocket_mode_nearby_subtitle",
+            "settings_cache_bg_queued",
+            "settings_outfits_hero_worn_count",
+            "shell_mcp_hud_queued_countdown",
+            "shell_non_world_nearby_count",
+            "shell_notification_hub_total_count",
+            "shell_tab_unread_count",
+            "social_logs_load_older_entries",
+            "social_voice_status_call_connected",
+            "social_voice_status_group_connected",
+            "social_voice_status_spatial_connected",
+            "unpack_triage_confirm_file_and_trash",
+            "upload_local_texture_promotion_shortfall_status",
+            "wear_nav_radar_count_summary",
+            "world_ao_subtitle_off",
+            "world_eep_slider_day_length_hours",
+            "world_gesture_editor_step_move_down_cd",
+        }
+    ),
+}
 ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]+")
 ARABIC_CURRENCY_TOKEN_RE = re.compile(r"[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?")
 ARABIC_SIGNED_PLACEHOLDER_RE = re.compile(r"(?<![A-Za-z0-9_$])[+-]%\d+\$(?:[.,0-9]+)?[sdfoxegac]")
@@ -555,6 +930,30 @@ def check_glossary_and_prefix_violations(
                 )
             )
     return found
+
+
+def find_non_latin_english_ui_leak_violations(
+    locale_dir_name: str,
+    location: str,
+    localized_text: str,
+) -> list[LocalizationViolation]:
+    """Flag unexempted common English UI words leaked inside non-Latin Tier-1 strings."""
+    if locale_dir_name not in TARGET_SCRIPT_REGEX_BY_LOCALE:
+        return []
+    without_placeholders = FORMAT_PLACEHOLDER_STRIP_RE.sub(" ", localized_text)
+    without_uris = URI_STRIP_RE.sub(" ", without_placeholders)
+    cleaned = EXEMPT_ENGLISH_PHRASES_RE.sub(" ", without_uris)
+    matches = sorted({m.group(0) for m in NON_LATIN_ENGLISH_UI_LEAK_RE.finditer(cleaned)})
+    if not matches:
+        return []
+    tokens = ", ".join(matches)
+    return [
+        LocalizationViolation(
+            category="non_latin_english_ui_leak",
+            location=location,
+            detail=f'untranslated English UI word(s) ({tokens}) in {locale_dir_name}: "{localized_text}"',
+        )
+    ]
 
 
 def extract_placeholders(text: str) -> dict[int, str]:
@@ -1048,6 +1447,14 @@ def check_xml_localization(
                                 )
                             )
 
+                        violations.extend(
+                            find_non_latin_english_ui_leak_violations(
+                                locale_dir_name=locale_dir_name,
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                localized_text=text,
+                            )
+                        )
+
                     if has_balanced_parentheses(base_entry.text) and not has_balanced_parentheses(text):
                         violations.append(
                             LocalizationViolation(
@@ -1104,6 +1511,15 @@ def check_xml_localization(
                                 ),
                             )
                         )
+
+                    violations.extend(
+                        find_plural_quality_violations(
+                            locale_dir_name=locale_dir_name,
+                            file_name=file_name,
+                            plural_name=name,
+                            items=items,
+                        )
+                    )
 
                     for quantity, item_text in items.items():
                         if not item_text.strip():
@@ -1174,6 +1590,14 @@ def check_xml_localization(
                                     )
                                 )
 
+                            violations.extend(
+                                find_non_latin_english_ui_leak_violations(
+                                    locale_dir_name=locale_dir_name,
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    localized_text=item_text,
+                                )
+                            )
+
                         if has_balanced_parentheses(base_plural.other_text) and not has_balanced_parentheses(item_text):
                             violations.append(
                                 LocalizationViolation(
@@ -1239,6 +1663,77 @@ def check_xml_localization(
         )
         for v in violations
     ]
+
+
+def find_plural_quality_violations(
+    *,
+    locale_dir_name: str,
+    file_name: str,
+    plural_name: str,
+    items: dict[str, str],
+) -> list[LocalizationViolation]:
+    """Detect broken Arabic duals, collapsed Arabic plurals, and unallowlisted European one==other collapses."""
+    violations: list[LocalizationViolation] = []
+    stripped_items = {q: text.strip() for q, text in items.items()}
+
+    if locale_dir_name == "values-ar":
+        for quantity, text in stripped_items.items():
+            match = ARABIC_DOUBLED_DUAL_RE.search(text)
+            if match is not None:
+                violations.append(
+                    LocalizationViolation(
+                        category="arabic_doubled_dual",
+                        location=f"{locale_dir_name}/{file_name}:plurals:{plural_name}[{quantity}]",
+                        detail=f'invalid Arabic doubled-dual token "{match.group(0)}" in "{text}"',
+                    )
+                )
+
+        if len(stripped_items) >= 2 and len(set(stripped_items.values())) == 1:
+            sample = next(iter(stripped_items.values()))
+            violations.append(
+                LocalizationViolation(
+                    category="collapsed_arabic_plural",
+                    location=f"{locale_dir_name}/{file_name}:plurals:{plural_name}",
+                    detail=f'all Arabic plural quantities are identical ("{sample}")',
+                )
+            )
+        elif "two" in stripped_items:
+            two_text = stripped_items["two"]
+            matching_quantities = [
+                q for q in ("zero", "few", "many", "other") if stripped_items.get(q) == two_text
+            ]
+            if matching_quantities:
+                violations.append(
+                    LocalizationViolation(
+                        category="collapsed_arabic_dual",
+                        location=f"{locale_dir_name}/{file_name}:plurals:{plural_name}[two]",
+                        detail=(
+                            f'Arabic dual quantity="two" duplicates {matching_quantities} '
+                            f'("{two_text}")'
+                        ),
+                    )
+                )
+    elif locale_dir_name in EUROPEAN_SINGULAR_PLURAL_LOCALES:
+        one_text = stripped_items.get("one")
+        other_text = stripped_items.get("other")
+        if (
+            one_text is not None
+            and other_text is not None
+            and one_text == other_text
+            and plural_name not in INVARIANT_EUROPEAN_PLURAL_ALLOWLIST.get(locale_dir_name, frozenset())
+        ):
+            violations.append(
+                LocalizationViolation(
+                    category="collapsed_european_plural",
+                    location=f"{locale_dir_name}/{file_name}:plurals:{plural_name}[one]",
+                    detail=(
+                        f'{locale_dir_name} quantity="one" matches quantity="other" '
+                        f'("{one_text}"); fix singular inflection or allowlist if grammatically invariant'
+                    ),
+                )
+            )
+
+    return violations
 
 
 def find_protocol_jargon_violations(

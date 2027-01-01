@@ -5,20 +5,9 @@ import android.graphics.PixelFormat
 import android.hardware.HardwareBuffer
 import android.media.Image
 import android.media.ImageReader
-import android.opengl.EGL14
-import android.opengl.EGLConfig
-import android.opengl.EGLContext
-import android.opengl.EGLDisplay
-import android.opengl.EGLSurface
-import android.opengl.GLES11Ext
-import android.opengl.GLES20
-import android.opengl.GLES30
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -256,19 +245,10 @@ internal class ArCoreEglFrameBridge(
     }
 
     // EGL / GL / ImageReader / ARCore state — accessed exclusively on workerThread.
-    private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
-    private var eglConfig: EGLConfig? = null
-    private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
-    private var pbufferSurface: EGLSurface = EGL14.EGL_NO_SURFACE
-    private var windowSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private val blitter = EglOesOffscreenBlitter(useTexMatrix = false)
     private var imageReaderGeneration: ArCoreImageReaderGeneration<ImageReader>? = null
     private var ringWidth: Int = 0
     private var ringHeight: Int = 0
-    private var oesTextureId: Int = 0
-    private var blitProgram: Int = 0
-    private var blitPositionLoc: Int = -1
-    private var blitTexLoc: Int = -1
-    private var quadVertexBuffer: FloatBuffer? = null
     private var arCoreSession: ArCorePassthroughSession? = null
 
     @Volatile
@@ -497,15 +477,15 @@ internal class ArCoreEglFrameBridge(
     ) {
         if (released.get()) return
         try {
-            if (!createEglContextOnEglThread()) {
+            if (!blitter.createContext()) {
                 failAndTeardownOnEglThread("Unable to initialize offscreen EGL 1.4 context for ARCore")
                 return
             }
-            if (!allocateOesTextureOnEglThread() || oesTextureId <= 0) {
+            if (!blitter.allocateOesTexture() || blitter.oesTextureId <= 0) {
                 failAndTeardownOnEglThread("Unable to allocate external OES camera texture on ARCore EGL thread")
                 return
             }
-            if (!compileBlitProgramOnEglThread()) {
+            if (!blitter.compileBlitProgram()) {
                 failAndTeardownOnEglThread("Unable to compile ARCore OES-to-HardwareBuffer blit shader")
                 return
             }
@@ -525,7 +505,7 @@ internal class ArCoreEglFrameBridge(
                 session.setSubjectScale(initialScale)
             }
             val resumeErr = session.resume(
-                cameraTextureId = oesTextureId,
+                cameraTextureId = blitter.oesTextureId,
                 lightEstimationEnabled = lightEstimationEnabled,
             )
             if (resumeErr != null) {
@@ -534,7 +514,7 @@ internal class ArCoreEglFrameBridge(
                 return
             }
             arCoreSession = session
-            cameraTextureId = oesTextureId
+            cameraTextureId = blitter.oesTextureId
             activeStreamWidth = ringWidth
             activeStreamHeight = ringHeight
             initialized.set(true)
@@ -559,7 +539,7 @@ internal class ArCoreEglFrameBridge(
     ) {
         if (released.get() || !initialized.get()) return
         val session = arCoreSession ?: return
-        if (!makeSurfaceCurrentOnEglThread(windowSurface.takeIf { it != EGL14.EGL_NO_SURFACE } ?: pbufferSurface)) {
+        if (!blitter.makeCurrent()) {
             failAndTeardownOnEglThread("Failed to bind ARCore EGL context during frame update")
             return
         }
@@ -625,133 +605,8 @@ internal class ArCoreEglFrameBridge(
         }
     }
 
-    private fun createEglContextOnEglThread(): Boolean {
-        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        if (display == null || display == EGL14.EGL_NO_DISPLAY) return false
-        val version = IntArray(2)
-        if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
-        eglDisplay = display
-
-        val configAttribs = intArrayOf(
-            EGL14.EGL_RED_SIZE, 8,
-            EGL14.EGL_GREEN_SIZE, 8,
-            EGL14.EGL_BLUE_SIZE, 8,
-            EGL14.EGL_ALPHA_SIZE, 8,
-            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
-            EGL14.EGL_NONE,
-        )
-        val configs = arrayOfNulls<EGLConfig>(1)
-        val numConfigs = IntArray(1)
-        if (!EGL14.eglChooseConfig(display, configAttribs, 0, configs, 0, 1, numConfigs, 0) ||
-            numConfigs[0] <= 0
-        ) {
-            return false
-        }
-        val chosenConfig = configs[0] ?: return false
-        eglConfig = chosenConfig
-
-        val gles3Attribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
-        var ctx = EGL14.eglCreateContext(display, chosenConfig, EGL14.EGL_NO_CONTEXT, gles3Attribs, 0)
-        if (ctx == null || ctx == EGL14.EGL_NO_CONTEXT) {
-            val gles2Attribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
-            ctx = EGL14.eglCreateContext(display, chosenConfig, EGL14.EGL_NO_CONTEXT, gles2Attribs, 0)
-        }
-        if (ctx == null || ctx == EGL14.EGL_NO_CONTEXT) return false
-        eglContext = ctx
-
-        val pbufferAttribs = intArrayOf(
-            EGL14.EGL_WIDTH,
-            1,
-            EGL14.EGL_HEIGHT,
-            1,
-            EGL14.EGL_NONE,
-        )
-        val pbuf = EGL14.eglCreatePbufferSurface(display, chosenConfig, pbufferAttribs, 0)
-        if (pbuf == null || pbuf == EGL14.EGL_NO_SURFACE) return false
-        pbufferSurface = pbuf
-
-        return makeSurfaceCurrentOnEglThread(pbuf)
-    }
-
-    private fun makeSurfaceCurrentOnEglThread(surface: EGLSurface): Boolean {
-        if (eglDisplay == EGL14.EGL_NO_DISPLAY || eglContext == EGL14.EGL_NO_CONTEXT || surface == EGL14.EGL_NO_SURFACE) {
-            return false
-        }
-        return EGL14.eglMakeCurrent(eglDisplay, surface, surface, eglContext)
-    }
-
-    private fun allocateOesTextureOnEglThread(): Boolean {
-        val texIds = IntArray(1)
-        GLES30.glGenTextures(1, texIds, 0)
-        val id = texIds[0]
-        if (id <= 0) return false
-        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, id)
-        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
-        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
-        GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
-        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
-        oesTextureId = id
-        return true
-    }
-
-    private fun compileBlitProgramOnEglThread(): Boolean {
-        val vertexShader = compileShader(GLES20.GL_VERTEX_SHADER, BLIT_VERTEX_SHADER)
-        if (vertexShader == 0) return false
-        val fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, BLIT_FRAGMENT_SHADER)
-        if (fragmentShader == 0) {
-            GLES20.glDeleteShader(vertexShader)
-            return false
-        }
-        val program = GLES20.glCreateProgram()
-        if (program == 0) {
-            GLES20.glDeleteShader(vertexShader)
-            GLES20.glDeleteShader(fragmentShader)
-            return false
-        }
-        GLES20.glAttachShader(program, vertexShader)
-        GLES20.glAttachShader(program, fragmentShader)
-        GLES20.glLinkProgram(program)
-        val linkStatus = IntArray(1)
-        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linkStatus, 0)
-        GLES20.glDeleteShader(vertexShader)
-        GLES20.glDeleteShader(fragmentShader)
-        if (linkStatus[0] == 0) {
-            GLES20.glDeleteProgram(program)
-            return false
-        }
-        blitProgram = program
-        blitPositionLoc = GLES20.glGetAttribLocation(program, "aPosition")
-        blitTexLoc = GLES20.glGetUniformLocation(program, "uCameraOes")
-        quadVertexBuffer = ByteBuffer
-            .allocateDirect(FULLSCREEN_QUAD_POSITIONS.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .apply {
-                put(FULLSCREEN_QUAD_POSITIONS)
-                position(0)
-            }
-        return blitPositionLoc >= 0 && blitTexLoc >= 0
-    }
-
-    private fun compileShader(type: Int, source: String): Int {
-        val shader = GLES20.glCreateShader(type)
-        if (shader == 0) return 0
-        GLES20.glShaderSource(shader, source)
-        GLES20.glCompileShader(shader)
-        val status = IntArray(1)
-        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
-        if (status[0] == 0) {
-            GLES20.glDeleteShader(shader)
-            return 0
-        }
-        return shader
-    }
-
     private fun recreateImageReaderRingOnEglThread(width: Int, height: Int): Boolean {
         destroyImageReaderRingOnEglThread()
-        val config = eglConfig ?: return false
         val reader = ImageReader.newInstance(
             width,
             height,
@@ -759,22 +614,14 @@ internal class ArCoreEglFrameBridge(
             HARDWARE_BUFFER_RING_CAPACITY,
             HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
         )
-        val surfaceAttribs = intArrayOf(EGL14.EGL_NONE)
-        val winSurf = EGL14.eglCreateWindowSurface(eglDisplay, config, reader.surface, surfaceAttribs, 0)
-        if (winSurf == null || winSurf == EGL14.EGL_NO_SURFACE) {
-            reader.close()
-            return false
-        }
-        if (!makeSurfaceCurrentOnEglThread(winSurf)) {
-            val _ = EGL14.eglDestroySurface(eglDisplay, winSurf)
-            reader.close()
+        if (!blitter.attachWindowSurface(reader.surface)) {
+            val _ = runCatching { reader.close() }
             return false
         }
         imageReaderGeneration = ArCoreImageReaderGeneration(
             reader = reader,
             closeReader = { retiredReader -> retiredReader.close() },
         )
-        windowSurface = winSurf
         ringWidth = width
         ringHeight = height
         return true
@@ -782,29 +629,9 @@ internal class ArCoreEglFrameBridge(
 
     private fun blitOesToHardwareBufferOnEglThread(): AcquiredArCoreHardwareBuffer? {
         val generation = imageReaderGeneration ?: return null
-        val quad = quadVertexBuffer ?: return null
-        if (windowSurface == EGL14.EGL_NO_SURFACE || blitProgram == 0 || oesTextureId <= 0) return null
-        if (!makeSurfaceCurrentOnEglThread(windowSurface)) return null
-
-        GLES20.glViewport(0, 0, ringWidth, ringHeight)
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
-        GLES20.glDisable(GLES20.GL_BLEND)
-        GLES20.glDisable(GLES20.GL_CULL_FACE)
-        GLES20.glUseProgram(blitProgram)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-        GLES20.glUniform1i(blitTexLoc, 0)
-        quad.position(0)
-        GLES20.glEnableVertexAttribArray(blitPositionLoc)
-        GLES20.glVertexAttribPointer(blitPositionLoc, 2, GLES20.GL_FLOAT, false, 0, quad)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-        GLES20.glDisableVertexAttribArray(blitPositionLoc)
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
-        GLES20.glUseProgram(0)
-
-        if (!EGL14.eglSwapBuffers(eglDisplay, windowSurface)) {
-            return null
-        }
+        if (!blitter.isPipelineReady) return null
+        if (!blitter.makeWindowCurrent().isSuccess) return null
+        if (!blitter.blitAndSwap(ringWidth, ringHeight).isSuccess) return null
 
         val image = runCatching { generation.reader.acquireLatestImage() }.getOrNull() ?: return null
         val hb = image.hardwareBuffer
@@ -834,20 +661,7 @@ internal class ArCoreEglFrameBridge(
     }
 
     private fun destroyImageReaderRingOnEglThread() {
-        if (windowSurface != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) {
-            if (pbufferSurface != EGL14.EGL_NO_SURFACE && eglContext != EGL14.EGL_NO_CONTEXT) {
-                val _ = EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
-            } else {
-                val _ = EGL14.eglMakeCurrent(
-                    eglDisplay,
-                    EGL14.EGL_NO_SURFACE,
-                    EGL14.EGL_NO_SURFACE,
-                    EGL14.EGL_NO_CONTEXT,
-                )
-            }
-            val _ = EGL14.eglDestroySurface(eglDisplay, windowSurface)
-            windowSurface = EGL14.EGL_NO_SURFACE
-        }
+        blitter.detachWindowSurface()
         imageReaderGeneration?.retire()
         imageReaderGeneration = null
         ringWidth = 0
@@ -862,44 +676,9 @@ internal class ArCoreEglFrameBridge(
         }
         arCoreSession = null
 
-        val hasContext = eglDisplay != EGL14.EGL_NO_DISPLAY && eglContext != EGL14.EGL_NO_CONTEXT
-        if (hasContext && pbufferSurface != EGL14.EGL_NO_SURFACE) {
-            val _ = EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
-        }
-        if (blitProgram != 0) {
-            if (hasContext) {
-                val _ = runCatching { GLES20.glDeleteProgram(blitProgram) }
-            }
-            blitProgram = 0
-        }
-        if (oesTextureId != 0) {
-            val texId = oesTextureId
-            oesTextureId = 0
-            cameraTextureId = 0
-            if (hasContext) {
-                val _ = runCatching { GLES30.glDeleteTextures(1, intArrayOf(texId), 0) }
-            }
-        }
+        blitter.destroy()
+        cameraTextureId = 0
         destroyImageReaderRingOnEglThread()
-        if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
-            val _ = EGL14.eglMakeCurrent(
-                eglDisplay,
-                EGL14.EGL_NO_SURFACE,
-                EGL14.EGL_NO_SURFACE,
-                EGL14.EGL_NO_CONTEXT,
-            )
-            if (pbufferSurface != EGL14.EGL_NO_SURFACE) {
-                val _ = EGL14.eglDestroySurface(eglDisplay, pbufferSurface)
-                pbufferSurface = EGL14.EGL_NO_SURFACE
-            }
-            if (eglContext != EGL14.EGL_NO_CONTEXT) {
-                val _ = EGL14.eglDestroyContext(eglDisplay, eglContext)
-                eglContext = EGL14.EGL_NO_CONTEXT
-            }
-            eglDisplay = EGL14.EGL_NO_DISPLAY
-        }
-        eglConfig = null
-        quadVertexBuffer = null
     }
 
     companion object {
@@ -913,38 +692,6 @@ internal class ArCoreEglFrameBridge(
         internal const val DEFAULT_FRAME_WAIT_TIMEOUT_MS = 8L
         private const val TEARDOWN_WAIT_TIMEOUT_MS = 500L
         private const val TEARDOWN_JOIN_TIMEOUT_MS = 250L
-
-        private val FULLSCREEN_QUAD_POSITIONS = floatArrayOf(
-            -1f,
-            -1f,
-            1f,
-            -1f,
-            -1f,
-            1f,
-            1f,
-            1f,
-        )
-
-        private const val BLIT_VERTEX_SHADER =
-            """
-            attribute vec2 aPosition;
-            varying vec2 vUv;
-            void main() {
-                vUv = aPosition * 0.5 + 0.5;
-                gl_Position = vec4(aPosition, 0.0, 1.0);
-            }
-            """
-
-        private const val BLIT_FRAGMENT_SHADER =
-            """
-            #extension GL_OES_EGL_image_external : require
-            precision mediump float;
-            uniform samplerExternalOES uCameraOes;
-            varying vec2 vUv;
-            void main() {
-                gl_FragColor = texture2D(uCameraOes, vUv);
-            }
-            """
 
         internal fun normalizeRingDimension(requested: Int, fallback: Int): Int {
             val base = if (requested > 0) requested else fallback

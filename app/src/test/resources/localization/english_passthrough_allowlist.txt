@@ -415,7 +415,6 @@ string:commerce_upload_stage_error
 plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_social
 string:world_target_picker_type_avatar
-string:alt_monitor_topbar_badge
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
@@ -618,7 +617,6 @@ plurals:service_status_companion_alts_online[many]
 plurals:service_status_companion_alts_online[other]
 string:alt_monitor_status_offline
 string:alt_monitor_status_online
-string:alt_monitor_topbar_badge
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_wear_or_detach_inventory_query_label
 string:world_build_edit_kind_legacy_material
@@ -945,7 +943,6 @@ string:custom_grid_info_destinations_label
 string:inventory_filter_section_date
 string:social_voice_captions_layout_spatial
 string:world_target_picker_type_avatar
-string:alt_monitor_topbar_badge
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_control_movement_action_label
 string:cmd_palette_slot_send_local_chat_message_label
@@ -1399,7 +1396,6 @@ plurals:service_status_companion_alts_online[one]
 plurals:service_status_companion_alts_online[other]
 string:alt_monitor_status_offline
 string:alt_monitor_status_online
-string:alt_monitor_topbar_badge
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_filter_limit_distance_on_chip

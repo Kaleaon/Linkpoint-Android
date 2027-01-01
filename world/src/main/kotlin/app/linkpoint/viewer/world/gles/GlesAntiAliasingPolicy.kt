@@ -65,6 +65,74 @@ internal object GlesAntiAliasingPolicy {
         deviceTier != DeviceTier.CONSTRAINED &&
         !batterySaverEnabled
 
+    /**
+     * Pure-Kotlin helper identifying whether an ES 2.0 `chooseConfig` probe that requested
+     * window-surface MSAA (`allowEs2WindowMsaa == true`) fell back to a non-multisampled config.
+     */
+    fun isEs2WindowMsaaHardwareFallback(
+        preferEs3: Boolean,
+        allowEs2WindowMsaa: Boolean,
+        chosenSamples: Int,
+    ): Boolean = !preferEs3 &&
+        allowEs2WindowMsaa &&
+        chosenSamples < MIN_MSAA_SAMPLES
+
+    /**
+     * Pure-Kotlin decision for whether an initialized EGL context must be rebuilt to reconcile
+     * OpenGL ES 2.0 default-framebuffer MSAA with the current policy.
+     *
+     * OpenGL ES 3.0+ contexts always return `false` because ES 3.0 uses an offscreen multisampled
+     * renderbuffer (`sceneMsaaFbo`) while keeping a single-sample window config. When an ES 2.0
+     * driver previously fell back to zero samples for `allowEs2WindowMsaa = true`, returns `false`
+     * while MSAA remains requested so the renderer never enters a rebuild loop.
+     */
+    fun shouldReinitializeEs2ContextForWindowMsaa(
+        isEs3: Boolean,
+        allowEs2WindowMsaa: Boolean,
+        eglConfigSamples: Int,
+        es2WindowMsaaHardwareFallback: Boolean = false,
+    ): Boolean {
+        if (isEs3) return false
+        val hasEs2WindowMsaa = eglConfigSamples >= MIN_MSAA_SAMPLES
+        if (allowEs2WindowMsaa && !hasEs2WindowMsaa && es2WindowMsaaHardwareFallback) {
+            return false
+        }
+        return hasEs2WindowMsaa != allowEs2WindowMsaa
+    }
+
+    /**
+     * Pure-Kotlin coordinator evaluating whether an initialized EGL context needs an ES 2.0
+     * window-MSAA rebuild and invoking [onRebuild] at most once when mismatched.
+     */
+    inline fun reconcileEs2WindowMsaa(
+        isInitialized: Boolean,
+        isEs3: Boolean,
+        requestedMode: AntiAliasingMode,
+        deviceTier: DeviceTier,
+        batterySaverEnabled: Boolean,
+        eglConfigSamples: Int,
+        es2WindowMsaaHardwareFallback: Boolean,
+        onRebuild: (allowEs2WindowMsaa: Boolean) -> Unit,
+    ): Boolean {
+        if (!isInitialized) return false
+        val allowEs2WindowMsaa = shouldAllowEs2WindowMsaa(
+            requestedMode = requestedMode,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        if (!shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = isEs3,
+                allowEs2WindowMsaa = allowEs2WindowMsaa,
+                eglConfigSamples = eglConfigSamples,
+                es2WindowMsaaHardwareFallback = es2WindowMsaaHardwareFallback,
+            )
+        ) {
+            return false
+        }
+        onRebuild(allowEs2WindowMsaa)
+        return true
+    }
+
     fun resolve(
         requestedMode: AntiAliasingMode,
         isEs3: Boolean,
@@ -76,6 +144,9 @@ internal object GlesAntiAliasingPolicy {
         allowOptionalPost: Boolean = true,
         msaaUnsupported: Boolean = false,
         es2EglMsaaSamples: Int = 0,
+        preferHdrColorTarget: Boolean = false,
+        maxHdrSamples: Int = maxSamples,
+        hdrMsaaUnsupported: Boolean = false,
     ): GlesAntiAliasingPlan {
         if (requestedMode == AntiAliasingMode.NONE || isSoftwareRenderer || !allowOptionalPost) {
             return disabledPlan(requestedMode)
@@ -104,8 +175,10 @@ internal object GlesAntiAliasingPolicy {
             AntiAliasingMode.FXAA, AntiAliasingMode.TAA -> fxaaPlan(requestedMode)
 
             AntiAliasingMode.MSAA_4X -> {
-                val clampedSamples = clampMsaaSamples(DEFAULT_MSAA_SAMPLES, maxSamples)
-                val canUseMsaa = !msaaUnsupported &&
+                val effectiveMaxSamples = if (preferHdrColorTarget) maxHdrSamples else maxSamples
+                val effectiveMsaaUnsupported = msaaUnsupported || (preferHdrColorTarget && hdrMsaaUnsupported)
+                val clampedSamples = clampMsaaSamples(DEFAULT_MSAA_SAMPLES, effectiveMaxSamples)
+                val canUseMsaa = !effectiveMsaaUnsupported &&
                     !dofActive &&
                     !depthTextureRequired &&
                     clampedSamples >= MIN_MSAA_SAMPLES
