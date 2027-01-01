@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -208,25 +210,15 @@ fun BoxScope.Hud2dClusterSlotBox(
     var measuredWidthPx by remember(clusterId) { mutableIntStateOf(0) }
     var measuredHeightPx by remember(clusterId) { mutableIntStateOf(0) }
 
-    val safeArea = remember(
-        viewportWidthDp,
-        viewportHeightDp,
-        layoutSettings,
-        trailingDrawerClearanceDp,
-        imeBottomInsetDp,
-        sideToolbarStartClearanceDp,
-        sideToolbarEndClearanceDp,
-    ) {
-        WorldHudSlotLayout.compute2dSafeArea(
-            viewportWidthDp = viewportWidthDp.value,
-            viewportHeightDp = viewportHeightDp.value,
-            layoutSettings = layoutSettings,
-            trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
-            imeBottomInsetDp = imeBottomInsetDp.value,
-            sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
-            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
-        )
-    }
+    val safeArea = rememberHud2dClusterSafeArea(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        layoutSettings = layoutSettings,
+        trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+        imeBottomInsetDp = imeBottomInsetDp,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+    )
     val effectivePos = customPosition ?: WorldHudSlotLayout.defaultClusterPosition(
         clusterId = clusterId,
         thumbstickPlacement = thumbstickPlacement,
@@ -686,5 +678,39 @@ fun BoxScope.Hud2dClusterSlotBox(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun rememberHud2dClusterSafeArea(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    layoutSettings: HudOverlayLayoutSettings,
+    trailingDrawerClearanceDp: Dp,
+    imeBottomInsetDp: Dp,
+    sideToolbarStartClearanceDp: Dp,
+    sideToolbarEndClearanceDp: Dp,
+): HudRect {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return remember(
+        viewportWidthDp,
+        viewportHeightDp,
+        layoutSettings,
+        trailingDrawerClearanceDp,
+        imeBottomInsetDp,
+        sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp,
+        isRtl,
+    ) {
+        WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp.value,
+            viewportHeightDp = viewportHeightDp.value,
+            layoutSettings = layoutSettings,
+            trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
+            imeBottomInsetDp = imeBottomInsetDp.value,
+            sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
+            isRtl = isRtl,
+        )
     }
 }
