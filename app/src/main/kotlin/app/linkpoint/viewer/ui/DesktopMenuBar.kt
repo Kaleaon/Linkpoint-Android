@@ -42,6 +42,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -96,8 +97,8 @@ import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 
 /**
- * 32dp desktop menu bar featuring the 6 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
- * `Build`, `Help`), dynamic 20-floater `View` checkmarks, full WAI-ARIA keyboard traversal,
+ * 32dp desktop menu bar featuring the 7 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
+ * `Avatar`, `Build`, `Help`), dynamic 20-floater `View` checkmarks, full WAI-ARIA keyboard traversal,
  * and a trailing telemetry strip (L$ balance, region + maturity, FPS, clock, and theme trigger).
  */
 @Composable
@@ -406,7 +407,7 @@ internal fun findHoveredMenuHeaderIndex(
 }.takeIf { it >= 0 }
 
 /**
- * Reusable interactive 6-menu button strip (`File`, `Edit`, `View`, `World`, `Build`, `Help`)
+ * Reusable interactive 7-menu button strip (`File`, `Edit`, `View`, `World`, `Avatar`, `Build`, `Help`)
  * with 216dp minimum dropdown width, 32dp minimum item height, and WAI-ARIA keyboard navigation.
  * Used by [DesktopMenuBar].
  */
@@ -448,7 +449,6 @@ internal fun DesktopMenuButtonsRow(
         }
     }
     val currentHandleHeaderHover by rememberUpdatedState(handleHeaderHover)
-
     LaunchedEffect(desktopChrome.menuBarActivationNonce) {
         val nonce = desktopChrome.menuBarActivationNonce
         if (nonce == handledActivationNonce) return@LaunchedEffect
@@ -774,6 +774,7 @@ internal fun DesktopMenuButtonsRow(
                                             isCtrlPressed = keyEvent.isCtrlPressed,
                                             isShiftPressed = keyEvent.isShiftPressed,
                                             isAltPressed = keyEvent.isAltPressed,
+                                            isMetaPressed = keyEvent.isMetaPressed,
                                         )
                                         if (shortcut != null) {
                                             navState = DesktopMenuNavigationReducer.closeMenu(

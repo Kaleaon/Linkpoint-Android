@@ -520,7 +520,7 @@ internal fun FloaterWindowFrame(
                 } else {
                     chrome.titleBarBackground
                 }
-                val win95TitlebarColors = if (isWin95SharpBevelChrome(look = look, layout = layout)) {
+                val win95TitlebarGradient = if (isWin95SharpBevelChrome(look = look, layout = layout)) {
                     resolveWin95TitlebarGradientColors(
                         colorScheme = cs,
                         highContrast = look.highContrast,
@@ -530,6 +530,7 @@ internal fun FloaterWindowFrame(
                 } else {
                     null
                 }
+                val titleBarForeground = win95TitlebarGradient?.content ?: chrome.titleBarForeground
                 val isMacAquaChrome = chrome.isMacAquaChrome
                 val porcelainOwnsFill = isMacAquaChrome && chrome.windowSurface != Color.Transparent
                 val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
@@ -708,9 +709,9 @@ internal fun FloaterWindowFrame(
                                     when {
                                         isMacAquaChrome || isMacAqua || isFrostedChrome -> Modifier
 
-                                        win95TitlebarColors != null -> Modifier.background(
+                                        win95TitlebarGradient != null -> Modifier.background(
                                             Brush.horizontalGradient(
-                                                listOf(win95TitlebarColors.start, win95TitlebarColors.end),
+                                                listOf(win95TitlebarGradient.start, win95TitlebarGradient.end),
                                             ),
                                         )
 
@@ -936,7 +937,7 @@ internal fun FloaterWindowFrame(
                                 Text(
                                     text = renderedTitle,
                                     style = titleTextStyle,
-                                    color = win95TitlebarColors?.content ?: chrome.titleBarForeground,
+                                    color = titleBarForeground,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -1026,10 +1027,10 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
-                                        if (win95TitlebarColors != null) {
+                                        if (win95TitlebarGradient != null) {
                                             Modifier.background(
                                                 Brush.horizontalGradient(
-                                                    listOf(win95TitlebarColors.start, win95TitlebarColors.end),
+                                                    listOf(win95TitlebarGradient.start, win95TitlebarGradient.end),
                                                 ),
                                             )
                                         } else {

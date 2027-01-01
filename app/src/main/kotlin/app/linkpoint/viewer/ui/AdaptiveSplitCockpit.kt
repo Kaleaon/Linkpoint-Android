@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
@@ -162,24 +164,40 @@ internal fun isSplitCockpitEligible(
 ).allowSplitCockpit
 
 /**
- * Returns the canonical `(worldWeight, dockedPaneWeight)` (`0.56f / 0.44f`) for the split
- * cockpit across all flat tablet and foldable split viewports, matching [NonWorldSplitHost]
- * and the Linkpoint design language specification.
+ * Returns `(worldWeight, dockedPaneWeight)` for the split cockpit at [windowWidthDp].
+ *
+ * Widths at or above [WIDE_SPLIT_MIN_WIDTH_DP] (`840dp`) delegate to the canonical bounded
+ * [resolveWideHorizontalSplitGeometry] resolver (`36%` target clamped to `[320dp, min(420dp, 50%)]`).
+ * Narrower split viewports (e.g. portrait tablets) retain the `0.56f / 0.44f` vertical split weights.
  */
-@Suppress("UNUSED_PARAMETER")
-internal fun splitCockpitWeights(windowWidthDp: Dp): Pair<Float, Float> = SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
-
-/** Returns the canonical `(worldWeight, dockedPaneWeight)` (`0.56f / 0.44f`) for [windowClass]. */
-@Suppress("UNUSED_PARAMETER")
-internal fun splitCockpitWeights(windowClass: LinkpointWindowClass): Pair<Float, Float> = SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
+internal fun splitCockpitWeights(windowWidthDp: Dp): Pair<Float, Float> {
+    if (windowWidthDp.value.isFinite() && windowWidthDp.value >= WIDE_SPLIT_MIN_WIDTH_DP) {
+        val geometry = resolveWideHorizontalSplitGeometry(containerWidthDp = windowWidthDp.value)
+        return geometry.primaryWeight to geometry.secondaryWeight
+    }
+    return SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
+}
 
 /**
- * Compensates split cockpit weights for a floating start rail that overlaps the leading World pane
- * in [SplitCockpitMode.WIDE_HORIZONTAL] so the unobstructed post-rail World and docked panes keep
- * their canonical [baseWorldWeight] / [baseDockedWeight] proportion (e.g. 56% / 44%).
+ * Returns `(worldWeight, dockedPaneWeight)` for [windowClass], delegating `WIDE_HORIZONTAL`
+ * viewports to [resolveWideHorizontalSplitGeometry] while preserving `0.56f / 0.44f` for
+ * `PORTRAIT_STACKED`, `TABLETOP`, `BOOK`, and fallback postures.
+ */
+internal fun splitCockpitWeights(windowClass: LinkpointWindowClass): Pair<Float, Float> {
+    if (windowClass.splitMode == SplitCockpitMode.WIDE_HORIZONTAL) {
+        val geometry = resolveWideHorizontalSplitGeometry(containerWidthDp = windowClass.widthDp)
+        return geometry.primaryWeight to geometry.secondaryWeight
+    }
+    return SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
+}
+
+/**
+ * Resolves bounded post-rail split cockpit weights for [SplitCockpitMode.WIDE_HORIZONTAL] by
+ * delegating to [resolveWideHorizontalSplitGeometry], accounting for any floating start rail
+ * inset, divider thickness, and optional trailing rail width.
  *
  * Returns `baseWorldWeight to baseDockedWeight` unchanged for all other split modes or when
- * [floatingStartInsetDp] or [containerWidthDp] cannot form a positive post-rail span.
+ * [containerWidthDp] cannot form a positive pane span.
  */
 internal fun resolvePostRailSplitCockpitWeights(
     splitMode: SplitCockpitMode,
@@ -187,29 +205,91 @@ internal fun resolvePostRailSplitCockpitWeights(
     floatingStartInsetDp: Float,
     baseWorldWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
     baseDockedWeight: Float = SPLIT_COCKPIT_DOCKED_WEIGHT,
+    dividerWidthDp: Float = 0f,
+    trailingRailWidthDp: Float = 0f,
 ): Pair<Float, Float> {
-    val totalBaseWeight = baseWorldWeight + baseDockedWeight
+    if (splitMode != SplitCockpitMode.WIDE_HORIZONTAL) {
+        return baseWorldWeight to baseDockedWeight
+    }
+    val safeDivider = if (dividerWidthDp.isFinite()) dividerWidthDp.coerceAtLeast(0f) else 0f
+    val safeTrailingRail = if (trailingRailWidthDp.isFinite()) trailingRailWidthDp.coerceAtLeast(0f) else 0f
     if (
-        splitMode != SplitCockpitMode.WIDE_HORIZONTAL ||
         !containerWidthDp.isFinite() ||
-        !floatingStartInsetDp.isFinite() ||
-        !totalBaseWeight.isFinite() ||
-        totalBaseWeight <= 0f ||
         containerWidthDp <= 0f ||
-        floatingStartInsetDp <= 0f ||
-        floatingStartInsetDp >= containerWidthDp
+        containerWidthDp - safeDivider - safeTrailingRail <= 0f
     ) {
         return baseWorldWeight to baseDockedWeight
     }
-    val leadingPaneWidthDp = resolveWideHorizontalPostRailLeadingPaneWidthDp(
+    val geometry = resolveWideHorizontalSplitGeometry(
         containerWidthDp = containerWidthDp,
-        dividerWidthDp = 0f,
         floatingStartInsetDp = floatingStartInsetDp,
-        baseWorldWeight = baseWorldWeight / totalBaseWeight,
+        dividerWidthDp = safeDivider,
+        trailingRailWidthDp = safeTrailingRail,
     )
-    val worldWeight = leadingPaneWidthDp / containerWidthDp
-    val dockedWeight = (containerWidthDp - leadingPaneWidthDp) / containerWidthDp
-    return worldWeight to dockedWeight
+    return geometry.primaryWeight to geometry.secondaryWeight
+}
+
+internal data class NonWorldSplitSizing(
+    val primaryWeight: Float,
+    val secondaryWeight: Float,
+    val structuralPrimaryWeight: Float,
+    val structuralSecondaryWeight: Float,
+    val wideHorizontalSecondaryWidthDp: Dp?,
+)
+
+/**
+ * Resolves live weights and optional bounded `WIDE_HORIZONTAL` secondary pane width
+ * for [NonWorldSplitHost], accounting for the active divider thickness and trailing rail width.
+ */
+@Composable
+internal fun rememberNonWorldSplitSizing(
+    splitMode: SplitCockpitMode,
+    containerWidthPx: Float,
+    imeVisible: Boolean,
+    primaryFocused: Boolean,
+    secondaryFocused: Boolean,
+    sidePaneVisible: Boolean,
+): NonWorldSplitSizing {
+    val density = LocalDensity.current
+    val look = LocalLinkpointLook.current
+    val dividerWidthDp = resolveThemedDividerStyle(
+        look = look,
+        style = ThemedDividerStyle.SINGLE,
+        highContrast = look.highContrast,
+    ).thickness.value
+    val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val useHeaderCollapse = splitMode == SplitCockpitMode.BOOK ||
+        splitMode == SplitCockpitMode.TABLETOP ||
+        isPortraitStackedMode ||
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+    val trailingRailWidthDp = if ((useHeaderCollapse && sidePaneVisible) || isPortraitStackedMode) 0f else 48f
+    val containerWidthDp = if (containerWidthPx.isFinite() && containerWidthPx > 0f) {
+        with(density) { containerWidthPx.toDp().value }
+    } else {
+        Float.NaN
+    }
+    if (splitMode == SplitCockpitMode.WIDE_HORIZONTAL && containerWidthDp.isFinite() && containerWidthDp > 0f) {
+        val geometry = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = containerWidthDp,
+            dividerWidthDp = dividerWidthDp,
+            trailingRailWidthDp = trailingRailWidthDp,
+        )
+        return NonWorldSplitSizing(
+            primaryWeight = geometry.primaryWeight,
+            secondaryWeight = geometry.secondaryWeight,
+            structuralPrimaryWeight = geometry.primaryWeight,
+            structuralSecondaryWeight = geometry.secondaryWeight,
+            wideHorizontalSecondaryWidthDp = geometry.secondaryWidthDp.takeIf { it > 0f }?.dp,
+        )
+    }
+    val weights = resolveNonWorldSplitWeights(splitMode, imeVisible, primaryFocused, secondaryFocused)
+    return NonWorldSplitSizing(
+        primaryWeight = weights.primaryWeight,
+        secondaryWeight = weights.secondaryWeight,
+        structuralPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+        structuralSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        wideHorizontalSecondaryWidthDp = null,
+    )
 }
 
 internal fun SplitCockpitPane.badgeCount(destinationBadges: Map<NavDestination, Int>): Int = when (this) {

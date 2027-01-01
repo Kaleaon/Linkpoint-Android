@@ -59,9 +59,9 @@ data class Win95TitlebarGradientColors(
 
 /**
  * Resolves opaque, contrast-verified horizontal titlebar gradient stops and foreground text color
- * for Classic Win95 titlebars so they preserve their classic subtle horizontal gradient while
- * guaranteeing WCAG AA (`>= 4.5:1`) or High-Contrast (`>= 7.0:1`) legibility across every
- * horizontal position for both active and inactive states.
+ * for Classic Win95 titlebars (shells, floaters, tool panels, and dialogs) so active and inactive
+ * titlebars preserve their classic subtle gradient while guaranteeing WCAG AA (`>= 4.5:1`) or
+ * High-Contrast (`>= 7.0:1`) legibility across every horizontal position.
  */
 fun resolveWin95TitlebarGradientColors(
     colorScheme: ColorScheme,

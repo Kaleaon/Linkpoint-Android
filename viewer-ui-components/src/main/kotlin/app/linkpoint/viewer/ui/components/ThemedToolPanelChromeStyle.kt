@@ -229,7 +229,19 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val win95TitlebarGradient = if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+        resolveWin95TitlebarGradientColors(
+            colorScheme = colorScheme,
+            highContrast = resolved.highContrast,
+            startColor = accentColor,
+            preferredContent = headerFg,
+        )
+    } else {
+        null
+    }
     val headerBackground = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.start
+
         (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
             look.head == HeadStyle.TITLEBAR -> accentColor
 
@@ -253,17 +265,6 @@ fun panelChromeStyle(
 
         else -> Color.Transparent
     }
-    val win95TitlebarGradient = if (pack.navChrome == NavChrome.WIN95_CLASSIC && headerBackground != Color.Transparent) {
-        resolveWin95TitlebarGradientColors(
-            colorScheme = colorScheme,
-            highContrast = resolved.highContrast,
-            startColor = headerBackground,
-            preferredContent = headerFg,
-        )
-    } else {
-        null
-    }
-    val resolvedHeaderBackground = win95TitlebarGradient?.start ?: headerBackground
     val titleStyle = LookResolver.resolveHeadStyleTitleTypography(
         layout = pack,
         typography = typography,
@@ -316,6 +317,8 @@ fun panelChromeStyle(
         emptyList()
     }
     val titleColor = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.content
+
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
@@ -333,8 +336,6 @@ fun panelChromeStyle(
             orbitalHeaderBg,
             resolved.textFloor,
         )
-
-        win95TitlebarGradient != null -> win95TitlebarGradient.content
 
         else -> headerFg
     }
@@ -481,7 +482,7 @@ fun panelChromeStyle(
         spine = spine,
         leadingBadge = leadingBadge,
         leadingBadgeColor = leadingBadgeColor,
-        headerBackground = resolvedHeaderBackground,
+        headerBackground = headerBackground,
         headerGradientEnd = win95TitlebarGradient?.end,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
         headerPadding = resolved.overlayHeaderPadding.toPaddingValues(),

@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Verifies [resolveTooltipSharpBevel3DColors] propagates `hostSurfaces` and `bevelHighContrast`
+ * Verifies [resolveTooltipSharpBevelColors] propagates `hostSurfaces` and `bevelHighContrast`
  * into `resolveBevel3DColors` so sharp-bevel tooltip edges meet WCAG chrome contrast floors
  * in both standard (`>= 3.0:1`) and high-contrast (`>= 4.5:1`) modes.
  */
@@ -51,7 +51,7 @@ class ViewportHoverTooltipBevelContrastTest : TimedUnitTest() {
                         style.bevelHighContrast,
                     )
 
-                    val bevelColors = resolveTooltipSharpBevel3DColors(style)
+                    val bevelColors = resolveTooltipSharpBevelColors(style)
                     val expectedBevelColors = app.linkpoint.viewer.ui.components.resolveBevel3DColors(
                         isLight = style.bevelIsLight,
                         specularHighlight = style.bevelHighlight,

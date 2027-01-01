@@ -93,6 +93,7 @@ fun BuildStudioGridFrameBar(
         containerColor = cs.surfaceContainerHigh,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("build_grid_frame_bar"),

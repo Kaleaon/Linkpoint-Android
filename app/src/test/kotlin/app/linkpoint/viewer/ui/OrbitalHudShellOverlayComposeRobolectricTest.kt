@@ -3945,10 +3945,10 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
     @Test
     fun resolveOrbitalWideCanopyMaxWidth_wideHorizontalMatchesCompensatedPrimaryPaneSeam() {
-        // Narrow WIDE_HORIZONTAL clamps below ORBITAL_WIDE_CANOPY_MAX_WIDTH using the compensated seam:
-        // primaryPaneWidth = 104 + (640 - 104) * 0.56 = 404.16dp; available = 404.16 - 104 - 16 = 284.16dp.
+        // Narrow WIDE_HORIZONTAL clamps below ORBITAL_WIDE_CANOPY_MAX_WIDTH using the bounded seam:
+        // unobstructed = 640 - 104 = 536dp; 50% cap = 268dp -> primary = 104 + 268 = 372dp; available = 268 - 16 = 252dp.
         assertEquals(
-            ((640f - 104f) * SPLIT_COCKPIT_WORLD_WEIGHT - 16f),
+            252f,
             resolveOrbitalWideCanopyMaxWidth(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
                 viewportWidthDp = 640.dp,
@@ -3959,7 +3959,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             0.01f,
         )
 
-        // Wide 1024dp tablet viewport with 104dp rail has 515.2dp unobstructed primary width -> caps at 360dp.
+        // Wide 1024dp tablet viewport with 104dp rail has 588.8dp unobstructed primary width -> caps at 360dp.
         assertEquals(
             ORBITAL_WIDE_CANOPY_MAX_WIDTH,
             resolveOrbitalWideCanopyMaxWidth(
@@ -3971,9 +3971,9 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             ),
         )
 
-        // Zero start inset matches uncompensated 56% width minus horizontal padding.
+        // Zero start inset matches bounded primary width (640 - 320 = 320dp) minus horizontal padding (16dp) = 304dp.
         assertEquals(
-            640f * SPLIT_COCKPIT_WORLD_WEIGHT - 16f,
+            304f,
             resolveOrbitalWideCanopyMaxWidth(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
                 viewportWidthDp = 640.dp,
@@ -4094,15 +4094,19 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val unobstructedWorldWidthDp = primaryPaneBounds.width.value - measuredStartInsetDp
         val dockedPaneWidthDp = secondaryPaneBounds.width.value
 
+        val expectedGeometry = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = 1024f,
+            floatingStartInsetDp = measuredStartInsetDp,
+        )
         assertEquals(
-            "Unobstructed World pane must receive 56% of post-rail width ($postRailWidthDp dp)",
-            postRailWidthDp * SPLIT_COCKPIT_WORLD_WEIGHT,
+            "Unobstructed World pane must match bounded post-rail width ($postRailWidthDp dp)",
+            expectedGeometry.unobstructedPrimaryWidthDp,
             unobstructedWorldWidthDp,
             3f,
         )
         assertEquals(
-            "Docked split pane must receive 44% of post-rail width ($postRailWidthDp dp)",
-            postRailWidthDp * SPLIT_COCKPIT_DOCKED_WEIGHT,
+            "Docked split pane must match bounded 36% / 320..420dp width ($postRailWidthDp dp)",
+            expectedGeometry.secondaryWidthDp,
             dockedPaneWidthDp,
             3f,
         )

@@ -43,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BlockKeypadAccessibilityComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -335,7 +336,6 @@ class BlockKeypadAccessibilityComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun coordinateKeypadAt200PercentFontScaleStacksAxesUses2x2PresetsAndNeverTruncates() {
         composeRule.setContent {
             WithFontScale(fontScale = 2.0f) {

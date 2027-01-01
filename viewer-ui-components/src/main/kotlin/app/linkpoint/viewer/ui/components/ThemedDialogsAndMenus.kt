@@ -312,7 +312,13 @@ fun ThemedAlertDialog(
             val formattedTitle = style.formatTitle(title)
             val headerBgModifier = when {
                 style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
+
+                style.headerBackground != Color.Transparent && style.headerGradientEnd != null -> Modifier.background(
+                    Brush.horizontalGradient(listOf(style.headerBackground, style.headerGradientEnd)),
+                )
+
                 style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
+
                 else -> Modifier
             }
             val resolvedTitleColor = if (titleContentColor != Color.Unspecified) {

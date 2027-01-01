@@ -1467,6 +1467,31 @@
     <string name="upload_mic_status_recording">録音中</string>
     <string name="upload_mic_stop">停止</string>
     <string name="upload_mic_stop_play">プレビュー停止</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="other">%1$d チャンク (各 %2$.1f秒) · 合計アップロード料金 L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Second Life 用自動分割</string>
+    <string name="upload_mic_studio_chunk_label">チャンク %1$d · %2$.1f秒</string>
+    <string name="upload_mic_studio_copy_lsl">LSLをコピー</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f秒 / %2$.0f秒</string>
+    <string name="upload_mic_studio_fade_in">フェードイン</string>
+    <string name="upload_mic_studio_fade_out">フェードアウト</string>
+    <string name="upload_mic_studio_loop">ループ</string>
+    <string name="upload_mic_studio_lsl_done">完了</string>
+    <string name="upload_mic_studio_lsl_preview_title">LSL連続再生スクリプト</string>
+    <string name="upload_mic_studio_lsl_toggle_label">LSL連続再生スクリプトを生成</string>
+    <string name="upload_mic_studio_normalize">ノーマライズ</string>
+    <string name="upload_mic_studio_preview_lsl">LSLをプレビュー</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="other">%1$d チャンクをキューに追加</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="other">%1$d チャンク + LSL をキューに追加</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">%1$.1f秒を選択中</string>
+    <string name="upload_mic_studio_subtitle">44.1 kHz モノラル PCM · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">終了トリムハンドル</string>
+    <string name="upload_mic_studio_trim_start_a11y">開始トリムハンドル</string>
     <string name="upload_mic_use_clip">録音を使用</string>
     <string name="upload_pbr_apply_after_upload">アップロード後にプレビュー面へ適用</string>
     <string name="upload_pbr_error_incomplete_texture_set">確定済みテクスチャセットが不完全です</string>

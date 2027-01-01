@@ -152,6 +152,18 @@ fun executeDesktopMenuAction(
             }
         }
 
+        DesktopMenuAction.ForceAppearanceRebake -> {
+            if (isConnected) {
+                val _ = runCatching { session.rebakeAvatarTextures() }
+            }
+        }
+
+        DesktopMenuAction.ResetSkeleton -> {
+            if (isConnected) {
+                host.requestAvatarSkeletonReset()
+            }
+        }
+
         DesktopMenuAction.OpenScriptDebug -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "SCRIPT_DEBUG")
         }

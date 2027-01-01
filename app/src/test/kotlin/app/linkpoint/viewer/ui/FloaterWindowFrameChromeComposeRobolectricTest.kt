@@ -113,8 +113,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.Win95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
+import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -4471,8 +4473,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
-        var capturedColorScheme: androidx.compose.material3.ColorScheme? = null
-        var capturedHighContrast = false
+        var capturedWin95Gradient: Win95TitlebarGradientColors? = null
         lateinit var rootView: View
 
         composeRule.setContent {
@@ -4482,12 +4483,22 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     palette = Palettes.byKey(activePaletteKey),
                     layout = activeLayout,
                 ) {
-                    capturedColorScheme = MaterialTheme.colorScheme
-                    capturedHighContrast = LocalLinkpointLook.current.highContrast
-                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    val look = LocalLinkpointLook.current
+                    val resolvedChrome = look.resolveFloaterChrome(
                         isActive = isFocused,
                         isShaded = isShaded,
                     )
+                    capturedChrome = resolvedChrome
+                    capturedWin95Gradient = if (activeLayout == LayoutPacks.WIN95) {
+                        resolveWin95TitlebarGradientColors(
+                            colorScheme = MaterialTheme.colorScheme,
+                            highContrast = look.highContrast,
+                            startColor = resolvedChrome.titleBarBackground,
+                            preferredContent = resolvedChrome.titleBarForeground,
+                        )
+                    } else {
+                        null
+                    }
                     Box(modifier = Modifier.fillMaxSize()) {
                         FloaterWindowFrame(
                             panelId = "sharp_bevel_inset",
@@ -4574,15 +4585,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     val sampleX = (bitmap.width * 0.35f).roundToInt()
                     val titlebarHeightPx = (titlebarBounds.height.value * densityScale).roundToInt()
                     val titlebarMidY = insetPx + titlebarHeightPx / 2
-                    val expectedGradient = app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors(
-                        colorScheme = requireNotNull(capturedColorScheme),
-                        highContrast = capturedHighContrast,
-                        startColor = chrome.titleBarBackground,
-                        preferredContent = chrome.titleBarForeground,
-                    )
                     val titlebarWidthPx = (bitmap.width - insetPx * 2).coerceAtLeast(2)
-                    val sampleT = ((sampleX - insetPx).toFloat() / (titlebarWidthPx - 1).toFloat()).coerceIn(0f, 1f)
-                    val expectedAtSample = lerp(expectedGradient.start, expectedGradient.end, sampleT)
+                    val expectedGradient = requireNotNull(capturedWin95Gradient)
+                    val sampleFraction = ((sampleX - insetPx).toFloat() / (titlebarWidthPx - 1).toFloat()).coerceIn(0f, 1f)
+                    val expectedSampleColor = lerp(expectedGradient.start, expectedGradient.end, sampleFraction)
 
                     // Outer 3D bevel must remain raised: top edge brighter than bottom edge.
                     val outerTopLum = pixelLuminance(bitmap.getPixel(midX, 1))
@@ -4593,39 +4599,52 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     )
 
                     // Titlebar interior edges immediately inside the outer bevel band must paint
-                    // the Win95 horizontal gradient cleanly with no stacked inner bevel ridge.
-                    val titlebarTopEdgeColor = Color(bitmap.getPixel(sampleX, insetPx + 1))
-                    val titlebarBottomEdgeColor = Color(bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2))
-                    val titlebarLeftEdgeColor = Color(bitmap.getPixel(insetPx + 1, titlebarMidY))
-                    val titlebarRightTopColor = Color(bitmap.getPixel(bitmap.width - insetPx - 2, insetPx + 1))
-                    fun assertChannelClose(msg: String, expected: Color, actual: Color) {
-                        assertEquals("$msg (red)", expected.red, actual.red, 0.03f)
-                        assertEquals("$msg (green)", expected.green, actual.green, 0.03f)
-                        assertEquals("$msg (blue)", expected.blue, actual.blue, 0.03f)
-                    }
-                    assertChannelClose(
-                        "$label titlebar top edge inside outer bevel must match Win95 horizontal gradient stop",
-                        expectedAtSample,
-                        titlebarTopEdgeColor,
+                    // the Win95 horizontal gradient without an embossed vertical inner bevel ridge.
+                    val titlebarTopEdgePx = bitmap.getPixel(sampleX, insetPx + 1)
+                    val titlebarBottomEdgePx = bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2)
+                    val titlebarLeftEdgePx = bitmap.getPixel(insetPx + 1, titlebarMidY)
+                    val titlebarRightEdgePx = bitmap.getPixel(bitmap.width - insetPx - 2, insetPx + 1)
+                    assertColorClose(
+                        "$label titlebar top and bottom edges at sampleX must match (no embossed inner bevel ridge)",
+                        Color(titlebarTopEdgePx),
+                        Color(titlebarBottomEdgePx),
+                        tolerance = 0.01f,
                     )
-                    assertChannelClose(
-                        "$label titlebar bottom edge must match Win95 horizontal gradient stop without embossed ridge",
-                        expectedAtSample,
-                        titlebarBottomEdgeColor,
+                    assertColorClose(
+                        "$label titlebar top edge at sampleX must match Win95 horizontal gradient stop",
+                        expectedSampleColor,
+                        Color(titlebarTopEdgePx),
                     )
-                    assertChannelClose(
+                    assertColorClose(
                         "$label titlebar left edge inside outer bevel must match Win95 gradient start",
                         expectedGradient.start,
-                        titlebarLeftEdgeColor,
+                        Color(titlebarLeftEdgePx),
                     )
-                    assertChannelClose(
+                    assertColorClose(
                         "$label titlebar right edge inside outer bevel must match Win95 gradient end",
                         expectedGradient.end,
-                        titlebarRightTopColor,
+                        Color(titlebarRightEdgePx),
                     )
                 }
             }
         }
+
+        // Winamp titlebar must remain horizontally flat (no Win95 horizontal gradient).
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.WINAMP
+            activePaletteKey = Palettes.ALL.first().key
+            isFocused = true
+            isShaded = false
+        }
+        composeRule.waitForIdle()
+        val winampBitmap = captureNodeBitmap(rootView, "floater_titlebar_sharp_bevel_inset")
+        val winampLeftPx = winampBitmap.getPixel(2, 2)
+        val winampRightPx = winampBitmap.getPixel(winampBitmap.width - 3, 2)
+        assertEquals(
+            "Winamp titlebar must keep horizontally flat fill without Win95 horizontal gradient",
+            winampLeftPx,
+            winampRightPx,
+        )
     }
 
     @Test
@@ -6114,5 +6133,20 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_move_right_rtl_move").performClick()
         composeRule.waitForIdle()
         assertEquals(initialRect.xDp, currentRect.xDp)
+    }
+
+    private fun assertColorClose(
+        message: String,
+        expected: Color,
+        actual: Color,
+        tolerance: Float = 0.03f,
+    ) {
+        val dr = abs(expected.red - actual.red)
+        val dg = abs(expected.green - actual.green)
+        val db = abs(expected.blue - actual.blue)
+        assertTrue(
+            "$message: expected=$expected actual=$actual (dr=$dr dg=$dg db=$db)",
+            dr <= tolerance && dg <= tolerance && db <= tolerance,
+        )
     }
 }

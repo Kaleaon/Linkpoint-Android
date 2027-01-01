@@ -374,7 +374,7 @@ fun ViewportHoverTooltipOverlay(
     }
 }
 
-fun resolveTooltipSharpBevel3DColors(
+fun resolveTooltipSharpBevelColors(
     frameStyle: ViewportHoverTooltipFrameStyle,
 ): ResolvedBevel3DColors = resolveBevel3DColors(
     isLight = frameStyle.bevelIsLight,
@@ -395,7 +395,7 @@ private fun DrawScope.drawTooltipSharpBevel3D(
     topLeftPath: Path,
     bottomRightPath: Path,
 ) {
-    val bevelColors = resolveTooltipSharpBevel3DColors(frameStyle)
+    val bevelColors = resolveTooltipSharpBevelColors(frameStyle)
     val bevelThickness = borderWidthPx.coerceAtLeast(1.dp.toPx())
     translate(left = left, top = top) {
         drawMiteredBevelRing(
