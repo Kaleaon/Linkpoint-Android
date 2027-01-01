@@ -20,6 +20,8 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderEngineBackend
 import kotlinx.coroutines.CancellationException
@@ -354,6 +356,28 @@ internal fun McpSessionBridgeImpl.configureViewerSettings(arguments: JsonObject)
     arguments.argBoolean("spokenReadoutEnabled")?.let { v ->
         host.setSpokenReadoutEnabled(v)
         applied += "spokenReadoutEnabled=$v"
+    }
+    arguments.argBoolean("pocketModeEnabled")?.let { v ->
+        host.setPocketModeEnabled(v)
+        applied += "pocketModeEnabled=$v"
+    }
+    arguments.argNonBlank("frameRateCap")?.let { raw ->
+        val cap = FrameRateCap.entries.firstOrNull { it.key.equals(raw, ignoreCase = true) }
+            ?: return McpExecutionResult(
+                isError = true,
+                text = "Unknown frameRateCap '$raw'. Use auto, 24, 30, 45, or 60.",
+            )
+        host.setFrameRateCap(cap)
+        applied += "frameRateCap=${cap.key}"
+    }
+    arguments.argNonBlank("cellularDataSaverPreset")?.let { raw ->
+        val preset = CellularDataSaverPreset.entries.firstOrNull { it.key.equals(raw, ignoreCase = true) }
+            ?: return McpExecutionResult(
+                isError = true,
+                text = "Unknown cellularDataSaverPreset '$raw'. Use balanced, strict, or ultra.",
+            )
+        host.setCellularDataSaverPreset(preset)
+        applied += "cellularDataSaverPreset=${preset.key}"
     }
 
     if (applied.isEmpty()) {

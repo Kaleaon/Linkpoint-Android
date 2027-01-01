@@ -47,6 +47,8 @@ fun shouldShowDesktopMenuUnreadTrigger(
     navChrome != NavChrome.WIN95_CLASSIC &&
     navChrome != NavChrome.FRUTIGER_AERO
 
+fun shouldShowDesktopMenuClock(navChrome: NavChrome): Boolean = navChrome != NavChrome.WIN95_CLASSIC
+
 @Composable
 fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
@@ -100,7 +102,7 @@ fun DesktopMenuTelemetryStrip(
     val showRegion = telemetryLayout?.showRegion ?: true
     val regionMaxWidth = telemetryLayout?.regionMaxWidth ?: DESKTOP_MENU_REGION_WIDE_MAX_WIDTH
     val showFps = telemetryLayout?.showFps ?: true
-    val showClock = telemetryLayout?.showClock ?: true
+    val showClock = (telemetryLayout?.showClock ?: true) && shouldShowDesktopMenuClock(state.layout.navChrome)
     val showUnreadButton = telemetryLayout?.showUnreadTrigger ?: showUnreadTrigger
     Row(
         modifier = Modifier

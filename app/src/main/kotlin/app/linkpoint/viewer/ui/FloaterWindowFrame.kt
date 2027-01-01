@@ -80,6 +80,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -569,7 +570,7 @@ internal fun FloaterWindowFrame(
                                         colorScheme = cs,
                                         chamferSize = if (shaded) 4.dp else 6.dp,
                                         showChevronNotches = !shaded && clampedRect.widthDp >= 240,
-                                        highContrast = look.highContrast,
+                                        highContrast = LocalHighContrastEnabled.current || look.highContrast,
                                     )
                                 }
 

@@ -496,7 +496,7 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = startNode.performClick()
         composeRule.waitForIdle()
-        assertEquals(NavDestination.MORE, selectedDestination)
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").assertIsDisplayed()
         val _ = startNode.assertIsSelected()
         val startSelectedBevels = startNode.fetchSemanticsNode()
             .layoutInfo
@@ -506,6 +506,11 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals("Selected win95_start_button bevel thickness must be 2dp", 2.dp, startSelectedBevels.single().strokeWidth)
         assertTrue("Selected win95_start_button must use doubleBevel", startSelectedBevels.single().doubleBevel)
         assertTrue("Selected win95_start_button bevel must invert to sunken", startSelectedBevels.single().sunken)
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+        val _ = startNode.assertIsSelected()
 
         val sayBevels = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
             .fetchSemanticsNode()
@@ -1381,6 +1386,8 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
 
@@ -5388,13 +5395,15 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Desktop win95_start_button opens NavDestination.MORE
+        // Desktop win95_start_button opens Start menu popup, where More hub selects NavDestination.MORE
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
 
         // Win95 desktop mode routes through DesktopWorkspaceShell with a single DesktopMenuBar,
-        // DesktopTaskbar + win95_start_button, and no outer Win95 titlebar.
+        // DesktopTaskbar + win95_start_button + sunken taskbar clock tray, and no outer Win95 titlebar.
         composeRule.onNodeWithTag("shell_win95_root").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
@@ -5405,7 +5414,9 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertTextContains("L$ 2,500")
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertTextContains("Ahern [G]")
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
-        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertTextContains("14:25")
+        composeRule.onNodeWithTag("desktop_status_clock").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_tray").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_text", useUnmergedTree = true).assertTextContains("14:25")
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
         composeRule.onNodeWithTag("topbar_sound_button").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_balance_button").assertDoesNotExist()
@@ -5469,6 +5480,10 @@ class DesktopChromeComposeRobolectricTest {
         capturedSounds.clear()
 
         val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
         composeRule.waitForIdle()
 
         assertEquals(NavDestination.MORE, selectedDestination)
@@ -6027,7 +6042,8 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_status_clock").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_tray").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
 
