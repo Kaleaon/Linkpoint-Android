@@ -862,6 +862,7 @@
     <string name="settings_graphics_preset_high_ultra">Alta-Massima</string>
     <string name="settings_graphics_preset_low_mid">Bassa-Media</string>
     <string name="settings_graphics_preset_mid_high">Media-Alta</string>
+    <string name="settings_graphics_preset_texture_cap_notice">Le texture restano limitate a %1$dpx su questo dispositivo.</string>
     <string name="settings_graphics_preset_ultra">Massima</string>
     <string name="settings_graphics_progressive_avatar_summary">Carica il tuo avatar, i residenti vicini e gli allegati prima dello scenario</string>
     <string name="settings_graphics_progressive_avatar_title">Caricamento progressivo degli avatar</string>

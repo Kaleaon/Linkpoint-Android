@@ -862,6 +862,7 @@
     <string name="settings_graphics_preset_high_ultra">Очень высокое</string>
     <string name="settings_graphics_preset_low_mid">Ниже среднего</string>
     <string name="settings_graphics_preset_mid_high">Выше среднего</string>
+    <string name="settings_graphics_preset_texture_cap_notice">На этом устройстве текстуры остаются ограничены %1$dpx.</string>
     <string name="settings_graphics_preset_ultra">Ультра</string>
     <string name="settings_graphics_progressive_avatar_summary">Загружает ваш аватар, ближайших жителей и аттачменты раньше окружения</string>
     <string name="settings_graphics_progressive_avatar_title">Постепенная загрузка аватаров</string>

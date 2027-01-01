@@ -862,6 +862,7 @@
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
     <string name="settings_graphics_preset_low_mid">Baixo-Médio</string>
     <string name="settings_graphics_preset_mid_high">Médio-Alto</string>
+    <string name="settings_graphics_preset_texture_cap_notice">As texturas permanecem limitadas a %1$dpx neste dispositivo.</string>
     <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_progressive_avatar_summary">Carrega seu avatar, residentes próximos e anexos vestidos antes do cenário</string>
     <string name="settings_graphics_progressive_avatar_title">Carregamento progressivo de avatares</string>
