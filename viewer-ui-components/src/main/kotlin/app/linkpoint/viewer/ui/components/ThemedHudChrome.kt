@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -90,6 +92,7 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.ui.computeHudChipScaleTokens
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
@@ -1311,6 +1314,12 @@ fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): SurfaceCornerRa
 
 private val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
 
+/** Internal test tag for the visible pill surface inside [ThemedHudChip]. */
+const val HUD_CHIP_VISUAL_SURFACE_TEST_TAG: String = "themed_hud_chip_surface"
+
+/** Internal test tag for the leading icon inside [ThemedHudChip]. */
+const val HUD_CHIP_ICON_TEST_TAG: String = "themed_hud_chip_icon"
+
 @Composable
 fun ThemedHudChip(
     label: String,
@@ -1333,6 +1342,7 @@ fun ThemedHudChip(
     showLabel: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1347,6 +1357,11 @@ fun ThemedHudChip(
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val densityTokens = resolvedLook.densityTokens
+    val chipScaleTokens = computeHudChipScaleTokens(
+        scale = scale,
+        densityTokens = densityTokens,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
     val displayLabel = when {
         resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
         pack.uppercaseHeaders -> label.uppercase()
@@ -1377,7 +1392,7 @@ fun ThemedHudChip(
             label = {
                 Text(
                     text = displayLabel,
-                    style = LocalTextStyle.current.copy(
+                    style = chipScaleTokens.scaleTextStyle(LocalTextStyle.current).copy(
                         fontFamily = resolvedLook.hudChipLabelFontFamily,
                         fontWeight = if (isActive) {
                             FontWeight.Bold
@@ -1392,7 +1407,7 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+                .defaultMinSize(minWidth = chipScaleTokens.touchTargetMinSize),
             selected = isActive,
             enabled = enabled,
             playInteractionSound = playInteractionSound,
@@ -1402,15 +1417,17 @@ fun ThemedHudChip(
                         imageVector = iconVector,
                         contentDescription = null,
                         tint = hairlineTokens.contentColor,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier
+                            .size(chipScaleTokens.labeledIconSize)
+                            .testTag(HUD_CHIP_ICON_TEST_TAG),
                     )
                 }
             },
             interactionSource = interactionSource,
             tokens = hairlineTokens,
-            minTouchTarget = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-            horizontalPadding = densityTokens.hudChipHorizontalPadding,
-            verticalPadding = densityTokens.menuItemVerticalPadding,
+            minTouchTarget = chipScaleTokens.touchTargetMinSize,
+            horizontalPadding = chipScaleTokens.horizontalPadding,
+            verticalPadding = chipScaleTokens.verticalPadding,
             trailingContent = trailingContent,
             role = role,
             sound = if (role == Role.Tab) UiInteractionSound.TAB_SWITCH else UiInteractionSound.SELECTION_TICK,
@@ -1751,7 +1768,22 @@ fun ThemedHudChip(
         !resolvedLook.usesRetroBevelChrome() &&
         !resolvedLook.usesSkeuomorphTactileBevel()
 
-    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+    val outerInteractiveModifier = modifier
+        .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
+        .then(semanticsModifier)
+        .then(interactionModifier)
+        .minimumInteractiveComponentSize()
+        .defaultMinSize(
+            minWidth = chipScaleTokens.touchTargetMinSize,
+            minHeight = chipScaleTokens.touchTargetMinSize,
+        )
+    val separateTouchTargetFromVisualPill = chipScaleTokens.visualPillMinHeight < chipScaleTokens.touchTargetMinSize
+    val scaledLabelStyle = chipScaleTokens.scaleTextStyle(MaterialTheme.typography.labelMedium).copy(
+        fontFamily = resolvedLook.hudChipLabelFontFamily,
+        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+        letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+    )
+    val pillContent: @Composable (Modifier) -> Unit = { hostModifier ->
         ThemedFrostedGlassHost(
             active = isFrostedChip,
             cornerRadius = frostedChipCornerRadii?.topStart ?: 22.dp,
@@ -1762,20 +1794,12 @@ fun ThemedHudChip(
             borderColor = chipBorderPolicy.rimBorderColor,
             rimWidth = chipBorderPolicy.rimBorderWidth,
             cornerRadii = frostedChipCornerRadii,
-            modifier = modifier
-                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
-                .then(semanticsModifier)
-                .then(interactionModifier)
-                .minimumInteractiveComponentSize()
-                .defaultMinSize(
-                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                )
-                .then(skinSurfaceModifier),
+            modifier = hostModifier.then(skinSurfaceModifier),
         ) {
             val chipFg = if (isFrostedChip) LocalContentColor.current else effectiveFg
             Row(
                 modifier = Modifier
+                    .testTag(HUD_CHIP_VISUAL_SURFACE_TEST_TAG)
                     .clip(resolvedShape)
                     .then(aeroGlossModifier)
                     .then(
@@ -1819,19 +1843,19 @@ fun ThemedHudChip(
                         drawBorder = drawInteractiveBorder,
                     )
                     .padding(
-                        horizontal = densityTokens.hudChipHorizontalPadding,
-                        vertical = densityTokens.menuItemVerticalPadding,
+                        horizontal = chipScaleTokens.horizontalPadding,
+                        vertical = chipScaleTokens.verticalPadding,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(
-                    densityTokens.hudChipIconGap,
+                    chipScaleTokens.iconGap,
                     Alignment.CenterHorizontally,
                 ),
             ) {
                 if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
                     Box(
                         modifier = Modifier
-                            .size(6.dp)
+                            .size(chipScaleTokens.winampLedSize)
                             .clip(resolvedLook.hudStatusIndicatorShape)
                             .background(
                                 when {
@@ -1847,31 +1871,39 @@ fun ThemedHudChip(
                         imageVector = LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = chipFg,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier
+                            .size(chipScaleTokens.activeConfirmationIconSize)
+                            .testTag(HUD_CHIP_ICON_TEST_TAG),
                     )
                 } else if (icon != null) {
                     Icon(
                         icon,
                         contentDescription = null,
                         tint = chipFg,
-                        modifier = Modifier.size(if (showLabel) 16.dp else 20.dp),
+                        modifier = Modifier
+                            .size(
+                                if (showLabel) {
+                                    chipScaleTokens.labeledIconSize
+                                } else {
+                                    chipScaleTokens.iconOnlySize
+                                },
+                            )
+                            .testTag(HUD_CHIP_ICON_TEST_TAG),
                     )
                 } else if (showStatefulActiveCue) {
                     Icon(
                         imageVector = LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         tint = chipFg,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier
+                            .size(chipScaleTokens.activeConfirmationIconSize)
+                            .testTag(HUD_CHIP_ICON_TEST_TAG),
                     )
                 }
                 if (showLabel) {
                     Text(
                         text = displayLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = resolvedLook.hudChipLabelFontFamily,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                            letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
-                        ),
+                        style = scaledLabelStyle,
                         color = chipFg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1888,6 +1920,24 @@ fun ThemedHudChip(
             }
         }
     }
+
+    CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+        if (separateTouchTargetFromVisualPill) {
+            Box(
+                modifier = outerInteractiveModifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                pillContent(
+                    Modifier.defaultMinSize(
+                        minWidth = chipScaleTokens.visualPillMinHeight,
+                        minHeight = chipScaleTokens.visualPillMinHeight,
+                    ),
+                )
+            }
+        } else {
+            pillContent(outerInteractiveModifier)
+        }
+    }
 }
 
 /**
@@ -1900,6 +1950,7 @@ fun AudioMuteHudChip(
     muted: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
@@ -1917,6 +1968,7 @@ fun AudioMuteHudChip(
             viewerStringResource("shell_master_audio_mute_state_unmuted", "Unmuted"),
         ),
         playInteractionSound = false,
+        scale = scale,
         onClick = {
             LinkpointUiAudio.performToggle(performUiAudio, muted)
             onToggle()

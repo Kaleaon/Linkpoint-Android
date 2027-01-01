@@ -68,6 +68,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.clockDisplayMode
 import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.scriptDebugClearOnClose
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -211,6 +213,12 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
         }
     }
     with(metrics) {
+        val topEssentialsScale = hudOverlayLayout.topEssentialsScale
+        val topEssentialsChipScaleTokens = computeHudChipScaleTokens(
+            scale = topEssentialsScale,
+            densityTokens = LocalLinkpointLook.current.densityTokens,
+            minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+        )
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val effectiveFontScale = currentEffectiveFontScale()
@@ -245,7 +253,11 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     accent = cs.primary,
                     modifier = releaseModifier.size(topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)),
                 ) {
-                    Icon(imageVector = WORLD_RELEASE_KEYS_ICON, contentDescription = null)
+                    Icon(
+                        imageVector = WORLD_RELEASE_KEYS_ICON,
+                        contentDescription = null,
+                        modifier = Modifier.size((24f * topEssentialsChipScaleTokens.clampedScale).dp),
+                    )
                 }
             } else {
                 ThemedHudChip(
@@ -253,6 +265,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = WORLD_RELEASE_KEYS_ICON,
                     active = true,
                     accent = cs.primary,
+                    scale = topEssentialsScale,
                     onClick = onReleaseKeys,
                     modifier = releaseModifier.defaultMinSize(
                         minWidth = HUD_MIN_TOUCH_TARGET,
@@ -275,6 +288,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 checked = clockDisplayMode != ClockDisplayMode.LOCAL,
                 accent = cs.primary,
                 playInteractionSound = false,
+                scale = topEssentialsScale,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     host.setClockDisplayMode(clockDisplayMode.next())
@@ -290,6 +304,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 AudioMuteHudChip(
                     muted = audioSettings.masterMuted,
                     onToggle = host::toggleMasterMute,
+                    scale = topEssentialsScale,
                     modifier = Modifier
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .testTag("world_audio_mute_chip"),
@@ -301,6 +316,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         AudioMuteHudChip(
                             muted = audioSettings.masterMuted,
                             onToggle = host::toggleMasterMute,
+                            scale = topEssentialsScale,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                                 .testTag("world_audio_mute_chip"),
@@ -315,6 +331,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             },
                             minHeight = topEssentialsChipMinHeight,
                             itemSpacing = topEssentialsSpacing,
+                            scale = topEssentialsScale,
                         )
                     }
 
@@ -325,6 +342,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
                             playInteractionSound = false,
+                            scale = topEssentialsScale,
                             onClick = {
                                 lastToolTriggerFocus = quickPrefsTriggerFocusRequester
                                 toggleTool(ActiveWorldTool.QUICK_PREFS)
@@ -343,6 +361,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             checked = secondaryToolActive,
                             accent = cs.tertiary,
                             playInteractionSound = false,
+                            scale = topEssentialsScale,
                             onClick = {
                                 lastToolTriggerFocus = toolsMenuTriggerFocusRequester
                                 toggleTool(ActiveWorldTool.TOOLS_MENU)
@@ -373,6 +392,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     checked = venueActive,
                     accent = cs.primary,
                     playInteractionSound = false,
+                    scale = topEssentialsScale,
                     onClick = {
                         toggleTool(ActiveWorldTool.VENUE_PROFILE)
                     },
@@ -390,6 +410,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         toggleTool(ActiveWorldTool.COMBAT_STATUS)
                     },
                     minHeight = topEssentialsChipMinHeight,
+                    scale = topEssentialsScale,
                 )
             }
             if (liveFaceState.isStreaming || liveFaceState.userRequested) {
@@ -400,6 +421,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         onToggleLiveFace()
                     },
                     minHeight = topEssentialsChipMinHeight,
+                    scale = topEssentialsScale,
                 )
             }
             if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
@@ -409,6 +431,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     checked = true,
                     accent = cs.primary,
                     playInteractionSound = false,
+                    scale = topEssentialsScale,
                     onClick = {
                         selectedPick = null
                         camControlsExpanded = false
@@ -428,6 +451,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     checked = true,
                     accent = cs.primary,
                     playInteractionSound = false,
+                    scale = topEssentialsScale,
                     onClick = {
                         selectedPick = null
                         camControlsExpanded = false
@@ -458,11 +482,13 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 },
                 minHeight = topEssentialsChipMinHeight,
+                scale = topEssentialsScale,
             )
             if (complexityXRayEnabled) {
                 WorldComplexityXRayHudChip(
                     checked = true,
                     minHeight = topEssentialsChipMinHeight,
+                    scale = topEssentialsScale,
                     onToggle = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         host.setComplexityXRayEnabled(false)
@@ -473,6 +499,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 WorldObjectBudgetXRayHudChip(
                     metric = objectBudgetMetric,
                     minHeight = topEssentialsChipMinHeight,
+                    scale = topEssentialsScale,
                     onCycleMetric = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         host.cycleObjectBudgetMetric()
@@ -491,6 +518,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     checked = externalPresentationState.isPresentingExternally,
                     accent = cs.primary,
                     playInteractionSound = false,
+                    scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         host.toggleTheaterMode()
@@ -506,6 +534,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     label = stringResource(R.string.world_hud_recenter_xr_chip),
                     active = true,
                     accent = cs.tertiary,
+                    scale = topEssentialsScale,
                     onClick = { xrManager.recenter() },
                     modifier = Modifier
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
@@ -521,6 +550,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     ),
                     checked = stereoHeadTrackingPaused,
                     accent = cs.primary,
+                    scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         stereoHeadTrackingPaused = !stereoHeadTrackingPaused
@@ -532,6 +562,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 ThemedHudChip(
                     label = stringResource(R.string.world_hud_exit_stereo_chip),
                     active = false,
+                    scale = topEssentialsScale,
                     onClick = { host.setStereoPreviewEnabled(false) },
                     modifier = Modifier
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
@@ -547,6 +578,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.World.TargetCrosshair,
                     active = true,
                     accent = cs.primary,
+                    scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         gyroController.recenter()
@@ -562,6 +594,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.Action.Refresh,
                     checked = gyroViewfinderState.enabled,
                     accent = cs.secondary,
+                    scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         val next = !gyroViewfinderState.enabled
@@ -581,6 +614,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         label = stringResource(R.string.phototools_gyro_recenter),
                         icon = LinkpointIcons.World.FocusCamera,
                         enabled = !gyroViewfinderState.locked,
+                        scale = topEssentialsScale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             gyroViewfinder.recenter()
@@ -600,6 +634,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else LinkpointIcons.System.Unlocked,
                         checked = gyroViewfinderState.locked,
                         accent = cs.tertiary,
+                        scale = topEssentialsScale,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             val nextLocked = !gyroViewfinderState.locked
@@ -623,6 +658,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         icon = LinkpointIcons.Media.CameraSnapshot,
                         active = true,
                         accent = cs.primary,
+                        scale = topEssentialsScale,
                         onClick = { if (!capturingPhoto) trigger2dSnapshot() },
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
@@ -697,11 +733,12 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     active = true,
                     accent = cs.tertiary,
                     accessibilityLabel = beaconClearCd,
+                    scale = topEssentialsScale,
                     trailingContent = distanceSuffix?.let { suffix ->
                         {
                             Text(
                                 text = suffix,
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = topEssentialsChipScaleTokens.scaleTextStyle(MaterialTheme.typography.labelMedium).copy(
                                     fontFamily = beaconLook.hudChipLabelFontFamily,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum",
@@ -749,6 +786,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     checked = wayfindingHapticsEnabled,
                     accent = cs.secondary,
                     accessibilityLabel = compassCd,
+                    scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         host.haptics.setWayfindingHapticsEnabled(!wayfindingHapticsEnabled)
@@ -765,6 +803,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.error,
+                    scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         host.clearDiagnosticOverlays()
@@ -1824,6 +1863,7 @@ internal fun WorldComplexityXRayHudChip(
     checked: Boolean,
     minHeight: Dp,
     onToggle: () -> Unit,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
@@ -1833,6 +1873,7 @@ internal fun WorldComplexityXRayHudChip(
         checked = checked,
         accent = cs.tertiary,
         playInteractionSound = false,
+        scale = scale,
         onClick = onToggle,
         modifier = Modifier
             .defaultMinSize(
@@ -1851,9 +1892,15 @@ internal fun WorldObjectBudgetXRayHudChip(
     onCycleMetric: () -> Unit,
     onDisable: () -> Unit,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val chipScaleTokens = computeHudChipScaleTokens(
+        scale = scale,
+        densityTokens = LocalLinkpointLook.current.densityTokens,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
     val metricLabel = parcelBudgetMetricLabel(metric)
     val chipCd = stringResource(R.string.world_parcel_budget_xray_chip_cd, metricLabel)
     val offCd = stringResource(R.string.world_parcel_budget_xray_off_cd)
@@ -1869,6 +1916,7 @@ internal fun WorldObjectBudgetXRayHudChip(
             checked = true,
             accent = cs.tertiary,
             playInteractionSound = false,
+            scale = scale,
             onClick = onCycleMetric,
             modifier = Modifier
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = effectiveMinHeight)
@@ -1887,7 +1935,7 @@ internal fun WorldObjectBudgetXRayHudChip(
             Icon(
                 imageVector = LinkpointIcons.Action.Close,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(chipScaleTokens.labeledIconSize),
             )
         }
     }
