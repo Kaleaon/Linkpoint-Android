@@ -2013,6 +2013,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
 
         expected_sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
         expected_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}"
+        expected_save_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-publish-${{ needs.verify.outputs.target_sha }}-${{ github.run_attempt }}"
 
         setup_gradle_steps = [
             s for s in steps
@@ -2033,13 +2034,36 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
         ]
         save_steps = [
-            s for s in steps
+            (idx, s) for idx, s in enumerate(steps)
             if isinstance(s, dict)
             and s.get("uses") == f"actions/cache/save@{expected_sha}"
             and s.get("with", {}).get("path") == "~/.gradle/caches/build-cache-1"
         ]
         self.assertEqual(len(restore_steps), 1, "Expected exactly one build-cache-1 restore step")
-        self.assertEqual(len(save_steps), 0, "publish.yml build job must not save build-cache-1")
+        self.assertEqual(len(save_steps), 1, "publish.yml build job must save pruned build-cache-1")
+        save_idx, build_save = save_steps[0]
+        self.assertEqual(build_save["with"]["key"], expected_save_key)
+        self.assertIs(build_save.get("continue-on-error"), True)
+        build_save_if = str(build_save.get("if") or "")
+        self.assertIn("always()", build_save_if)
+        self.assertIn("!cancelled()", build_save_if)
+        self.assertIn("github.event_name != 'pull_request'", build_save_if)
+        self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
+        self.assertIn("steps.restore-build-cache.outcome == 'success'", build_save_if)
+        self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+        self.assertIn("steps.build-release-apk.outputs.save_build_cache == 'true'", build_save_if)
+
+        prune_steps = [
+            (idx, s) for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and "tools/ci/prune_gradle_build_cache.py" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(prune_steps), 1, "publish.yml build job must prune build-cache-1 before save")
+        prune_idx, prune_step = prune_steps[0]
+        self.assertLess(prune_idx, save_idx, "prune step must precede build-cache save")
+        self.assertEqual(prune_step.get("if"), build_save.get("if"))
+        self.assertIn("--max-age-days 3", str(prune_step.get("run") or ""))
+        self.assertIn("--max-size-mb 384", str(prune_step.get("run") or ""))
 
         # Must not use combined actions/cache@ for build-cache-1 or cache .gradle/configuration-cache.
         for step in steps:
@@ -2132,6 +2156,10 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         gradle_run = str(gradle_step.get("run") or "")
         self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
+        self.assertIn("comm -13", gradle_run)
+        self.assertIn("[0-9a-f]{32}", gradle_run)
+        self.assertIn("save_build_cache=true", gradle_run)
+        self.assertIn("save_build_cache=false", gradle_run)
 
         stats_steps = [s for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]
         self.assertEqual(len(stats_steps), 1)

@@ -2,14 +2,11 @@ package app.linkpoint.viewer.world
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.view.Choreographer
 import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.AuroraAtmosphereFrame
@@ -21,7 +18,6 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
@@ -31,13 +27,11 @@ import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
-import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
@@ -142,7 +136,6 @@ class WorldRenderer(
     internal val secondaryViews: SecondaryFilamentViewPool<View> = createSecondaryViews()
     internal val cameraEntity = EntityManager.get().create()
     internal val camera: Camera = engine.createCamera(cameraEntity)
-    internal val mainHandler = Handler(Looper.getMainLooper())
     internal val pendingSwapChainDrainRunnable: Runnable = Runnable {
         if (!destroyed) {
             swapChainCoordinator.drainPending()
@@ -237,7 +230,6 @@ class WorldRenderer(
     internal val initialPosedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     internal val cpuSkinRequiredIds = HashSet<Long>()
     internal var hasPendingStreams = false
-    internal val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
     internal val frameTelemetry = FramePacingTelemetry(
         gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
         drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE,
@@ -272,7 +264,6 @@ class WorldRenderer(
     internal val lightState: WorldRendererLightState
         get() = _lightState ?: WorldRendererLightState().also { _lightState = it }
     internal var lastLightRegionHandle = 0L
-    internal val sceneCullerScratch = SharedSceneCuller.Scratch()
     internal val legacyBumpCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
         FilamentLegacyBumpCache(engine = engine, gpuTextures = gpuTextures, textureDestroyer = textureDestroyer)
     }
@@ -290,16 +281,6 @@ class WorldRenderer(
 
     internal fun totalTrackedGpuTextureBytes(): Long = computeGpuMemoryBreakdown().textureBytes
 
-    internal val pendingTrim = PendingTrimSignal()
-    internal val pendingDeviceTier = PendingDeviceTierSignal()
-    internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
-    internal val trimDispatcher = RenderThreadTrimDispatcher(
-        pendingTrim = pendingTrim,
-        mainHandler = mainHandler,
-        isStarted = { started },
-        isDestroyed = { destroyed },
-        onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
-    )
     internal val primCache = createPrimCache()
     internal val foliageCache = createFoliageCache()
     internal val meshCache = createMeshCache()
@@ -429,9 +410,6 @@ class WorldRenderer(
     /** Active 3D Area Search beacon rendered as a translucent glowing sky column. */
     @Volatile override var activeBeacon: WorldBeacon? = null
 
-    internal val cubemapCapture = CubemapCaptureCoordinator()
-    internal var activeFrameCubemapToken: CubemapCaptureCoordinator.FrameToken = CubemapCaptureCoordinator.FrameToken.NONE
-
     /** Optional 360-degree cubemap face pose override while capturing a panorama. */
     @Volatile override var cubemapPoseOverride: CameraPose? = null
         set(value) {
@@ -490,8 +468,6 @@ class WorldRenderer(
                 forceSync = true
             }
         }
-
-    internal val lastVisibleCandidateIds = HashSet<Long>()
 
     override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
 
@@ -1060,10 +1036,6 @@ class WorldRenderer(
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
     internal val hudRenderer = createHudRenderer()
 
-    override fun setViewportTouchSuppressed(suppressed: Boolean) = applyViewportTouchSuppressed(suppressed)
-
-    override fun setViewportHoverSuppressed(suppressed: Boolean) = applyViewportHoverSuppressed(suppressed)
-
     internal fun canShowHuds(): Boolean = hudControls.canShowHud()
 
     internal val hudStateRevision: Long get() = hudControls.hudStateRevision
@@ -1082,7 +1054,6 @@ class WorldRenderer(
 
     internal val displayPowerMonitor = DevicePowerDisplayMonitor(context)
 
-    @Volatile internal var vsyncDirty: Boolean = true
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     internal var appliedPostFxCapped: Boolean = false
@@ -1142,7 +1113,6 @@ class WorldRenderer(
     @Volatile override var stats = WorldStats(engineLabel = activeFilamentApi.engineLabel)
         internal set
 
-    @Volatile internal var started = false
     internal var aspect = 1.0
 
     internal val sharedTexturePooledListener: (UUID, app.linkpoint.viewer.world.shared.SharedTextureEntry) -> Unit = { id, _ ->
@@ -1158,8 +1128,6 @@ class WorldRenderer(
     // ---- surface and frame loop ---------------------------------------------------------------
 
     override fun attach(sv: WorldSurfaceView) = frameLoopDelegate.attach(sv)
-    override fun cancelActiveTouchGestures() = frameLoopDelegate.cancelActiveTouchGestures()
-    override fun clearViewportHover() = frameLoopDelegate.clearViewportHover()
     override val supportsExternalPresentationDisplay: Boolean = true
 
     override val supportsCameraPassthrough: Boolean
@@ -1219,7 +1187,6 @@ class WorldRenderer(
         onSurfaceReadyChanged: ((ready: Boolean, widthPx: Int, heightPx: Int) -> Unit)?,
     ) = frameLoopDelegate.attachExternalDisplay(surfaceView, display, onSurfaceReadyChanged)
     override fun detachExternalDisplay() = frameLoopDelegate.detachExternalDisplay()
-    override fun start() = frameLoopDelegate.start()
     override fun stop() = frameLoopDelegate.stop()
 
     @Volatile var teardownAbandoned: Boolean = false
@@ -1253,12 +1220,6 @@ class WorldRenderer(
     internal val externalSurfaceCallback: SurfaceHolder.Callback = createExternalSurfaceCallback()
 
     internal var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
-    internal val camPos = FloatArray(3)
-
-    /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
-    fun pickAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, widthPx, heightPx)
-
-    override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
 
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the region heightmap. */
     fun pickTerrainAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): Vec3? = viewportPicker.pickTerrainAtScreen(xPx, yPx, widthPx, heightPx)
@@ -1327,21 +1288,53 @@ class WorldRenderer(
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
-    override fun trimMemory(aggressive: Boolean) {
-        trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
+    override fun isCameraPassthroughActiveForTouch(): Boolean = isFilamentCameraPassthroughActiveForTouch()
+
+    override fun onCameraPassthroughDrag(panDx: Float, panDy: Float, viewHeight: Int) = handleFilamentPassthroughDrag(panDx, panDy, viewHeight)
+
+    override fun onCameraPassthroughPinch(pinchRatio: Float) = handleFilamentPassthroughPinch(pinchRatio)
+
+    override fun onCameraPassthroughRecenterTap() = handleFilamentPassthroughRecenterTap()
+
+    override fun onCameraPassthroughTap(x: Float, y: Float) = handleFilamentPassthroughTap(x, y)
+
+    override fun onStartResetBackendPacer() {
+        externalDisplayMirrorPacer.reset()
     }
 
-    override fun trimMemory(tier: MemoryTrimTier) {
-        trimDispatcher.requestTrim(tier)
+    override fun onStartLifecycleMonitoring() {
+        frameTelemetry.resetWindow()
+        skipFrameStats.reset()
+        displayPowerMonitor.start(attachedSurface?.display)
+        frameMetricsBridge.attach(attachedSurface)
+        pssSampler.start()
     }
 
-    fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency = diagnosticsDelegate.memoryResidencySnapshot()
-    override fun updateDeviceTier(tier: DeviceTier) = diagnosticsDelegate.updateDeviceTier(tier)
-    override fun invalidateGpuCaches(
-        flushTextures: Boolean,
-        flushGeometry: Boolean,
-        flushMedia: Boolean,
-    ) = diagnosticsDelegate.invalidateGpuCaches(flushTextures, flushGeometry, flushMedia)
+    override fun postStartFrameCallback() {
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun isEffectiveStereoPreviewActiveForWidth(width: Int): Boolean = isEffectiveStereoPreviewActive(width)
+
+    override fun backgroundPrepWorker(): app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker = bgPrepWorker
+
+    override fun isAvatarJellyDolled(localId: Long): Boolean = avatarRenderer.isJellyDolled(localId)
+
+    override fun collectVirtualAccessibilityNodes(viewWidth: Int, viewHeight: Int): List<VirtualWorldNode> = buildVirtualAccessibilityNodes(viewWidth, viewHeight)
+
+    override fun onDrainPendingTrimWhenStopped() = drainPendingTrim(fromStoppedHandler = true)
+
+    override fun computeResidencyGpuMemoryBreakdown(
+        out: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown,
+    ): app.linkpoint.viewer.world.shared.GpuMemoryBreakdown = computeGpuMemoryBreakdown(
+        out = out,
+        includeShadowAndPassBuffers = false,
+    )
+
+    override fun currentDrawnObjectCount(): Int = drawn.size
+
+    override fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) = diagnosticsDelegate.applyResolvedBudgetOnRenderThread(budget)
+
     override fun evictTextures(ids: Collection<UUID>) = diagnosticsDelegate.evictTextures(ids)
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
     override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
