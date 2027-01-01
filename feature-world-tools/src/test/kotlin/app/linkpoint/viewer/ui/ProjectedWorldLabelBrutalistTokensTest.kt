@@ -103,7 +103,7 @@ class ProjectedWorldLabelBrutalistTokensTest {
                 resolveProjectedSpatialPinStemCap(look),
             )
             assertTrue(
-                "${pack.key}: spatial pin shadow ring should remain enabled",
+                "${pack.key}: spatial pin anchor shadow ring should remain enabled",
                 shouldDrawProjectedSpatialPinShadowRing(look),
             )
         }
